@@ -1,0 +1,67 @@
+{
+ "complete": true,
+ "counts": {
+  "applied": 0,
+  "descriptors": 1,
+  "from_omci": 0,
+  "objects": 0,
+  "uses": 1
+ },
+ "descriptors": [
+  {
+   "accepted": false,
+   "cbs": null,
+   "cir": 0,
+   "color_mode": null,
+   "created": {
+    "seq": 506,
+    "t": 23
+   },
+   "egress_color_marking": null,
+   "exists": true,
+   "ingress_color_marking": null,
+   "inst": 74,
+   "meter_type": null,
+   "pbs": null,
+   "pir": 7360000,
+   "rate_scale": 1,
+   "reject": "unreadable",
+   "set": null,
+   "uses": [
+    {
+     "applied": "no",
+     "attr": 5,
+     "candidates": [],
+     "class": 268,
+     "dir": "us",
+     "expect": null,
+     "gem_port": 335,
+     "hw": null,
+     "inst": 335,
+     "match": null,
+     "order_known": false,
+     "target": "meter",
+     "td": 74,
+     "why_not": "td_rejected"
+    }
+   ]
+  }
+ ],
+ "errors": [
+  "iop:unknown"
+ ],
+ "iop_known": false,
+ "iop_mask": null,
+ "objects": [],
+ "source": {
+  "hardware": false,
+  "mib": "log",
+  "mib_built_s": 403,
+  "mib_sync": 65,
+  "recording": true,
+  "recording_complete": true
+ },
+ "td_target": "meter",
+ "tm_option": 2,
+ "version": 1
+}

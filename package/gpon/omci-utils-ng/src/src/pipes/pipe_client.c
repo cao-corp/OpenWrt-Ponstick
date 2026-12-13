@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* pipe_client.c — the lib_cli FIFO client (see pipe_client.h; design SPEC_PIPES.md §4.3, notes IMPL_PIPES.md): ocal_pipe's
+/*@ pipe_client.c — the lib_cli FIFO client (see pipe_client.h; design SPEC_PIPES.md §4.3, notes IMPL_PIPES.md): ocal_pipe's
  * transport (W914: omcid's pipe went — omci_pipe and omci_simulate call omcid's ubus method `cli`, omci_cli_call.c).
  *
  * The server (lib_cli tPipe_N, SPEC_PIPES §1.2) loops: open(cmd, O_RDONLY) blocking -> fread to EOF -> close ->
@@ -28,19 +28,19 @@
 
 #define PC_ENOTFIFO 1000          /* private code: the path exists but is not a FIFO (never a kernel errno) */
 #define PC_DRAIN_MS 5000u         /* bound for reading an orphaned reply to EOF; and for a drain child to see a writer */
-/* ENXIO this long before we suspect an orphan and probe (W489 F-08: was 100 ms). A live server re-opens cmd in µs-ms;
+/*@ ENXIO this long before we suspect an orphan and probe (W489 F-08: was 100 ms). A live server re-opens cmd in µs-ms;
  * the probe itself can cut a FOREIGN reader that opened ack before the server did (drain_orphan), so it runs only
  * after the server has been unresponsive for a whole second — a window a live session never needs. */
 #define PC_ENXIO_GRACE_MS 1000u
 #define PC_DRAIN_EVERY_MS 500u
-/* after a drain that un-wedged the server, wait this long for it to re-open cmd even past the connect deadline (TASKS #516):
+/* after a drain that un-wedged the server, wait this long for it to re-open cmd even past the connect deadline:
  * stock's client blocks in fopen(cmd) here; ours retried ONCE, at once, and on a busy single CPU the server had not re-opened
- * cmd yet — ENXIO, one failed command. Bounded, so a server that dies after the drain still ends in the stock error. */
+ * cmd yet — ENXIO, one failed command. Bounded, so a server that dies after the drain still ends in the stock error. */ /*@ TASKS #516 */
 #define PC_POST_DRAIN_MS 1000u
-/* TASKS #632 N2.3 (W821): FIONREAD on a pipe counts the bytes queued in it whichever end the fd is (Linux fs/pipe.c
+/*@ TASKS #632 N2.3 (W821): FIONREAD on a pipe counts the bytes queued in it whichever end the fd is (Linux fs/pipe.c
  * pipe_ioctl, read 6.18.55); the MIPS number (arch/mips/include/uapi/asm/ioctls.h: 0x467f) */
 #define PC_FIONREAD 0x467fu
-#define PC_PEND_MAX (64u * 1024)  /* reply bytes read from ack that stdout has not taken yet (W489 F-06) */
+#define PC_PEND_MAX (64u * 1024)  /*@ reply bytes read from ack that stdout has not taken yet (W489 F-06) */
 #define PC_OUT_CHUNK 4096u        /* one write() to stdout after POLLOUT: <= PIPE_BUF never blocks a pipe reader */
 
 static char iobuf[4096];
@@ -176,7 +176,7 @@ static void open_error(const struct pc_cfg *c, const char *which, const char *pa
 		pc_say(c->err_fd, "Error opening ", which, " pipe: ", pc_strerror(-err, t), "\n", NULL);
 }
 
-/* The server is stuck in open(ack, O_WRONLY) (blocking) when a client died between closing cmd and opening ack
+/*@ The server is stuck in open(ack, O_WRONLY) (blocking) when a client died between closing cmd and opening ack
  * (SPEC R3): cmd then answers ENXIO forever. Completing that open with our own reader and reading the stale reply
  * to EOF un-wedges it. Only called while we hold the per-pipe lock, so the stuck session cannot be one of ours.
  * Never JOINS a live foreign session: if ack already has a reader, the server is serving someone — leave it.
@@ -229,7 +229,7 @@ static bool dir_exists(const char *path)
 }
 
 /* ------------------------------------------------------------------------------------------ the transaction */
-/* W489 F-07: hand the ack reader to a detached child that reads the rest of the reply to EOF and discards it, so a
+/*@ W489 F-07: hand the ack reader to a detached child that reads the rest of the reply to EOF and discards it, so a
  * server that does not ignore SIGPIPE (ocal: no signal()/sigaction() import, SPEC_PIPES §1.5) is never killed by
  * a client that gave up. The caller still returns at the stock time with the stock rc and text; the child keeps the
  * per-pipe lock (inherited fd), so our next client queues behind the busy server instead of racing it. Bounds: no
@@ -303,7 +303,7 @@ static int transact_locked(const struct pc_cfg *c, const char *cmd, const char *
 		bool unread = false;
 		w = open_fifo(cmd, O_WRONLY);
 		if (w >= 0) {
-			/* TASKS #632 N2.3 (W821): bytes already queued in cmd = an earlier request the server has not read — its
+			/*@ TASKS #632 N2.3 (W821): bytes already queued in cmd = an earlier request the server has not read — its
 			 * sender gave up while the server was busy past the 3-s first-byte budget and released the lock. Writing now
 			 * MERGES this request into that one (SPEC_PIPES §1.6: the server reads to EOF — one request, both replies on
 			 * OUR ack). So close and wait as for ENXIO: a lib_cli server blocks in open(ack) for the abandoned one, which
@@ -318,7 +318,7 @@ static int transact_locked(const struct pc_cfg *c, const char *cmd, const char *
 		if (w == -ENXIO) {           /* server busy, dead, or orphaned in open(ack); or an unread request queued */
 			if (!in_enxio) { in_enxio = true; enxio_since = now; }
 			if (!unread && now - enxio_since >= PC_ENXIO_GRACE_MS && now >= next_drain) {
-				if (drain_orphan(ack)) {    /* the freed server re-opens cmd in µs-ms — wait for it (#516) */
+				if (drain_orphan(ack)) {    /* the freed server re-opens cmd in µs-ms — wait for it */ /*@ #516 */
 					u64 g = mono_ms() + PC_POST_DRAIN_MS;
 					if (g > cdl) cdl = g;
 				}
@@ -348,7 +348,7 @@ static int transact_locked(const struct pc_cfg *c, const char *cmd, const char *
 		open_error(c, "ACK", ack, a);
 		return 1;
 	}
-	/* measure the kernel: no writer can be on ack now (the server is reading cmd). POLLHUP here = this kernel does
+	/*@ measure the kernel: no writer can be on ack now (the server is reading cmd). POLLHUP here = this kernel does
 	 * NOT suppress HUP before the first writer, so an early EOF proves nothing (SPEC §4.3 "EOF rule") */
 	struct pollfd pf0 = { a, POLLIN, 0 };
 	bool hup_unsuppressed = poll(&pf0, 1, 0) > 0 && (pf0.revents & POLLHUP);
@@ -369,7 +369,7 @@ static int transact_locked(const struct pc_cfg *c, const char *cmd, const char *
 		pc_err(c, "Error writing CMD pipe: ", pc_strerror((int)-wr, t), "\n", NULL);
 		return 1;
 	}
-	/* 4. READ to EOF: first byte within first_ms (stock C5), whole reply within total_ms; no idle heuristic (R4).
+	/*@ 4. READ to EOF: first byte within first_ms (stock C5), whole reply within total_ms; no idle heuristic (R4).
 	 * W489 F-06: stdout is never written blindly. Reply bytes go through `pend`; stdout gets them when poll says
 	 * POLLOUT, one <= PIPE_BUF write at a time, so a stalled consumer never blocks us in write() while the server
 	 * still talks. At ack EOF the per-pipe LOCK IS RELEASED (the server session is over; the next client may start)
@@ -380,7 +380,7 @@ static int transact_locked(const struct pc_cfg *c, const char *cmd, const char *
 	u64 got = 0;
 	u32 po = 0, pl = 0;                 /* pend[po .. pl) = reply bytes stdout has not taken */
 	u32 mlen = 0;                       /* out_buf mode: bytes stored */
-	bool mem = c->out_buf != NULL;      /* W524: the reply goes to memory; iobuf is the read buffer, nothing waits */
+	bool mem = c->out_buf != NULL;      /* the reply goes to memory; iobuf is the read buffer, nothing waits */ /*@ W524 */
 	long out_err = 0;
 	bool eof = false;
 	int rc = 0;

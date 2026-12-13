@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* uci_cache_co.c — D2 (r626, W715 P6): config_onu's per-process UCI package cache (co_sys.c uc_get), run under qemu on
+/*@ uci_cache_co.c — D2 (r626, W715 P6): config_onu's per-process UCI package cache (co_sys.c uc_get), run under qemu on
  * files in a scratch directory (co_uci_dirs_set: the test build only). Every get must answer what an uncached `uci get`
  * (a fresh ucf_load, the pre-r626 path) answers at that moment, in every way another writer changes the files:
  *   libuci's `uci set` (appends to the delta), its commit (a new file renamed over the config; the delta truncated),
@@ -90,9 +90,9 @@ int main(int argc, char **argv, char **envp)
 {
 	(void)envp;
 	if (argc != 2) { dprintf(2, "usage: uci_cache_co <scratch dir>\n"); return 2; }
-	/* W912: the fixture is reached through a SHORT symlink, so the verdict does not depend on where the tree lives (the scratch dir
+	/* the fixture is reached through a SHORT symlink, so the verdict does not depend on where the tree lives (the scratch dir
 	 * of a git worktree is long enough that the cache's 160-byte path buffer did not fit: 18 checks failed there, none here); the
-	 * long-path case is the last block below, run everywhere */
+	 * long-path case is the last block below, run everywhere */ /*@ W912 */
 	mkdir(argv[1], 0755);
 	snprintf(LINK, sizeof LINK, "/tmp/uci_cache_co.%d", (int)getpid());
 	unlink(LINK);
@@ -224,7 +224,7 @@ int main(int argc, char **argv, char **envp)
 			same("p3.s.v", "val3");
 		}
 	}
-	/* 9. TASKS #493 (W722): a package past BOTH first buffers — the 192 KiB file buffer and the 256 KiB arena (ucf
+	/*@ 9. TASKS #493 (W722): a package past BOTH first buffers — the 192 KiB file buffer and the 256 KiB arena (ucf
 	 *    needs ~4x the largest value). Before #493 every get of it failed (-EFBIG: read as absent) and a commit of a
 	 *    ~64 KB+ value failed (-ENOBUFS) without a word; now both buffers grow, the get answers, the commit saves, and
 	 *    the small packages are still served afterwards. */
@@ -247,7 +247,7 @@ int main(int argc, char **argv, char **envp)
 		same("p3.s.v", "val3");
 		CHECK(co_uci_pkg_err("huge") == 0 && co_uci_pkg_err("no_such_pkg") != 0, "co_uci_pkg_err");
 	}
-	/* N3 (D1, the r682 tester note's second reader): THE OP QUEUE never writes a part of a change. Until N3 it held 16 ops and
+	/*@ N3 (D1, the r682 tester note's second reader): THE OP QUEUE never writes a part of a change. Until N3 it held 16 ops and
 	 * dropped the 17th and every later one SILENTLY, and the commit wrote the rest. Now: QMAX (64) ops commit whole; one op past
 	 * it, a key or value that does not fit, or a key that names no package / section -> that package's commit writes NOTHING
 	 * (the file byte-identical), returns -ENOSPC and logs one line; another package's queued ops are unaffected, and the next
@@ -295,7 +295,7 @@ int main(int argc, char **argv, char **envp)
 		co_uci_set("q.s.ok", "1");
 		CHECK(co_uci_commit("q") == 0 && co_uci_get("q.s.ok", qv, sizeof qv) == 0, "queue: the latch is cleared by its refusal");
 	}
-	/* W912: a directory too long for the cache's path buffer — every get must still answer what a fresh load answers (its
+	/*@ W912: a directory too long for the cache's path buffer — every get must still answer what a fresh load answers (its
 	 * identity is unknown, so it is reloaded each time: no hit); until W912 it read as "absent" and kept a changed package */
 	{
 		static struct ucf_dirs dl;

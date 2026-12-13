@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_api_bridge.c — the MAC-bridge group's omci_api layer (PURE tier, host + mips) — TASKS #375 handler group 2.
+/*@ omcid_api_bridge.c — the MAC-bridge group's omci_api layer (PURE tier, host + mips) — TASKS #375 handler group 2.
  *
  * Copies omcid_api_gem.c (group 1): each function builds the driver data and reaches /dev/onu0 ONLY through
  * omci_api_issue -> ctx->dev_issue (daemon: dev_ctl; test: the capture shim). Everything here is a read-modify-write of
@@ -17,12 +17,12 @@
  * own ME-id <-> driver-index bookkeeping (no ioctl), shaped like 4.5.0 omci_api_mapper.c.
  */
 #include "omcid.h"
-#include "omcid_place.h"   /* TASKS #672 R1: the LAN owner (W973) */
-#include "omcid_overlay.h" /* TV281: a LOCAL TP-6 port's destroy (OMCID-FIX(mc implicit port unlisted)) */
+#include "omcid_place.h"   /*@ TASKS #672 R1: the LAN owner (W973) */
+#include "omcid_overlay.h" /*@ TV281: a LOCAL TP-6 port's destroy (OMCID-FIX(mc implicit port unlisted)) */
 #include "omcid_qos.h"   /* the QoS group's TD records + meter calls the bridge-port meter legs use */
-#include "omcid_uni.h"   /* the UNI group's LAN-port table helpers + the tp 4/7/11 legs (TASKS #375) */
+#include "omcid_uni.h"   /* the UNI group's LAN-port table helpers + the tp 4/7/11 legs */ /*@ TASKS #375 */
 #include "omcid_mcast.h" /* map 22 (multicast GEM IWTP -> CTP) for the TP type 6 leg */
-#include "omcid_misc.h"  /* omci_api_mac_mc_port_modify (stock2 @0x444238) for the well-known MAC entries */
+#include "omcid_misc.h"  /*@ omci_api_mac_mc_port_modify (stock2 @0x444238) for the well-known MAC entries */
 #include "base/base.h"
 #include <string.h>
 
@@ -34,7 +34,7 @@ static struct omci_map *map_of(struct omci_ctx *ctx, enum omci_map_type t)
 	return &ctx->api.map[t];
 }
 
-/* the index range of each map (DATA: 4.5.0 omci_api_mapper.c m_entry[]: MACBRIDGE 0..ONU_GPE_MAX_BRIDGES-1,
+/*@ the index range of each map (DATA: 4.5.0 omci_api_mapper.c m_entry[]: MACBRIDGE 0..ONU_GPE_MAX_BRIDGES-1,
  * MACBRIDGEPORT 0..capability.max_bridge_port-1, DOT1PMAPPER 0..ONU_GPE_PMAPPER_TABLE_SIZE-1, GEMITP->GPIX 0..0xffff).
  * The other types are filled by explicit maps from later groups; their range is the generic 0..0xffff.
  * MACBRIDGEPORT (stock2 0x4344d0, the range hook of the "MAC Bridge Port -> IDX" mapper entry @0x4a2c60, which the
@@ -49,7 +49,7 @@ static u32 map_max_idx(const struct omci_ctx *ctx, enum omci_map_type t)
 	case OMCI_MAP_MACBRIDGE:     return OMCID_GPE_MAX_BRIDGES - 1u;
 	case OMCI_MAP_MACBRIDGEPORT: return ctx->run.cap[OMCID_CAP_MAX_BRIDGE_PORT] - 1u;
 	case OMCI_MAP_DOT1PMAPPER:   return OMCID_GPE_PMAPPER_TABLE_SIZE - 1u;
-	case OMCI_MAP_TRAFFDESCR:    return 0x20u;   /* QoS group: stock2 mapper table @0x492b20, type 24 idx 0..0x20 (4.5.0 0..32) */
+	case OMCI_MAP_TRAFFDESCR:    return 0x20u;   /*@ QoS group: stock2 mapper table @0x492b20, type 24 idx 0..0x20 (4.5.0 0..32) */
 	default:                     return 0xffffu;
 	}
 }
@@ -173,7 +173,7 @@ void omci_api_mapper_reset(struct omci_ctx *ctx)
 }
 
 /* ===================================================================================== generic table access == */
-/* the exchange length of a table-entry call: the 16-byte entry header + the table's data size (DATA: stock2 table_read
+/*@ the exchange length of a table-entry call: the 16-byte entry header + the table's data size (DATA: stock2 table_read
  * `addiu v0,16` @0x444116 on its size argument, table_write `addiu v1,16` @0x4441a8) — the driver copies min(length,
  * size_in) bytes (7.5.1 dispatcher 0x4bf34), so this is what reaches it. Bounded by the entry (ours). */
 static u32 table_xlen(u32 size)
@@ -181,7 +181,7 @@ static u32 table_xlen(u32 size)
 	return size <= (u32)sizeof(struct gpe_table_entry) - 16u ? 16u + size : (u32)sizeof(struct gpe_table_entry);
 }
 
-/* DATA (stock2 table_read @0x4440c0, = 4.5.0 table_access.c l.29-51): the entry is cleared, id/index set, instance
+/*@ DATA (stock2 table_read @0x4440c0, = 4.5.0 table_access.c l.29-51): the entry is cleared, id/index set, instance
  * = 1 for a PE table (id >= 64) else 0, then FIO_GPE_TABLE_ENTRY_GET (0xc0540501) with length 16 + size. stock2 clears
  * only `size` bytes (memset @0x4440d0); we clear the whole 84-B entry (every byte the driver can read is defined). */
 int omci_api_table_read(struct omci_ctx *ctx, u32 id, u32 idx, u32 size, struct gpe_table_entry *e)
@@ -193,7 +193,7 @@ int omci_api_table_read(struct omci_ctx *ctx, u32 id, u32 idx, u32 size, struct 
 	return omci_api_issue(ctx, OMCID_IOC_GPE_TABLE_ENTRY_GET, e, table_xlen(size));
 }
 
-/* DATA (stock2 table_write @0x444174, = 4.5.0 l.53-71): instance = 0x3F for a PE table else 0, then
+/*@ DATA (stock2 table_write @0x444174, = 4.5.0 l.53-71): instance = 0x3F for a PE table else 0, then
  * FIO_GPE_TABLE_ENTRY_SET (0x80540500) with length 16 + size; id/index come from the entry (normally the preceding
  * table_read). */
 int omci_api_table_write(struct omci_ctx *ctx, u32 size, struct gpe_table_entry *e)
@@ -203,7 +203,7 @@ int omci_api_table_write(struct omci_ctx *ctx, u32 size, struct gpe_table_entry 
 }
 
 /* ============================================================ the well-known multicast forwarding entries == */
-/* stock2 omci_api_bridge_init @0x4445c0 (0x444608-0x44475c) DELETES, and omci_api_bridge_flooding_modify @0x444314
+/*@ stock2 omci_api_bridge_init @0x4445c0 (0x444608-0x44475c) DELETES, and omci_api_bridge_flooding_modify @0x444314
  * (0x44445e-0x444572) ADDS for the slot it just enabled, the same three sets of link-local multicast entries (DATA: the
  * .rodata tables below, read from stock2's file at the cited VAs; the loop bounds are the literal-pool words
  * @0x44476c/0x444770 IPv4, @0x444788/0x44478c IPv6, @0x444798/0x44479c MAC, + the three single MACs @0x4447a0-0x4447a8;
@@ -211,22 +211,22 @@ int omci_api_table_write(struct omci_ctx *ctx, u32 size, struct gpe_table_entry 
  * all-routers / IGMPv3 / OSPF / RIP / PIM / NTP; ff02::1/2/5/6/9/a/16; 802.1D reserved / NetBIOS / IPX MACs) that must
  * reach every flooded bridge port whatever IGMP snooping decides. */
 
-/* FIO_GPE_SHORT_FWD_DELETE (abi751 GPE_TABLE nr 17, _IOW gpe_table_entry 84 B) — stock2 literal @0x444774 / @0x444060;
+/*@ FIO_GPE_SHORT_FWD_DELETE (abi751 GPE_TABLE nr 17, _IOW gpe_table_entry 84 B) — stock2 literal @0x444774 / @0x444060;
  * stock2 passes dev_ctl length 32 (`li v0,32` @0x444658 / @0x443ffc): the 16-B header + the 16-B short-fwd row. */
 #define OMCID_IOC_GPE_SHORT_FWD_DELETE          0x80540511u
-/* FIO_GPE_LONG_FWD_DELETE (abi751 nr 14, _IOW 48 B: the gpe_table_entry prefix — instance = bridge index, data word 4..7 =
+/*@ FIO_GPE_LONG_FWD_DELETE (abi751 nr 14, _IOW 48 B: the gpe_table_entry prefix — instance = bridge index, data word 4..7 =
  * the IPv6 address; our drv_onu_gpe.c gpe_long_fwd_delete) — stock2 literal @0x444790, length 48 (`li v0,48` @0x4446d2) */
 #define OMCID_IOC_GPE_LONG_FWD_DELETE           0x8030050eu
-/* FIO_GPE_SHORT_FWD_IPV4_MC_PORT_MODIFY (abi751 nr 46, _IOW 28 B gpe_ipv4_mc_port_modify) — stock2 literal @0x444300 */
+/*@ FIO_GPE_SHORT_FWD_IPV4_MC_PORT_MODIFY (abi751 nr 46, _IOW 28 B gpe_ipv4_mc_port_modify) — stock2 literal @0x444300 */
 #define OMCID_IOC_GPE_SHORT_FWD_IPV4_MC_PORT_MODIFY 0x801c052eu
-/* FIO_GPE_LONG_FWD_IPV6_MC_PORT_MODIFY (abi751 nr 56, _IOW 36 B) — stock2 literal @0x4445a4, length 36 (`li v0,36` @0x4444bc) */
+/*@ FIO_GPE_LONG_FWD_IPV6_MC_PORT_MODIFY (abi751 nr 56, _IOW 36 B) — stock2 literal @0x4445a4, length 36 (`li v0,36` @0x4444bc) */
 #define OMCID_IOC_GPE_LONG_FWD_IPV6_MC_PORT_MODIFY  0x80240538u
 #define OMCID_SZ_SHORT_FWD_DELETE   32u
 #define OMCID_SZ_LONG_FWD_DELETE    48u
 #define OMCID_SZ_IPV4_MC_PORT_MOD   28u
 #define OMCID_SZ_IPV6_MC_PORT_MOD   36u
 
-/* gpe_ipv4_mc_port_modify (DATA: struct_offset --dump, 28 B: dir@0 bridge_index@4 port_map_index@8 port_add@0xc fid@0x10
+/*@ gpe_ipv4_mc_port_modify (DATA: struct_offset --dump, 28 B: dir@0 bridge_index@4 port_map_index@8 port_add@0xc fid@0x10
  * igmp@0x14 ip@0x18) */
 struct gpe_ipv4_mc_port_modify {
 	u32 dir;
@@ -237,7 +237,7 @@ struct gpe_ipv4_mc_port_modify {
 	u32 igmp;
 	u8  ip[4];
 };
-/* the 36-B IPv6 port modify (no DWARF struct on our side; our drv_onu_gpe.c gpe_long_fwd_ipv6_mc_port_modify reads
+/*@ the 36-B IPv6 port modify (no DWARF struct on our side; our drv_onu_gpe.c gpe_long_fwd_ipv6_mc_port_modify reads
  * b[0] (stock2 fills it with the table's 17th byte), bridge_index @4, port_map_index @8, fid @0xc, igmp @0x10, the
  * address @0x14) */
 struct gpe_ipv6_mc_port_modify {
@@ -249,53 +249,53 @@ struct gpe_ipv6_mc_port_modify {
 	u8  ip[16];
 };
 
-/* stock2 .rodata @0x490bb0..0x490c00: 16 x {IPv4 address, the `dir` byte flooding_modify passes (`lbu v0,0(s1)` @0x444474)}
+/*@ stock2 .rodata @0x490bb0..0x490c00: 16 x {IPv4 address, the `dir` byte flooding_modify passes (`lbu v0,0(s1)` @0x444474)}
  * (generated from stock2's file, never hand-typed) */
 static const u8 wk_ipv4[16][5] = {
-	{ 0xe0, 0x00, 0x00, 0x01, 0x01 },   /* @0x490bb0 */
-	{ 0xe0, 0x00, 0x00, 0x02, 0x02 },   /* @0x490bb5 */
-	{ 0xe0, 0x00, 0x00, 0x16, 0x01 },   /* @0x490bba */
-	{ 0xe0, 0x00, 0x00, 0x16, 0x02 },   /* @0x490bbf */
-	{ 0xe0, 0x00, 0x00, 0x04, 0x01 },   /* @0x490bc4 */
-	{ 0xe0, 0x00, 0x00, 0x04, 0x02 },   /* @0x490bc9 */
-	{ 0xe0, 0x00, 0x00, 0x05, 0x01 },   /* @0x490bce */
-	{ 0xe0, 0x00, 0x00, 0x05, 0x02 },   /* @0x490bd3 */
-	{ 0xe0, 0x00, 0x00, 0x06, 0x01 },   /* @0x490bd8 */
-	{ 0xe0, 0x00, 0x00, 0x06, 0x02 },   /* @0x490bdd */
-	{ 0xe0, 0x00, 0x00, 0x09, 0x01 },   /* @0x490be2 */
-	{ 0xe0, 0x00, 0x00, 0x09, 0x02 },   /* @0x490be7 */
-	{ 0xe0, 0x00, 0x00, 0x0d, 0x01 },   /* @0x490bec */
-	{ 0xe0, 0x00, 0x00, 0x0d, 0x02 },   /* @0x490bf1 */
-	{ 0xe0, 0x00, 0x01, 0x01, 0x01 },   /* @0x490bf6 */
-	{ 0xe0, 0x00, 0x01, 0x01, 0x02 },   /* @0x490bfb */
+	{ 0xe0, 0x00, 0x00, 0x01, 0x01 },   /*@ @0x490bb0 */
+	{ 0xe0, 0x00, 0x00, 0x02, 0x02 },   /*@ @0x490bb5 */
+	{ 0xe0, 0x00, 0x00, 0x16, 0x01 },   /*@ @0x490bba */
+	{ 0xe0, 0x00, 0x00, 0x16, 0x02 },   /*@ @0x490bbf */
+	{ 0xe0, 0x00, 0x00, 0x04, 0x01 },   /*@ @0x490bc4 */
+	{ 0xe0, 0x00, 0x00, 0x04, 0x02 },   /*@ @0x490bc9 */
+	{ 0xe0, 0x00, 0x00, 0x05, 0x01 },   /*@ @0x490bce */
+	{ 0xe0, 0x00, 0x00, 0x05, 0x02 },   /*@ @0x490bd3 */
+	{ 0xe0, 0x00, 0x00, 0x06, 0x01 },   /*@ @0x490bd8 */
+	{ 0xe0, 0x00, 0x00, 0x06, 0x02 },   /*@ @0x490bdd */
+	{ 0xe0, 0x00, 0x00, 0x09, 0x01 },   /*@ @0x490be2 */
+	{ 0xe0, 0x00, 0x00, 0x09, 0x02 },   /*@ @0x490be7 */
+	{ 0xe0, 0x00, 0x00, 0x0d, 0x01 },   /*@ @0x490bec */
+	{ 0xe0, 0x00, 0x00, 0x0d, 0x02 },   /*@ @0x490bf1 */
+	{ 0xe0, 0x00, 0x01, 0x01, 0x01 },   /*@ @0x490bf6 */
+	{ 0xe0, 0x00, 0x01, 0x01, 0x02 },   /*@ @0x490bfb */
 };
-/* stock2 .rodata @0x490ad8..0x490bb0: 12 x {IPv6 address, `dir` (`lbu v1,16(s1)` @0x444494), an unread byte} */
+/*@ stock2 .rodata @0x490ad8..0x490bb0: 12 x {IPv6 address, `dir` (`lbu v1,16(s1)` @0x444494), an unread byte} */
 static const u8 wk_ipv6[12][18] = {
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00 },   /* @0x490ad8 */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x02, 0x00 },   /* @0x490aea */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00 },   /* @0x490afc */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00 },   /* @0x490b0e */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00 },   /* @0x490b20 */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00 },   /* @0x490b32 */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00 },   /* @0x490b44 */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00 },   /* @0x490b56 */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x00 },   /* @0x490b68 */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x00 },   /* @0x490b7a */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x02, 0x00 },   /* @0x490b8c */
-	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x01, 0x00 },   /* @0x490b9e */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00 },   /*@ @0x490ad8 */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x02, 0x00 },   /*@ @0x490aea */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00 },   /*@ @0x490afc */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00 },   /*@ @0x490b0e */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00 },   /*@ @0x490b20 */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00 },   /*@ @0x490b32 */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00 },   /*@ @0x490b44 */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00 },   /*@ @0x490b56 */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x00 },   /*@ @0x490b68 */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x00 },   /*@ @0x490b7a */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x02, 0x00 },   /*@ @0x490b8c */
+	{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x01, 0x00 },   /*@ @0x490b9e */
 };
-/* the six MACs in stock2's call order (both functions): the loop over @0x490c0c..0x490c1e, then @0x490c20, @0x490c00,
+/*@ the six MACs in stock2's call order (both functions): the loop over @0x490c0c..0x490c1e, then @0x490c20, @0x490c00,
  * @0x490c06 (pool words @0x4447a0-0x4447a8 / @0x4445b4-0x4445bc) */
 static const u8 wk_mac[6][6] = {
-	{ 0x01, 0x80, 0xc2, 0x00, 0x00, 0x00 },   /* @0x490c0c */
-	{ 0x01, 0x80, 0xc2, 0x00, 0x00, 0x03 },   /* @0x490c12 */
-	{ 0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e },   /* @0x490c18 */
-	{ 0x03, 0x00, 0x00, 0x00, 0x00, 0x01 },   /* @0x490c20 */
-	{ 0x09, 0x00, 0x1b, 0xff, 0xff, 0xff },   /* @0x490c00 */
-	{ 0x09, 0x00, 0x4e, 0x00, 0x00, 0x02 },   /* @0x490c06 */
+	{ 0x01, 0x80, 0xc2, 0x00, 0x00, 0x00 },   /*@ @0x490c0c */
+	{ 0x01, 0x80, 0xc2, 0x00, 0x00, 0x03 },   /*@ @0x490c12 */
+	{ 0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e },   /*@ @0x490c18 */
+	{ 0x03, 0x00, 0x00, 0x00, 0x00, 0x01 },   /*@ @0x490c20 */
+	{ 0x09, 0x00, 0x1b, 0xff, 0xff, 0xff },   /*@ @0x490c00 */
+	{ 0x09, 0x00, 0x4e, 0x00, 0x00, 0x02 },   /*@ @0x490c06 */
 };
 
-/* stock2 @0x443f8c (MAC MC entry delete): an 84-B entry cleared (memset @0x443f9a), the short-fwd MAC row's key filled —
+/*@ stock2 @0x443f8c (MAC MC entry delete): an 84-B entry cleared (memset @0x443f9a), the short-fwd MAC row's key filled —
  * mac_address_low = mac[2..5] (sw entry+16 @0x443fca), mac_address_high = mac[0..1] (sh entry+22 @0x443faa),
  * bridge_index = bridge & 7 (sb entry+20 @0x443fde, key_code 0), entry byte 25 |= 0x20 (unused3 = 1, @0x444002), entry
  * byte 27 = 0x81 (`li 127; neg` @0x443fec: zero_port_map_indicator + bridge_port_index 1) — FIO_GPE_SHORT_FWD_DELETE,
@@ -310,7 +310,7 @@ static int wk_mac_delete(struct omci_ctx *ctx, u32 bridge_idx, const u8 mac[6])
 	return omci_api_issue(ctx, OMCID_IOC_GPE_SHORT_FWD_DELETE, &e, OMCID_SZ_SHORT_FWD_DELETE);
 }
 
-/* stock2 omci_api_bridge_init @0x4445c0, 0x444608-0x44475c (after the bridge row's table_write @0x444600, whose code it
+/*@ stock2 omci_api_bridge_init @0x4445c0, 0x444608-0x44475c (after the bridge row's table_write @0x444600, whose code it
  * returns): for each IPv4 address an 84-B entry cleared (memset @0x444614), ip_address = the 4 bytes (sw entry+16
  * @0x444638), entry byte 20 = (bridge & 7) | 0x40 (key_code 4 + bridge_index, sb @0x444644), byte 27 = 0x81 (sb
  * @0x44464c) -> FIO_GPE_SHORT_FWD_DELETE length 32; for each IPv6 address a 48-B entry cleared (@0x4446b4), instance =
@@ -337,7 +337,7 @@ static void wk_entries_delete(struct omci_ctx *ctx, u32 bridge_idx)
 		(void)wk_mac_delete(ctx, bridge_idx & 0xffu, wk_mac[i]);
 }
 
-/* stock2 @0x444278 (IPv4 MC port-map modify): {dir (arg 6), bridge (zeb), port_map_index = slot (zeb), port_add (zeb),
+/*@ stock2 @0x444278 (IPv4 MC port-map modify): {dir (arg 6), bridge (zeb), port_map_index = slot (zeb), port_add (zeb),
  * fid 0 (`li a0,0; sw a0,48(sp)`), igmp (arg 5), ip[4] (memcpy 4 B @0x4442a0)} -> FIO_GPE_SHORT_FWD_IPV4_MC_PORT_MODIFY,
  * length 28 (`li v0,28` @0x4442a6); returns dev_ctl's code. */
 static int wk_ipv4_port_modify(struct omci_ctx *ctx, u32 bridge_idx, u32 slot, u32 port_add, u32 igmp, u32 dir,
@@ -355,7 +355,7 @@ static int wk_ipv4_port_modify(struct omci_ctx *ctx, u32 bridge_idx, u32 slot, u
 	return omci_api_issue(ctx, OMCID_IOC_GPE_SHORT_FWD_IPV4_MC_PORT_MODIFY, &m, OMCID_SZ_IPV4_MC_PORT_MOD);
 }
 
-/* stock2 omci_api_bridge_flooding_modify @0x444314, 0x44445e-0x444572 (after the bridge row's table_write @0x444456,
+/*@ stock2 omci_api_bridge_flooding_modify @0x444314, 0x44445e-0x444572 (after the bridge row's table_write @0x444456,
  * whose code it returns): for the slot it just enabled, the 16 IPv4 entries through @0x444278 (bridge zeb, slot,
  * port_add 1, igmp 0, dir = the table's 5th byte), the 12 IPv6 entries inline ({dir = byte 16, bridge, slot, fid 0,
  * igmp 0, address} -> FIO_GPE_LONG_FWD_IPV6_MC_PORT_MODIFY length 36, @0x444492-0x4444c4), then the six MACs through
@@ -380,7 +380,7 @@ static void wk_entries_add(struct omci_ctx *ctx, u32 bridge_idx, u32 slot)
 }
 
 /* ============================================================================= bridge table (PE 76) helpers == */
-/* CORRECTED vs 4.5.0 (stock2 omci_api_bridge_init @0x4445c0): a third argument — the bridge pinned for ME 45 instance
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_bridge_init @0x4445c0): a third argument — the bridge pinned for ME 45 instance
  * 0x8000 (`internal`) gets egress_bridge_port_index<i> = i (0x4445e6-0x4445f8: `bnez v0` skips the `li a2,127`);
  * every other bridge 127 (4.5.0 l.307-323). flooding_bridge_port_enable = 0 (sh @0x4445e0). The table_write result is
  * returned. */
@@ -393,14 +393,14 @@ static int bridge_init(struct omci_ctx *ctx, u32 bridge_idx, bool internal)
 	gte_set(&e, BR_FLOODING_EN, 0);
 	for (u32 i = 0; i < OMCID_BRIDGE_FLOOD_SLOTS; i++)
 		gte_bridge_egress_set(&e, i, internal ? i : 127u);
-	/* the egress loop's setter is stock2's @0x443e18 (`jal 0x443e19` @0x4445f2) = gte_bridge_egress_set */
+	/*@ the egress loop's setter is stock2's @0x443e18 (`jal 0x443e19` @0x4445f2) = gte_bridge_egress_set */
 	ret = omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE, &e);
 	/* stock2 0x444608-0x44475c: this bridge's well-known multicast entries deleted (4.5.0 deleted 3 IPv4 only) */
 	wk_entries_delete(ctx, bridge_idx);
 	return ret;
 }
 
-/* CONFIRMED (stock2 omci_api_bridge_get @0x4447ac; 4.5.0 l.336-371): the 16 egress bridge-port indexes, bit 7 set on
+/*@ CONFIRMED (stock2 omci_api_bridge_get @0x4447ac; 4.5.0 l.336-371): the 16 egress bridge-port indexes, bit 7 set on
  * each slot whose flooding enable is on. */
 static int bridge_get(struct omci_ctx *ctx, u32 bridge_idx, u8 port[OMCID_BRIDGE_FLOOD_SLOTS])
 {
@@ -417,7 +417,7 @@ static int bridge_get(struct omci_ctx *ctx, u32 bridge_idx, u8 port[OMCID_BRIDGE
 	return OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 omci_api_bridge_flooding_modify @0x444314; 4.5.0 l.161-293): a UNI port may take only its own slot
+/*@ CONFIRMED (stock2 omci_api_bridge_flooding_modify @0x444314; 4.5.0 l.161-293): a UNI port may take only its own slot
  * (lan_port, < 4); any other port the first free slot of 4..15. Already listed -> 0; no free slot -> -1; else set
  * the slot's index + flooding enable bit and write. */
 static int bridge_flooding_modify(struct omci_ctx *ctx, bool is_uni, u8 lan_port, u32 bridge_idx, u32 bp_idx)
@@ -434,7 +434,7 @@ static int bridge_flooding_modify(struct omci_ctx *ctx, bool is_uni, u8 lan_port
 	en = gte_get(&e, BR_FLOODING_EN);
 	for (u32 i = s; i <= last; i++) {
 		if (en & (1u << i)) {
-			if (gte_bridge_egress_get(&e, i) == bp_idx)   /* stock2 @0x443d90 (`jal 0x443d91` @0x4443a6) */
+			if (gte_bridge_egress_get(&e, i) == bp_idx)   /*@ stock2 @0x443d90 (`jal 0x443d91` @0x4443a6) */
 				return OMCI_API_SUCCESS;
 			continue;
 		}
@@ -443,7 +443,7 @@ static int bridge_flooding_modify(struct omci_ctx *ctx, bool is_uni, u8 lan_port
 	}
 	if (empty < 0)
 		return OMCI_API_ERROR;
-	gte_bridge_egress_set(&e, (u32)empty, bp_idx & 0xffu);   /* stock2 @0x443e18 (`jal 0x443e19` @0x44440a) */
+	gte_bridge_egress_set(&e, (u32)empty, bp_idx & 0xffu);   /*@ stock2 @0x443e18 (`jal 0x443e19` @0x44440a) */
 	gte_set(&e, BR_FLOODING_EN, en | (1u << empty));
 	ret = omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE, &e);
 	/* stock2 0x44445e-0x444572: the well-known multicast entries added for this slot, whatever the write returned */
@@ -451,7 +451,7 @@ static int bridge_flooding_modify(struct omci_ctx *ctx, bool is_uni, u8 lan_port
 	return ret;
 }
 
-/* OMCID-FIX(a non-router port binds nothing) — W1334 part K2: LAN `lan`'s own flooding slot (slot index = the LAN number, the
+/*@ OMCID-FIX(a non-router port binds nothing) — W1334 part K2: LAN `lan`'s own flooding slot (slot index = the LAN number, the
  * UNI slot flooding_modify gives a UNI port) is cleared in every bridge but `bridge_idx` (egress index 127, its flooding enable
  * off: as bridge_init leaves a slot). Called by the LAN owner's bind (bp_uni_core), so the LAN floods from the router's bridge
  * alone — stock2 binds every UNI-like port (its slot in its own bridge, @0x444314), and a port that held the LAN before the
@@ -482,7 +482,7 @@ static int bp_read(struct omci_ctx *ctx, u32 bp_idx, struct gpe_table_entry *e)
 		? OMCI_API_ERROR : OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 omci_api_bridge_port_add @0x445504; 4.5.0 l.846-869): a fresh row — data cleared, valid = 1
+/*@ CONFIRMED (stock2 omci_api_bridge_port_add @0x445504; 4.5.0 l.846-869): a fresh row — data cleared, valid = 1
  * (sb 0x80 @0x44555e), bridge_index (sb @0x44556a), forwarding_method 0 — written, never read first.
  * OMCID-FIX(bridge port row keeps other programming): `keep` (NULL = none) = the row as it was when the port exists (valid).
  * The fresh row is that row with every field THE ME 47 UPDATE WRITES cleared (bp_update_owned: the update below rewrites
@@ -526,7 +526,7 @@ static int bridge_port_add(struct omci_ctx *ctx, u32 bp_idx, u32 bridge_idx, con
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e) != 0 ? OMCI_API_ERROR : OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 omci_api_bridge_port_delete @0x445594; 4.5.0 l.871-890): the row written all-zero. */
+/*@ CONFIRMED (stock2 omci_api_bridge_port_delete @0x445594; 4.5.0 l.871-890): the row written all-zero. */
 static int bridge_port_delete(struct omci_ctx *ctx, u32 bp_idx)
 {
 	struct gpe_table_entry e;
@@ -536,7 +536,7 @@ static int bridge_port_delete(struct omci_ctx *ctx, u32 bp_idx)
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e) != 0 ? OMCI_API_ERROR : OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 @0x444964; 4.5.0 l.440-483): LEARNING_LIMITATION row: limit = learning ? (depth ?: 0x3ff) : 0x3ff
+/*@ CONFIRMED (stock2 @0x444964; 4.5.0 l.440-483): LEARNING_LIMITATION row: limit = learning ? (depth ?: 0x3ff) : 0x3ff
  * (sh @0x444998/0x4449a2), written; then the bridge-port row's learning_enable = learning_ind (byte 63 bit 0). */
 static int bp_learning_limitation_modify(struct omci_ctx *ctx, u32 bp_idx, u8 learning_ind, u8 depth)
 {
@@ -553,7 +553,7 @@ static int bp_learning_limitation_modify(struct omci_ctx *ctx, u32 bp_idx, u8 le
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e);
 }
 
-/* CONFIRMED (stock2 @0x444a68; 4.5.0 l.486-507): local_switching_enable = port_bridging_ind & 1 (byte 62 bit 0). */
+/*@ CONFIRMED (stock2 @0x444a68; 4.5.0 l.486-507): local_switching_enable = port_bridging_ind & 1 (byte 62 bit 0). */
 static int bp_local_switching_modify(struct omci_ctx *ctx, u32 bp_idx, u8 port_bridging_ind)
 {
 	struct gpe_table_entry e;
@@ -563,7 +563,7 @@ static int bp_local_switching_modify(struct omci_ctx *ctx, u32 bp_idx, u8 port_b
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e);
 }
 
-/* CONFIRMED (stock2 @0x444b28; 4.5.0 l.510-531): uuc_flood_disable = (unknown_mac_discard != 0) (byte 63 bit 3). */
+/*@ CONFIRMED (stock2 @0x444b28; 4.5.0 l.510-531): uuc_flood_disable = (unknown_mac_discard != 0) (byte 63 bit 3). */
 static int bp_uuc_mac_flood_modify(struct omci_ctx *ctx, u32 bp_idx, u8 unknown_mac_discard)
 {
 	struct gpe_table_entry e;
@@ -573,7 +573,7 @@ static int bp_uuc_mac_flood_modify(struct omci_ctx *ctx, u32 bp_idx, u8 unknown_
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x444b78 — the 7.5.1 form MrLenin's tree carries): two flags, umc_flood_disable
+/*@ CORRECTED vs 4.5.0 (stock2 @0x444b78 — the 7.5.1 form MrLenin's tree carries): two flags, umc_flood_disable
  * (byte 63 bit 4) = flag1 != 0 and umc_flood_disable_ipv6 (byte 62 bit 2) = flag2 != 0. */
 static int bp_umc_mac_flood_modify(struct omci_ctx *ctx, u32 bp_idx, u8 flag1, u8 flag2)
 {
@@ -585,7 +585,7 @@ static int bp_umc_mac_flood_modify(struct omci_ctx *ctx, u32 bp_idx, u8 flag1, u
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e);
 }
 
-/* CONFIRMED (stock2 @0x444bec; 4.5.0 l.561-586): tp_type (byte 50 bits 0-1) + tp_pointer (byte 51). */
+/*@ CONFIRMED (stock2 @0x444bec; 4.5.0 l.561-586): tp_type (byte 50 bits 0-1) + tp_pointer (byte 51). */
 static int bp_tp_modify(struct omci_ctx *ctx, u32 bp_idx, u32 tp_type, u32 tp_pointer)
 {
 	struct gpe_table_entry e;
@@ -596,7 +596,7 @@ static int bp_tp_modify(struct omci_ctx *ctx, u32 bp_idx, u32 tp_type, u32 tp_po
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e);
 }
 
-/* CONFIRMED (stock2 @0x44480c; 4.5.0 l.374-395): ingress_color_marking (byte 60 bits 1-3). */
+/*@ CONFIRMED (stock2 @0x44480c; 4.5.0 l.374-395): ingress_color_marking (byte 60 bits 1-3). */
 static int bp_ingress_color_marking_modify(struct omci_ctx *ctx, u32 bp_idx, u8 color_marking)
 {
 	struct gpe_table_entry e;
@@ -606,7 +606,7 @@ static int bp_ingress_color_marking_modify(struct omci_ctx *ctx, u32 bp_idx, u8 
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x444d18 ingress / @0x444dc0 egress): meter_id_<dir> = idx (halfword @56 / @54,
+/*@ CORRECTED vs 4.5.0 (stock2 @0x444d18 ingress / @0x444dc0 egress): meter_id_<dir> = idx (halfword @56 / @54,
  * `(h & 0x7f) | idx << 7`) and meter_<dir>_enable = enable (byte 63 bit 5 / byte 62 bit 1). ⚠ 4.5.0 l.637-638 / 662-663
  * assigned `enable` to meter_id_<dir> a second time and never set the enable bit — a 4.5.0 bug 7.5.1 fixed; ours is
  * 7.5.1's. */
@@ -625,7 +625,7 @@ static int bp_meter_set(struct omci_ctx *ctx, u32 bp_idx, bool ingress, u8 idx, 
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_bridge_port_meter_delete @0x445f58 — 7.5.1 takes no td pointer): disable the
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_bridge_port_meter_delete @0x445f58 — 7.5.1 takes no td pointer): disable the
  * port's meter in the row (meter_set(0, 0)), then look up the port's meter map; a miss returns that error. */
 static int bp_meter_delete(struct omci_ctx *ctx, u32 bp_idx, u16 me_id, bool ingress)
 {
@@ -637,7 +637,7 @@ static int bp_meter_delete(struct omci_ctx *ctx, u32 bp_idx, u16 me_id, bool ing
 	rc = omci_map_index_get(ctx, t, me_id, &meter);
 	if (rc != OMCI_API_SUCCESS)
 		return rc;
-	/* the meter release (QoS group, stock2 0x445f9c-0x445fb8): meter_detach @0x441eec (every TD drops this meter index),
+	/*@ the meter release (QoS group, stock2 0x445f9c-0x445fb8): meter_detach @0x441eec (every TD drops this meter index),
 	 * FIO_GPE_METER_DELETE @0x445ad8 (both on the index's low byte, as stock), id_remove; 0 whatever id_remove says. */
 	(void)omci_api_traffic_descriptor_meter_detach(ctx, (u8)meter);
 	(void)omci_api_meter_delete(ctx, (u8)meter);
@@ -645,7 +645,7 @@ static int bp_meter_delete(struct omci_ctx *ctx, u32 bp_idx, u16 me_id, bool ing
 	return OMCI_API_SUCCESS;
 }
 
-/* stock2 omci_api_bridge_port_meter_add @0x445fc0: the traffic-descriptor pointer is looked up in the TD map; a miss
+/*@ stock2 omci_api_bridge_port_meter_add @0x445fc0: the traffic-descriptor pointer is looked up in the TD map; a miss
  * (any null / unknown pointer) runs meter_delete and returns the miss. A hit (QoS group, stock2 0x44600c-0x4460f6):
  * td_get, the port's meter map (create + map on a miss) and meter_attach (omci_api_bridge_port_meter_attach), then the
  * row's meter_id = meter & 0xff + enable 1 (@0x4460d6 ingress / @0x4460ee egress; failure returned), then meter_set with
@@ -672,7 +672,7 @@ static int bp_meter_add(struct omci_ctx *ctx, u32 bp_idx, u16 me_id, u16 td_ptr,
 }
 
 /* ========================================================================== GEM-port table (COP) helpers ===== */
-/* CONFIRMED (stock2 omci_api_gem_port_interworking_modify @0x445160; 4.5.0 l.711-808): DS_GEM_PORT row (COP 25):
+/*@ CONFIRMED (stock2 omci_api_gem_port_interworking_modify @0x445160; 4.5.0 l.711-808): DS_GEM_PORT row (COP 25):
  * interworking option 1/5/6 only (else -1); interworking_option + gem_port_type; option 1: bridge_port_index0 =
  * port, max_bridge_index 0; option 5: lan_port_index = port; option 6: append port to bridge_port_index0..7 unless
  * listed (a not-yet-valid row restarts the list); valid = 1; write; 0 / -1.
@@ -714,7 +714,7 @@ static int gem_port_interworking_modify(struct omci_ctx *ctx, u32 gpix, u32 iwo,
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_DS_GEM_PORT, &e) == 0 ? OMCI_API_SUCCESS : OMCI_API_ERROR;
 }
 
-/* CONFIRMED (stock2 @0x4457b4; 4.5.0 l.1035-1050): the US_GEM_PORT row's valid bit (byte 52 bit 7). */
+/*@ CONFIRMED (stock2 @0x4457b4; 4.5.0 l.1035-1050): the US_GEM_PORT row's valid bit (byte 52 bit 7). */
 static int gem_port_us_info_get(struct omci_ctx *ctx, u32 gpix, u8 *valid)
 {
 	struct gpe_table_entry e;
@@ -724,7 +724,7 @@ static int gem_port_us_info_get(struct omci_ctx *ctx, u32 gpix, u8 *valid)
 	return OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 @0x445944; 4.5.0 l.1118-1137): DS_GEM_PORT ingress_color_marking (byte 56 bits 2-4). */
+/*@ CONFIRMED (stock2 @0x445944; 4.5.0 l.1118-1137): DS_GEM_PORT ingress_color_marking (byte 56 bits 2-4). */
 static int gem_port_ds_ingress_color_marking_modify(struct omci_ctx *ctx, u32 gpix, u8 cm)
 {
 	struct gpe_table_entry e;
@@ -734,7 +734,7 @@ static int gem_port_ds_ingress_color_marking_modify(struct omci_ctx *ctx, u32 gp
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_DS_GEM_PORT, &e);
 }
 
-/* CONFIRMED (stock2 @0x445a14; 4.5.0 l.1164-1183): US_GEM_PORT queue_marking_mode (halfword 48 bits 6-8). */
+/*@ CONFIRMED (stock2 @0x445a14; 4.5.0 l.1164-1183): US_GEM_PORT queue_marking_mode (halfword 48 bits 6-8). */
 static int gem_port_us_queue_marking_mode_modify(struct omci_ctx *ctx, u32 gpix, u8 mode)
 {
 	struct gpe_table_entry e;
@@ -744,7 +744,7 @@ static int gem_port_us_queue_marking_mode_modify(struct omci_ctx *ctx, u32 gpix,
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_US_GEM_PORT, &e);
 }
 
-/* CONFIRMED (stock2 omci_api_priority_queue_drop_precedence_color_marking_get @0x43ff0c): lan < 4, direction 1 = US
+/*@ CONFIRMED (stock2 omci_api_priority_queue_drop_precedence_color_marking_get @0x43ff0c): lan < 4, direction 1 = US
  * (ctx+15040), 2 = DS (ctx+15044); anything else -3. */
 static int color_marking_get(struct omci_ctx *ctx, u8 dir, u8 lan, u8 *cm)
 {
@@ -760,7 +760,7 @@ static int color_marking_get(struct omci_ctx *ctx, u8 dir, u8 lan, u8 *cm)
 }
 
 /* =================================================================================== per-bridge data (ctx) == */
-/* CONFIRMED (stock2 mac_bridge_data_set @0x43da20; 4.5.0 _intern.c l.40-89): bridge < 8; the four values + valid
+/*@ CONFIRMED (stock2 mac_bridge_data_set @0x43da20; 4.5.0 _intern.c l.40-89): bridge < 8; the four values + valid
  * stored (ctx+5264 + idx*6); then every flooding port of the bridge gets learning-limit / local-switching / uuc
  * flood re-applied. Returns the bridge_get result. */
 static int mac_bridge_data_set(struct omci_ctx *ctx, u32 bridge_idx, u8 learning_ind, u8 port_bridging_ind,
@@ -790,7 +790,7 @@ static int mac_bridge_data_set(struct omci_ctx *ctx, u32 bridge_idx, u8 learning
 	return OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 @0x43db40 / clear @0x43dbf4 / direction_set @0x43dc60 / direction_get @0x43dc78). The direction
+/*@ CONFIRMED (stock2 @0x43db40 / clear @0x43dbf4 / direction_set @0x43dc60 / direction_get @0x43dc78). The direction
  * pair has no bound in stock (the index always comes from the 0..7 bridge map); ours bounds it anyway — the array is
  * ours and no valid input reaches the bound. */
 static int mac_bridge_data_get(struct omci_ctx *ctx, u32 bridge_idx, u8 *learning_ind, u8 *port_bridging_ind,
@@ -822,13 +822,13 @@ static void mac_bridge_direction_set(struct omci_ctx *ctx, u32 bridge_idx, u8 di
 		ctx->api.bridge[bridge_idx].direction |= dir;
 }
 
-/* the same, for the GEM interworking TP's api (omcid_api_gem.c, stock2 @0x43b2f2) */
+/*@ the same, for the GEM interworking TP's api (omcid_api_gem.c, stock2 @0x43b2f2) */
 void omci_api_mac_bridge_direction_set(struct omci_ctx *ctx, u32 bridge_idx, u8 dir)
 {
 	mac_bridge_direction_set(ctx, bridge_idx, dir);
 }
 
-/* stock2 bridge_idx_get (inlined copies @0x43c3f0 / @0x43d5f0): a map miss is -1 (logged "can't find %d id"). */
+/*@ stock2 bridge_idx_get (inlined copies @0x43c3f0 / @0x43d5f0): a map miss is -1 (logged "can't find %d id"). */
 static int bridge_idx_get(struct omci_ctx *ctx, u16 bridge_me_id, u32 *bridge_idx)
 {
 	return omci_map_index_get(ctx, OMCI_MAP_MACBRIDGE, bridge_me_id, bridge_idx) == OMCI_API_SUCCESS
@@ -836,7 +836,7 @@ static int bridge_idx_get(struct omci_ctx *ctx, u16 bridge_me_id, u32 *bridge_id
 }
 
 /* ================================================================ MAC bridge service profile (45) — api ====== */
-/* stock2 omci_api_mac_bridge_service_profile_init @0x43d838 (no __FUNCTION__ string: located as the only function
+/*@ stock2 omci_api_mac_bridge_service_profile_init @0x43d838 (no __FUNCTION__ string: located as the only function
  * referencing "MAPPER_MACBRIDGE_MEID_TO_IDX: map failed" @0x48dbdc, litpool 0x43d8c0, and called from ME 45's me_init
  * @0x41b79a). CORRECTED vs 4.5.0 (l.22-36): instance 0x8000 is pinned to bridge 7 by explicit_map (0x43d840-0x43d85c)
  * and initialised as the `internal` bridge; any other id takes the lowest free bridge (id_map). Then bridge_init; its
@@ -860,7 +860,7 @@ int omci_api_mac_bridge_service_profile_init(struct omci_ctx *ctx, u16 me_id)
 	return OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 @0x43d8c4, string 0x48dcb4; 4.5.0 l.39-76): arg order (me_id, learning_ind, port_bridging_ind,
+/*@ CONFIRMED (stock2 @0x43d8c4, string 0x48dcb4; 4.5.0 l.39-76): arg order (me_id, learning_ind, port_bridging_ind,
  * unknown_mac_discard, mac_learning_depth, mac_aging_time) = the stack/register order at 0x43d8c4-0x43d8e0; bridge
  * map miss -1; mac_bridge_data_set; then FIO_GPE_AGING_TIME_SET (0x8004051b, litpool 0x43d98c) with aging_time =
  * mac_aging_time ?: 300 (`li v0,255; addiu v0,45` @0x43d954), 4 B; its result returned. */
@@ -880,7 +880,7 @@ int omci_api_mac_bridge_service_profile_update(struct omci_ctx *ctx, u16 me_id, 
 	return omci_api_issue(ctx, OMCID_IOC_GPE_AGING_TIME_SET, &aging, (u32)sizeof aging);
 }
 
-/* CONFIRMED (stock2 @0x43d990, string 0x48dc88; 4.5.0 l.78-106): bridge map miss -1; clear the bridge data; drop the
+/*@ CONFIRMED (stock2 @0x43d990, string 0x48dc88; 4.5.0 l.78-106): bridge map miss -1; clear the bridge data; drop the
  * map. No ioctl (the bridge row is left as programmed — stock does the same). */
 int omci_api_mac_bridge_service_profile_destroy(struct omci_ctx *ctx, u16 me_id)
 {
@@ -894,7 +894,7 @@ int omci_api_mac_bridge_service_profile_destroy(struct omci_ctx *ctx, u16 me_id)
 	return omci_map_id_remove(ctx, OMCI_MAP_MACBRIDGE, me_id);
 }
 
-/* stock2 omci_api_refresh_mbp_mac_learning_depth @0x43d650 (7.5.1 ONLY — absent from 4.5.0; strings 0x48db30/0x48db70).
+/*@ stock2 omci_api_refresh_mbp_mac_learning_depth @0x43d650 (7.5.1 ONLY — absent from 4.5.0; strings 0x48db30/0x48db70).
  * Run by ME 45's me_update when learning_ind == 1, after the update: for each listed port of the bridge whose OWN
  * mac_learning_depth is non-zero and whose bridge-port index is mapped, re-apply learning_limitation_modify with the
  * port's depth; learning = the GEM port's US valid bit for a GEM-IWTP port (tp_type 5; gp_valid starts 1 and is kept
@@ -932,7 +932,7 @@ int omci_api_refresh_mbp_mac_learning_depth(struct omci_ctx *ctx, const struct o
 }
 
 /* ================================================================== MAC bridge configuration data (46) ===== */
-/* CONFIRMED (stock2 omci_api_bridge_port_count_get @0x445430, called by ME 46's attribute-5 get hook @0x419560;
+/*@ CONFIRMED (stock2 omci_api_bridge_port_count_get @0x445430, called by ME 46's attribute-5 get hook @0x419560;
  * 4.5.0 l.816-844): bridge map miss -1; else read all 128 bridge-port rows and count the valid ones of this bridge. */
 int omci_api_bridge_port_count_get(struct omci_ctx *ctx, u16 bridge_me_id, u8 *count)
 {
@@ -953,7 +953,7 @@ int omci_api_bridge_port_count_get(struct omci_ctx *ctx, u16 bridge_me_id, u8 *c
 }
 
 /* ========================================================= MAC bridge port configuration data (47) — api ==== */
-/* stock2 @0x43c270 (7.5.1): index_get(MACBRIDGEPORT); a NOT_FOUND maps — instance 0x081F explicitly to bridge port 31
+/*@ stock2 @0x43c270 (7.5.1): index_get(MACBRIDGEPORT); a NOT_FOUND maps — instance 0x081F explicitly to bridge port 31
  * (`cmpi s0,2079` @0x43c28e, explicit_map @0x43c2a0), any other id the lowest free port (id_map); any other error is
  * returned. 4.5.0 l.281-295 had no reserved instance. */
 static int bp_idx_get_or_map(struct omci_ctx *ctx, u16 me_id, u32 *bp_idx)
@@ -968,13 +968,13 @@ static int bp_idx_get_or_map(struct omci_ctx *ctx, u16 me_id, u32 *bp_idx)
 	return omci_map_id_map(ctx, OMCI_MAP_MACBRIDGEPORT, me_id, bp_idx);
 }
 
-/* the UNI-like port core (UNI group, DATA: stock2 @0x43c2b8; args bridge index, bridge-port index, LAN index, LAN-port base
+/*@ the UNI-like port core (UNI group, DATA: stock2 @0x43c2b8; args bridge index, bridge-port index, LAN index, LAN-port base
  * queue): when the bridge's direction is 3 the LAN-port row is bound to the bridge port (interworking: base queue, option 0,
  * index = port, @0x446234); the bridge port's TP = (type 0, pointer = the LAN index) (@0x444bec); the port takes the LAN's
  * own flooding slot (@0x444314, UNI); the US / DS drop-precedence colour markings of that LAN (@0x43ff0c; either failing ->
  * -1, before any further write); the LAN-port row's queue marking = the DS colour (@0x446110); the bridge port's ingress
  * colour = the US colour (@0x44480c). 0. The writes before the colour lookups ignore their results, as stock. */
-/* TASKS #672 R1 (W970 §1.1, W973) — OMCID-FIX(lan owner): the LAN port's own row (its ONE upstream bridge port and its queue
+/*@ TASKS #672 R1 (W970 §1.1, W973) — OMCID-FIX(lan owner): the LAN port's own row (its ONE upstream bridge port and its queue
  * marking) is written only for the bridge port the placement names the LAN owner — the port whose TP is the router point P
  * (omcid_place_lan_owner). stock2 writes it for every UNI-like port, so the LAST port written owns the LAN: on a line whose OLT
  * puts a port on another UNI as well (anime4000: a UNI-1 bridge beside the VEIP bridge, both on LAN 0), any later write to the
@@ -992,7 +992,7 @@ static int bp_idx_get_or_map(struct omci_ctx *ctx, u16 me_id, u32 *bp_idx)
 static int bp_uni_core(struct omci_ctx *ctx, u32 bridge_idx, u32 bp, u32 lan, u32 base_queue, u16 bp_me_id)
 {
 	u8 cm_us = 0, cm_ds = 0;
-	/* mac_bridge_direction_get @0x43dc78 has no bound; ours has one — unreachable (the index comes from the 0..7 map) */
+	/*@ mac_bridge_direction_get @0x43dc78 has no bound; ours has one — unreachable (the index comes from the 0..7 map) */
 	u8 dir = bridge_idx < OMCID_GPE_MAX_BRIDGES ? ctx->api.bridge[bridge_idx].direction : 0;
 	bool owner = omcid_place_lan_owner(ctx, bp_me_id);
 	if (dir == 3 && owner)
@@ -1009,13 +1009,13 @@ static int bp_uni_core(struct omci_ctx *ctx, u32 bridge_idx, u32 bp, u32 lan, u3
 		return OMCI_API_ERROR;   /* "DS Color Marking get failed ..." (0x48d388) */
 	if (owner) {
 		(void)omci_api_lan_port_queue_marking_modify(ctx, (u16)lan, cm_ds);
-		omcid_place_lan_bound(ctx, bp_me_id);   /* TASKS #696: the compile re-runs the port it names when another holds the LAN */
+		omcid_place_lan_bound(ctx, bp_me_id);   /* the compile re-runs the port it names when another holds the LAN */ /*@ TASKS #696 */
 	}
 	(void)bp_ingress_color_marking_modify(ctx, bp, cm_us);
 	return OMCI_API_SUCCESS;
 }
 
-/* tp_type 1 (UNI group, DATA: stock2 omci_api_mac_bridge_port_config_data_uni @0x43c674): the PPTP-Ethernet-UNI map (27) for
+/*@ tp_type 1 (UNI group, DATA: stock2 omci_api_mac_bridge_port_config_data_uni @0x43c674): the PPTP-Ethernet-UNI map (27) for
  * the TP pointer, the bridge index, the bridge-port index (map or create), each miss returned in that order; then the core
  * with base queue (lan + 16) * 8 = 0x80 + 8 * lan (@0x43c6b0-0x43c6b4); the core's result returned. */
 int omci_api_mac_bridge_port_config_data_uni(struct omci_ctx *ctx, u16 bridge_me_id, u16 bp_me_id, u16 tp_ptr)
@@ -1033,7 +1033,7 @@ int omci_api_mac_bridge_port_config_data_uni(struct omci_ctx *ctx, u16 bridge_me
 	return bp_uni_core(ctx, bridge_idx, bp, lan, (lan + 16u) << 3, bp_me_id);
 }
 
-/* tp_type 7 = PPTP xDSL UNI part 1 (UNI group, DATA: stock2 @0x43c6c8 — the same as tp 1 through map 31 "PPTP xDSL UNI ->
+/*@ tp_type 7 = PPTP xDSL UNI part 1 (UNI group, DATA: stock2 @0x43c6c8 — the same as tp 1 through map 31 "PPTP xDSL UNI ->
  * IDX"). ⚠ group 2's "tp 7 IPv6 host" label is REFUTED: G.988's TP type 7 is xDSL, and stock2's map name says so. No class
  * 98 exists in stock2's 7.5.1 model (DATA: model class list), so nothing fills map 31: always a miss before any write. */
 int omci_api_mac_bridge_port_config_data_xdsl(struct omci_ctx *ctx, u16 bridge_me_id, u16 bp_me_id, u16 tp_ptr)
@@ -1051,7 +1051,7 @@ int omci_api_mac_bridge_port_config_data_xdsl(struct omci_ctx *ctx, u16 bridge_m
 	return bp_uni_core(ctx, bridge_idx, bp, lan, (lan + 16u) << 3, bp_me_id);
 }
 
-/* tp_type 11 = VEIP (UNI group, DATA: stock2 @0x43c71c): bridge index, bridge-port index (map or CREATE) and only then the
+/*@ tp_type 11 = VEIP (UNI group, DATA: stock2 @0x43c71c): bridge index, bridge-port index (map or CREATE) and only then the
  * VEIP map (30) — so a VEIP miss leaves a freshly mapped bridge-port index behind, as stock; then the core like a UNI with
  * the VEIP's LAN index. 7.5.1 returns the VEIP-map result (`move v0,s0` @0x43c76e), not the core's. 4.5.0 only did the
  * non-UNI flooding here — CORRECTED. */
@@ -1071,7 +1071,7 @@ int omci_api_mac_bridge_port_config_data_veip(struct omci_ctx *ctx, u16 bridge_m
 	return rc;
 }
 
-/* tp_type 4 = IP host config data (UNI group, DATA: stock2 @0x43c774; W779 §1.3 re-derived — its "resolve GEM/CTP" call
+/*@ tp_type 4 = IP host config data (UNI group, DATA: stock2 @0x43c774; W779 §1.3 re-derived — its "resolve GEM/CTP" call
  * @0x43c7c6 is mac_bridge_direction_get @0x43dc78, REFUTED): bridge index, bridge-port index (map or create), each miss
  * returned; the bridge port's TP = (type 0, pointer 4 = LAN port 4, the CPU / "host" port) (@0x43c7a4); non-UNI flooding
  * (@0x43c7b6); then, only when the bridge's direction is 3: LAN port 4 bound to this bridge port with base queue 160 (0xa0)
@@ -1095,7 +1095,7 @@ int omci_api_mac_bridge_port_config_data_ip_host(struct omci_ctx *ctx, u16 bridg
 	return OMCI_API_SUCCESS;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_mac_bridge_port_config_data_pmapper @0x43c450, strings 0x48d3bc/0x48d3f0; 4.5.0
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_mac_bridge_port_config_data_pmapper @0x43c450, strings 0x48d3bc/0x48d3f0; 4.5.0
  * l.25-125): bridge-port map, p-mapper map ("is not valid (yet), please fix the OLT software" on a miss), bridge map —
  * each miss returns. The first mapped Ethernet UNI 0..3 gives the colour markings (none mapped -> that miss is
  * returned, before any table write). Then tp_modify(2, pmapper_idx); flooding (non-UNI); for each valid gpix of the
@@ -1130,7 +1130,7 @@ int omci_api_mac_bridge_port_config_data_pmapper(struct omci_ctx *ctx, u16 bridg
 		return OMCI_API_ERROR;
 	(void)bp_tp_modify(ctx, bp, 2, pm);
 	(void)bridge_flooding_modify(ctx, false, 0xff, bridge_idx, bp);
-	/* omci_api_pmapper_get @0x446a20 with only the gpix list wanted */
+	/*@ omci_api_pmapper_get @0x446a20 with only the gpix list wanted */
 	if (omci_api_table_read(ctx, OMCID_GPE_TBL_PMAPPER, pm, OMCID_GPE_SZ_PMAPPER, &e) == 0 &&
 	    gte_get(&e, PM_VALID)) {
 		for (u32 i = 0; i < 8; i++)
@@ -1147,7 +1147,7 @@ int omci_api_mac_bridge_port_config_data_pmapper(struct omci_ctx *ctx, u16 bridg
 	return OMCI_API_SUCCESS;
 }
 
-/* stock2 omci_api_mac_bridge_port_config_data_update @0x43c804 (string 0x48d698; DBG format 0x48d4bc names the 7.5.1
+/*@ stock2 omci_api_mac_bridge_port_config_data_update @0x43c804 (string 0x48d698; DBG format 0x48d4bc names the 7.5.1
  * arguments). D6 — arg order: (me_id a1, bridge_id_ptr a2, port_num a3, tp_type sp+16, tp_ptr +20, outbound_td_ptr +24,
  * inbound_td_ptr +28, mac_learning_depth +32, mcc_ipv4_enabled +36, mcc_ipv6_enabled +40) — CONFIRMED against the
  * caller ME 47 me_update @0x41a0ee (data bytes 0-1, 2, 3, 4-5, 19-20, 21-22, 23; mcc flags = 1, 1). Body CONFIRMED vs
@@ -1165,7 +1165,7 @@ int omci_api_mac_bridge_port_config_data_update(struct omci_ctx *ctx, u16 me_id,
 	struct gpe_table_entry old;
 	bool keep, existed;
 	int rc;
-	(void)port_num;   /* 7.5.1 dropped 4.5.0's port_num == 0x88 special case (MrLenin's note; no compare in stock2) */
+	(void)port_num;   /*@ 7.5.1 dropped 4.5.0's port_num == 0x88 special case (MrLenin's note; no compare in stock2) */
 	rc = bridge_idx_get(ctx, bridge_id_ptr, &bridge_idx);
 	if (rc != OMCI_API_SUCCESS)
 		return rc;
@@ -1173,7 +1173,7 @@ int omci_api_mac_bridge_port_config_data_update(struct omci_ctx *ctx, u16 me_id,
 	rc = bp_idx_get_or_map(ctx, me_id, &bp);
 	if (rc != OMCI_API_SUCCESS)
 		return rc;
-	/* OMCID-FIX(bridge port row keeps other programming): a port that has its bridge-port index already (a later update: an
+	/*@ OMCID-FIX(bridge port row keeps other programming): a port that has its bridge-port index already (a later update: an
 	 * OLT Set, a refresh) keeps every field its update does not write — one read of its row; a port's first update (its
 	 * Create: the index just mapped, nothing else programmed into the row yet) is stock2's stream, no read */
 	keep = existed && bp_read(ctx, bp, &old) == OMCI_API_SUCCESS && gte_get(&old, BP_VALID);
@@ -1188,7 +1188,7 @@ int omci_api_mac_bridge_port_config_data_update(struct omci_ctx *ctx, u16 me_id,
 		(void)omci_api_mac_bridge_port_config_data_pmapper(ctx, bridge_id_ptr, me_id, tp_ptr);
 		mac_bridge_direction_set(ctx, bridge_idx, 3);
 		break;
-	case 4:     /* IP host config data (UNI group): stock2 helper @0x43c774, called from 0x43c9c4 */
+	case 4:     /*@ IP host config data (UNI group): stock2 helper @0x43c774, called from 0x43c9c4 */
 		(void)omci_api_mac_bridge_port_config_data_ip_host(ctx, bridge_id_ptr, me_id);
 		break;
 	case 5:     /* GEM interworking TP: stock2 0x43c9cc-0x43ca44 */
@@ -1202,7 +1202,7 @@ int omci_api_mac_bridge_port_config_data_update(struct omci_ctx *ctx, u16 me_id,
 		}
 		/* else: stock2 logs "...: CTP missing" (0x43ca46, string 0x48d57c) and carries on */
 		break;
-	case 6: {   /* multicast GEM IWTP (the multicast group, 2026-10-14) — stock2 0x43ca78-0x43cbec, not in 4.5.0's shape:
+	case 6: {   /*@ multicast GEM IWTP (the multicast group, 2026-10-14) — stock2 0x43ca78-0x43cbec, not in 4.5.0's shape:
 		     * map 22 (MC IWTP -> CTP, filled by ME 281's update) — a miss logs "CTP missing" and leaves the flags 0;
 		     * map 19 (CTP -> GPID << 16 | GPIX, the QoS group's) — a miss logs "GPIX missing", flags 0;
 		     * FIO_GPE_GEM_PORT_GET {GPID} (28 B) — a failure logs "GEM port %d missing", flags 0; gem_port_is_mc = 1,
@@ -1227,17 +1227,17 @@ int omci_api_mac_bridge_port_config_data_update(struct omci_ctx *ctx, u16 me_id,
 		no_learning = 1;
 		break;
 	}
-	case 7:    /* PPTP xDSL UNI part 1 (UNI group): stock2 helper @0x43c6c8, called from 0x43cbf4 */
+	case 7:    /*@ PPTP xDSL UNI part 1 (UNI group): stock2 helper @0x43c6c8, called from 0x43cbf4 */
 		(void)omci_api_mac_bridge_port_config_data_xdsl(ctx, bridge_id_ptr, me_id, tp_ptr);
 		break;
-	case 11:    /* VEIP (UNI group): stock2 helper @0x43c71c, called from 0x43cc02 */
+	case 11:    /*@ VEIP (UNI group): stock2 helper @0x43c71c, called from 0x43cc02 */
 		(void)omci_api_mac_bridge_port_config_data_veip(ctx, bridge_id_ptr, me_id, tp_ptr);
 		break;
 	case 0xFF:  /* internal bridge port: stock2 0x43c95c-0x43c9a4 (= 4.5.0 l.412-419) */
 		mac_bridge_direction_set(ctx, bridge_idx, 3);
 		(void)bridge_flooding_modify(ctx, true, 2, bridge_idx, bp);
 		(void)bp_tp_modify(ctx, bp, 1, 0);
-		/* TODO (UNI group): omci_api_lan_port_interworking_modify(3, 0x90, 0, port) @0x446234 — the LAN-port
+		/*@ TODO (UNI group): omci_api_lan_port_interworking_modify(3, 0x90, 0, port) @0x446234 — the LAN-port
 		 * table (PE 67) helper lands with the PPTP-UNI group. */
 		break;
 	default:
@@ -1254,10 +1254,10 @@ int omci_api_mac_bridge_port_config_data_update(struct omci_ctx *ctx, u16 me_id,
 	return OMCI_API_SUCCESS;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_mac_bridge_port_config_data_destroy @0x43ccf4, string 0x48d668): 7.5.1 reads only
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_mac_bridge_port_config_data_destroy @0x43ccf4, string 0x48d668): 7.5.1 reads only
  * (me_id, tp_type, tp_ptr) — no td pointers (4.5.0 l.451-484 took them). Port map miss -1; ingress then egress meter
  * delete; bridge_port_delete; index_remove (-1 on failure). */
-/* TV281 — OMCID-FIX(mc implicit port unlisted): a LOCAL bridge port of TP type 6 (omcid_place.c place_mc_attach: the multicast
+/*@ TV281 — OMCID-FIX(mc implicit port unlisted): a LOCAL bridge port of TP type 6 (omcid_place.c place_mc_attach: the multicast
  * GEM IW TP a service profile pointer attaches) that goes takes its index out of the downstream GEM row its update appended it to
  * (gem_port_interworking_modify, option 6). stock2's destroy leaves the row as it is — an index a later port re-uses would then
  * receive the multicast GEM's frames; ours withdraws the implicit attachment whole when the OLT's own TP-6 port arrives
@@ -1295,7 +1295,7 @@ int omci_api_mac_bridge_port_config_data_destroy(struct omci_ctx *ctx, u16 me_id
 	if (omci_map_index_get(ctx, OMCI_MAP_MACBRIDGEPORT, me_id, &bp) != OMCI_API_SUCCESS)
 		return OMCI_API_ERROR;
 	if (tp_type == 6 && omcid_overlay_is_local(47, me_id))
-		gem_port_bp_unlist(ctx, bp);   /* OMCID-FIX(mc implicit port unlisted) */
+		gem_port_bp_unlist(ctx, bp);   /*@ OMCID-FIX(mc implicit port unlisted) */
 	(void)bp_meter_delete(ctx, bp, me_id, true);
 	(void)bp_meter_delete(ctx, bp, me_id, false);
 	(void)bridge_port_delete(ctx, bp);
@@ -1305,7 +1305,7 @@ int omci_api_mac_bridge_port_config_data_destroy(struct omci_ctx *ctx, u16 me_id
 }
 
 /* ============================================================= IEEE 802.1p mapper service profile (130) ==== */
-/* CONFIRMED (stock2 omci_api_pmapper_add @0x446904; 4.5.0 l.1780-1817): read the row; valid = 1; itp_id0..7 = gpix
+/*@ CONFIRMED (stock2 omci_api_pmapper_add @0x446904; 4.5.0 l.1780-1817): read the row; valid = 1; itp_id0..7 = gpix
  * (truncated to 8 bits: an unused 0xffff becomes 0xff, which pmapper_get readers skip); unmarked_frame_option,
  * default_pcp, dscp_table_pointer (3 bits); write; always 0 after a successful read. */
 static int pmapper_add(struct omci_ctx *ctx, u32 pm, const u32 gpix[8], u8 unmarked, u8 default_pcp, u8 dscp_idx)
@@ -1323,7 +1323,7 @@ static int pmapper_add(struct omci_ctx *ctx, u32 pm, const u32 gpix[8], u8 unmar
 	return OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 omci_api_pmapper_remove @0x446abc; 4.5.0 l.1862-1878): read, data words 0-2 cleared, write. */
+/*@ CONFIRMED (stock2 omci_api_pmapper_remove @0x446abc; 4.5.0 l.1862-1878): read, data words 0-2 cleared, write. */
 static int pmapper_remove(struct omci_ctx *ctx, u32 pm)
 {
 	struct gpe_table_entry e;
@@ -1334,7 +1334,7 @@ static int pmapper_remove(struct omci_ctx *ctx, u32 pm)
 	return OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 dscp_profile_create @0x4330a0 — map2pcp inlined; 4.5.0 omci_api.c l.1128-1199): reuse a profile
+/*@ CONFIRMED (stock2 dscp_profile_create @0x4330a0 — map2pcp inlined; 4.5.0 omci_api.c l.1128-1199): reuse a profile
  * with the same 24-byte DSCP->P-bit map (refcount + 1), else take the first free one (refcount 1) and expand the map
  * to 64 3-bit PCPs (bit 3g = 4, 3g+1 = 2, 3g+2 = 1, MSB first); 255 when all 8 are taken. */
 static u8 dscp_profile_create(struct omci_ctx *ctx, const u8 map[24])
@@ -1370,14 +1370,14 @@ static u8 dscp_profile_create(struct omci_ctx *ctx, const u8 map[24])
 	return free_idx;
 }
 
-/* CONFIRMED (stock2 dscp_profile_delete @0x4331a0; 4.5.0 l.1201-1205): profile < 8 with a reference -> refcount - 1. */
+/*@ CONFIRMED (stock2 dscp_profile_delete @0x4331a0; 4.5.0 l.1201-1205): profile < 8 with a reference -> refcount - 1. */
 static void dscp_profile_delete(struct omci_ctx *ctx, u8 profile)
 {
 	if (profile < OMCID_DSCP_PROFILES && ctx->api.dscp[profile].ref)
 		ctx->api.dscp[profile].ref--;
 }
 
-/* CONFIRMED (stock2 omci_api_dscp_profile_add @0x446af4; 4.5.0 l.1881-1909): the 64 DSCP_DECODING rows
+/*@ CONFIRMED (stock2 omci_api_dscp_profile_add @0x446af4; 4.5.0 l.1881-1909): the 64 DSCP_DECODING rows
  * (profile << 6 | dscp): pcp = the profile's PCP, colour 0, de 0 — read-modify-write each (128 ioctls). */
 static int dscp_profile_add(struct omci_ctx *ctx, u8 profile, const u8 pcp[64])
 {
@@ -1394,7 +1394,7 @@ static int dscp_profile_add(struct omci_ctx *ctx, u8 profile, const u8 pcp[64])
 	return OMCI_API_SUCCESS;
 }
 
-/* OMCID-FIX(dscp profile ref) — a stock2 defect NOT copied (4.5.0 has it too):
+/*@ OMCID-FIX(dscp profile ref) — a stock2 defect NOT copied (4.5.0 has it too):
  *   stock2 omci_api_8021p_mapper_service_profile_update @0x4364b0 takes a NEW profile reference (dscp_profile_create
  *   @0x4365b8, refcount + 1) on EVERY update with unmarked_frame_option 0 — the Create and every later Set — and never
  *   releases the one it held; destroy @0x436648 releases exactly one, and releases it by the row's dscp_table_pointer
@@ -1420,7 +1420,7 @@ static void pmapper_dscp_ref_set(struct omci_ctx *ctx, u32 pm, u8 profile)
 		dscp_profile_delete(ctx, (u8)(old - 1u));
 }
 
-/* stock2 omci_api_8021p_mapper_service_profile_update @0x4364b0 (string 0x483864). D6 — arg order (me_id a1,
+/*@ stock2 omci_api_8021p_mapper_service_profile_update @0x4364b0 (string 0x483864). D6 — arg order (me_id a1,
  * tp_pointer a2, gem_port_id[8] a3, unmarked_frame_opt sp+16, dscp_prio_map sp+20, default_priority_marking sp+24,
  * tp_pointer_type sp+28) CONFIRMED against the caller ME 130 me_update @0x411bd4 (data 0-1, the 8 ptrs from data
  * 2-17, data 18, data+19, data 43, data 44). Body CONFIRMED vs 4.5.0 l.23-104: tp_type != 0 -> -1 ("wrong
@@ -1457,15 +1457,15 @@ int omci_api_8021p_mapper_service_profile_update(struct omci_ctx *ctx, u16 me_id
 		if (profile < OMCID_DSCP_PROFILES)
 			(void)dscp_profile_add(ctx, profile, ctx->api.pcp[profile]);
 		/* else stock logs "no more free dscp entries" (string 0x4837e8) and writes 255 & 7 */
-		pmapper_dscp_ref_set(ctx, pm, profile);           /* OMCID-FIX(dscp profile ref) */
+		pmapper_dscp_ref_set(ctx, pm, profile);           /*@ OMCID-FIX(dscp profile ref) */
 	} else {
-		pmapper_dscp_ref_set(ctx, pm, 255);               /* OMCID-FIX(dscp profile ref): release a held one */
+		pmapper_dscp_ref_set(ctx, pm, 255);               /*@ OMCID-FIX(dscp profile ref): release a held one */
 	}
 	(void)pmapper_add(ctx, pm, gpix, unmarked_frame_opt, default_priority_marking, profile);
 	return OMCI_API_SUCCESS;
 }
 
-/* stock2 omci_api_8021p_mapper_service_profile_destroy @0x436648 (string 0x483834). D6 — args (me_id, tp_pointer 0,
+/*@ stock2 omci_api_8021p_mapper_service_profile_destroy @0x436648 (string 0x483834). D6 — args (me_id, tp_pointer 0,
  * tp_pointer_type) CONFIRMED against ME 130 me_shutdown @0x411e36. Body CONFIRMED vs 4.5.0 l.106-136 (map miss
  * returned; the DSCP reference released; pmapper_remove; index_remove, its error returned), except the
  * OMCID-FIX(dscp profile ref) release (above). */
@@ -1478,13 +1478,13 @@ int omci_api_8021p_mapper_service_profile_destroy(struct omci_ctx *ctx, u16 me_i
 	if (rc != OMCI_API_SUCCESS)
 		return rc;
 	{
-		/* stock2 reads the row first (omci_api_pmapper_get @0x446a20, called @0x4366a2) for the DSCP profile pointer it then
+		/*@ stock2 reads the row first (omci_api_pmapper_get @0x446a20, called @0x4366a2) for the DSCP profile pointer it then
 		 * drops (dscp_profile_delete @0x4331a0); the release below drops the RECORDED one instead, but the read stays so the
 		 * driver sees stock2's calls (#375 2026-10-14: r605 + --then-reset, the MIB reset's table-66 reads 2 vs 1) */
 		struct gpe_table_entry e;
 		(void)omci_api_table_read(ctx, OMCID_GPE_TBL_PMAPPER, pm, OMCID_GPE_SZ_PMAPPER, &e);
 	}
-	pmapper_dscp_ref_set(ctx, pm, 255);                       /* OMCID-FIX(dscp profile ref) */
+	pmapper_dscp_ref_set(ctx, pm, 255);                       /*@ OMCID-FIX(dscp profile ref) */
 	(void)pmapper_remove(ctx, pm);
 	return omci_map_index_remove(ctx, OMCI_MAP_DOT1PMAPPER, pm);
 }

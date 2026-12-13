@@ -32,7 +32,7 @@
 #include "drv_optic_reg_fcsic.h"
 
 #if defined(LINUX) && defined(__KERNEL__)
-/* #FAITHFUL-DEVIATION(rx event counters) — W954: the store behind /proc/driver/optic/rx_events (drv_optic_ll_rx.h) */
+/*@ #FAITHFUL-DEVIATION(rx event counters) — W954: the store behind /proc/driver/optic/rx_events (drv_optic_ll_rx.h) */
 struct optic_rx_event optic_rx_events[OPTIC_RXEV_N];
 #endif
 
@@ -202,7 +202,7 @@ enum optic_errorcode optic_ll_rx_cdr_init ( const bool bosa,
 	      PMA_CDR3_BPD_EN;
 	pma_w32( reg, gpon_rx_slice_pdi_cdr3);
 
-	/* configure cdr data loop filter: PI=0, level=0
+	/*@ configure cdr data loop filter: PI=0, level=0
 	   🔴 CDR3 IS THE ODD ONE OUT: level 0, where CDR1 and CDR2 use 4. We used 4 on all three.
 	   Decoded from the assembled words rather than from the field names, which is the only way
 	   this was visible (reg_effect --diff, oracle optic_ll_rx_cdr_init):
@@ -240,7 +240,7 @@ enum optic_errorcode optic_ll_rx_cdr_init ( const bool bosa,
 	pma_w32( reg, gpon_rx_slice_pdi_monitorlf);
 
 	/** CDR3 */
-	/* configure  data sync in cdr data loop filter:
+	/*@ configure  data sync in cdr data loop filter:
 	   DSM const=3, DSM offs=0xF0ECB3 -- BOTH corrected against the oracle 2026-08-22.
 	   The whole 32-bit word is checkable, which is what makes this unambiguous:
 	     ORACLE  optic_ll_rx_cdr_init  write pma+0xa0 = #0x7e1d966   (.text+0x1530c)
@@ -490,7 +490,7 @@ enum optic_errorcode optic_ll_rx_flipinvert_set ( const enum optic_rx_type type,
 		else
 			reg &= ~PMA_DFECTRL_XTALK_INVERSE;
 
-		/* #FAITHFUL-999zzzzzzzzzzi2 (W381 item 5): THE ORACLE CLEARS 0x18 HERE, NOT 0x19 -- BIT 0 IS PRESERVED.
+		/*@ #FAITHFUL-999zzzzzzzzzzi2 (W381 item 5): THE ORACLE CLEARS 0x18 HERE, NOT 0x19 -- BIT 0 IS PRESERVED.
 		   999zzzzc3 added a `reg &= ~0x1u' after reading the mask below as NOT 0x19. The raw word says
 		   otherwise, and the disassembler's -0x19 is a SIGNED immediate, not a complement:
 		     15508  8c 44 00 c0   lw    $4, 0xc0($2)
@@ -952,7 +952,7 @@ enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 		if ((rx_compdata_old != -1) &&
 		    (((rx_compdata > RX_LIMIT) && (rx_compdata_old <= RX_LIMIT)) ||
 		     ((rx_compdata <= RX_LIMIT) && (rx_compdata_old > RX_LIMIT)))) {
-			/* #FAITHFUL (checked-arith CONVERT-SAFE): oracle calls optic_div_round_i32
+			/*@ #FAITHFUL (checked-arith CONVERT-SAFE): oracle calls optic_div_round_i32
 			   directly and propagates. ⚠ SIGNED helper: `gain' can be negative here,
 			   which is why the oracle uses _i32 and not _u32 -- do not "tidy" it to the
 			   unsigned form. Oracle sequence: div_round_i32. */
@@ -971,7 +971,7 @@ enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 		}
 
 		/* saturation check */
-		/* #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§11): ORACLE @0x15aec `slti $4,$4,0x100` -- the servo saturates iff
+		/*@ #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§11): ORACLE @0x15aec `slti $4,$4,0x100` -- the servo saturates iff
 		   |level_new| >= 0x100 (W230 row 4), so coarse DAC code 255 is a LEGAL, programmable step.
 		   Ours tested `> 0xFE`, refusing 255: an offset needing full scale converged one LSB short
 		   and, once |gain| fell to 1 with the level parked at 254, ten retries returned -4401 where
@@ -981,7 +981,7 @@ enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 			level_new = level_old;
 
 			if (cnt_sat == 0) {
-				/* #FAITHFUL-999zzzzzzzzzzc7 oracle @0x15b04-0x15b1c: LEVEL 1
+				/*@ #FAITHFUL-999zzzzzzzzzzc7 oracle @0x15b04-0x15b1c: LEVEL 1
 				   ($LC1), a2 = .rodata+0x5918 = __func__, a3 = the level and
 				   NOTHING else.  Ours reported three values under a hand-
 				   written label; gain and rx_compdata are not on the wire in
@@ -1053,7 +1053,7 @@ enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* #FAITHFUL-999zzzzzzzzzzh4 (W332 §3.8/§4.3, TASKS #411): ORACLE @0x15cac `sw $20,0x0($5)` stores the LEVEL
+	/*@ #FAITHFUL-999zzzzzzzzzzh4 (W332 §3.8/§4.3, TASKS #411): ORACLE @0x15cac `sw $20,0x0($5)` stores the LEVEL
 	   itself ($20 = $21 >> 8 @0x15be4, the 256-block comb average, |level| <= 255 by the 0x100
 	   saturation gate). Ours stored level << 8 "to stay compatible with an earlier implementation",
 	   which made the stored word -- read back as the int16 `rx_offset` of goi_ext_status_get, by
@@ -1087,7 +1087,7 @@ enum optic_errorcode optic_ll_rx_dsm_reset (const uint8_t lol_set, const uint8_t
 	int32_t temp, low_tresh, high_tresh;
 	enum optic_activation mode;
 
-	/* #FAITHFUL-PORT(473 dsm reset order) — 999zzzzzzzzzzl95, W609 §0x15d20. 7.5.1's order:
+	/*@ #FAITHFUL-PORT(473 dsm reset order) — 999zzzzzzzzzzl95, W609 §0x15d20. 7.5.1's order:
 	   bert analyzer (rc NOT tested, @0x15d3c) → RX_DATA_EN gate (pma+0xe8 bit 17, @0x15d58) →
 	   optic_calc_lol_thresh (@0x15d74) → THEN the DSM read-back pma+0xa4 (@0x15d80). Ours read
 	   pma+0xa4 and computed the window before the gate, i.e. an extra MMIO read and calc on every
@@ -1127,13 +1127,13 @@ enum optic_errorcode optic_ll_rx_dsm_reset (const uint8_t lol_set, const uint8_t
 			pma_w32_mask(0x0, PMA_CDR3DSM_DSM_CTRL_EN,
 				     gpon_rx_slice_pdi_cdr3dsm);
 		}
-		/* #FAITHFUL-DEVIATION(rx event counters) — W954: count this check, the reading's range and, when the pulse
+		/*@ #FAITHFUL-DEVIATION(rx event counters) — W954: count this check, the reading's range and, when the pulse
 		   above fired, the event (reading + window). After the pulse: the read -> compare -> clear/set
 		   sequence is 7.5.1's (@0x15d80-0x15dd0), unchanged. */
 		optic_rx_event_dsm ( temp, low_tresh, high_tresh,
 				     temp < low_tresh || temp > high_tresh );
 
-		/* 7.5.1 has no GTC-asynchronous re-pulse here. The 4.5.0 block that
+		/*@ 7.5.1 has no GTC-asynchronous re-pulse here. The 4.5.0 block that
 		 * stood at this point read the ONU driver's GTC dsstat_1 once per
 		 * second and, whenever the GTC state was not 3 (synchronous), pulsed
 		 * DSM_CTRL_EN a SECOND time. The oracle's optic_ll_rx_dsm_reset makes

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* uboot_inspect.c — `omng uboot_inspect [<device>]`: what U-Boot is on the unit, as one omci-ng/1 JSON document on stdout
+/*@ uboot_inspect.c — `omng uboot_inspect [<device>]`: what U-Boot is on the unit, as one omci-ng/1 JSON document on stdout
  * (tool `uboot_inspect`, STATUS_SCHEMA.md §14). TASKS #531 item 16; notes: port_scoping/omci_utils/IMPL_UBOOT_INSPECT.md.
  * The device defaults to /dev/mtd0 (U-Boot's partition, which our kernel registers READ-ONLY from U-Boot's mtdparts "ro").
  *
@@ -40,11 +40,11 @@ int main(int argc, char **argv, char **envp)
 	u64 t0 = mono_ms();
 	const char *devpath = NULL;
 	for (int i = 1; i < argc; i++) {
-		if (str_eq(argv[i], "--help") || str_eq(argv[i], "-h")) {           /* W855 */
+		if (str_eq(argv[i], "--help") || str_eq(argv[i], "-h")) {           /*@ W855 */
 			usage_fd(1);
 			return 0;
 		}
-		if (argv[i][0] == '-' || devpath) {                                   /* W855: named */
+		if (argv[i][0] == '-' || devpath) {                                   /*@ W855: named */
 			dprintf(2, "uboot_inspect: %s '%s'\n", argv[i][0] == '-' ? "unknown option" : "one device only; also given",
 				argv[i]);
 			usage_fd(2);
@@ -87,7 +87,7 @@ int main(int argc, char **argv, char **envp)
 	ui_init(&u, m, fail ? 0 : got, size);
 	if (fail) ui_error(&u, fail);
 	else ui_inspect(&u);
-	for (u32 i = 0; i < u.nerr; i++)                 /* W858: said plainly too (the document carries env_partition) */
+	for (u32 i = 0; i < u.nerr; i++)                 /* said plainly too (the document carries env_partition) */ /*@ W858 */
 		if (str_eq(u.err[i], "env_partition"))
 			dprintf(2, "uboot_inspect: %s holds U-Boot's saved settings (its environment partition), not U-Boot - "
 				   "nothing is reported from it; fw_printenv reads it\n", devpath);

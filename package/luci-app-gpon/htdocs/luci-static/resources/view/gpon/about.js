@@ -21,10 +21,12 @@
 
 
 const WACKE_THREAD = 'https://www.right.com.cn/forum/thread-8220173-1-1.html';
+const WACKE_GITHUB = 'https://github.com/wackejohn/OpenWrt-Ponstick';
 const DANIIL_GITHUB = 'https://github.com/shteudguy';
 const LINKS = [
 	[ 'https://openwrt.org/', 'OpenWrt', _('the operating system this firmware is') ],
 	[ WACKE_THREAD, 'right.com.cn (恩山)', _('Wacke Cao\'s firmware thread: his MA5671A, G-010S-P and G-010S-A releases') ],
+	[ WACKE_GITHUB, _('Wacke Cao on GitHub'), _('his OpenWrt firmware for PON sticks') ],
 	[ 'https://github.com/Anime4000', _('Anime4000 on GitHub'), _('his fixes and firmwares for Lantiq and Realtek GPON modules') ],
 	[ DANIIL_GITHUB, _('Daniil (shteudguy) on GitHub'), _('where he will publish his own firmware for FALC ON modules') ],
 	[ 'https://hack-gpon.org/ont-huawei-ma5671a/', 'hack-gpon.org', _('the community\'s notes on the MA5671A') ],
@@ -39,7 +41,7 @@ function THANKS() {
 	return [
 		[ _('Contributors'), _('for firmware dumps, OMCI recordings of their operators\' own ONTs, beta testing and reports:'), [
 			[ 'JPatas' ], [ 'notjones' ], [ 'AliBabacan_0', TG ], [ 'GBember' ], [ 'micallan17', GH ], [ 'sudo' ],
-			[ 'simonebortolin', GH ], [ 'spektykles' ], [ 'Thaad-QR', GH ], [ 'KYTECHNGAMING', GH ], [ 'Tersine Bilgisayarcı' ] ] ],
+			[ 'simonebortolin', GH ], [ 'spektykles' ], [ 'Thaad-QR', GH ], [ 'KYTECHNGAMING', GH ], [ 'Tersinemuhendis007', GH ] ] ],
 		[ _('Beta testers'), _('for running the firmware on their own lines and sending reports:'), [
 			[ 'Optic00', GH ] ] ]
 	];
@@ -168,6 +170,7 @@ return view.extend({
 			const model = b.model, fam = model ? _('%s (board family: %s)').format(model, b.name || '?') : (b.name || '?');
 			const boardText = (b.verdict === 'certain') ? _('%s — certain: the boot loader and the flash layout both match.').format(fam)
 				: (b.verdict === 'likely') ? _('%s — likely: the boot loader or the flash layout matches.').format(fam)
+				: (b.verdict === 'converted_layout') ? _('%s — its own boot loader, with this firmware\'s flash layout.').format(fam)
 				: (b.verdict === 'conflicting') ? _('The boot loader and the flash layout point to two different modules.')
 				: _('Not a module this firmware recognises.');
 			const eepText = (e.verdict === 'chip') ? _('A physical EEPROM chip answers the router.')

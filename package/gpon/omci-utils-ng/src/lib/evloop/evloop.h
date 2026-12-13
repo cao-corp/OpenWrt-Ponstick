@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* evloop.h — the poll() event loop and the signal self-pipe (MIPS programs).
+/*@ evloop.h — the poll() event loop and the signal self-pipe (MIPS programs).
  * Why ours: uloop is libubox, a shared library (omng stays one static program, TASKS #608 (2) option (a)); this one is
  * poll() + deadlines (no timerfd/epoll dependency), drift-free timers that skip after a stall, signals as loop events. */
 #ifndef LIB_EVLOOP_H

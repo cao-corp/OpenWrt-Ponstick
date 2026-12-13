@@ -61,9 +61,9 @@ int ictrlg_gpix_config_set(const uint32_t gem_port_index, const uint32_t iqn,
 	- -1 on error
 	- 0 on success
  */
-/** Is gem_port_id marked VALID in ICTRLG.GPT? Returns 0/1 (oracle
+/*@* Is gem_port_id marked VALID in ICTRLG.GPT? Returns 0/1 (oracle
     ictrlg_gem_port_is_valid @0x58794). */
-/** gpix -> 12-bit gem_port_id, from the free_gpix software shadow. Returns 0, or -1 for an
+/*@* gpix -> 12-bit gem_port_id, from the free_gpix software shadow. Returns 0, or -1 for an
     out-of-range gpix or an unused slot (oracle ictrlg_gem_port_id_get @0x58754).
     ⛔ NOT the inverse of ictrlg_gpix_get, which reads real ICTRLG.GPT MMIO. */
 int ictrlg_gem_port_id_get(const uint32_t gpix, uint16_t *gem_port_id);
@@ -135,7 +135,7 @@ void ictrlg_enable(const uint32_t act);
 */
 uint32_t ictrlg_is_enabled(void);
 
-/**
+/*@*
    #FAITHFUL-DEVIATION(pon shared load) — DEVIATIONS §B: the bytes ICTRLG delivered on every downstream GPIX (own_bytes: the
    64-bit GPIX byte counters summed — another home's frame never has a valid GPIX), those of the shared multicast GPIXes alone
    (mc_bytes: ingress queue = the multicast one), and the generation of the GPIX set, which moves at every GEM-port add, change

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_uni.c — the UNI group's host seam for the DAEMON (SYS tier, MIPS only; never linked into the unit test).
+/*@ omcid_sys_uni.c — the UNI group's host seam for the DAEMON (SYS tier, MIPS only; never linked into the unit test).
  *
  * Installs struct omcid_uni_host (omcid_uni.h) at program start (a constructor: omcid_main.c needs no edit). Each hook is
  * the daemon-side equivalent of what stock2's omcid did itself (DATA: the stock2 VA at each hook):

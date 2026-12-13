@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_lct.h — ME 83 PPTP LCT UNI (the local craft-terminal port, omcid -g N) and the two LAN exception helpers it drives
+/*@ omcid_lct.h — ME 83 PPTP LCT UNI (the local craft-terminal port, omcid -g N) and the two LAN exception helpers it drives
  * (TASKS #375, the framework branch). Implementation + every stock2 VA: omcid_me_lct.c.
  *
  * DATA vs INFERENCE: ioctl ids = OUR driver's live drv_onu_abi751_tables.c GE() rows AND the literal stock2 loads (pool VAs
@@ -23,12 +23,12 @@ struct gpe_lan_exception_cfg_751 {   /* 16 B (7.5.1) */
 };
 
 /* the LCT port's constants (DATA) */
-#define OMCID_LCT_EXC_PROFILE   1u           /* `li a2,1` @0x43fd24: the exception profile the LCT port uses */
+#define OMCID_LCT_EXC_PROFILE   1u           /*@ `li a2,1` @0x43fd24: the exception profile the LCT port uses */
 #define OMCID_LCT_EXC_MASK      0x10488000u  /* pool 0x43fd7c: the ingress exception bits set while unlocked */
 #define OMCID_LCT_METER_RATE    0x007a1200u  /* pool 0x43fc8c: cir = pir (8,000,000 bytes/s) */
 #define OMCID_LCT_METER_BURST   0x0003a980u  /* pool 0x43fc90: cbs = pbs (240,000 bytes) */
-#define OMCID_LCT_METER_MODE    2u           /* `li v0,2` @0x43fb3c: gpe_meter_cfg.mode */
-#define OMCID_LAN_EXC_NO_PORT   0xffu        /* `cmpi s1,255` @0x433210: profile only, no LAN-port leg */
+#define OMCID_LCT_METER_MODE    2u           /*@ `li v0,2` @0x43fb3c: gpe_meter_cfg.mode */
+#define OMCID_LAN_EXC_NO_PORT   0xffu        /*@ `cmpi s1,255` @0x433210: profile only, no LAN-port leg */
 
 /* stock2 0x4331bc: the exception profile `profile` read-modify-written (ingress (|set)&~clr, egress likewise), then — unless
  * lport is 0xFF — the LAN port's exception config re-read and its profile replaced. The last ioctl's result. */

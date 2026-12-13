@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_fwzone.h — the module's network interfaces in OpenWrt's firewall zones, the ONE way (W1005, 2026-10-30), and where the
+/*@ omng_fwzone.h — the module's network interfaces in OpenWrt's firewall zones, the ONE way (W1005, 2026-10-30), and where the
  * module's ssh and web ports can be reached from.
  *
  * WHY. The module's interfaces are named for the GPON programs, not for OpenWrt's defaults: `lct` (device lct0, the link to the

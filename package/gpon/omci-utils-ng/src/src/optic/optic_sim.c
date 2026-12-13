@@ -1,22 +1,22 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* optic_sim.c — TEST ONLY (never shipped): the fake /dev/optic0 behind `optic_cli_test`, the OURS side of
- * omci-utils-ng/tools/vendor_exec_diff's optic controls (TASKS #589, W792 §5). optic_cli_test = optic_cli.o +
+ * omci-utils-ng/tools/vendor_exec_diff's optic controls. optic_cli_test = optic_cli.o +
  * optic_cal.o + this file linked with -Wl,--wrap=ioctl, so every byte above ioctl (the argv join, the exchange,
  * the exit-code rule, the version/usage/mode printing) is the SHIPPED applet code and only the driver call is faked.
  *
  * It MUST produce byte-identical records and replies to the VENDOR side's shim (tools/vendor_exec_diff/fakedev.c),
  * because the recorded /out/ioctl.log is compared across sides (axis 1, "primary"). The record lines and the fixture
  * layout mirror fakedev.c exactly (dname "optic"):
- *   CLI arm  (req 0x2000c864): "<seq> optic cli verb=<verb> text=[<p_data>]\n"; reply from /fix/cli/optic.<verb>.txt
- *     (missing → "errorcode=-1 "), copied over p_data, x.length = n+1, x.error = 0.
- *   typed arm (_IOR/_IOW/_IOWR): "<seq> optic req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n"; the reply (READ
- *     directions only: IOC_SIZE bytes from /fix/ior/<reqhex>.seq or .bin) and x.error (/fix/force/<reqhex> = "<err>" or
- *     "<err>@<N>") come from tests/fakedev_reply.h, shared with ocal_sim.c / top_sim.c (W843).
+ * CLI arm (req 0x2000c864): "<seq> optic cli verb=<verb> text=[<p_data>]\n"; reply from /fix/cli/optic.<verb>.txt
+ * (missing → "errorcode=-1 "), copied over p_data, x.length = n+1, x.error = 0.
+ * typed arm (_IOR/_IOW/_IOWR): "<seq> optic req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n"; the reply (READ
+ * directions only: IOC_SIZE bytes from /fix/ior/<reqhex>.seq or.bin) and x.error (/fix/force/<reqhex> = "<err>" or
+ * "<err>@<N>") come from tests/fakedev_reply.h, shared with ocal_sim.c / top_sim.c.
  * <seq> is a per-process counter from 0, exactly as fakedev's g_seq. Any non-GPON ioctl falls through to the real
  * syscall. Fixed mode only (the optic CLI/-v/-t paths do not fuzz).
  * RV3: also linked -Wl,--wrap=rename — /fix/reset_in_write kills the program at its rename (a reset inside config_save's
  * replacement of goi_table_laser_ref.csv); without the fixture the rename is the real one.
- */
+ */ /*@ TASKS #589, W792 §5; W843 */
 #include "base/base.h"
 #include "str/str.h"
 #include "io/io.h"
@@ -25,8 +25,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <signal.h>
-#include "../../tests/wrap_musl.h"            /* the fakes below wrap musl's functions (TASKS #608 (2), W833) */
-#include "../../tests/fakedev_reply.h"         /* .seq / .bin replies + fix/force "<err>[@N]" (shared with ocal, W843) */
+#include "../../tests/wrap_musl.h"            /*@ the fakes below wrap musl's functions (TASKS #608 (2), W833) */
+#include "../../tests/fakedev_reply.h"         /*@ .seq / .bin replies + fix/force "<err>[@N]" (shared with ocal, W843) */
 
 #define IOC_SIZE(r)  (((r) >> 16) & 0x1fffu)
 #define IOC_ISWRITE(r) ((((r) >> 29) & 4u) != 0u)
@@ -83,7 +83,7 @@ static int fake_ioctl(int fd, u32 req, void *arg)
 			append("/out/tableset.log", hx, 2);
 		}
 		append("/out/tableset.log", "\n", 1);
-		/* a forced error (fix/force/800ac905, "<err>[@N]") as fakedev.c answers the vendor's table sends (W859) */
+		/* a forced error (fix/force/800ac905, "<err>[@N]") as fakedev.c answers the vendor's table sends */ /*@ W859 */
 		fdr_epoch();
 		s32 e;
 		x->error = fdr_force(req, &e) ? e : 0;

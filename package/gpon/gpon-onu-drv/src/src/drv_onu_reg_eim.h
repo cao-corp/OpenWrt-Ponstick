@@ -213,7 +213,7 @@ struct ethsw_eim_mdio_pdi
    /** MDIO Control Register
        This register is used to access devices that are connected to the serial MDIO master interface, internally or externally. */
    unsigned int mdio_ctrl; /* 0x00000184 */
-   /** MDIO Read Data Register
+   /*@* MDIO Read Data Register
        This register is used to read back data across the serial MDIO master interface, internally or externally. */
    unsigned int mdio_read; /* 0x00000188 */
    /** MDIO Write Data Register

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sfp_flt.h — sfp_i2c's float code: plain C float/double + musl's libm / strtod / float printf (TASKS #617, user
+/*@ sfp_flt.h — sfp_i2c's float code: plain C float/double + musl's libm / strtod / float printf (TASKS #617, user
  * 2026-10-15: "let's do it for the next release"; float is allowed anywhere in omng since TASKS #606, 2026-10-21).
  *
  * ┌─ WHERE sfp_i2c USES FLOAT ─────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -60,16 +60,16 @@ static inline u32 sfp_d2u(double x)
 	return 0;
 }
 
-/* SFP-SIGNED-TEMP (W1439 part SM; DEVIATIONS §G): the DDM temperature word, d = the temperature x 256. SFF-8472 states A2[96..97]
+/* SFP-SIGNED-TEMP: the DDM temperature word, d = the temperature x 256. SFF-8472 states A2[96..97]
  * as a SIGNED 16-bit value in 1/256 °C (two's complement, -128 to +127.996 °C), and the alarm / warning flags compare it signed
  * (sfp_img.c sfp_ddm_flags, the factory low limits -50 / -45 °C = 0xCE00 / 0xD300). Stock converts with __fixunsdfsi, which
  * saturates a negative to 0: a module below 0 °C read 0 °C on the host and never raised its low-temperature alarm or warning —
  * stock's defect, not copied.
- *   d >= 0 (-0.0 included) and a NaN: stock's conversion, unchanged (sfp_d2u, the low 16 bits) — every word at and above 0 °C is
- *     stock's bit for bit (test/fp_diff.py ddmt, EXACT against stock2's libgcc_s);
- *   d < 0: floor(d) as two's complement — the same quantisation as the positive side, where truncation is the floor (the word w
- *     holds [w, w+1) / 256 °C, so a low flag rises as soon as the temperature is under its limit) — saturated at -128 °C (0x8000),
- *     -inf included. */
+ * d >= 0 (-0.0 included) and a NaN: stock's conversion, unchanged (sfp_d2u, the low 16 bits) — every word at and above 0 °C is
+ * stock's bit for bit (test/fp_diff.py ddmt, EXACT against stock2's libgcc_s);
+ * d < 0: floor(d) as two's complement — the same quantisation as the positive side, where truncation is the floor (the word w
+ * holds [w, w+1) / 256 °C, so a low flag rises as soon as the temperature is under its limit) — saturated at -128 °C (0x8000),
+ * -inf included. */ /*@ W1439 part SM; DEVIATIONS §G */
 static inline u16 sfp_temp_word(double d)
 {
 	if (d >= 0.0 || d != d) return (u16)sfp_d2u(d);
@@ -79,7 +79,7 @@ static inline u16 sfp_temp_word(double d)
 	return (u16)t;
 }
 
-/* ---- the five SFF-8472 DDM words (A2[96..105]) as stock's ddm pass computes them (stock fn_4026b8, IMPL_SFP_I2C.md §2):
+/*@ ---- the five SFF-8472 DDM words (A2[96..105]) as stock's ddm pass computes them (stock fn_4026b8, IMPL_SFP_I2C.md §2):
  * each IEEE operation stock calls, with stock's operands, in stock's order. Here, not in sfp_daemon.c, so that test/fp_cli.c
  * runs THESE functions (ddmt / ddmv / ddmb / ddmp / ddmr) and test/fp_diff.py compares every word EXACT with the same chain
  * run on stock2's libgcc_s. */

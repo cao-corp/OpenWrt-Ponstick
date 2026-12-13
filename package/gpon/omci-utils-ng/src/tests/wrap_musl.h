@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* wrap_musl.h — the boundary between a test's -Wl,--wrap fake and musl (TASKS #608 (2), W833).
+/*@ wrap_musl.h — the boundary between a test's -Wl,--wrap fake and musl (TASKS #608 (2), W833).
  *
  * The fakes (a fake /dev/onu0, the exec-diff driver model, the hook tests' path redirects) were written against the rt_* wrappers'
  * convention — a result < 0 IS -errno — and wrapped ioctl / open / …. The wrappers are gone: the program calls musl's

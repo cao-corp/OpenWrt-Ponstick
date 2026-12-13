@@ -459,7 +459,7 @@ struct gpe_sce_constants {
 	uint32_t extraction_mask;
 	/** 0x50 — PE idx 17[0], replace. CLASS B. */
 	uint32_t meter_l2_only_enable;
-	/** 0x54 — PE idx 18, full word, replace, unmasked. Oracle also
+	/*@* 0x54 — PE idx 18, full word, replace, unmasked. Oracle also
 	    writes a write-only shadow at ctrl_sub+0x12fac — intentionally
 	    NOT replicated, see PART 2 note. */
 	uint32_t vinax_tag;
@@ -500,7 +500,7 @@ struct gpe_sce_constants {
 	/* end of struct, offset 0xb0 = 176 bytes total */
 } __PACKED__;
 
-/* #FAITHFUL-PORT(999zzzzy4) (W402 CLI-13, W416 §1, W420 §1): the FOUR short-forward multicast-port wire
+/*@ #FAITHFUL-PORT(999zzzzy4) (W402 CLI-13, W416 §1, W420 §1): the FOUR short-forward multicast-port wire
    structs take the 7.5.1 layouts, read off each handler's loads and corroborated twice — by the oracle's CLI
    usage text (`- uint32_t dir`, `- uint32_t port_add`, `- uint32_t lport`) and by its own dump_* functions,
    which load the same members at the same offsets. Until 999zzzzy4 three of the four were 4.5.0's: the IPv4
@@ -511,7 +511,7 @@ struct gpe_sce_constants {
    4.5.0 command numbers (0x2A-0x32); nothing in the module uses them since W1393 deleted the
    never-dispatched *_dead450 table that did (the live rows carry 7.5.1's literal ids). */
 
-/** Structure to add a LAN port to a multicast flow.
+/*@* Structure to add a LAN port to a multicast flow.
    Used by \ref FIO_GPE_SHORT_FWD_MAC_MC_PORT_ADD and
    \ref FIO_GPE_SHORT_FWD_MAC_MC_PORT_DELETE.
    18 bytes; oracle gpe_short_fwd_mac_mc_port_add @0x36f64, _delete @0x38a40. */
@@ -519,11 +519,11 @@ struct gpe_mac_mc_port {
 	/** 0x00 Forwarding ID (optionally used, set to default FID otherwise).
 	    Its low byte is the key's fid field. */
 	uint32_t fid;
-	/** 0x04 LAN port to be added to the multicast group (0 to 3). The handlers
+	/*@* 0x04 LAN port to be added to the multicast group (0 to 3). The handlers
 	    use its low byte (`andi 0xff' @0x36fa4 / @0x38ab4). The oracle's name;
 	    4.5.0 called it lan_port_index. */
 	uint32_t lport;
-	/** 0x08 Control flag to separate IGMP and OMCI access to the table.
+	/*@* 0x08 Control flag to separate IGMP and OMCI access to the table.
 	    - 0: non-IGMP entry, must not be deleted by IGMP.
 	    - 1: IGMP entry, can be deleted by IGMP.
 	    Compared as a RAW word against the stored bit (`beq' @0x36ddc).
@@ -536,16 +536,16 @@ struct gpe_mac_mc_port {
 	uint8_t mc_mac[6];
 } __PACKED__;
 
-/** Structure to add or remove a port of a multicast flow.
+/*@* Structure to add or remove a port of a multicast flow.
    Used by \ref FIO_GPE_SHORT_FWD_MAC_MC_PORT_MODIFY.
    26 bytes; oracle gpe_short_fwd_mac_mc_port_modify @0x37084. */
 struct gpe_mac_mc_port_modify {
 	/** 0x00 Bridge Index (its low 3 bits are the key's bridge field). */
 	uint32_t bridge_index;
-	/** 0x04 Port map index (UNI or ANI): the port bit is 1 << port_map_index
+	/*@* 0x04 Port map index (UNI or ANI): the port bit is 1 << port_map_index
 	    (`sllv' @0x37128, so the index is taken modulo 32). */
 	uint32_t port_map_index;
-	/** 0x08 0 = remove the port from the group, != 0 = add it
+	/*@* 0x08 0 = remove the port from the group, != 0 = add it
 	    (`sltu' @0x37100 -> the worker's OR / AND-NOT arms). */
 	uint32_t port_add;
 	/** 0x0c Forwarding ID (optionally used, set to default FID otherwise). */
@@ -561,7 +561,7 @@ struct gpe_mac_mc_port_modify {
 	uint8_t mc_mac[6];
 } __PACKED__;
 
-/** Structure to add a LAN port to a multicast flow.
+/*@* Structure to add a LAN port to a multicast flow.
     Used by \ref FIO_GPE_SHORT_FWD_IPV4_MC_PORT_ADD and
     \ref FIO_GPE_SHORT_FWD_IPV4_MC_PORT_DELETE.
     20 bytes; oracle gpe_short_fwd_ipv4_mc_port_add @0x37168, _delete @0x38ae8. */
@@ -571,7 +571,7 @@ struct gpe_ipv4_mc_port {
 	uint32_t dir;
 	/** 0x04 Forwarding ID (optionally used, set to default FID otherwise). */
 	uint32_t fid;
-	/** 0x08 LAN port to be added to the multicast group (0 to 3); low byte
+	/*@* 0x08 LAN port to be added to the multicast group (0 to 3); low byte
 	    used (`andi 0xff' @0x3719c / @0x38b4c). */
 	uint32_t lport;
 	/** 0x0c Control flag to separate IGMP and OMCI access to the table.
@@ -585,7 +585,7 @@ struct gpe_ipv4_mc_port {
 	uint8_t ip[4];
 } __PACKED__;
 
-/** Structure to add or remove a port of a multicast flow.
+/*@* Structure to add or remove a port of a multicast flow.
     Used by \ref FIO_GPE_SHORT_FWD_IPV4_MC_PORT_MODIFY.
     28 bytes; oracle gpe_short_fwd_ipv4_mc_port_modify @0x37264. */
 struct gpe_ipv4_mc_port_modify {
@@ -593,9 +593,9 @@ struct gpe_ipv4_mc_port_modify {
 	uint32_t dir;
 	/** 0x04 Bridge Index. */
 	uint32_t bridge_index;
-	/** 0x08 Port map index (UNI or ANI), taken modulo 32 (`sllv' @0x372f4). */
+	/*@* 0x08 Port map index (UNI or ANI), taken modulo 32 (`sllv' @0x372f4). */
 	uint32_t port_map_index;
-	/** 0x0c 0 = remove the port from the group, != 0 = add it (`sltu' @0x372d0). */
+	/*@* 0x0c 0 = remove the port from the group, != 0 = add it (`sltu' @0x372d0). */
 	uint32_t port_add;
 	/** 0x10 Forwarding ID (optionally used, set to default FID otherwise). */
 	uint32_t fid;

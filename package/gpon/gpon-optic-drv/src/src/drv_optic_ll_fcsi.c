@@ -39,7 +39,7 @@ static enum optic_errorcode optic_ll_fcsi_mode_set(
 		if (optic_ll_fcsi_write ( fcsi_init[i].addr, fcsi_init[i].val ) !=
 		    OPTIC_STATUS_OK)
 			return OPTIC_STATUS_INIT_FAIL;
-		/* #FAITHFUL-999zzzzzzzzzzh0 (W329 O1-§7): the oracle's table walker @0x13eec lets the analog macro
+		/*@ #FAITHFUL-999zzzzzzzzzzh0 (W329 O1-§7): the oracle's table walker @0x13eec lets the analog macro
 		   settle 1 ms after EVERY successful write -- `addiu $4,$zero,0x3e8` @0x13f20 in the
 		   bnez's delay slot, `jal optic_udelay` @0x13f24 -- including the last entry; the error
 		   arm @0x13f48 leaves before it. Ours slammed all 22/23 TXBOSA/TXOMU/BFD/CBIAS/VDLL
@@ -64,7 +64,7 @@ static enum optic_errorcode optic_ll_fcsi_mode_set(
 	- OPTIC_STATUS_OK - success,
 	- FCSIC_INIT_FAIL - initialization failed
 */
-/* #FAITHFUL-999zzzzfe -- THE FCSI BUS WAS UNSERIALISED IN OUR TREE.
+/*@ #FAITHFUL-999zzzzfe -- THE FCSI BUS WAS UNSERIALISED IN OUR TREE.
    7.5.1's optic_ll_fcsi_read (@0x13cd0) and optic_ll_fcsi_write (@0x13da4) each take a spinlock
    on a named global `optic_reg_lock' (R_MIPS_HI16/LO16 @0x13cd8/0x13ce8); ours took nothing.
    ⚠ IT WAS A TOTAL ABSENCE, NOT FINER GRANULARITY -- the obvious alternative was checked and
@@ -95,7 +95,7 @@ enum optic_errorcode optic_ll_fcsi_init ( const enum optic_manage_mode mode )
 {
 	/* !!! changing this setting/order can cause hardware damage !!! */
 
-	/* #FAITHFUL-PORT(473 fcsi init tables) — 999zzzzzzzzzzl93, W608 §0x13f64 / W615 §0x13eec.
+	/*@ #FAITHFUL-PORT(473 fcsi init tables) — 999zzzzzzzzzzl93, W608 §0x13f64 / W615 §0x13eec.
 	   7.5.1 @0x13f64 is an unconditional three-way switch over THESE three tables (byte-identical to
 	   .rodata+0x1968 / +0x18b8 / +0x1800, 22/22/23 entries) and -0xfa1 for any other mode; it has NO
 	   chip-version test, although optic_ll_status_chip_get (@0x149bc) accepts A11/A12 as well as
@@ -225,18 +225,18 @@ enum optic_errorcode optic_ll_fcsi_init ( const enum optic_manage_mode mode )
 	};
 
 	switch (mode) {
-	case OPTIC_NOMODE:	/* @0x13f8c: .rodata+0x1968, 22 entries */
+	case OPTIC_NOMODE:	/*@ @0x13f8c: .rodata+0x1968, 22 entries */
 		return optic_ll_fcsi_mode_set(fcsi_init_nomode_751, ARRAY_SIZE(fcsi_init_nomode_751));
-	case OPTIC_OMU:		/* @0x13f9c: .rodata+0x18b8, 22 entries */
+	case OPTIC_OMU:		/*@ @0x13f9c: .rodata+0x18b8, 22 entries */
 		return optic_ll_fcsi_mode_set(fcsi_init_omu_751, ARRAY_SIZE(fcsi_init_omu_751));
-	case OPTIC_BOSA:	/* @0x13fac: .rodata+0x1800, 23 entries */
+	case OPTIC_BOSA:	/*@ @0x13fac: .rodata+0x1800, 23 entries */
 		return optic_ll_fcsi_mode_set(fcsi_init_bosa_751, ARRAY_SIZE(fcsi_init_bosa_751));
-	default:		/* @0x13f84-0x13f88 */
+	default:		/*@ @0x13f84-0x13f88 */
 		return OPTIC_STATUS_POOR;
 	}
 }
 
-/* 999zzzzo fcsi_bosa_2nd_stage2 — WE HAD ONLY STAGE 1 OF A TWO-STAGE FUNCTION, so the BFD
+/*@ 999zzzzo fcsi_bosa_2nd_stage2 — WE HAD ONLY STAGE 1 OF A TWO-STAGE FUNCTION, so the BFD
    control register was never re-programmed after the FCSI table init.
    The oracle takes TWO ARGUMENTS and ours took NONE, which is why the whole second stage had
    nowhere to come from. Decoded independently in port_scoping/a4_specs/W83_FCSI_INIT_BOSA_2ND.md
@@ -351,7 +351,7 @@ enum optic_errorcode optic_ll_fcsi_bfd_cfg ( const struct optic_config_fcsi
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
 	Set the BFD TIA gain via FCSI register 0x10 (FCSI_BFD_GVS).
 
 	ORACLE_FAITHFUL — oracle optic_ll_fcsi_tia_gain_set @0x13fb8, 44 B.
@@ -383,7 +383,7 @@ enum optic_errorcode optic_ll_fcsi_tia_gain_set ( const uint16_t gain )
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
 	Write a FCSI register.
 
 	\param addr 8 bit fcsi register address
@@ -413,13 +413,13 @@ enum optic_errorcode optic_ll_fcsi_write ( const vuint16_t *addr,
 #endif
 
 	while (cycle) {
-		/* #FAITHFUL-FIX(fcsi retry budget) — W405 OR-14 (a), user D9 2026-09-24.  Oracle @0x13dec sets
+		/*@ #FAITHFUL-FIX(fcsi retry budget) — W405 OR-14 (a), user D9 2026-09-24.  Oracle @0x13dec sets
 		   $16 = 100 ONCE, before the loop head @0x13e04, so a retry after a failed verify polled only what the
 		   earlier attempts left and could time out early.  Each attempt gets its own 100 polls; the first
 		   attempt (every write that verifies) is unchanged, and each spin_lock_irqsave span keeps the same
 		   100-poll bound.  DEVIATIONS §C `fcsi retry budget`. */
 		cnt = 100;
-		/* #FAITHFUL-999zzzzfe: the lock is taken PER ITERATION and dropped again before the
+		/*@ #FAITHFUL-999zzzzfe: the lock is taken PER ITERATION and dropped again before the
 		   verify read, mirroring the oracle exactly (get @0x13e08, release @0x13e8c, then
 		   `jal optic_ll_fcsi_read' @0x13e94, plus the second release @0x13eb0 for the other
 		   exit path).
@@ -470,7 +470,7 @@ enum optic_errorcode optic_ll_fcsi_write ( const vuint16_t *addr,
 			break;
 	}
 
-	/* #FAITHFUL-PORT(fcsi unverified write) — 999zzzzzzzzzzk7, TASKS #461, W508 + W511.  7.5.1 after the FOURTH
+	/*@ #FAITHFUL-PORT(fcsi unverified write) — 999zzzzzzzzzzk7, TASKS #461, W508 + W511.  7.5.1 after the FOURTH
 	   read-back mismatch: `bnez $17` @0x13e6c falls through with `move $2,$zero` in its delay slot @0x13e70 and
 	   returns 0.  The only trace is the per-attempt level-0 line above (`move $4,$zero` @0x13e54, the string
 	   "FCSI #%lu: w 0x%04X, r 0x%04X"), which optic_debug_print drops at the default optic_debug_level 2.  There is
@@ -504,7 +504,7 @@ enum optic_errorcode optic_ll_fcsi_read ( const vuint16_t *addr,
 	if (data == NULL)
 		return OPTIC_STATUS_ERR;		/* before the lock: no hardware touched */
 
-	/* #FAITHFUL-999zzzzfe: the oracle brackets the WHOLE transaction (get @0x13cf0,
+	/*@ #FAITHFUL-999zzzzfe: the oracle brackets the WHOLE transaction (get @0x13cf0,
 	   releases @0x13d50 and @0x13d74 -- one per exit path). Every early return below
 	   must release, which is why the timeouts are no longer bare returns. */
 	optic_spinlock_get ( &fcsi_reg_lock, &flags );
@@ -601,7 +601,7 @@ enum optic_errorcode optic_ll_fcsi_powersave_set ( const enum optic_activation
 	enum optic_errorcode ret;
 	uint32_t reg;
 	ret = optic_ll_fcsi_read (FCSI_TXBOSA_PDS, &reg);
-	/* 🔴 999zzzzzz4 — ON A FAILED FCSI READ THIS VERB RETURNS **-4101**, NOT THE READ'S OWN rc.
+	/*@ 🔴 999zzzzzz4 — ON A FAILED FCSI READ THIS VERB RETURNS **-4101**, NOT THE READ'S OWN rc.
 	   The oracle's whole error path, from the same 60-byte body 999zzzzx decoded:
 	       14134  jal   optic_ll_fcsi_read
 	       1413c  addiu $3, $zero, -0x1       the read's FAILURE SENTINEL
@@ -618,9 +618,9 @@ enum optic_errorcode optic_ll_fcsi_powersave_set ( const enum optic_activation
 	     propagated instead. With this, the function's return set EQUALS the oracle's and it can
 	     go on gate 6u-b's CLOSED burn-up list. */
 	if (ret != OPTIC_STATUS_OK)
-		return OPTIC_STATUS_FCSI_READTIMEOUT;	/* -4101, oracle @0x1415c */
+		return OPTIC_STATUS_FCSI_READTIMEOUT;	/*@ -4101, oracle @0x1415c */
 
-	/* 999zzzzx — 7.5.1 DISCARDS ITS ARGUMENT AND CLEARS THE BIT UNCONDITIONALLY.
+	/*@ 999zzzzx — 7.5.1 DISCARDS ITS ARGUMENT AND CLEARS THE BIT UNCONDITIONALLY.
 	   optic_ll_fcsi_powersave_set @0x1412c, all 60 bytes of it:
 	       14134  jal   optic_ll_fcsi_read
 	       14138  addiu $4, $zero, 0x7        DELAY SLOT — $4 OVERWRITTEN WITH THE REGISTER
@@ -644,7 +644,7 @@ enum optic_errorcode optic_ll_fcsi_powersave_set ( const enum optic_activation
 	     overwrites it, so 7.5.1's own C almost certainly still declared it. The single caller
 	     (drv_optic_common.c:1076, `monitor->powersave`) is unchanged. */
 	(void) powersave;
-	reg &= ~TXBOSA_PDS_PSPRE;		/* oracle @0x14148-0x14150, unconditional */
+	reg &= ~TXBOSA_PDS_PSPRE;		/*@ oracle @0x14148-0x14150, unconditional */
 
 	ret = optic_ll_fcsi_write (FCSI_TXBOSA_PDS, reg);
 	if (ret != OPTIC_STATUS_OK)
@@ -700,7 +700,7 @@ enum optic_errorcode optic_ll_fcsi_predriver_set ( uint8_t dd_loadn,
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* #FAITHFUL-PORT(473 predriver enpd flag) — 999zzzzzzzzzzl992, W608 §0x14168 + V1 item 1.
+	/*@ #FAITHFUL-PORT(473 predriver enpd flag) — 999zzzzzzzzzzl992, W608 §0x14168 + V1 item 1.
 	   7.5.1 switches the predriver off around the reconfiguration ONLY when it was on in BOTH
 	   halves (`andi 0x8000` + `beqz` on DDC1 @0x14210/0x14214 and on BDC1 @0x14218/0x1421c, flag
 	   sp+0x20 @0x1425c/0x14260), and switches it back on ONLY in that case (`beqz` on the flag
@@ -714,8 +714,8 @@ enum optic_errorcode optic_ll_fcsi_predriver_set ( uint8_t dd_loadn,
 
 	if (enpd_restore) {
 		/** disable pre driver */
-		reg_ddc1 &= ~TXBOSA_DDC1_ENPD;		/* @0x14224-0x14230 */
-		reg_bdc1 &= ~TXBOSA_BDC1_ENPD;		/* @0x14240-0x14248 */
+		reg_ddc1 &= ~TXBOSA_DDC1_ENPD;		/*@ @0x14224-0x14230 */
+		reg_bdc1 &= ~TXBOSA_BDC1_ENPD;		/*@ @0x14240-0x14248 */
 
 		ret = optic_ll_fcsi_write ( FCSI_TXBOSA_DDC1, reg_ddc1 );
 		if (ret != OPTIC_STATUS_OK)
@@ -760,12 +760,12 @@ enum optic_errorcode optic_ll_fcsi_predriver_set ( uint8_t dd_loadn,
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	if (!enpd_restore)			/* @0x14324/0x14328 */
+	if (!enpd_restore)			/*@ @0x14324/0x14328 */
 		return OPTIC_STATUS_OK;
 
 	/** enable pre driver — only because it was enabled on entry */
-	reg_ddc1 |= TXBOSA_DDC1_ENPD;		/* @0x14338 */
-	reg_bdc1 |= TXBOSA_BDC1_ENPD;		/* @0x14364 */
+	reg_ddc1 |= TXBOSA_DDC1_ENPD;		/*@ @0x14338 */
+	reg_bdc1 |= TXBOSA_BDC1_ENPD;		/*@ @0x14364 */
 
 	ret = optic_ll_fcsi_write ( FCSI_TXBOSA_DDC1, reg_ddc1 );
 	if (ret != OPTIC_STATUS_OK)

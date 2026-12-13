@@ -511,7 +511,7 @@ int32_t onu_spin_lock_delete(onu_lock_t *id)
 	return IFXOS_MutexDelete(id);
 }
 
-/* #FAITHFUL-999zzzzi0 (task #310): the mode argument, so this build and the kernel build carry
+/*@ #FAITHFUL-999zzzzi0 (task #310): the mode argument, so this build and the kernel build carry
    the same signature. There is no BH concept in the IFXOS user-space build, so mode 4 collapses
    onto the same mutex; only the oracle's `-1 for an unknown mode' arm (@0x4ccb8) is new. */
 int32_t onu_spin_lock_get(onu_lock_t *id, uint32_t mode, ulong_t *flags)
@@ -523,11 +523,11 @@ int32_t onu_spin_lock_get(onu_lock_t *id, uint32_t mode, ulong_t *flags)
 	return 0;
 }
 
-/* #FAITHFUL-999zzzzi0 (task #310) -- see onu_spin_lock_get above. */
+/*@ #FAITHFUL-999zzzzi0 (task #310) -- see onu_spin_lock_get above. */
 int32_t (onu_spin_lock_release)(onu_lock_t *id, uint32_t mode, ulong_t c,
 				const char *name)
 {
-	/* #FAITHFUL-999zzzzi9 (task #347): the kernel build's a3 (caller name, fed to the profiler)
+	/*@ #FAITHFUL-999zzzzi9 (task #347): the kernel build's a3 (caller name, fed to the profiler)
 	   has no consumer in the IFXOS user-space build -- there is no profiler slot here. */
 	(void)name;
 	if (mode != ONU_LOCK_MODE_NONE && mode != ONU_LOCK_MODE_BH)

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* uci_delay_rename.h — force-included ONLY into the test copy of rt/ucf.c that build/mips/uci_race_slow links
+/*@ uci_delay_rename.h — force-included ONLY into the test copy of rt/ucf.c that build/mips/uci_race_slow links
  * (REVIEW_RT_ENV U1 regression). Right before its rename — i.e. while it HOLDS the lock and a new file is about to
  * replace the path — the slow writer creates ./a_holds_lock (so tests/uci_race.sh starts the second writer at a
  * known point) and waits 800 ms: a slow flash, a big file or plain scheduling do the same on a unit.

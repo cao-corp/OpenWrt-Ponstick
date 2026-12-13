@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_logcap.c — the -l log file's size bound (TASKS #636, W824; the rule and its reason: omcid_logcap.h). PURE tier. */
+/*@ omcid_logcap.c — the -l log file's size bound (TASKS #636, W824; the rule and its reason: omcid_logcap.h). PURE tier. */
 #include "omcid_logcap.h"
 #include "base/base.h"
 #include <string.h>

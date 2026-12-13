@@ -1,0 +1,164 @@
+{
+ "complete": true,
+ "counts": {
+  "applied": 3,
+  "descriptors": 3,
+  "from_omci": 0,
+  "objects": 0,
+  "uses": 3
+ },
+ "descriptors": [
+  {
+   "accepted": true,
+   "cbs": 0,
+   "cir": 1342177,
+   "color_mode": 0,
+   "created": {
+    "seq": 2648,
+    "t": 39
+   },
+   "egress_color_marking": 0,
+   "exists": true,
+   "ingress_color_marking": 0,
+   "inst": 1,
+   "meter_type": 0,
+   "pbs": 0,
+   "pir": 1342177,
+   "rate_scale": 1,
+   "reject": null,
+   "set": null,
+   "uses": [
+    {
+     "applied": "yes",
+     "attr": 5,
+     "candidates": [],
+     "class": 268,
+     "dir": "us",
+     "expect": {
+      "cbs": 1048575,
+      "cir": 1341700,
+      "color_aware": 0,
+      "mode": 2,
+      "pbs": 1048575,
+      "pir": 1341700
+     },
+     "gem_port": 2957,
+     "hw": null,
+     "inst": 2,
+     "match": null,
+     "order_known": true,
+     "target": "meter",
+     "td": 1,
+     "why_not": null
+    }
+   ]
+  },
+  {
+   "accepted": true,
+   "cbs": 0,
+   "cir": 1342177,
+   "color_mode": 0,
+   "created": {
+    "seq": 2662,
+    "t": 39
+   },
+   "egress_color_marking": 0,
+   "exists": true,
+   "ingress_color_marking": 0,
+   "inst": 2,
+   "meter_type": 0,
+   "pbs": 0,
+   "pir": 1342177,
+   "rate_scale": 1,
+   "reject": null,
+   "set": null,
+   "uses": [
+    {
+     "applied": "yes",
+     "attr": 5,
+     "candidates": [],
+     "class": 268,
+     "dir": "us",
+     "expect": {
+      "cbs": 1048575,
+      "cir": 1341700,
+      "color_aware": 0,
+      "mode": 2,
+      "pbs": 1048575,
+      "pir": 1341700
+     },
+     "gem_port": 1805,
+     "hw": null,
+     "inst": 3,
+     "match": null,
+     "order_known": true,
+     "target": "meter",
+     "td": 2,
+     "why_not": null
+    }
+   ]
+  },
+  {
+   "accepted": true,
+   "cbs": 0,
+   "cir": 1342177,
+   "color_mode": 0,
+   "created": {
+    "seq": 2678,
+    "t": 39
+   },
+   "egress_color_marking": 0,
+   "exists": true,
+   "ingress_color_marking": 0,
+   "inst": 3,
+   "meter_type": 0,
+   "pbs": 0,
+   "pir": 1342177,
+   "rate_scale": 1,
+   "reject": null,
+   "set": null,
+   "uses": [
+    {
+     "applied": "yes",
+     "attr": 5,
+     "candidates": [],
+     "class": 268,
+     "dir": "us",
+     "expect": {
+      "cbs": 1048575,
+      "cir": 1341700,
+      "color_aware": 0,
+      "mode": 2,
+      "pbs": 1048575,
+      "pir": 1341700
+     },
+     "gem_port": 1549,
+     "hw": null,
+     "inst": 4,
+     "match": null,
+     "order_known": true,
+     "target": "meter",
+     "td": 3,
+     "why_not": null
+    }
+   ]
+  }
+ ],
+ "errors": [
+  "iop:unknown"
+ ],
+ "iop_known": false,
+ "iop_mask": null,
+ "objects": [],
+ "source": {
+  "hardware": false,
+  "mib": "log",
+  "mib_built_s": 156,
+  "mib_sync": 139,
+  "recording": true,
+  "recording_complete": true
+ },
+ "td_target": "meter",
+ "tm_option": 2,
+ "version": 1
+}

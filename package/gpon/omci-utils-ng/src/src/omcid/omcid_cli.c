@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_cli.c - the command line's PURE half (TASKS #375, the external interfaces): lib_cli's request handling and the
+/*@ omcid_cli.c - the command line's PURE half (TASKS #375, the external interfaces): lib_cli's request handling and the
  * commands, in stock2's reply text. stock2 served them on lib_cli's FIFO pipe /tmp/pipe/omci_0_{cmd,ack}; OURS answers them
  * through its ubus method `cli` (W914, TASKS #658 D3: ONE transport — omcid_ubusapi.c m_cli; src/common/omci_cli.h).
  *
@@ -35,8 +35,8 @@
 #include "omcid_swimage.h"  /* swiu: the ME 7 class + the download CRC (0x4336b4) */
 #include "omcid_powershed.h"   /* acoff / acon: ME 133's AC-power arms */
 #include "omcid_pm.h"          /* ie: pm_interval_end */
-#include "omcid_ubusapi.h"     /* TASKS #632 N1.0: the generation pair (omcid_mib_touch) */
-#include "omcid_persona.h"     /* W1293: a class the stock ONT denies is not uploaded (omcid_persona_class_denied) */
+#include "omcid_ubusapi.h"     /*@ TASKS #632 N1.0: the generation pair (omcid_mib_touch) */
+#include "omcid_persona.h"     /* a class the stock ONT denies is not uploaded (omcid_persona_class_denied) */ /*@ W1293 */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
@@ -47,12 +47,12 @@
 enum {
 	CE_OK = 0,
 	CE_ERROR = -1,
-	CE_BOUNDS = -2,          /* meas: alarm number >= 224 (alarm_get @0x4290c0) */
+	CE_BOUNDS = -2,          /*@ meas: alarm number >= 224 (alarm_get @0x4290c0) */
 	CE_NO_BITMAP = -3,       /* meas: the class carries no alarm bitmap */
-	CE_ATTR = -7,            /* attribute number outside the class (attr_size_get @0x407630); validate failure (me_data_write) */
-	CE_CLASS = -8,           /* class not in the MIB (class lookup @0x40be04) */
+	CE_ATTR = -7,            /*@ attribute number outside the class (attr_size_get @0x407630); validate failure (me_data_write) */
+	CE_CLASS = -8,           /*@ class not in the MIB (class lookup @0x40be04) */
 	CE_EXISTS = -10,         /* mec: the instance exists */
-	CE_ME = -11,             /* mib_me_find @0x40bd58: no such class OR instance */
+	CE_ME = -11,             /*@ mib_me_find @0x40bd58: no such class OR instance */
 	CE_PARAM = -14,          /* meads: byte count != size, attribute not writable / not valid; meg: interval >= 3 */
 };
 
@@ -218,7 +218,7 @@ static int cli_scan(const char *s, const char *fmt, ...)
 			break;
 		p++;
 		if (*p == 's') {
-			/* lib_cli %s: the token up to ' ', '\t', '\n' or '\r' (swiu's path), into the buffer whose capacity the
+			/*@ lib_cli %s: the token up to ' ', '\t', '\n' or '\r' (swiu's path), into the buffer whose capacity the
 			 * caller passes after it; a token that does not fit does not count: OMCID-FIX(swiu path bound) */
 			char *dst = va_arg(ap, char *);
 			u32 cap = va_arg(ap, u32), k = 0;
@@ -277,7 +277,7 @@ static int hex_bytes(char *str, u8 *buf, u32 max, u32 skip)
 }
 
 /* ======================================================================== the model the dumps print (DATA) */
-/* the attribute record stock2 reads per attribute (omci_me_attr_{version,prop,name,size,type}_get): the generated model
+/*@ the attribute record stock2 reads per attribute (omci_me_attr_{version,prop,name,size,type}_get): the generated model
  * (src/omcid/me_desc/omcid751_me.json = medesc over stock2's records); a group class without a model entry falls back to
  * its me_attr table.
  * The getters, DATA (mips16_dis, 2026-10-15): each looks the class up (0x40be04: not in the MIB -> -8), refuses an
@@ -291,7 +291,7 @@ static int hex_bytes(char *str, u8 *buf, u32 max, u32 skip)
  * The 25-byte name copy truncates nothing: the longest attribute (and class) name in the model is 25 characters. */
 struct cli_attr {
 	bool valid;              /* omcid_attr_valid: the version mask covers this daemon's OMCC (0x4086a0) or an OMCID-FIX
-	                          * opens the attribute for the OLT — the read-out shows what the OLT can read (W1135) */
+	                          * opens the attribute for the OLT — the read-out shows what the OLT can read */ /*@ W1135 */
 	u8 n, size, fmt;
 	u16 prop;
 	const char *name;
@@ -304,8 +304,8 @@ static bool attr_info(struct omci_ctx *ctx, u16 class_id, const struct me_class 
 	struct omcid_attr_shown sh;
 	memset(a, 0, sizeof *a);
 	a->n = n;
-	/* W1342 (TASKS #782): the owner reads what the OLT is SHOWN (omcid_attr_shown, no OMCC gate: the version is `valid`) —
-	 * the model's word with its R / W / S / not-supported bits the accessor's */
+	/* the owner reads what the OLT is SHOWN (omcid_attr_shown, no OMCC gate: the version is `valid`) —
+	 * the model's word with its R / W / S / not-supported bits the accessor's */ /*@ W1342 (TASKS #782) */
 	omcid_attr_shown(NULL, cls ? cls : omcid_class_resolve(class_id), n, &sh);   /* (no MIB class: omcid's own) */
 	if (ma) {
 		a->size = ma->size;
@@ -314,7 +314,7 @@ static bool attr_info(struct omci_ctx *ctx, u16 class_id, const struct me_class 
 				(sh.readable ? OMCID_AP_RD : 0u) | (sh.writable ? OMCID_AP_WR : 0u) |
 				(sh.set_by_create ? OMCID_AP_SBC : 0u) | (!sh.defined ? OMCID_AP_NOT_SUPP : 0u));
 		a->name = ma->name;
-		/* the OLT path's rule (W1135) — and (W1334 part M31 (1b), ONE rule in both forms) an attribute the stock ONT's record
+		/*@ the OLT path's rule (W1135) — and (W1334 part M31 (1b), ONE rule in both forms) an attribute the stock ONT's record
 		 * holds unsupported is the MODULE's to the owner: stored and driven, so readable here, as a class of its own's below */
 		a->valid = omcid_attr_valid(ctx, class_id, n) || sh.held;   /* request-mutant:readout_held */
 		return true;
@@ -348,7 +348,7 @@ static u16 class_prop(u16 class_id)
 	return mc ? mc->flags : 0;
 }
 
-/* omci_me_attr_size_get @0x4075d8: -8 class not in the MIB, -7 attribute outside 1..16 or not in the class */
+/*@ omci_me_attr_size_get @0x4075d8: -8 class not in the MIB, -7 attribute outside 1..16 or not in the class */
 static int attr_size_get(struct cli *c, u16 class_id, u32 attr, u32 *size)
 {
 	const struct me_class *cls = mib_class_lookup(c->mib, class_id);
@@ -393,7 +393,7 @@ static void prop_xml(struct cli *c, u16 prop)
 			pr(c, " %s=\"x\"", names[i]);
 }
 
-/* the rows of a table attribute (stock2 0x407a78, the class's table copy); false = "table get error". A table this
+/*@ the rows of a table attribute (stock2 0x407a78, the class's table copy); false = "table get error". A table this
  * daemon keeps no copy function for (a model-only class) is empty: 0 rows. Every class of ours with a table copy names it in
  * its `.tbl` (the misc group's since W878 — its ME 50 without the bridge port's ME 47 now fails as stock2's tbl_copy does,
  * where the group's own lookup answered 0 rows).
@@ -409,7 +409,7 @@ static bool table_rows(struct cli *c, struct me *me, u8 n, u8 *buf, u32 cap, u32
 	return true;
 }
 
-/* the whole ME through every getter, as stock2's me_data_read @0x40ab28 (+ the misc group's get hooks) */
+/*@ the whole ME through every getter, as stock2's me_data_read @0x40ab28 (+ the misc group's get hooks) */
 static void me_read(struct cli *c, struct me *me, u8 *data)
 {
 	omcid_me_data_read(c->ctx, c->mib, me, data);
@@ -417,14 +417,14 @@ static void me_read(struct cli *c, struct me *me, u8 *data)
 }
 
 /* the READ-OUT's image (meg / mda / meadg / me.get / mib.dump — never meads' read-modify-write, which would store it): the
- * whole-ME read + ONU-G attributes 10 / 11 as the OLT's Get reads them below OMCC 0xA1 (W1135) */
+ * whole-ME read + ONU-G attributes 10 / 11 as the OLT's Get reads them below OMCC 0xA1 */ /*@ W1135 */
 static void me_view(struct cli *c, struct me *me, u8 *data)
 {
 	me_read(c, me, data);
 	omcid_onu_g_logical_readout(me, data);
 }
 
-/* ===================================================================== THE COLLECTOR (TASKS #632 N1.0, DESIGN_N1 §3.1)
+/*@ ===================================================================== THE COLLECTOR (TASKS #632 N1.0, DESIGN_N1 §3.1)
  * stock2 0x4044c8 dump_me, split in two: omcid_mer_collect runs exactly the reads the dump ran — the class lookup, the
  * attribute records at this OMCC, the ME lookup and its error order, the alarm bitmap, ONE me_read (every getter), then
  * each printed TABLE attribute's copy in attribute order — into a typed record; a renderer turns the record into text (meg
@@ -434,8 +434,8 @@ static struct omcid_mer g_mer;
 
 struct omcid_mer *omcid_mer_scratch(void) { return &g_mer; }
 
-/* W1342 (TASKS #782): whether the ME is in the upload is THE accessor's (omcid_attr_shown, the class's own entry); the word says
- * why, as stock2's pipe does: a PM class "no_pm", any other "no" */
+/* whether the ME is in the upload is THE accessor's (omcid_attr_shown, the class's own entry); the word says
+ * why, as stock2's pipe does: a PM class "no_pm", any other "no" */ /*@ W1342 (TASKS #782) */
 static const char *mer_upload(const struct mib *mib, u16 cprop, const struct me *me)
 {
 	struct omcid_attr_shown cs;
@@ -453,7 +453,7 @@ int omcid_mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 i
 	struct me *me;
 	u32 off = 0;
 	memset(r, 0, offsetof(struct omcid_mer, data));
-	/* W935: the table bytes of THIS ME only. tlen sits after data[], outside the memset above, and was never reset from #632
+	/*@ W935: the table bytes of THIS ME only. tlen sits after data[], outside the memset above, and was never reset from #632
 	 * N1.0 (2026-10-18) to W935: every collect of the daemon's life appended to the one 64 KiB record, so once ~64 KiB of
 	 * table rows had been read (sudo's MIB: 6 reads of his 446-row DACL) every non-empty table answered "table get error(-1)"
 	 * in meg, mib.dump and me.get until omcid restarted (stock2 mallocs each copy: no such state). Test t_mc_309_rows. */
@@ -462,7 +462,7 @@ int omcid_mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 i
 	r->inst = inst;
 	r->values = values;
 	if (!cls) {
-		r->err = CE_CLASS;                            /* class_prop_get failed (@0x404524 -> 0x404678) */
+		r->err = CE_CLASS;                            /*@ class_prop_get failed (@0x404524 -> 0x404678) */
 		return r->err;
 	}
 	r->cprop = class_prop(class_id);
@@ -478,7 +478,7 @@ int omcid_mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 i
 	for (u8 n = 1; n <= 16; n++)
 		if (!attr_info(ctx, class_id, cls, n, &at[n - 1]))
 			at[n - 1].valid = false;
-	/* the order of the failures (DATA): omci_me_alarm_bitmap_get @0x407cac runs first and, for a class that keeps alarms,
+	/*@ the order of the failures (DATA): omci_me_alarm_bitmap_get @0x407cac runs first and, for a class that keeps alarms,
 	 * finds the ME (-11); then omci_me_data_get @0x4077b0 refuses an interval >= 3 (-14) BEFORE its own lookup (-11) */
 	me = mib_me_find(mib, class_id, inst);
 	if (!me && (r->cprop & OMCID_MP_HAS_ALARMS))
@@ -492,14 +492,14 @@ int omcid_mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 i
 	r->me = me;
 	r->upload = mer_upload(mib, r->cprop, me);
 	if (values) {
-		/* stock2 omci_me_alarm_bitmap_get @0x407cac: -6 = the class keeps no alarms -> "-" */
+		/*@ stock2 omci_me_alarm_bitmap_get @0x407cac: -6 = the class keeps no alarms -> "-" */
 		if (r->cprop & OMCID_MP_HAS_ALARMS)
 			r->has_alarms = omcid_alarm_bitmap_get(ctx, me, r->alarms) == 0;
 		if (r->cprop & OMCID_MP_HAS_ALARMS && !r->has_alarms) {
 			memset(r->alarms, 0, sizeof r->alarms);
 			r->has_alarms = true;
 		}
-		/* OMCID-FIX(meg pm interval): a PM class's interval 1/2 selects stock2's history copy (0x40f6b0 -> 0x40ef04); ours */
+		/*@ OMCID-FIX(meg pm interval): a PM class's interval 1/2 selects stock2's history copy (0x40f6b0 -> 0x40ef04); ours */
 		/* prints the current data for every interval < 3 (no consumer asks for a history interval) */
 		me_view(&c, me, r->data);
 	} else {
@@ -530,7 +530,7 @@ int omcid_mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 i
 			if (!values || !(want & (0x8000u >> (n - 1u)))) {
 				ra->skipped = true;                /* not asked for: no copy made, no rows */
 			} else if (!table_rows(&c, me, n, r->tbl + r->tlen, (u32)sizeof r->tbl - r->tlen, &len)) {
-				/* OMCID-FIX(dump table bytes): every table attribute of the ME shares the record's 64 KiB (stock2 mallocs
+				/*@ OMCID-FIX(dump table bytes): every table attribute of the ME shares the record's 64 KiB (stock2 mallocs
 				 * each copy); until TASKS #648 (2) each was cut at 4,096 B — a 309 DACL past 170 rows printed "table get
 				 * error" */
 				ra->kind = OMCID_MER_TBLERR;
@@ -628,7 +628,7 @@ static void mer_text(struct cli *c, const struct omcid_mer *r)
 	}
 }
 
-/* the mdx XML of a record (stock2 0x4044c8 with xml != 0, the XML strings 0x44a160 .. 0x44a2cc, DATA): nothing on an
+/*@ the mdx XML of a record (stock2 0x4044c8 with xml != 0, the XML strings 0x44a160 .. 0x44a2cc, DATA): nothing on an
  * error (@0x404530 / @0x404674) */
 static void mer_xml(struct cli *c, const struct omcid_mer *r)
 {
@@ -646,7 +646,7 @@ static void mer_xml(struct cli *c, const struct omcid_mer *r)
 	for (u32 k = 0; k < r->nattr; k++) {
 		const struct omcid_mer_attr *a = &r->at[k];
 		const u8 *v = r->data + a->off;
-		/* @0x404854-0x4048dc: name, size, pos, type (0x44a990), the properties, then the values */
+		/*@ @0x404854-0x4048dc: name, size, pos, type (0x44a990), the properties, then the values */
 		pr(c, "\t<attribute name=\"%s\" size=\"%d\" pos=\"%d\" type=\"%s\"", a->name, a->size, (int)(a->n - 1u),
 		   omcid_mer_type_name(a->fmt));
 		prop_xml(c, a->prop);
@@ -655,18 +655,18 @@ static void mer_xml(struct cli *c, const struct omcid_mer *r)
 			const u8 *t = r->tbl + a->toff;
 			for (u32 i = 0; a->kind == OMCID_MER_ROWS && i < a->tlen; i++)
 				pr(c, "0x%02x ", t[i]);
-			/* OMCID-FIX(mdx table close): stock2 closes an XML table attribute with '"/>' at @0x404932 (a read error),
+			/*@ OMCID-FIX(mdx table close): stock2 closes an XML table attribute with '"/>' at @0x404932 (a read error),
 			 * again at @0x40494a (no rows) and again at @0x404b6c — an empty table (ME 158's Reply table) reads
 			 * `values=""/>` + `"/>` on the next line, malformed XML (DATA: the capture). Ours closes it once. */
 		} else if (a->prop & OMCID_AP_NO_SWAP) {
 			for (u32 i = 0; i < a->size; i++)
 				pr(c, "0x%02x ", v[i]);
 		} else if (a->size == 1) {
-			pr(c, "0x%02x", v[0]);                     /* @0x404a78: the hex only */
+			pr(c, "0x%02x", v[0]);                     /*@ @0x404a78: the hex only */
 		} else if (a->size == 2) {
-			pr(c, "0x%04x", (unsigned)((u32)v[0] << 8 | v[1]));                         /* @0x404ac2 */
+			pr(c, "0x%04x", (unsigned)((u32)v[0] << 8 | v[1]));                         /*@ @0x404ac2 */
 		} else if (a->size == 4) {
-			pr(c, "0x%08x", (u32)v[0] << 24 | (u32)v[1] << 16 | (u32)v[2] << 8 | v[3]);   /* @0x404b04 */
+			pr(c, "0x%08x", (u32)v[0] << 24 | (u32)v[1] << 16 | (u32)v[2] << 8 | v[3]);   /*@ @0x404b04 */
 		} else {
 			for (u32 i = 0; i < a->size; i++)
 				pr(c, "0x%02x ", v[i]);
@@ -676,7 +676,7 @@ static void mer_xml(struct cli *c, const struct omcid_mer *r)
 	pr(c, "</me>\n");
 }
 
-/* stock2 0x4044c8, one ME: "Class ID    = %d (%s)" ... the attributes, or with xml (mdx 0x404d00) the same as
+/*@ stock2 0x4044c8, one ME: "Class ID    = %d (%s)" ... the attributes, or with xml (mdx 0x404d00) the same as
  * `<me class_id=.. name=.. instance_id=.. upload=.. alarms="..">`, one `\t<attribute name=.. size=.. pos=.. type=..  r="x"
  * .. values=".."/>` per attribute and `</me>`. Returns 0 (also after printing an "errorcode=%d" for a class / ME it cannot
  * read — the caller goes on, as stock2's meg / mda do; the XML form prints nothing on those errors). interval: meg's third
@@ -691,7 +691,7 @@ static int dump_me(struct cli *c, u16 class_id, u16 inst, u32 interval, bool xml
 	return 0;
 }
 
-/* every ME in the MIB's order (class array ascending, instances ascending) — stock2 omci_me_list_get @0x407dc4 */
+/*@ every ME in the MIB's order (class array ascending, instances ascending) — stock2 omci_me_list_get @0x407dc4 */
 struct me *omcid_mib_walk(struct mib *m, struct me *prev)
 {
 	u32 ci = 0;
@@ -714,8 +714,8 @@ struct me *omcid_mib_walk(struct mib *m, struct me *prev)
 static struct me *next_me(struct mib *m, struct me *prev) { return omcid_mib_walk(m, prev); }
 
 /* ============================================================================================== the commands */
-/* md (0x405520 -> 0x405364). OMCID-FIX(md no getter reads): stock2 reads EVERY ME through its getters (omci_me_data_get */
-/* @0x4077b0, for the hidden flag only): driver reads per ME that change nothing printed; ours reads the flag directly */
+/*@ md (0x405520 -> 0x405364). OMCID-FIX(md no getter reads): stock2 reads EVERY ME through its getters (omci_me_data_get */
+/*@ @0x4077b0, for the hidden flag only): driver reads per ME that change nothing printed; ours reads the flag directly */
 static void c_md(struct cli *c, char *args)
 {
 	u32 n = c->mib->me_count;   /* stock2 0x407d60 omci_me_count_get: the context's ME count (ctx+1220, under its lock) */
@@ -724,7 +724,7 @@ static void c_md(struct cli *c, char *args)
 	pr(c, "Found %d Managed Entities in the MIB:\n", (int)n);
 	pr(c, "%s| Class id |  Instance id   | Class name\n%s", omcid_cli_md_rule, omcid_cli_md_rule);
 	for (struct me *me = next_me(c->mib, NULL); me; me = next_me(c->mib, me)) {
-		struct omcid_attr_shown cs;   /* W1342: the accessor's (the class's own entry); a PM class is not "hidden" */
+		struct omcid_attr_shown cs;   /* the accessor's (the class's own entry); a PM class is not "hidden" */ /*@ W1342 */
 		pr(c, "|    %5d | %5d (0x%04x) | %s", me->class_id, me->instance, me->instance, class_name(me->class_id, me->cls));
 		omcid_attr_shown(c->mib, me->cls, 0, &cs);
 		if ((!cs.uploaded && !(class_prop(me->class_id) & (OMCID_MP_PM | OMCID_MP_PM_INTERNAL))) ||
@@ -762,7 +762,7 @@ static void c_meg(struct cli *c, char *args)
 	pr(c, "%serrorcode=%d\n", omcid_cli_legend, CE_OK);
 }
 
-/* an OMCI result (our groups' Create / Set paths) as the omci_error stock2's me_init / me_update returns for the same
+/*@ an OMCI result (our groups' Create / Set paths) as the omci_error stock2's me_init / me_update returns for the same
  * failure — MEASURED with test/cli_xdiff.py on the vlan_injector classes: a driver failure is -13 (ME 47 on a missing
  * bridge, `mec 47 3 77`, `meads 47 1 1 00 05`); a related ME that does not exist is -11 (ME 84 without its 47, 310 / 311
  * without theirs — their inits look it up with mib_me_find @0x40bd58, whose miss is -11; ours answer 3 with no execution
@@ -781,7 +781,7 @@ static int create_code(u16 class_id, u8 result, u16 exec)
 	}
 }
 
-/* create one ME the way stock2's mib_me_create @0x40be20 does for a template line: the class's me_init (record +0x600)
+/*@ create one ME the way stock2's mib_me_create @0x40be20 does for a template line: the class's me_init (record +0x600)
  * runs on the WHOLE image. A class whose init our groups carry as init_ex, or whose init is the default one (its OLT
  * Create is the generic dp_create), goes through mib_me_create_ex, as the template file does. A class whose init lives
  * in its OLT Create action (45, 47, 78, 84, 171, 268, 281, 302, 309, 310, 311, 65531, the PM classes — stock2's generic
@@ -790,7 +790,7 @@ static int create_code(u16 class_id, u8 result, u16 exec)
  * dropped and the MIB data sync put back (an OLT Create counts; stock2's mec does not — DATA, the capture: `meadg 2 0 1`
  * unchanged by `mec`). OMCID-FIX(cli create codes): a refused create answers the omci_error of create_code(), the codes
  * measured for the vlan_injector classes; stock2's class inits return more specific ones elsewhere. */
-/* the ME of a meadg / meads after the size check: omci_me_attr_get @0x407884 / omci_me_attr_set @0x407978 — -11 no ME,
+/*@ the ME of a meadg / meads after the size check: omci_me_attr_get @0x407884 / omci_me_attr_set @0x407978 — -11 no ME,
  * -14 the attribute is not valid at this OMCC (the class's inverse mask) */
 static int me_for_attr(struct cli *c, u16 cls, u16 inst, u32 attr, struct me **out)
 {
@@ -864,7 +864,7 @@ static void c_meadg(struct cli *c, char *args)
 	pr(c, "\n");
 }
 
-/* meads's core (stock2 0x4051dc after its "%hi %hi %i" parse): size (-8 / -7); nval = the value's byte count (stock2
+/*@ meads's core (stock2 0x4051dc after its "%hi %hi %i" parse): size (-8 / -7); nval = the value's byte count (stock2
  * 0x404474, at most 58; -1 past it) != the size -> -14; then omci_me_attr_set @0x407978: -11 no ME, -14 not valid / not
  * writable; me_attr_write @0x40b1d8 -> me_data_write @0x40afd8 with suppress mask 1 (DATA: the `li v0,1` @0x405256 is the
  * 7th argument, me_data_write's suppress word — so attribute 16's AVC alone is suppressed). avc false (the ubus API's
@@ -903,7 +903,7 @@ int omcid_core_attrs_set(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 ins
 		rc = me_for_attr(&c, cls, inst, av[k].attr, &me);
 		ma = me ? me_attr_of(me->cls, (u8)av[k].attr) : NULL;
 		if (rc == CE_OK && (!ma || !ma->writable || ma->size != size))
-			rc = CE_PARAM;                                 /* the class's writable mask (@0x407a06-0x407a1c) */
+			rc = CE_PARAM;                                 /*@ the class's writable mask (@0x407a06-0x407a1c) */
 		if (rc != CE_OK)
 			return rc;
 	}
@@ -918,12 +918,12 @@ int omcid_core_attrs_set(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 ins
 	if (upd) {
 		(void)omcid_me_validate(ctx, mib, me, image, &exec);
 		if (exec & mask)
-			return CE_ATTR;                                /* "Can't set" -> -7 (@0x40b092) */
+			return CE_ATTR;                                /*@ "Can't set" -> -7 (@0x40b092) */
 		if (me->flags & OMCI_ME_F_INACTIVE) {
 			if (ctx && ctx->run.hook)
 				ctx->run.hook(ctx, "update", me->class_id, me->instance);
 			memcpy(me->data, image, OMCID_ME_DATA_MAX);
-			omcid_mib_touch(mib, OMCID_CHG_NONE, cls, inst, mask);   /* TASKS #632 N1.0: B3s (an inactive ME: no update) */
+			omcid_mib_touch(mib, OMCID_CHG_NONE, cls, inst, mask);   /*@ TASKS #632 N1.0: B3s (an inactive ME: no update) */
 		} else {
 			enum omci_result r = omcid_me_update(ctx, mib, me, image, mask);   /* (B5 moves seq) */
 			if (r != OMCI_MR_OK)
@@ -937,10 +937,10 @@ int omcid_core_attrs_set(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 ins
 		for (k = 0; k < n; k++)
 			if (me->class_id == 2 && av[k].attr == 1)
 				mib_data_sync_set(mib, av[k].val[0]);
-		omcid_mib_event(mib, OMCID_CHG_SET, cls, inst, mask);   /* TASKS #632 N1.0: the mib.change event (seq moved above) */
+		omcid_mib_event(mib, OMCID_CHG_SET, cls, inst, mask);   /*@ TASKS #632 N1.0: the mib.change event (seq moved above) */
 		if (changed)
 			*changed = true;
-		/* the AVC loop (@0x40b154-0x40b1a4): avc mask & changed & mask & ~suppress(1) */
+		/*@ the AVC loop (@0x40b154-0x40b1a4): avc mask & changed & mask & ~suppress(1) */
 		for (k = 0; avc && k < n; k++) {
 			u16 bit = (u16)(0x8000u >> (av[k].attr - 1u));
 			if (omcid_class_avc_mask(me->class_id) & upd & bit & (u16)~1u) {
@@ -1010,7 +1010,7 @@ static int mec_create(struct cli *c, u16 cls_id, u16 inst, u32 flags, const u8 *
 	if (flags & OMCID_MECREATE_HIDDEN)
 		me->flags |= OMCI_ME_F_NO_UPLOAD;
 	memcpy(me->data, image, OMCID_ME_DATA_MAX);
-	lay = dp_sbc_layout(cls);   /* the request in the layout the class's Create parses (W1334 C1) — request-mutant:mec_layout */
+	lay = dp_sbc_layout(cls);   /*@ the request in the layout the class's Create parses (W1334 C1) — request-mutant:mec_layout */
 	for (u8 i = 0; i < cls->nattr; i++) {                    /* the set-by-create values, in attribute order */
 		const struct me_attr *at = &cls->attrs[i];
 		if (!(lay & (0x8000u >> (at->number - 1u))) || n + at->size > sizeof sbc)
@@ -1039,8 +1039,8 @@ static int mec_create(struct cli *c, u16 cls_id, u16 inst, u32 flags, const u8 *
 	mib_data_sync_set(mib, sync);
 	result = rsp.clen ? rsp.content[0] : (u8)hr;
 	if (result != OMCI_MR_OK && mib_me_find(mib, cls_id, inst))
-		(void)mib_me_delete_ex(c->ctx, mib, cls_id, inst);   /* a failed init leaves no ME (stock2 @0x40c0a6) */
-	/* ME 84's me_init @0x424c20 (DATA, mips16_dis): the ME 47 of the instance looked up (a miss -> its error), then
+		(void)mib_me_delete_ex(c->ctx, mib, cls_id, inst);   /*@ a failed init leaves no ME (stock2 @0x40c0a6) */
+	/*@ ME 84's me_init @0x424c20 (DATA, mips16_dis): the ME 47 of the instance looked up (a miss -> its error), then
 	 * me_update(init_data) with its result ignored — and the image is NEVER stored: `mec 84 1 0x0064 16 1` programs a
 	 * filter from the template's values (the harness: VLAN_TAGGING_FILTER_CREATE count 1, TCI 0x078 = the ASCII "0x" of
 	 * the STR token, masked) while `meg 84 1` reads all zeros (the capture). So the action ran on the image, and the
@@ -1073,7 +1073,7 @@ int omcid_core_create_line(struct omci_ctx *ctx, struct mib *mib, const char *ar
 	return rc;
 }
 
-/* the structured create (the overlay's LOCAL instances, TASKS #672 W973): the image the caller built, mec's create */
+/*@ the structured create (the overlay's LOCAL instances, TASKS #672 W973): the image the caller built, mec's create */
 int omcid_core_create(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst, u32 flags, const u8 *image)
 {
 	struct cli c = { ctx, mib, NULL };
@@ -1091,7 +1091,7 @@ static void c_mec(struct cli *c, char *args)
 	pr(c, "errorcode=%d\n", omcid_core_create_line(c->ctx, c->mib, args));
 }
 
-/* med's core (0x405e48 after its parse): omci_me_delete @0x40741c: -11 when the ME is not there (class or instance), else
+/*@ med's core (0x405e48 after its parse): omci_me_delete @0x40741c: -11 when the ME is not there (class or instance), else
  * mib_me_delete 0x40c188 (@0x40746c) -> the class's me_shutdown, under the MIB lock — no Delete action, so the MIB data
  * sync does not move. Every class keeps its teardown in its shutdown hook since the parity work (one generic Delete,
  * 0x42a928), so this is the whole of stock2's med. */
@@ -1122,7 +1122,7 @@ static void c_med(struct cli *c, char *args)
 	pr(c, "errorcode=%d \n", omcid_core_delete(c->ctx, c->mib, cls, inst));
 }
 
-/* rmr (0x4055e4): no argument -> usage; the hex bytes (at most 1976, then "Parse error: too long command!" with no
+/*@ rmr (0x4055e4): no argument -> usage; the hex bytes (at most 1976, then "Parse error: too long command!" with no
  * newline); omci_msg_recv @0x406f6c queues the frame for the action thread exactly as one from the OLT (its reply goes
  * UPSTREAM) -> "errorcode=%d" of its return. Ours hands it to the daemon's receive path (omcid_core_rx): handled at once
  * while processing is enabled and nothing waits, else queued — the FIFO's -15 when 256 frames wait (`pe 0`). */
@@ -1144,7 +1144,7 @@ static void c_rmr(struct cli *c, char *args)
 	pr(c, "errorcode=%d\n", g_rx ? g_rx(c->ctx, c->mib, frame, (u32)n) : CE_OK);
 }
 
-/* meas (0x405f64): "%hu %hu %u %bu" == 4 else usage; omci_me_alarm_set @0x4070f8 -> "errorcode=%d " */
+/*@ meas (0x405f64): "%hu %hu %u %bu" == 4 else usage; omci_me_alarm_set @0x4070f8 -> "errorcode=%d " */
 static void c_meas(struct cli *c, char *args)
 {
 	u16 cls = 0, inst = 0;
@@ -1157,7 +1157,7 @@ static void c_meas(struct cli *c, char *args)
 		pr(c, "%s", omcid_cli_usage_meas);
 		return;
 	}
-	/* the alarm number goes down as a byte (`zeb a2` @0x407170): 300 is alarm 44 */
+	/*@ the alarm number goes down as a byte (`zeb a2` @0x407170): 300 is alarm 44 */
 	rc = omcid_alarm_set_by_id(c->ctx, cls, inst, (u8)alarm, active != 0);
 	if (rc == -ENOENT)
 		rc = CE_ME;
@@ -1174,7 +1174,7 @@ static void c_meas(struct cli *c, char *args)
  * thread's service_action 0x409e50 waits for the action thread; ours has one loop and no such wait (omcid_main.c
  * frame_in, OMCID-FIX `no action timeout`), so the value is stored and reported only. mng counts the frames waiting
  * for the dispatch (omcid_core.c). */
-/* stock2 0x40817c omci_action_timeout_get: *out = ctx+4404 under the context lock (omci_init @0x408422 sets 900) */
+/*@ stock2 0x40817c omci_action_timeout_get: *out = ctx+4404 under the context lock (omci_init @0x408422 sets 900) */
 static void c_atg(struct cli *c, char *args)
 {
 	if (help(c, args, omcid_cli_usage_atg))
@@ -1206,7 +1206,7 @@ static void c_mng(struct cli *c, char *args)
 	pr(c, "errorcode=%d num=%u \n", CE_OK, omcid_core_queued());
 }
 
-/* ============================================== the omci_interface API commands (slice S2, TASKS #375, 2026-10-15)
+/*@ ============================================== the omci_interface API commands (slice S2, TASKS #375, 2026-10-15)
  * stock2's command-pipe wrappers 0x405840-0x405f52 / 0x40503c / 0x4055b0 over its public API 0x407000-0x409000. Each:
  * cli_check_help__file (usage on a help token), cli_sscanf of the arguments (fewer -> the usage, through
  * cli_check_help__file("-h", usage)), the API call, one "errorcode=%d ..." line. Every format is DATA from the wrapper's
@@ -1255,7 +1255,7 @@ static void c_ims(struct cli *c, char *args)
 	}
 	if (c->ctx) {
 		c->ctx->iop_mask = (c->ctx->iop_mask | set) & ~clr;
-		/* W1457 UC: a mask typed here is the owner's; the traffic descriptors follow at once (stock2 left the ones already
+		/*@ W1457 UC: a mask typed here is the owner's; the traffic descriptors follow at once (stock2 left the ones already
 		 * programmed in the old unit until the OLT's next Set of each) — OMCID-FIX(td unit chosen) */
 		c->ctx->iop_by = OMCID_IOP_BY_OWNER;
 		if (c->mib && ((set | clr) & 0x10u))   /* (the rate_x125 bit typed: the descriptors follow) */
@@ -1273,7 +1273,7 @@ static void c_mps(struct cli *c, char *args)
 	pr(c, "errorcode=%d size=%u \n", CE_OK, omcid_core_pool_size());
 }
 
-/* avc_send 0x40a0c4's codes as stock2 returns them: 0 (sent, a quiet ME, or processing disabled @0x40a21e), -7 the
+/*@ avc_send 0x40a0c4's codes as stock2 returns them: 0 (sent, a quiet ME, or processing disabled @0x40a21e), -7 the
  * attribute does not exist (is_me_attr_exist 0x40ac94), -2 a baseline value over 30 bytes (@0x40a1e8), me_attr_get's
  * error (@0x40a1fc) as it is */
 static int avc_code(int rc)
@@ -1319,7 +1319,7 @@ static bool has_get_handler(u16 class_id, u32 attr)
 	return false;
 }
 
-/* ac (0x405b94): "%hu %hu %hu" == 3 else usage; stock2 0x407e6c omci_attr_change: mib_me_find (-11); the attribute
+/*@ ac (0x405b94): "%hu %hu %hu" == 3 else usage; stock2 0x407e6c omci_attr_change: mib_me_find (-11); the attribute
  * entry 0x40ac94 (absent -> -7); an attribute without property bit 3 ('A' of the legend; stock2's message calls it
  * "non-volatile") -> "non-volatile attribute has been changed", -1; one with it but no get handler -> "no get handler for
  * volatile attribute", -1 (both @0x407f4e -> the shared `neg v0` @0x407ede); else avc_send 0x40a0c4 and its code */
@@ -1352,7 +1352,7 @@ static void c_ac(struct cli *c, char *args)
 	pr(c, "errorcode=%d \n", rc);
 }
 
-/* meag (0x405ef8): "%hu %hu %u" == 3 else usage; stock2 0x4071bc omci_me_alarm_get: mib_me_find (-11), the ME lock,
+/*@ meag (0x405ef8): "%hu %hu %u" == 3 else usage; stock2 0x4071bc omci_me_alarm_get: mib_me_find (-11), the ME lock,
  * me_alarm_get 0x40ad84 -> alarm_get 0x4290c0 on the ME's bitmap with the alarm cut to a byte (`zeb a2` @0x407232):
  * no bitmap -> -3, alarm >= 224 -> -2, else active = the bit (MSB first) -> "errorcode=%d active=%u \n".
  * OMCID-FIX(meag active uninit): on an error stock2 prints its stack byte (`lbu a3,40(v0)` @0x405f42, written only on
@@ -1383,7 +1383,7 @@ static void c_meag(struct cli *c, char *args)
 	pr(c, "errorcode=%d active=%u \n", rc, rc == CE_OK && active ? 1u : 0u);
 }
 
-/* pe (0x405ea4): "%bu" == 1 else usage; stock2 0x407280 omci_processing_enable: ctx+1872 = (enable != 0) — the switch
+/*@ pe (0x405ea4): "%bu" == 1 else usage; stock2 0x407280 omci_processing_enable: ctx+1872 = (enable != 0) — the switch
  * the core thread waits on before it takes a frame (@0x409ffc; ours: omcid_core_rx queues while it is 0) and avc_send
  * reads (@0x40a21e) */
 static void c_pe(struct cli *c, char *args)
@@ -1435,7 +1435,7 @@ static void c_mr(struct cli *c, char *args)
 	pr(c, "errorcode=%d \n", rc);
 }
 
-/* almd (0x4055b0): stock2 0x40824c omci_api_ctx_get (ctx+1924, the api context) -> AL_MapperDump 0x435694, which
+/*@ almd (0x4055b0): stock2 0x40824c omci_api_ctx_get (ctx+1924, the api context) -> AL_MapperDump 0x435694, which
  * prints the mapper on the DAEMON's stdout: puts(rule), puts(heading), puts(rule); for type 0..48, every pair of that
  * type: "| 0x%02x ", the name of the table entry whose [type, type + count - 1] holds it ("%-45s "), "| 0x%08x |
  * 0x%08x\n" (id, index); a rule after each type that has pairs. The pipe gets "errorcode=%d \n".
@@ -1461,7 +1461,7 @@ static void c_almd(struct cli *c, char *args)
 	if (help(c, args, omcid_cli_usage_almd))
 		return;
 	if (!c->ctx) {
-		pr(c, "errorcode=%d \n", -3);   /* 0x435694 on a NULL api context (@0x435730) */
+		pr(c, "errorcode=%d \n", -3);   /*@ 0x435694 on a NULL api context (@0x435730) */
 		return;
 	}
 	g_almd.n = 0;
@@ -1489,7 +1489,7 @@ static void c_almd(struct cli *c, char *args)
 	pr(c, "errorcode=%d \n", CE_OK);
 }
 
-/* ---- swiu: the software-image upgrade from a file (stock2 omci_sw_updt_image_upgrade 0x408ef8 and its five steps
+/*@ ---- swiu: the software-image upgrade from a file (stock2 omci_sw_updt_image_upgrade 0x408ef8 and its five steps
  * 0x408d50 / 0x408df0 / 0x408d9c / 0x408eb4 / 0x408e70, each through omci_sw_updt_action_handler 0x40677c).
  * ⛔ THE SAFETY PROPERTY (DEVIATIONS §G "OLT firmware guard", #485 / #622 D36; SPEC_swdownload §4): the steps are OUR ME 7
  * actions (omcid_me_swimage.c), which write neither flash nor the U-Boot env and install nothing — so a CLI-driven upgrade
@@ -1502,12 +1502,12 @@ static void c_almd(struct cli *c, char *args)
  * The only driver write is stock2's own FIO_GPE_OMCI_WINDOW_SET: the window into the ONU driver's download buffer in RAM
  * (gpe_omci_window_set: the buffer /proc/driver/onu/gpe_omci_dl_data serves). This file runs no program and no `mtd` /
  * `fw_setenv`. */
-#define OMCID_IOC_GPE_OMCI_WINDOW_SET 0x9f040477u   /* DATA: the literal @0x440cbc; FIO_GPE_OMCI_WINDOW_SET, 7940 B */
-#define SWIU_WINDOW 2048u                            /* fread(buf, 1, 2048, f) @0x408fa2 */
-#define SWIU_END_TIMEOUT_MS 300000u                  /* the End's timeout word (`lw v0,0x4090bc` = 0x493e0 @0x409014) */
+#define OMCID_IOC_GPE_OMCI_WINDOW_SET 0x9f040477u   /*@ DATA: the literal @0x440cbc; FIO_GPE_OMCI_WINDOW_SET, 7940 B */
+#define SWIU_WINDOW 2048u                            /*@ fread(buf, 1, 2048, f) @0x408fa2 */
+#define SWIU_END_TIMEOUT_MS 300000u                  /*@ the End's timeout word (`lw v0,0x4090bc` = 0x493e0 @0x409014) */
 struct swiu_window_io { u32 len; u8 data[7936]; };   /* 0x440c6c: memset 7940, len = n (< 7937), memcpy the bytes */
 
-/* omci_sw_updt_action_handler 0x40677c: one synthetic ME 7 request {TCI 0, the action (AR set only for 20), device 0x0A,
+/*@ omci_sw_updt_action_handler 0x40677c: one synthetic ME 7 request {TCI 0, the action (AR set only for 20), device 0x0A,
  * class 7, the image} with the step's content, through the class's action handler under the MIB lock; the response's
  * result: 6 -> wait 1000 ms and run it again (the retries: Start size / 1000, End timeout / 1000, the others none);
  * another non-zero -> "message failed, MR=%u", -9; 0 -> 0. mib_me_find's error (-11) comes back as it is.
@@ -1527,7 +1527,7 @@ static int swiu_step(struct cli *c, u16 image, u8 action, const u8 *content, u32
 	h = me->cls ? me->cls->actions[action] : NULL;
 	if (!h) {
 		out("ERROR(%d) Unsupported action %d for Managed Entity class id = %u\n", 0, action, OMCID_SWIMAGE_CLASS);
-		return CE_OK;   /* @0x4067de -> the find's 0 is returned */
+		return CE_OK;   /*@ @0x4067de -> the find's 0 is returned */
 	}
 	memset(&req, 0, sizeof req);
 	req.mt = (u8)(action | (action == OMCI_ACT_SW_DL_SECTION ? OMCI_MT_AR : 0u));
@@ -1561,7 +1561,7 @@ static int swiu_step(struct cli *c, u16 image, u8 action, const u8 *content, u32
 }
 
 
-/* 0x408ef8: stat the file (failed / zero size -> -1), open it (failed -> -1), Start {window 0xff, size} (0x408d50), per
+/*@ 0x408ef8: stat the file (failed / zero size -> -1), open it (failed -> -1), Start {window 0xff, size} (0x408d50), per
  * 2048-byte read the window (0x408df0: FIO_GPE_OMCI_WINDOW_SET, a failure -> "SW Image window set failed", -13; then the
  * Download Section with AR set) and the running CRC (0x4336b4, from -1), End {~crc, size, 300000} (0x408d9c), then
  * Commit (0x408eb4) when asked, then Activate (0x408e70) when asked; each failure prints its line and ends it with that
@@ -1587,7 +1587,7 @@ static int swiu_upgrade(struct cli *c, u16 image, u8 commit, u8 activate, const 
 		out("ERROR(%d) %s file open failed\n", 0, path);
 		return -1;
 	}
-	start[0] = 0xff;                                   /* @0x406862: the window size - 1 */
+	start[0] = 0xff;                                   /*@ @0x406862: the window size - 1 */
 	set_be32(start + 1, (u32)size);
 	rc = swiu_step(c, image, OMCI_ACT_SW_DL_START, start, sizeof start, (u32)size / 1000u);
 	if (rc) {
@@ -1598,7 +1598,7 @@ static int swiu_upgrade(struct cli *c, u16 image, u8 commit, u8 activate, const 
 		long n = g_fops->read(path, total, sect + 1, SWIU_WINDOW);
 		if (n <= 0) {
 			out("ERROR(%d) %s file window %u read failed\n", 0, path, window);
-			return -1;                                 /* `li s0,1; neg s0` @0x40900e */
+			return -1;                                 /*@ `li s0,1; neg s0` @0x40900e */
 		}
 		memset(&win, 0, sizeof win);
 		win.len = (u32)n;
@@ -1606,7 +1606,7 @@ static int swiu_upgrade(struct cli *c, u16 image, u8 commit, u8 activate, const 
 		rc = c->ctx ? omci_api_issue(c->ctx, OMCID_IOC_GPE_OMCI_WINDOW_SET, &win, (u32)sizeof win) : -1;
 		if (rc) {
 			out("ERROR(%d) SW Image window set failed, api_ret=%d\n", 0, rc);
-			return -13;                                /* `li v0,13; neg v0` @0x408e32 */
+			return -13;                                /*@ `li v0,13; neg v0` @0x408e32 */
 		}
 		/* the Download Section: stock2's driver hands the window's bytes to the section handler (gpe_omci_dl_data);
 		 * ours carries them in the request (our handler counts the section bytes it is given) — content[0] = 0 */
@@ -1641,7 +1641,7 @@ static int swiu_upgrade(struct cli *c, u16 image, u8 commit, u8 activate, const 
 	return rc;
 }
 
-/* swiu (0x40503c): "%hu %bu %bu %s" (image, commit, activate, path); stock2 printf("fct_ret=%d\n", count) on its stdout
+/*@ swiu (0x40503c): "%hu %bu %bu %s" (image, commit, activate, path); stock2 printf("fct_ret=%d\n", count) on its stdout
  * whatever the count; < 4 -> the usage; else 0x408ef8 -> "errorcode=%d\n" (no space before the newline).
  * OMCID-FIX(swiu path bound): lib_cli's %s copies the whole token into stock2's 256-byte stack buffer (sp+32, the image
  * and the flags at sp+288..291 after it); ours takes a path of at most 255 bytes — a longer one does not count. */
@@ -1660,10 +1660,10 @@ static void c_swiu(struct cli *c, char *args)
 		return;
 	}
 	pr(c, "errorcode=%d\n", swiu_upgrade(c, image, commit, activate, path));
-	omcid_mib_touch(c->mib, OMCID_CHG_OTHER, OMCID_SWIMAGE_CLASS, image, 0);   /* TASKS #632 N1.0: B6 (ME 7, no frame) */
+	omcid_mib_touch(c->mib, OMCID_CHG_OTHER, OMCID_SWIMAGE_CLASS, image, 0);   /*@ TASKS #632 N1.0: B6 (ME 7, no frame) */
 }
 
-/* ================================================= the class / attribute record commands (coverage wave S1, 2026-10-15)
+/*@ ================================================= the class / attribute record commands (coverage wave S1, 2026-10-15)
  * stock2's getters read the CLASS RECORD (DATA, mips16_dis): omci_class_prop_get 0x407300 = record +1576; attribute k
  * (1..16) at record + 88 (k - 1) + {8 offset, 12 size (byte), 16 prop, 20 OMCC version mask, 28 type, 60 name}:
  * omci_me_attr_offset_get 0x407c0c, omci_me_attr_size_get 0x4075d8, omci_me_attr_prop_get 0x407678,
@@ -1714,7 +1714,7 @@ static int rec_get(struct cli *c, u16 class_id, u32 attr, enum rec_field f, u32 
 	return CE_OK;
 }
 
-/* meaog 0x405c24 / measg 0x405d94 / meapg 0x405d38 / meavg 0x405cdc / meatg 0x405c80: "%hu %u", exactly 2 else the usage;
+/*@ meaog 0x405c24 / measg 0x405d94 / meapg 0x405d38 / meavg 0x405cdc / meatg 0x405c80: "%hu %u", exactly 2 else the usage;
  * "errorcode=%d <name>=%u \n". OMCID-FIX(cli uninit outputs): on an error stock2 prints the getter's untouched stack word
  * (`meaog 256 17` -> attr_offset=5038974); ours prints 0. */
 static void rec_cmd(struct cli *c, char *args, const char *usage, enum rec_field f, const char *fmt)
@@ -1738,7 +1738,7 @@ static void c_meapg(struct cli *c, char *args) { rec_cmd(c, args, omcid_cli_usag
 static void c_meavg(struct cli *c, char *args) { rec_cmd(c, args, omcid_cli_usage_meavg, RF_VERSION, "errorcode=%d mask=%u \n"); }
 static void c_meatg(struct cli *c, char *args) { rec_cmd(c, args, omcid_cli_usage_meatg, RF_TYPE, "errorcode=%d attr_type=%u \n"); }
 
-/* cpg 0x405df0: "%hu" exactly 1 else the usage; omci_class_prop_get 0x407300 (record +1576 = the model's flags word) ->
+/*@ cpg 0x405df0: "%hu" exactly 1 else the usage; omci_class_prop_get 0x407300 (record +1576 = the model's flags word) ->
  * "errorcode=%d me_prop=%u \n" (OMCID-FIX(cli uninit outputs): 0 on -8, where stock2 prints a stack word) */
 static void c_cpg(struct cli *c, char *args)
 {
@@ -1934,7 +1934,7 @@ int omcid_dbg_module_level_get(u32 module, u32 *level)
 	return CE_OK;
 }
 
-/* stock2 omci_dbg_level_set 0x406f24: level >= 5 -> -2; else every module 0..10 through the module setter (main's -d
+/*@ stock2 omci_dbg_level_set 0x406f24: level >= 5 -> -2; else every module 0..10 through the module setter (main's -d
  * option calls it too, @0x4039e6, its result ignored) */
 int omcid_dbg_level_set(u32 level)
 {
@@ -1945,7 +1945,7 @@ int omcid_dbg_level_set(u32 level)
 	return CE_OK;
 }
 
-/* stock2 mib_reset 0x40c6cc around its rebuild (rebuilt or not): when module 7 (MIBRS) reads OFF (4) it saves the 11
+/*@ stock2 mib_reset 0x40c6cc around its rebuild (rebuilt or not): when module 7 (MIBRS) reads OFF (4) it saves the 11
  * table rows (@0x40c734), sets every module to 3 (ERR) for the reset (@0x40c740) and afterwards sets each module back to
  * its saved row (@0x40c7de). The visible remainder is the setter's side effects: the omci_api level := row 2 and the
  * IFXOS level := row 8 — e.g. a daemon started without -d (MIBRS 4, row 2 = 1, api level 2) reads `dmlg 2` = 1 after its
@@ -2030,11 +2030,11 @@ static void c_dmls(struct cli *c, char *args)
 }
 
 /* ==================================================================== the versions vig / omcivg (coverage wave S1) */
-#define OMCID_IOC_ONU_VERSION_GET 0x41e00104u   /* FIO_ONU_VERSION_GET, 480 B (DATA: stock2 literal @0x4324b0) */
+#define OMCID_IOC_ONU_VERSION_GET 0x41e00104u   /*@ FIO_ONU_VERSION_GET, 480 B (DATA: stock2 literal @0x4324b0) */
 #define OMCID_SW_VERSION    "6BA1896SPE2C05"            /* DATA: 0x44b308 */
 #define OMCID_SW_INTERNAL   "1620-00802-05-00-000D-01"  /* DATA: 0x44b318 */
 
-/* vig 0x4060fc -> 0x4060c8 -> omci_version_info_get 0x406d54: omci_version "7.5.1" (0x44d4c0); firmware_version "n/a";
+/*@ vig 0x4060fc -> 0x4060c8 -> omci_version_info_get 0x406d54: omci_version "7.5.1" (0x44d4c0); firmware_version "n/a";
  * ifxos_version "%u.%u.%u" of IFXOS_versionGet 0x448cd0 (constants 1, 6, 6); then omci_api 0x4324b4: the api version
  * "7.5.1" and FIO_ONU_VERSION_GET 0x432468 (480 B on the ONU device; the driver's version string at its start, kept when
  * shorter than 80) — a failed ioctl or a longer string makes onu_version AND omci_api_version "n/a" */
@@ -2067,7 +2067,7 @@ static void c_omcivg(struct cli *c, char *args)
 	pr(c, "errorcode=%d software_Version=%s, internal_version = %s\n", CE_OK, OMCID_SW_VERSION, OMCID_SW_INTERNAL);
 }
 
-/* ======================================================================== rms (coverage wave S1, 0x405544)
+/*@ ======================================================================== rms (coverage wave S1, 0x405544)
  * Its usage says "Note: This function is not implemented!" but the handler is: an empty argument -> the usage; the hex
  * bytes (0x404474, at most 1976, else "Parse error: too long command!"); omci_msg_send 0x407060 -> omci_api 0x432390:
  * a baseline message (byte 3 = 0x0A) must be exactly 40 bytes and goes out with the 00 00 00 28 trailer (44 wire bytes),
@@ -2110,7 +2110,7 @@ static void c_rms(struct cli *c, char *args)
 	pr(c, "errorcode=%d\n", rc > 0 ? 0 : rc);
 }
 
-/* ================================================================ acoff / acon (coverage wave S1, 0x405120 / 0x405150)
+/*@ ================================================================ acoff / acon (coverage wave S1, 0x405120 / 0x405150)
  * the usage on a help token; else ME 133's AC power off 0x420fb4 / on 0x420f14 (omcid_powershed.c: a shedding / restore
  * timer from the ME's intervals) and "errorcode=%d\n" with 0 whatever it returned (`li a2,0` @0x405140 / @0x405170) */
 static void c_acoff(struct cli *c, char *args)
@@ -2154,7 +2154,7 @@ static void c_what(struct cli *c, char *args)
 	pr(c, "%s", omcid_cli_what);
 }
 
-/* quit: stock2's dummy CLI loop (main @0x403530) returns, main releases the CLI and runs omci_shutdown 0x406c64 — the
+/*@ quit: stock2's dummy CLI loop (main @0x403530) returns, main releases the CLI and runs omci_shutdown 0x406c64 — the
  * daemon ends (procd respawns it: omcid.sh sets respawn); the request gets no reply (DATA: the capture, `quit` -> none).
  * Ours: the flag the daemon's loop reads after the request, then the SIGTERM path (the same shutdown). */
 static void c_quit(struct cli *c, char *args)
@@ -2236,7 +2236,7 @@ static void c_help(struct cli *c, char *args)
 	pr(c, "== Group: <CLI built-in commands> ===\n");
 	pr(c, "   %-15s%s\n", "help,", "Help");
 	pr(c, "   %-15s%s\n", "quit,", "Quit");
-	/* the listing ends with the last line itself: no blank line after it (DATA: stock2's `help` reply captured in
+	/*@ the listing ends with the last line itself: no blank line after it (DATA: stock2's `help` reply captured in
 	 * fixtures/cli/stock2_cli_api.txt, 2026-10-15 — the first `help` step any golden carries) */
 	pr(c, "   %-15s%s\n", "what,", "what_string");
 }
@@ -2271,7 +2271,7 @@ void omcid_cli_request(struct omci_ctx *ctx, struct mib *mib, char *req, u32 len
 {
 	struct cli c = { ctx, mib, out };
 	char *p = req, *end = req + len;
-	u8 org = mib ? omcid_mib_origin(mib, OMCID_ORIGIN_CLI) : 0;   /* TASKS #632 N1.0: what the pipe makes is "cli" */
+	u8 org = mib ? omcid_mib_origin(mib, OMCID_ORIGIN_CLI) : 0;   /*@ TASKS #632 N1.0: what the pipe makes is "cli" */
 	*end = '\0';
 	while (p < end && *p) {
 		char *line = p, *e = p, *name, *args = NULL;

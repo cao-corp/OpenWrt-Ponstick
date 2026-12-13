@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_detect.c — TASKS #632 N2.7 (W828): the engine's detectors inside OUR omcid, the SYS half (omcid_detect.h has the
+/*@ omcid_sys_detect.c — TASKS #632 N2.7 (W828): the engine's detectors inside OUR omcid, the SYS half (omcid_detect.h has the
  * contract; the rules are src/omcid/pol/pol_det.c's). MIPS: the daemon and the exec-diff build.
  * OMCID-FIX(engine detectors in process): omci_ngd detected the engine's triggers from the in-process hook's stats page at its 2-s
  * tick; omcid detects them on its own frames, in milliseconds, and publishes them as events (omcid_ubusapi.h). */
 #include "omcid_detect.h"
-#include "omcid_facts.h"    /* the detect members' renderer (W906) */
+#include "omcid_facts.h"    /* the detect members' renderer */ /*@ W906 */
 #include "omcid_ubusapi.h"
 #include "omcid_stats.h"
 #include "pol/pol_det.h"
-#include "omcid_hook.h"   /* (omio_hook.h until TASKS #632 step 3) */
-#include "omci_counters.h"       /* omio_counters (N2.7's seed; the stats page until TASKS #632 W832) */
+#include "omcid_hook.h"   /*@ (omio_hook.h until TASKS #632 step 3) */
+#include "omci_counters.h"       /*@ omio_counters (N2.7's seed; the stats page until TASKS #632 W832) */
 #include "str/str.h"
 #include "mono/mono.h"
 
@@ -22,7 +22,7 @@ void omcid_det_init(void)
 {
 	pol_det_init(&D);
 	D_init = true;
-	D_seeded = false;                        /* (W832) a new detector seeds again — the daemon inits once; hook_test twice */
+	D_seeded = false;                        /* a new detector seeds again — the daemon inits once; hook_test twice */ /*@ W832 */
 }
 
 void omcid_det_rx(const u8 *msg, u32 len, u64 now)
@@ -30,7 +30,7 @@ void omcid_det_rx(const u8 *msg, u32 len, u64 now)
 	if (!D_init)
 		return;
 	if (pol_det_rx(&D, msg, len, now) & POL_DET_RESET)
-		omcid_stats_note();              /* #592: the ending cycle's answers read before the new cycle's */
+		omcid_stats_note();              /* the ending cycle's answers read before the new cycle's */ /*@ #592 */
 }
 
 void omcid_det_tx(const u8 *msg, u32 len)
@@ -40,7 +40,7 @@ void omcid_det_tx(const u8 *msg, u32 len)
 		return;
 	if (!pol_det_tx(&D, msg, len, &r))
 		return;
-	omcid_stats_note();                      /* #592: the tally reads the ring while it holds this answer */
+	omcid_stats_note();                      /* the tally reads the ring while it holds this answer */ /*@ #592 */
 	omcid_api_ev_refused(r.cls, r.inst, r.action, r.result, r.fresh);
 }
 
@@ -57,7 +57,7 @@ u64 omcid_det_tick(u64 now)
 	if (!D_init)
 		return 0;
 	if (!D_seeded) {
-		/* what the counters saw before this omcid: the previous omcid's of this boot, restored at the start
+		/*@ what the counters saw before this omcid: the previous omcid's of this boot, restored at the start
 		 * (omcid_sys_stats.c, TASKS #632 W832; the stats page's past until then), plus this omcid's own so far */
 		const struct omio_stats *pg = omio_counters();
 		{
@@ -72,7 +72,7 @@ u64 omcid_det_tick(u64 now)
 			D_seeded = true;
 		}
 	}
-	quiet = NGD_MIB_QUIET_MS;          /* TASKS #672 (W975): no rule file sets mib-quiet any more */
+	quiet = NGD_MIB_QUIET_MS;          /* no rule file sets mib-quiet any more */ /*@ TASKS #672 (W975) */
 	bits = pol_det_tick(&D, now, quiet, &routine);
 	if (bits & POL_DET_PROVISIONED)
 		omcid_api_ev_provisioned(D.cycles, quiet, D.reset_ms);

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ocal_goi.c — the vendor ocal's OWN goi_config reader (W845): the key table, the line parser, the defaults + config +
+/*@ ocal_goi.c — the vendor ocal's OWN goi_config reader (W845): the key table, the line parser, the defaults + config +
  * laser-age loader, and the ungated STDERR printer they report through. Not libuci: the vendor reads goi_defaults /
  * goi_config with its own sscanf patterns (the same engine the vendor `optic` CLI carries — src/goi_decode/gd_core.c
  * models that copy for config_apply), and cfg_get / cfg_next_get / the table verbs go through it.
@@ -50,7 +50,7 @@ static u32 og_hash(const char *s)
 	return h % OG_NB;
 }
 
-/* @0x40af98: 0 / -1 (no memory) */
+/*@ @0x40af98: 0 / -1 (no memory) */
 static int og_put(struct og_tab *t, const char *key, const char *val, bool ordered)
 {
 	struct og_ent **head = &t->b[ordered ? 0 : og_hash(key)];
@@ -96,10 +96,10 @@ void og_free(struct og_tab *t)
 	}
 }
 
-static const char *const OG_CFG[] = {          /* @0x4174fc..0x41750c, tried in this order */
+static const char *const OG_CFG[] = {          /*@ @0x4174fc..0x41750c, tried in this order */
 	"config \"goi\" \"%63[^\"]", "config 'goi' '%63[^']", "config goi \"%63[^\"]", "config goi '%63[^']", "config goi %63s",
 };
-static const char *const OG_OPT[] = {          /* @0x4174e8..0x4174f8 */
+static const char *const OG_OPT[] = {          /*@ @0x4174e8..0x4174f8 */
 	" option \"%63[^\"]\" \"%63[^\"]", " option %63s \"%63[^\"]", " option '%63[^']' '%63[^']", " option %63s '%63[^']",
 	" option %63s %63s",
 };
@@ -130,9 +130,9 @@ int og_parse(const char *path, struct og_tab *t, bool ordered)
 	return 0;
 }
 
-/* W1178: the board's own goi_defaults values (src/common/omng_board.h) over the file's, before goi_config: config_apply's
+/* the board's own goi_defaults values (src/common/omng_board.h) over the file's, before goi_config: config_apply's
  * rule (optic_cal.c cal_load_inputs) for ocal's loader too — and its sanitizer's legacy V0K_Tref rewrite only where the board's
- * optic CLI has it */
+ * optic CLI has it */ /*@ W1178 */
 static int og_board_defaults(struct og_tab *t)
 {
 	const struct omng_board_row *b = omng_board_get(NULL, NULL);
@@ -166,7 +166,7 @@ int og_load(struct og_tab *t, int flag)
 	}
 	if (!age[0]) {
 #ifdef OCAL_MUT_ERRTEXT
-		og_err("Can't read laser age, assuming zero\n");     /* the stderr-text mutant (W845) */
+		og_err("Can't read laser age, assuming zero\n");     /* the stderr-text mutant */ /*@ W845 */
 #else
 		og_err("Can't read laser age, assuming 0\n");
 #endif
@@ -190,8 +190,8 @@ char *og_load_get(const char *key)
 	return d;
 }
 
-/* ======================================================================= the engine's first phase (W845) ===== */
-/* the stdout printer the engine also uses (@0x40acd4 = vfprintf(stdout)) — ungated, no prefix */
+/* ======================================================================= the engine's first phase ===== */ /*@ W845 */
+/*@ the stdout printer the engine also uses (@0x40acd4 = vfprintf(stdout)) — ungated, no prefix */
 void og_out(const char *fmt, ...)
 {
 	va_list ap;
@@ -200,7 +200,7 @@ void og_out(const char *fmt, ...)
 	va_end(ap);
 }
 
-/* @0x40b120: the key's value through strtod; false when the key is absent */
+/*@ @0x40b120: the key's value through strtod; false when the key is absent */
 static bool og_getd(const struct og_tab *t, const char *key, double *d)
 {
 	const char *v = og_get(t, key);
@@ -209,7 +209,7 @@ static bool og_getd(const struct og_tab *t, const char *key, double *d)
 	return true;
 }
 
-/* @0x40b250: the key removed (nothing when absent) */
+/*@ @0x40b250: the key removed (nothing when absent) */
 static void og_del(struct og_tab *t, const char *key)
 {
 	struct og_ent **pp = &t->b[og_hash(key)];
@@ -222,7 +222,7 @@ static void og_del(struct og_tab *t, const char *key)
 	}
 }
 
-/* @0x40af34: the OCAL version of global.CalibrationTimestamp ("; OCAL V%u.%u.%u", else "OCAL%u.%u.%u"): sscanf's count,
+/*@ @0x40af34: the OCAL version of global.CalibrationTimestamp ("; OCAL V%u.%u.%u", else "OCAL%u.%u.%u"): sscanf's count,
  * -1 when the key is absent or empty, or neither text is in it */
 static int og_version(const struct og_tab *t, u32 v[3])
 {
@@ -235,7 +235,7 @@ static int og_version(const struct og_tab *t, u32 v[3])
 	return -1;
 }
 
-static const char *const OG_SECTIONS[] = {             /* @0x4174b8: the sections goi_config is written with */
+static const char *const OG_SECTIONS[] = {             /*@ @0x4174b8: the sections goi_config is written with */
 	"global", "ranges", "temperature_tables", "dcdc_apd", "transmitter", "transmit_power", "monitor", "measurement",
 	"omu", "bosa", "fcsi",
 };
@@ -250,7 +250,7 @@ static int og_commit(const char *path, FILE *mf, char **mb, size_t *ml)
 	return r == 0 ? 0 : -1;
 }
 
-/* @0x40b180: goi_config rewritten from the table — every listed section, its keys in the table's bucket order — and
+/*@ @0x40b180: goi_config rewritten from the table — every listed section, its keys in the table's bucket order — and
  * "<file> setting updated" on stdout. 0 / -1 (the file cannot be written). Keys of other sections are not written.
  * #CLONE-DELTA(ocal goi atomic save) (§G): the vendor truncates goi_config and writes it in place, so a reset or a full
  * overlay in the middle leaves the unit's only calibration file cut short; ours replaces it whole (og_commit) or not at all. */
@@ -275,7 +275,7 @@ static int og_save(const struct og_tab *t)
 	return 0;
 }
 
-/* @0x40b398 for the one VAPD_BD row of the legacy rebuild: goi_table_vapd_bd.csv renamed to temp_…, its head copied
+/*@ @0x40b398 for the one VAPD_BD row of the legacy rebuild: goi_table_vapd_bd.csv renamed to temp_…, its head copied
  * (fgets 256: comments, and the VAPD_BD type line, up to the first data line), then the row "T;%.3f". A missing old file
  * is "config table <temp path> not found" (the new file is left EMPTY), a line of 127+ characters "read line too long",
  * another type "table type: %s expect: %s" — the last two still write the row. 0 / -1.
@@ -337,7 +337,7 @@ static s32 og_fixd(double x)
 	return (s32)x;
 }
 
-/* the engine @0x40d738 up to its second load (@0x40d738..0x40dc52), in the vendor's order:
+/*@ the engine @0x40d738 up to its second load (@0x40d738..0x40dc52), in the vendor's order:
  *  goi_config ALONE is loaded (a missing one: the sanitizer is skipped);
  *  calibrated = any of the twelve Dcalref/Dref keys is in it; without one "<file> is not yet calibrated", else the
  *    version defaults — TiaGain_PL0/1/2 0/1/2, bosa.LoopMode 1, fcsi.GVS 0xFEA5 — are set where absent for an OCAL
@@ -428,7 +428,7 @@ int og_sanitize(bool *calibrated, int *ver_n, u32 ver[3])
 			og_out("removed from %s\n", OG_CONFIG);
 			n++;
 		}
-		if (omng_board_get(NULL, NULL)->goi_legacy_tref && !og_getd(&t, "measurement.V0K_Tref", &d)) {   /* W1178 */
+		if (omng_board_get(NULL, NULL)->goi_legacy_tref && !og_getd(&t, "measurement.V0K_Tref", &d)) {   /*@ W1178 */
 			og_put(&t, "measurement.V0K_Tref", "1255", false);
 			if (og_getd(&t, "measurement.Tscal_ref", &d) && d != 0.0) {
 				char nv[64];
@@ -437,7 +437,7 @@ int og_sanitize(bool *calibrated, int *ver_n, u32 ver[3])
 			}
 			n++;
 		}
-		for (u32 i = 0; i < sizeof CAL / sizeof CAL[0]; i++) {     /* the int16 list (@0x417418, scale 1) = CAL[] */
+		for (u32 i = 0; i < sizeof CAL / sizeof CAL[0]; i++) {     /*@ the int16 list (@0x417418, scale 1) = CAL[] */
 			if (!og_getd(&t, CAL[i], &d)) continue;
 			s16 q = (s16)og_fixd(1.0 * d);
 			if ((double)q == d) continue;
@@ -463,7 +463,7 @@ int og_sanitize(bool *calibrated, int *ver_n, u32 ver[3])
 		return -2;
 	}
 	u32 n = 0;
-	/* W1435 Z45: on a board whose firmware runs the calibration's old-place DC/DC values (omng_board.h goi_dcdc_old_place; the
+	/*@ W1435 Z45: on a board whose firmware runs the calibration's old-place DC/DC values (omng_board.h goi_dcdc_old_place; the
 	 * same rule as gd_core.c's migration), a value goi_config holds at the old place also replaces a DEFAULT at the new one —
 	 * never a new-place value goi_config itself holds */
 	struct og_tab cfg;

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_build.h — which build of omci-utils-ng this program is: the line `-v` (and `-h`'s first line) prints.
+/* omng_build.h — which build of omci-utils-ng this program is: the line `-v` (and `-h`'s first line) prints. */
+/*@ omng_build.h, the reasons and the record:
  *
  * WHY (2026-10-23, a tester on r657): `omcid -v` printed stock2's "OMCI daemon v7.5.1 (compiled on Oct 18 2023 …)" and its
  * compiled-in Huawei version constants, and gtop / otop / gexdump their vendor banners ("V7.5.1.0 (compiled on Mar 21 2022

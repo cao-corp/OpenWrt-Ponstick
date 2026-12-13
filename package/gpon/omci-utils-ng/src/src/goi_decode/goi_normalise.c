@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* goi_normalise.c — `omng goi_normalise --plan | --overlay [--root DIR]` (TASKS #544; port_scoping/a4_specs/W645_goi_p0p1_normalise.md;
+/*@ goi_normalise.c — `omng goi_normalise --plan | --overlay [--root DIR]` (TASKS #544; port_scoping/a4_specs/W645_goi_p0p1_normalise.md;
  * the safety verdict W644 §2-§3).
  *
  * WHAT: some factory calibrations store the laser power targets P0_n/P1_n under goi_config's `transmitter` section; the
@@ -80,8 +80,8 @@ int main(int argc, char **argv, char **envp)
 		int m = str_eq(a, "--plan") ? M_PLAN : str_eq(a, "--overlay") ? M_OVERLAY : M_NONE;
 		if (m != M_NONE && mode == M_NONE) mode = m;
 		else if (str_eq(a, "--root") && i + 1 < argc && argv[i + 1][0] == '/') root = argv[++i];
-		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }        /* W855 */
-		else {                                                                             /* W855: named */
+		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }        /*@ W855 */
+		else {                                                                             /*@ W855: named */
 			dprintf(2, "goi_normalise: %s '%s'\n", m != M_NONE ? "one of --plan --overlay; also given" :
 				str_eq(a, "--root") ? "--root takes an absolute directory:" :
 				a[0] == '-' ? "unknown option" : "unexpected argument", a);
@@ -105,11 +105,11 @@ int main(int argc, char **argv, char **envp)
 		return 0;
 	}
 	if (nc < 0 || nd < 0) {
-		say("refused: cannot read %s: %s", nc < 0 ? p_cfg : p_def, strerror((int)-(nc < 0 ? nc : nd)));   /* W855: no raw code */
+		say("refused: cannot read %s: %s", nc < 0 ? p_cfg : p_def, strerror((int)-(nc < 0 ? nc : nd)));   /*@ W855: no raw code */
 		return 1;
 	}
 	u32 olen = 0;
-	/* W1178: the text step O plans on — goi_defaults + this unit's board values (root / only; src/common/omng_board.h) */
+	/* the text step O plans on — goi_defaults + this unit's board values (root / only; src/common/omng_board.h) */ /*@ W1178 */
 	u32 bl = str_eq(root, "/") ? omng_board_goi_text(omng_board_get(NULL, NULL), g_def, (u32)nd, g_brd, sizeof g_brd) : 0;
 	gd_norm(g_cfg, (u32)nc, bl ? g_brd : g_def, bl ? bl : (u32)nd, &g_norm, g_ovl, sizeof g_ovl, &olen);
 	char kb[256];

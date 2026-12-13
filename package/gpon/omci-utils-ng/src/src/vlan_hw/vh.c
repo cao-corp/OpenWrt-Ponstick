@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* vh.c — vlan_hw's PURE tier: the walk over the GPE's VLAN tables, the rule decoder and the JSON (contract: vh.h). No system
+/*@ vh.c — vlan_hw's PURE tier: the walk over the GPE's VLAN tables, the rule decoder and the JSON (contract: vh.h). No system
  * call here: the host tests (test/vh_test.c, ASan/UBSan) run all of it against a fake CLI. Bit positions: W642 §1 (oracle). */
 #include "vh.h"
-#include "qh.h"                                     /* qh_field / qh_errorcode / qh_words: the CLI reply parsers (W631) */
+#include "qh.h"                                     /* qh_field / qh_errorcode / qh_words: the CLI reply parsers */ /*@ W631 */
 #include "omng_status.h"
 #include "ngd_live.h"                               /* the live sampler's never-list */
 #include "str/str.h"
@@ -11,12 +11,12 @@
 #include <stdio.h>
 #include <errno.h>
 
-/* Every verb vlan_hw may send, with its ORACLE class (W642 §2; LIVE_SOURCES_498.md §0.4): IND = an address register written, its
+/*@ Every verb vlan_hw may send, with its ORACLE class (W642 §2; LIVE_SOURCES_498.md §0.4): IND = an address register written, its
  * data read (GTC RXPID_ADDR); COP = COP READ commands through the COP mailbox under the COP lock, rows read back; MBX = a PE
  * mailbox read request (sce_pe_table_entry_read), the answer read back. ⛔ Getters only — never a *_set, *_reset, a counter. */
 const struct vh_verb vh_verbs[] = {
 	{ "gpegpg", "IND" },             /* gpe_gem_port_get: GTC 0x054 */
-	{ "gpevtfg", "COP" },            /* gpe_vlan_tagging_filter_get: COP READ of 0x11 + <= 64 of 0x12, index < 128 (W642 §1.4) */
+	{ "gpevtfg", "COP" },            /* gpe_vlan_tagging_filter_get: COP READ of 0x11 + <= 64 of 0x12, index < 128 */ /*@ W642 §1.4 */
 	{ "gpetr", "COP/MBX" },          /* gpe_table_entry_read — ONLY through vh_cmd_tr: COP for 25/33/17/41/42/43, MBX for 65/67 */
 };
 const u32 vh_verbs_n = ARRAY_LEN(vh_verbs);
@@ -41,7 +41,7 @@ int vh_cmd(char *buf, u32 cap, const char *verb, u32 arg)
 
 /* the tables vh_cmd_tr accepts: id, rows (cop_tbl_cfg / pe_tbl_cfg), words in the reply, printed reversed (COP) or not (PE) */
 static const struct { u8 id; u16 rows; u8 words; bool rev; } TBL[] = {
-	{ 17, 128, 2, true },    /* ONU_GPE_TAGGING_FILTER_TABLE (w0[16]: the untagged bit our header names, W642 §1.4) */
+	{ 17, 128, 2, true },    /*@ ONU_GPE_TAGGING_FILTER_TABLE (w0[16]: the untagged bit our header names, W642 §1.4) */
 	{ 25, 256, 4, true },    /* ONU_GPE_DS_GEM_PORT_TABLE */
 	{ 33, 256, 2, true },    /* ONU_GPE_US_GEM_PORT_TABLE */
 	{ 41, 128, 2, true },    /* ONU_GPE_EXTENDED_VLAN_TABLE */
@@ -61,8 +61,8 @@ u32 vh_table_rows(u32 table) { int i = tbl_ix(table); return i < 0 ? 0 : TBL[i].
 u32 vh_table_words(u32 table) { int i = tbl_ix(table); return i < 0 ? 0 : TBL[i].words; }
 bool vh_table_reversed(u32 table) { int i = tbl_ix(table); return i >= 0 && TBL[i].rev; }
 
-/* ⛔ The COP READ command word takes the row UNMASKED in 7.5.1 (W631 §2.4) and the PE read does not bound it (W642 §2.2): only
- * the tables above, only rows inside each, ever leave this function. */
+/* ⛔ The COP READ command word takes the row UNMASKED in 7.5.1 and the PE read does not bound it: only
+ * the tables above, only rows inside each, ever leave this function. */ /*@ W631 §2.4; W642 §2.2 */
 int vh_cmd_tr(char *buf, u32 cap, u32 table, u32 row)
 {
 	strbuf sb;
@@ -73,10 +73,10 @@ int vh_cmd_tr(char *buf, u32 cap, u32 table, u32 row)
 	return sb_ok(&sb) ? (int)sb.len : -1;
 }
 
-/* ============================================================================================ the rule decoder (W642 §1.2/§1.3/§4) */
+/* ============================================================================================ the rule decoder */ /*@ W642 §1.2/§1.3/§4 */
 #define B(w, b) (((w) >> (b)) & 1u)
 #define F(w, lo, n) (((w) >> (lo)) & ((1u << (n)) - 1u))
-/* the bits the oracle's formatters name (W642 §1.2/§1.3); anything else set = `unnamed_bits` */
+/* the bits the oracle's formatters name; anything else set = `unnamed_bits` */ /*@ W642 §1.2/§1.3 */
 #define RULE_W0_NAMED 0x1BFFFF07u
 #define RULE_W1_NAMED 0xE3FBFFFFu
 #define TREAT_W0_NAMED 0x000FFFFFu
@@ -118,8 +118,8 @@ static void put_tagt(strbuf *sb, const char *key, const struct tagt *t)
 }
 
 /* a received tag's name in model.uc's vocabulary: for a double-tagged frame "outer"/"inner"; for a single-tagged frame the only
- * tag is "inner" (G.988 and model.uc call it so) — and in the GPE it is the OUTER position (W642 §4); a copy from a position the
- * frame does not have is "absent" (what 7.5.1's engine does then is not in the driver) */
+ * tag is "inner" (G.988 and model.uc call it so) — and in the GPE it is the OUTER position; a copy from a position the
+ * frame does not have is "absent" (what 7.5.1's engine does then is not in the driver) */ /*@ W642 §4 */
 static const char *copy_name(u32 n, bool want_outer)
 {
 	if (n == 2) return want_outer ? "outer" : "inner";
@@ -142,7 +142,7 @@ void vh_rule_json(strbuf *sb, u32 row, const u32 r[2], const u32 t[2])
 		if (B(w1, 20 + k)) eth[ne++] = k;
 
 	sb_printf(sb, "{\"row\":%u,\"treatment_valid\":%u,\"raw\":\"%08x %08x %08x %08x\"", row, t1 >> 31, w0, w1, t0, t1);
-	/* filter: the oracle's rule columns (W642 §1.2) */
+	/* filter: the oracle's rule columns */ /*@ W642 §1.2 */
 	sb_puts(sb, ",\"filter\":{\"tags\":[");
 	for (u32 k = 0; k < nc; k++) sb_printf(sb, "%s%u", k ? "," : "", counts[k]);
 	sb_printf(sb, "],\"default\":%s,\"ethertype\":[", B(w1, 29) ? "true" : "false");
@@ -151,7 +151,7 @@ void vh_rule_json(strbuf *sb, u32 row, const u32 r[2], const u32 t[2])
 	put_tagf(sb, "outer", &o);
 	sb_putc(sb, ',');
 	put_tagf(sb, "inner", &in);
-	/* treatment: the oracle's treatment columns (§1.3); keep_* = NOT "<x> not generate" */
+	/* treatment: the oracle's treatment columns; keep_* = NOT "<x> not generate" */ /*@ §1.3 */
 	sb_printf(sb, "},\"treatment\":{\"discard\":%s,\"keep_outer\":%s,\"keep_inner\":%s,", discard ? "true" : "false",
 		     keep_outer ? "true" : "false", keep_inner ? "true" : "false");
 	put_tagt(sb, "taga", &ta);
@@ -159,7 +159,7 @@ void vh_rule_json(strbuf *sb, u32 row, const u32 r[2], const u32 t[2])
 	put_tagt(sb, "tagb", &tb);
 	sb_putc(sb, '}');
 
-	/* from / to (W642 §4, INFERENCE): only for a rule that applies to exactly one tag count */
+	/*@ from / to (W642 §4, INFERENCE): only for a rule that applies to exactly one tag count */
 	if (nc != 1) {
 		sb_puts(sb, ",\"from\":null,\"to\":null");
 	} else {
@@ -274,7 +274,7 @@ static void sep(strbuf *sb, bool *first)
 	*first = false;
 }
 
-/* who points at an ext VLAN set (W642 §1.7) */
+/* who points at an ext VLAN set */ /*@ W642 §1.7 */
 enum { BY_GEM_US, BY_GEM_DS, BY_LAN_IN, BY_LAN_EG, BY_LAN_EG2, BY_LAN_MC_IN, BY_LAN_MC_EG, BY_N };
 static const char *const BY_NAME[BY_N] = { "gem_us", "gem_ds", "lan_ingress", "lan_egress", "lan_egress2", "lan_mc_ingress",
 					   "lan_mc_egress" };
@@ -327,7 +327,7 @@ static void gem_one(struct qh_io *io, strbuf *sb, struct walk *W, u32 id, bool *
 	gd = v[1] < VH_GPIX ? row(io, VH_TBL_DS_GEM, v[1], ds) : 0;
 	sep(sb, first);
 	sb_printf(sb, "{\"id\":%u,\"idx\":%u,\"is_omci\":%u,\"is_mc\":%u,\"direction\":%u", v[0], v[1], v[2], v[3], v[4]);
-	/* US row (W631 §1.1): w1[31] valid; ext VLAN enable w0[15], index w0[14:8], egress mode w0[21:20], incremental w0[19] */
+	/* US row: w1[31] valid; ext VLAN enable w0[15], index w0[14:8], egress mode w0[21:20], incremental w0[19] */ /*@ W631 §1.1 */
 	if (!gu || !(us[1] >> 31)) {
 		sb_printf(sb, ",\"us\":null");
 	} else {
@@ -337,8 +337,8 @@ static void gem_one(struct qh_io *io, strbuf *sb, struct walk *W, u32 id, bool *
 		sb_putc(sb, '}');
 		if (en) add_ref(W, BY_GEM_US, F(us[0], 8, 7), id, F(us[0], 20, 2));
 	}
-	/* DS row (W631 §1.2): w3[31] valid; ext VLAN enable w2[20], index w2[19:13], ingress mode w2[11:10]; LAN port w3[19:17],
-	 * bridge ports index0..max (w0/w1 7-bit, max w3[14:12]) */
+	/* DS row: w3[31] valid; ext VLAN enable w2[20], index w2[19:13], ingress mode w2[11:10]; LAN port w3[19:17],
+	 * bridge ports index0..max (w0/w1 7-bit, max w3[14:12]) */ /*@ W631 §1.2 */
 	if (!gd || !(ds[3] >> 31)) {
 		sb_printf(sb, ",\"ds\":null");
 	} else {
@@ -368,7 +368,7 @@ static void w_gems(struct qh_io *io, strbuf *sb, struct walk *W, const struct qh
 	sb_putc(sb, ']');
 }
 
-/* LAN port rows (W642 §1.6, PE 0x43, data order): d0[31] valid */
+/*@ LAN port rows (W642 §1.6, PE 0x43, data order): d0[31] valid */
 static void w_lans(struct qh_io *io, strbuf *sb, struct walk *W)
 {
 	bool first = true;
@@ -383,7 +383,7 @@ static void w_lans(struct qh_io *io, strbuf *sb, struct walk *W)
 		put_ev(sb, "egress2", B(d[5], 7), F(d[5], 0, 7), true, F(d[5], 8, 2));
 		put_ev(sb, "mc_ingress", B(d[3], 31), F(d[2], 6, 7), false, 0);
 		put_ev(sb, "mc_egress", B(d[4], 27), F(d[2], 19, 7), false, 0);
-		/* the UPSTREAM binding (anime4000, ISSUE_ANIME4000_VEIP_MULTIVLAN A3): w4 interworking_option[7] + interworking_index[6:0]
+		/*@ the UPSTREAM binding (anime4000, ISSUE_ANIME4000_VEIP_MULTIVLAN A3): w4 interworking_option[7] + interworking_index[6:0]
 		 * (OUR DWARF gpe_lan_port_table; omcid's LP_IW_* = stock2 lan_port_interworking_modify @0x446234): the ONE bridge port a
 		 * frame from this LAN port enters — on a line with two bridges holding a port on LAN 0 it names the one that carries
 		 * upstream; base_queue w4[15:8] */
@@ -399,7 +399,7 @@ static void w_lans(struct qh_io *io, strbuf *sb, struct walk *W)
 	sb_putc(sb, ']');
 }
 
-/* bridge port rows (W642 §1.5, PE 0x41, data order): w0[31] valid */
+/*@ bridge port rows (W642 §1.5, PE 0x41, data order): w0[31] valid */
 static void w_bridge_ports(struct qh_io *io, strbuf *sb, struct walk *W)
 {
 	bool first = true;
@@ -437,7 +437,7 @@ static bool tci_list(const char *reply, u32 *tci, u32 cap, u32 *n)
 	return *p == '"';
 }
 
-/* tagging filters (W642 §1.4): gpevtfg + the raw row for its w0[16] (named only by our header) */
+/* tagging filters: gpevtfg + the raw row for its w0[16] (named only by our header) */ /*@ W642 §1.4 */
 static void w_filters(struct qh_io *io, strbuf *sb, const struct walk *W)
 {
 	static const char *const nm[] = { "index", "vlan_count", "vlan_mask", "pass_on_match_enable", "tagged_drop_enable",
@@ -456,7 +456,7 @@ static void w_filters(struct qh_io *io, strbuf *sb, const struct walk *W)
 			continue;
 		}
 		got_raw = row(io, 17, k, raw) == 1;
-		/* G.988 9.3.11 vocabulary (model.uc FWD84), INFERENCE from the field names (W642 §4.3) */
+		/* G.988 9.3.11 vocabulary (model.uc FWD84), INFERENCE from the field names */ /*@ W642 §4.3 */
 		inv = v[2] == 0x0fff ? "vid" : v[2] == 0xe000 ? "prio" : (v[2] == 0xefff || v[2] == 0xffff) ? "tci" : v[2] ? "mask" : NULL;
 		tagged = v[4] ? "drop" : v[5] ? "pass" : v[3] ? "positive" : "negative";
 		sep(sb, &first);
@@ -474,7 +474,7 @@ static void w_filters(struct qh_io *io, strbuf *sb, const struct walk *W)
 	sb_putc(sb, ']');
 }
 
-/* ext VLAN sets (W642 §1.1, §3): the row, then rule + treatment rows from the pointer until the end bit (≤ 64) */
+/* ext VLAN sets: the row, then rule + treatment rows from the pointer until the end bit (≤ 64) */ /*@ W642 §1.1, §3 */
 static void w_ext_vlans(struct qh_io *io, strbuf *sb, const struct walk *W)
 {
 	bool first = true;
@@ -504,14 +504,14 @@ static void w_ext_vlans(struct qh_io *io, strbuf *sb, const struct walk *W)
 			u32 r[2], t[2];
 			rows++;
 			if (!row(io, VH_TBL_RULE, ptr + k, r)) break;
-			if (r[1] >> 31) {                                   /* a valid rule: its treatment shares the row (§3) */
+			if (r[1] >> 31) {                                   /* a valid rule: its treatment shares the row */ /*@ §3 */
 				if (!row(io, VH_TBL_TREAT, ptr + k, t)) break;
 				if (!firstr) sb_putc(sb, ',');
 				firstr = false;
 				vh_rule_json(sb, ptr + k, r, t);
 				nr++;
 			}
-			if (B(r[1], 30)) {                                  /* the end bit closes the set (gpe_ext_vlan_set, §3) */
+			if (B(r[1], 30)) {                                  /*@ the end bit closes the set (gpe_ext_vlan_set, §3) */
 				end_seen = true;
 				break;
 			}

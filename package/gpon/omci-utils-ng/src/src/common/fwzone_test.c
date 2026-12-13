@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fwzone_test.c — omng_fwzone.c on the host (ASan/UBSan): the zone plan (every rule, idempotence, scope, the owner's zones
+/*@ fwzone_test.c — omng_fwzone.c on the host (ASan/UBSan): the zone plan (every rule, idempotence, scope, the owner's zones
  * untouched) and the reachability verdicts / text (W1005). `make test-common-fwzone`. The plan's ops are applied with ucf's own
  * in-memory mutators, the result exported and compared with the expected file. The qemu proof on the image's uci, fw4 and a
  * kernel's nftables is port_scoping/scripts/gate_fw_zones.py. */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* si_host.c — slot_inspect's PURE core on the host (ASan + UBSan), for slot_inspect_test.py.
+/*@ si_host.c — slot_inspect's PURE core on the host (ASan + UBSan), for slot_inspect_test.py.
  *
  *   si_host <image> [--slot N] [--size BYTES] [--deadline-reads N]
  *       inspect the file as a slot (--size: pretend the device is that long = a truncated slot; --deadline-reads: the
@@ -50,7 +50,7 @@ static u64 now_ms(void)
 }
 
 static u8 *mem_block;
-static u8 *g_cache;          /* --cache: slot_verify's whole-extent decode cache (si.h si_mem.cache), W840 */
+static u8 *g_cache;          /*@ --cache: slot_verify's whole-extent decode cache (si.h si_mem.cache), W840 */
 static u32 g_cache_cap;
 
 static int run(struct img *m, u64 size, s32 slot, bool print, bool errors_line)

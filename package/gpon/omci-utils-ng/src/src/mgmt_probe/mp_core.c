@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mp_core.c — the PURE half of `omng mgmt_probe` (mp.h): parse the counter and PLOAM views, decide the verdict, render.
+/*@ mp_core.c — the PURE half of `omng mgmt_probe` (mp.h): parse the counter and PLOAM views, decide the verdict, render.
  * TASKS #604, port_scoping/a4_specs/W779_cpu_bridge_port_datapath.md. */
 #include "mp.h"
 #include "omng_status.h"

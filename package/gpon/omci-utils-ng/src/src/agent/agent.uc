@@ -81,6 +81,12 @@ const RUN_TAIL = 4096;          // the bytes of a run's stdout and of its stderr
 //          and any run (it may commit it). The trial keeps VARIABLE's old value too, and its revert restores it
 //   item   [ OPTION, PATTERN, WHAT ]: a change of the UCI list OPTION that adds or removes an item matching PATTERN (anchored
 //          POSIX) — the item's own value, whichever route writes the list (a try uci: change, a profile: trial's list)
+//   write  [ GATE, [ OPTION... ], DOC, MEMBER, WHAT ]: with GATE '1' the options' owner writes each SET OPTION's value into a
+//          device whose status document DOC (/var/run/omci-ng/DOC) says by MEMBER (a dotted path) that it can be written. The
+//          door: GATE switched to '1' (from anything else), or an OPTION given a non-empty new value while GATE is '1' (before
+//          the call or by it), when MEMBER reads true — or cannot be read (unknown is never "safe"); MEMBER false = nothing can
+//          be written there, the options are ordinary settings. Switching GATE off and emptying an OPTION write nothing: no door.
+//          The trial keeps the options' old values and its revert restores them; the device keeps what was written
 //   run    [ PATTERN, WHAT ]: a command line (BEST EFFORT: a script, an alias or an indirection hides it — W947 §4.4); a
 //          `fw_setenv NAME VALUE` in it is judged by env / value above, as try judges env:NAME=VALUE
 const DOORS = {
@@ -91,6 +97,7 @@ const DOORS = {
 		value: [],
 		uci: [ [ 'gpon.goi.overwrite', 'gpon.goi.goivalue', 'goi_config', 'the calibration import: config_onu writes gpon.goi.goivalue into goi_config when gpon is committed with gpon.goi.overwrite 1' ] ],
 		item: [],
+		write: [],
 		run: [
 			[ '[ /]mtd .*(write|erase|jffs2write).*(uboot_env|mtd1[^0-9])', 'mtd write / erase of the boot loader settings (mtd1)' ],
 			[ 'of=/dev/mtd(block)?1[^0-9]', 'dd onto mtd1' ],
@@ -110,6 +117,7 @@ const DOORS = {
 		value: [],
 		uci: [],
 		item: [],
+		write: [],
 		run: [
 			[ '[ /]mtd .*(write|erase|jffs2write).* uboot ', 'mtd write / erase of the boot loader (mtd0)' ],
 			[ 'of=/dev/mtd(block)?0[^0-9]', 'dd onto mtd0' ],
@@ -126,6 +134,7 @@ const DOORS = {
 		value: [ [ 'bootdelay', [ 'bootdelay_negative', 'bootdelay_format' ], 'a negative or malformed bootdelay: U-Boot never starts the firmware by itself, only a serial console can' ] ],
 		uci: [],
 		item: [],
+		write: [],
 		run: [
 			[ 'sysupgrade', 'sysupgrade' ],
 			[ '[ /]mtd .*(write|erase|jffs2write).*(linux|image0|image1|rootfs([^_]|$)|firmware)', 'mtd write / erase of a firmware partition' ],
@@ -148,6 +157,7 @@ const DOORS = {
 		value: [],
 		uci: [],
 		item: [ [ 'gpon.@profile.answer', '(2|7|256|257)\\..*', 'an answer row of ME 2, 7, 256 or 257' ] ],
+		write: [],
 		run: [
 			[ 'gpon\\.u_[a-z0-9_]+\\.answer', 'a command naming a custom profile\'s answer list (gpon.u_NAME.answer)' ]
 		]
@@ -159,6 +169,7 @@ const DOORS = {
 		value: [],
 		uci: [],
 		item: [],
+		write: [],
 		run: [
 			[ 'gh_issue .*submit', 'gh_issue submit (an issue and a gist posted to GitHub)' ],
 			[ 'luci\\.gpon .*gh_send', 'luci.gpon gh_send (the same post)' ]
@@ -171,6 +182,7 @@ const DOORS = {
 		value: [],
 		uci: [],
 		item: [],
+		write: [],
 		run: [
 			[ '(^|[ /])(firstboot|jffs2reset|jffs2mark)( |$)', 'firstboot / jffs2reset / jffs2mark (the overlay erased, now or at the next start)' ],
 			[ 'unit_env reset .*--(go|preinit)', 'omng unit_env reset --go / --preinit (the reset to defaults: the overlay erased at the next start, the GPON identity back to the factory serial)' ],
@@ -178,6 +190,19 @@ const DOORS = {
 			[ '[ /]mtd .*(write|erase|jffs2write).*rootfs_data', 'mtd write / erase of the overlay partition (rootfs_data)' ],
 			[ '(^|[ /])fw_setenv -s', 'fw_setenv -s FILE (any variable: the reset marker pp_reset among them)' ],
 			[ 'rpc-sys .*factory', 'rpc-sys factory (the overlay erased)' ]
+		]
+	},
+	chip: {
+		what: 'the board\'s own EEPROM chip (on a board whose chip answers the router at A0h and can be written): the six vendor fields written into it; a revert restores the settings, never the chip',
+		trial: true,
+		env: [],
+		value: [],
+		uci: [],
+		item: [],
+		write: [ [ 'sfp_eeprom.default.chip_write', [ 'sfp_eeprom.default.a0_vendor_name', 'sfp_eeprom.default.a0_vendor_oui', 'sfp_eeprom.default.a0_vendor_pn', 'sfp_eeprom.default.a0_vendor_rev', 'sfp_eeprom.default.a0_vendor_sn', 'sfp_eeprom.default.a0_date_code' ], 'sfp_i2c.json', 'sfp_i2c.chip_write.supported', 'the EEPROM monitor writes the set a0_* fields into the board\'s own chip at the commit while chip_write is 1' ] ],
+		run: [
+			[ '(of=|>[ ]*|tee .*)/proc/driver/sfp_i2c/chip_a0', 'a write into /proc/driver/sfp_i2c/chip_a0 (the chip itself)' ],
+			[ 'sfp_eeprom\\.(default|@[a-z_]+\\[0\\])\\.chip_write=1', 'a command setting sfp_eeprom.default.chip_write to 1' ]
 		]
 	}
 };
@@ -233,6 +258,7 @@ const ASK = {
 	identity: 'this makes the module answer the operator differently about what device it is: the operator may then treat it as another device, refuse it or restart its set-up until the trial reverts',
 	accepted: 'the module has already re-registered with the operator several times today: each time cuts the connection for a moment, and a line that keeps doing it can look faulty to the operator',
 	refused: 'the operator has already refused this module more than once today, and some operators block a line after three refused attempts until a technician unblocks it',
+	chip: 'this writes the module\'s own EEPROM chip. Taking the setting back does not take the chip back: what the chip held before the first write is kept in /etc/omci-ng/chip_a0.original',
 	cooldown: 'the operator has not finished with the last re-registration yet, and coming back before it has can make it hold the line for several more minutes'
 };
 // </door table>
@@ -279,12 +305,12 @@ const NO_STOP = { omci_agent: true };
 // <generated verbs: src/agent/ref/gen_ref.py writes this block from src/agent/ref/agent_ref.in — edit the source, run it>
 // each write verb's options for opts_parse: flags (no value), values (one value), accept (the doors --accept-one-way=DOOR names)
 const OPTS = {
-	try: { accept: [ 'goi_config', 'identity' ], flags: [ 'dry-run', 'bounded', 'wait', 'permanent', 'keep-if-held', 'across-reboot', 'i-understand' ], values: [ 'revert-after', 'heartbeat', 'join', 'note' ] },
+	try: { accept: [ 'goi_config', 'identity', 'chip' ], flags: [ 'dry-run', 'bounded', 'wait', 'permanent', 'keep-if-held', 'across-reboot', 'i-understand' ], values: [ 'revert-after', 'heartbeat', 'join', 'note' ] },
 	confirm: { accept: [  ], flags: [  ], values: [  ] },
 	revert: { accept: [  ], flags: [ 'force', 'i-understand' ], values: [ 'why' ] },
 	extend: { accept: [  ], flags: [  ], values: [ 'by' ] },
 	do: { accept: [  ], flags: [ 'i-understand' ], values: [ 'why' ] },
-	run: { accept: [ 'goi_config', 'uboot', 'slot', 'wipe', 'identity', 'github' ], flags: [  ], values: [ 'why', 'timeout' ] },
+	run: { accept: [ 'goi_config', 'uboot', 'slot', 'wipe', 'identity', 'github', 'chip' ], flags: [  ], values: [ 'why', 'timeout' ] },
 	close: { accept: [  ], flags: [  ], values: [ 'why', 'trigger' ] },
 	collect: { accept: [  ], flags: [  ], values: [  ] },
 	doc: { accept: [  ], flags: [  ], values: [  ] },
@@ -1411,6 +1437,51 @@ function uci_routes(changes) {
 	return out;
 }
 
+// THE WRITE ROUTES of the door table (DOORS[d].write): may the options' owner write a device the trial cannot restore? MEMBER of
+// the device's status document: true -> yes, false -> no (ordinary settings), unreadable / null -> treated as yes
+function write_capable(doc, member) {
+	let v = readjson(A.run + '/' + doc);
+	for (let k in split(member, '.')) {
+		if (type(v) != 'object')
+			return null;
+		v = v[k];
+	}
+	return (type(v) == 'bool') ? v : null;
+}
+
+// -> one entry per write route the planned uci changes reach: { door, gate, keys (the changes' targets that reach it), what, why }.
+// changes: the planned changes (c.kind 'uci', c.cfg/.sec/.opt/.new). A route is reached when GATE ends at '1' and either GATE was
+// switched to it or an OPTION gets a non-empty value other than the one in place; and the device can be written (write_capable not
+// false)
+function write_routes(changes) {
+	const out = [];
+	for (let d in keys(DOORS))
+		for (let w in (DOORS[d].write ?? [])) {
+			const gate0 = uci_now(w[0]);
+			let gate1 = gate0, gate_on = null;
+			const hit = [];
+			for (let c in changes) {
+				if (c.kind != 'uci' || c.section) continue;
+				const k = c.cfg + '.' + c.sec + '.' + c.opt;
+				if (k == w[0]) {
+					gate1 = c.new;
+					if ('' + (c.new ?? '') == '1' && '' + (gate0 ?? '') != '1')
+						gate_on = c.target;
+				}
+				else if (index(w[1], k) >= 0 && c.new != null && '' + c.new != '' && '' + c.new != '' + (uci_now(k) ?? ''))
+					push(hit, c.target);
+			}
+			if ('' + (gate1 ?? '') != '1' || (gate_on == null && !length(hit)))
+				continue;
+			const can = write_capable(w[2], w[3]);
+			if (can === false)
+				continue;
+			push(out, { door: d, gate: w[0], keys: gate_on ? [ gate_on, ...hit ] : hit, what: w[4],
+				why: (can == null) ? sprintf('%s could not be read in %s: whether the device can be written is not known, so it counts as the door', w[3], w[2]) : null });
+		}
+	return out;
+}
+
 // the one-way doors a raw command line touches (BEST EFFORT: a script, an alias or an indirection hides it — W947 §4.4): every
 // door's run patterns; for `fw_setenv NAME [VALUE]` the variable's own route (env_route, the checker on that value), as `try
 // env:NAME=VALUE` would judge it; and a pending calibration import (any command may commit it). -> { doors: [], why: [] }
@@ -1432,6 +1503,15 @@ function door_scan(words) {
 			push(why, sprintf('fw_setenv %s%s', m[2], x.why ? ' (' + x.why + ')' : ''));
 		}
 	}
+	for (let k in keys(DOORS))
+		for (let w in (DOORS[k].write ?? []))
+			if ('' + (uci_now(w[0]) ?? '') == '1' && write_capable(w[2], w[3]) !== false)
+				for (let o in w[1])
+					if (index(s, o + '=') >= 0) {
+						d[k] = true;
+						push(why, sprintf('a command setting %s while %s is 1 (%s)', o, w[0], w[4]));
+						break;
+					}
 	for (let u in uci_routes(null))
 		if (u.pending) {
 			d[u.door] = true;
@@ -1890,6 +1970,12 @@ function plan(changes, accept) {
 	}
 	for (let d in derived)
 		push(changes, d);
+	for (let w in write_routes(changes))
+		for (let c in changes)
+			if (index(w.keys, c.target) >= 0) {
+				c.door = w.door;
+				c.note = (c.note ? c.note + '; ' : '') + w.what + (w.why ? ' (' + w.why + ')' : '');
+			}
 	for (let c in changes)
 		if (c.door && DOORS[c.door].trial && !accept[c.door])
 			needs[c.door] = true;

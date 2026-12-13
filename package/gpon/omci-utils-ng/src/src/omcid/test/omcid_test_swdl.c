@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_swdl.c — TASKS #622 (DECISIONS D36): ME 7 in its PRETEND mode — the OLT's software download runs to completion,
+/*@ omcid_test_swdl.c — TASKS #622 (DECISIONS D36): ME 7 in its PRETEND mode — the OLT's software download runs to completion,
  * the image is kept in RAM through the capture seams, never installed; Activate / Commit are pretended and persisted; and
  * the OLT-requests record (omcid_oltreq.c). omcid_test_swimage.c keeps the REFUSE mode's (#375's) byte-for-byte answers.
  *
@@ -36,10 +36,10 @@
 #include "omcid_oltreq.h"
 #include "omcid_fwver.h"
 #include "omcid_fwfmt.h"
-#include "omcid_swstream.h"   /* W1451 FWC */
+#include "omcid_swstream.h"   /*@ W1451 FWC */
 #include "omcid_test_fwver.h"
-#include "omcid_config.h"   /* the configured software version (TASKS #621) */
-#include "omcid_profile.h"  /* W1334 §5.6 (part O2): a resolved configuration set in force, as the daemon sets it */
+#include "omcid_config.h"   /* the configured software version */ /*@ TASKS #621 */
+#include "omcid_profile.h"  /* a resolved configuration set in force, as the daemon sets it */ /*@ W1334 §5.6 (part O2) */
 #include "omcid_persona.h"
 #include "omcid_ubusapi.h"  /* omcid_mib_origin */
 #include "str/str.h"
@@ -70,13 +70,13 @@ static struct {
 	u64 clock;
 	/* forbidden: must stay 0 */
 	u32 nreboot, ndefer, nsfp, nuni;
-	u32 nsfp_other;                         /* W868: EEPROM calls other than the identity READ a MIB build makes (ONU-G / ONU2-G
-	                                           init, stock2 0x420884 / 0x4218aa: OMCID_IOC_SFP_EEPROM_GET) */
+	u32 nsfp_other;                         /* EEPROM calls other than the identity READ a MIB build makes (ONU-G / ONU2-G
+	                                           init, stock2 0x420884 / 0x4218aa: OMCID_IOC_SFP_EEPROM_GET) */ /*@ W868 */
 	/* allowed, recorded */
 	u32 ntm; bool tm_last; int tm_rc;
 	u8 win[OMCID_SWDL_WINDOW_MAX + 64]; long wlen; u32 nwin;
 	long mem; u32 nmem;
-	u32 nyield, yield_asked; long yield_has, yield_rc;   /* W857: the logger (mem_yield): what it holds, or its failure (< 0) */
+	u32 nyield, yield_asked; long yield_has, yield_rc;   /* the logger (mem_yield): what it holds, or its failure (< 0) */ /*@ W857 */
 	u8 cap0[IMG_SIZE + 64]; u8 *cap; u32 capmax;  /* the capture: cap0, or a real image's buffer (t_swdl_real) */
 	u32 caplen; bool cap_open; u32 nbegin, nend, nkept; int begin_rc; int write_rc;
 	bool have_bin; u32 ndrop; int drop_rc;
@@ -136,8 +136,8 @@ static long t_win(void *u, u8 *buf, u32 cap)
 	return T.wlen;
 }
 static long t_mem(void *u) { (void)u; T.nmem++; return T.mem; }
-/* W857: the logger asked for kb: it gives back what it holds (MemAvailable rises by that), or fails (yield_rc < 0: no logger,
- * killed mid-request, no answer within the bound) */
+/* the logger asked for kb: it gives back what it holds (MemAvailable rises by that), or fails (yield_rc < 0: no logger,
+ * killed mid-request, no answer within the bound) */ /*@ W857 */
 static bool g_yield_on;                  /* setup() wires t_yield only when a case asks for it */
 static long t_yield(void *u, u32 kb)
 {
@@ -239,7 +239,7 @@ static int t_save(void *u, const struct omcid_swdl_pretend *p)
 	return T.have_file ? 0 : -1;
 }
 static int t_rereg(void *u, u32 ms, const char *why) { (void)u; (void)why; T.nrereg++; T.rereg_ms = ms; return 0; }
-/* W1462 SW: the kernel's boot id — wired by setup() only when a case asks for it (g_boot_on); a "restart of the unit" is a new
+/*@ W1462 SW: the kernel's boot id — wired by setup() only when a case asks for it (g_boot_on); a "restart of the unit" is a new
  * g_bootid, a daemon restart or the in-process re-registration keeps it */
 static bool g_boot_on;
 static u8 g_bootid[16];
@@ -250,12 +250,12 @@ static void t_pub(void *u, const char *doc, u32 len) { (void)u; (void)doc; (void
 #define MTD_HDR "dev:    size   erasesize  name\nmtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 \"uboot_env\"\n"
 static const char MTD_IMAGE0_RUNS[] = MTD_HDR "mtd2: 00740000 00010000 \"linux\"\nmtd3: 00500000 00010000 \"rootfs\"\n"
 	"mtd4: 00100000 00010000 \"rootfs_data\"\nmtd5: 00800000 00010000 \"image1\"\n";
-/* W868: image 1 booting (U-Boot names it "linux", the other slot "image0"; committed_image 1) — sudo's unit in every report
+/*@ W868: image 1 booting (U-Boot names it "linux", the other slot "image0"; committed_image 1) — sudo's unit in every report
  * (port_scoping/tester_logs/2026-10-22_sudo_cig/, the BUILD files: /proc/mtd, committed_image=1, both slots valid) */
 static const char MTD_IMAGE1_RUNS[] = MTD_HDR "mtd2: 00740000 00010000 \"image0\"\nmtd3: 00800000 00010000 \"linux\"\n"
 	"mtd4: 001f0000 00010000 \"kernel\"\nmtd5: 00610000 00010000 \"rootfs\"\nmtd6: 00170000 00010000 \"rootfs_data\"\n";
 static bool g_runs1;                        /* setup(): the unit runs image 1 (committed 1) instead of image 0 */
-static bool g_env_planned;                  /* setup(): the boot loader's versions are the W868 ones (own_setup) */
+static bool g_env_planned;                  /*@ setup(): the boot loader's versions are the W868 ones (own_setup) */
 
 /* the image: a uImage header (magic, arch MIPS, a name), a body with the canary, the version trailer stock2 reads */
 static void make_image(void)
@@ -328,7 +328,7 @@ static void done(void)
 	omcid_oltreq_reset();
 }
 
-/* W868's guard across re-registrations: each MIB build reads the identity from the EEPROM (a READ, stock2's init) — anything
+/*@ W868's guard across re-registrations: each MIB build reads the identity from the EEPROM (a READ, stock2's init) — anything
  * else, as expect_guard */
 static void expect_guard_rebuilt(const char *what)
 {
@@ -566,7 +566,7 @@ static void t_swdl_windows(void)
 	setup(OMCID_SWDL_PRETEND, 40000);
 	start_c(c, (u8)(WIN - 1u), IMG_SIZE);
 	(void)sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r);
-	/* window 0: the driver published NOTHING (a lost section latched its failure, W425 §5.1) -> 1, nothing taken */
+	/*@ window 0: the driver published NOTHING (a lost section latched its failure, W425 §5.1) -> 1, nothing taken */
 	sect_bytes(WIN - 1u, b);
 	T.wlen = 0;
 	expect(section(1, true, (u8)(WIN - 1u), b, 31, &orsp) == OMCI_MR_PROC_ERR && orsp.content[0] == 1 && T.caplen == 0,
@@ -677,7 +677,7 @@ static void t_swdl_errors(void)
 	u8 before[OMCID_SWIMAGE_DATA_SIZE], sync;
 	T.have_file = false;
 	setup(OMCID_SWDL_PRETEND, 40000);
-	/* W1451 FWB, OMCID-FIX(swdl any size): a declared size past 16 MiB (a 46 MB HWNP push) is accepted — [0, window] — and the
+	/*@ W1451 FWB, OMCID-FIX(swdl any size): a declared size past 16 MiB (a 46 MB HWNP push) is accepted — [0, window] — and the
 	 * memory rule only refuses the COPY (40,000 kB available) */
 	(void)before; (void)sync;
 	start_c(c, 31, 46u * 1024u * 1024u);
@@ -708,7 +708,7 @@ static void t_swdl_errors(void)
 	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 1, "swdl wrong size: [1]");
 	omcid_swimage_dl_status(&st);
 	expect(st.outcome == OMCID_SWDL_OUT_SIZE, "swdl wrong size: recorded");
-	/* not a uImage (W1451 FWB, OMCID-FIX(swdl stored whatever the format)): the CRC and the size decide — End [6], then [0]; 7/1
+	/*@ not a uImage (W1451 FWB, OMCID-FIX(swdl stored whatever the format)): the CRC and the size decide — End [6], then [0]; 7/1
 	 * valid with the version it had; the bytes KEPT for the user (stock2's store refused it, 0x440d88: End [6] then [1]) */
 	g_img[0] = 0x12;
 	start_c(c, (u8)(WIN - 1u), IMG_SIZE);
@@ -742,7 +742,7 @@ static void t_swdl_errors(void)
 	done();
 }
 
-/* ================================================================================ the End's version readers
+/*@ ================================================================================ the End's version readers
  * (OMCID-FIX(swdl cramfs version)): every check named "swdl reader" (test/cli_mutants.py) */
 static void cramfs_image(bool big)
 {
@@ -818,7 +818,7 @@ static void t_swdl_reader(void)
 	}
 	expect(push(0) == 6 && d7(0)[16] == 1 && memcmp(d7(0), want, 14) == 0, "swdl reader: a little-endian cramfs -> stored");
 	done();
-	/* NOT KEPT (the memory rule refused the capture at the Start): OMCID-FIX(swdl stream version) — the version is read as the
+	/*@ NOT KEPT (the memory rule refused the capture at the Start): OMCID-FIX(swdl stream version) — the version is read as the
 	 * bytes arrive, so the OLT gets the answers of a kept capture (until W850: End 6 then 1, Activate 3, the version lost) */
 	T.have_file = false;
 	setup(OMCID_SWDL_PRETEND, 1);
@@ -910,7 +910,7 @@ static void t_swdl_reader(void)
 }
 
 /* ================================================================================ the memory rule */
-/* the memory rule (omcid_swimage.h; TASKS #622 follow-up 2026-10-15, re-based by TASKS #636 / W832 on src/common/omng_mem.h):
+/*@ the memory rule (omcid_swimage.h; TASKS #622 follow-up 2026-10-15, re-based by TASKS #636 / W832 on src/common/omng_mem.h):
  * ADMISSION at the Start (MemAvailable >= declared size + the reserve, in bytes), PRESSURE RELEASE on omcid's tick (a read at
  * most every poll period P while a capture file exists; under the floor F the FILE goes, the record stays, nothing re-admits).
  * Every time and level below is relative to the three constants. Every check is named "swdl memrule" (test/cli_mutants.py) */
@@ -930,8 +930,8 @@ static void t_swdl_memory(void)
 	const u64 P = OMCID_SWDL_MEM_POLL_MS;
 	const long F = (long)OMCID_SWDL_MEM_DROP_KB;
 	char n[160], memtxt[48];
-	/* W832: the levels are the unit's (omng_mem.h), not omcid's own: the floor the logger gives memory back under, the reserve
-	 * it keeps the unit's rest level at (pon_watch.c's copies: tools/mem_budget_check.py) */
+	/* the levels are the unit's (omng_mem.h), not omcid's own: the floor the logger gives memory back under, the reserve
+	 * it keeps the unit's rest level at (pon_watch.c's copies: tools/mem_budget_check.py) */ /*@ W832 */
 	expect(OMCID_SWDL_MEM_DROP_KB == OMNG_MEM_FLOOR_KB && OMCID_SWDL_MEM_ADMIT_KB == OMNG_MEM_FLOOR_KB + OMCID_SWDL_MEM_MARGIN_KB &&
 	       OMCID_SWDL_MEM_DROP_KB >= 9104u && OMCID_SWDL_MEM_ADMIT_KB > OMCID_SWDL_MEM_DROP_KB &&
 	       (u64)24128u * 1024u >= 6042032u + (u64)OMCID_SWDL_MEM_ADMIT_KB * 1024u,
@@ -973,7 +973,7 @@ static void t_swdl_memory(void)
 	omcid_swimage_tick(100u * P);
 	expect(T.nmem == 1, "swdl memrule tick: no capture file -> no MemAvailable read");
 	done();
-	/* ---- W857 (TASKS #643): THE LOGGER GIVES BACK FIRST. The first reading is short by 2,000 kB; omcid asks the logger for the
+	/*@ ---- W857 (TASKS #643): THE LOGGER GIVES BACK FIRST. The first reading is short by 2,000 kB; omcid asks the logger for the
 	 * shortfall and decides on the reading AFTER it answered */
 	g_yield_on = true;
 	{
@@ -1215,7 +1215,7 @@ static void t_swdl_record(void)
 	       omcid_swdl_path_ok(OMCID_SWDL_STATE_PATH) && omcid_swdl_path_ok(OMCID_OLTREQ_PATH) &&
 	       omcid_swdl_path_ok(OMCID_OLTREQ_PATH ".tmp") && omcid_swdl_path_ok(OMCID_YIELD_REQ) &&
 	       omcid_swdl_path_ok(OMCID_YIELD_TMP) && omcid_swdl_path_ok(OMCID_YIELD_ACK) &&
-	       !omcid_swdl_path_ok("/var/run/omci-ng/olt_fw.instances"),   /* W1099: its reader (omci_ngd's rules) is gone */
+	       !omcid_swdl_path_ok("/var/run/omci-ng/olt_fw.instances"),   /* its reader (omci_ngd's rules) is gone */ /*@ W1099 */
 	       "oltreq allowlist: the capture, the state, the documents, the memory request to the logger (W857)");
 	{
 		static const char *const no[] = { "/dev/mtd2", "/dev/mtdblock3", "/dev/mtd1", "/overlay/upper/etc/x", "/etc/config/gpon",
@@ -1256,7 +1256,7 @@ static void t_swdl_record(void)
 
 /* the document: keys, never the image body (the canary), and — on the host with OMCID_STATUS_JSON — the fixture for
  * status_check.py (`make test-omcid-status`, a test-status-json producer) */
-/* W1451 FWC: a reader that takes everything (the document's stream members) */
+/*@ W1451 FWC: a reader that takes everything (the document's stream members) */
 static long doc_send(void *u, int fd, const void *p, u32 n) { (void)u; (void)fd; (void)p; return (long)n; }
 static void t_swdl_document(void)
 {
@@ -1268,7 +1268,7 @@ static void t_swdl_document(void)
 	int slot;
 	T.have_file = false;
 	setup(OMCID_SWDL_PRETEND, 40000);
-	slot = omcid_swstream_attach(-5);           /* W1451 FWC: a reader attached before the Start (its sends: doc_send) */
+	slot = omcid_swstream_attach(-5);           /*@ W1451 FWC: a reader attached before the Start (its sends: doc_send) */
 	start_c(c, (u8)(WIN - 1u), IMG_SIZE);
 	(void)sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r);
 	for (u32 w = 0; w < nwindows(); w++)
@@ -1288,7 +1288,7 @@ static void t_swdl_document(void)
 	memcpy(c + 2, "display version", 15);
 	memset(c + 17, 0, 15);
 	(void)xfer(&g_ctx, &g_mib, 0x0790, OMCI_ACT_SET, 158, 0, c, 27, rsp, &r);
-	/* TASKS #632 N2.3: a remote-control write (P0 records it: omcid_sys_trig.c omio_pol_rx_fact), with the OLT's vendor id */
+	/*@ TASKS #632 N2.3: a remote-control write (P0 records it: omcid_sys_trig.c omio_pol_rx_fact), with the OLT's vendor id */
 	(void)omcid_oltreq_rc(65437, 1, OMCI_ACT_SET, (const u8 *)"HWTC");
 	sb_init(&sb, doc, sizeof doc);
 	omcid_oltreq_render(&sb, 42, 1042);
@@ -1354,7 +1354,7 @@ OMCID_UTEST(t_swdl_timeout_reset);
 OMCID_UTEST(t_swdl_record);
 OMCID_UTEST(t_swdl_document);
 
-/* ================================================================================ TASKS #621: the configured version
+/*@ ================================================================================ TASKS #621: the configured version
  * (omcid_config.h "the identity", gpon.onu.omcid_version / omcid_version2, else the base's samples) is what a Get, the MIB upload and the
  * pipe's reads PRESENT as attr 1 — laid over a copy, so the RAM version a Start invalidates and a store sets is unchanged —
  * except on an instance whose RAM holds an OLT-pushed version (the rules' olt_image hold, software-version-image*). */
@@ -1443,7 +1443,7 @@ static void t_swdl_ident_presented(void)
 }
 OMCID_UTEST(t_swdl_ident_presented);
 
-/* W1327, the user's rule (2026-11-16): a value the owner set himself always wins; the profile in force (chosen by the identity
+/*@ W1327, the user's rule (2026-11-16): a value the owner set himself always wins; the profile in force (chosen by the identity
  * or by the owner) gives only the DEFAULT. Here the default is a profile's ME 7 picture (sw_images, TASKS #736) — the shipped
  * FGW6's: image 0 fourteen bytes of its RAM, valid, neither; image 1 3HDMSW00000000 committed + active. With no typed version the
  * OLT reads the picture; with the owner's typed version (omcid_config.c omcid_cfg_sw_text: gpon.onu.omcid_version, image 1 too
@@ -1496,7 +1496,7 @@ static void t_persona_precedence_me7(void)
 }
 OMCID_UTEST(t_persona_precedence_me7);
 
-/* ================================================================================ W1334 §5.6 (part O2): THE OWNER'S ME 7 CELLS
+/*@ ================================================================================ W1334 §5.6 (part O2): THE OWNER'S ME 7 CELLS
  * "The owner's value always wins" ON THE WIRE (the coordinator's ruling on part O2's STOP 2): a custom profile's ME 7 cells — the
  * three flags 7.I.2-4, the product code 7.I.5 (and the hash 7.I.6) — are what ME 7 presents, through THE CELL LOOP (omcid_persona.c
  * omcid_persona_swimage / _swcells read its answer, as the identity's other cells are read), over the model's; a flag the owner
@@ -1629,7 +1629,7 @@ static void t_persona_owner_me7(void)
 }
 OMCID_UTEST(t_persona_owner_me7);
 
-/* ... and the product code (7.I.5), which only a class with attribute 5 presents: the G-010G-R's DERIVED ME 7 (the OEM's
+/*@ ... and the product code (7.I.5), which only a class with attribute 5 presents: the G-010G-R's DERIVED ME 7 (the OEM's
  * attribute appended to stock2's four, W1342) — the owner's over the model's on image 0, the owner's where the model states none
  * on image 1. Its daemon MIB built from its own text with the resolved configuration in force, the OLT's Get */
 static void t_persona_owner_me7_cells(void)
@@ -1678,7 +1678,7 @@ static void t_persona_owner_me7_cells(void)
 }
 OMCID_UTEST(t_persona_owner_me7_cells);
 
-/* ================================================================================ W868: the OLT activates a REAL slot
+/*@ ================================================================================ W868: the OLT activates a REAL slot
  * (sudo's CIG / Nokia-family OLT, 2026-10-22: port_scoping/tester_logs/2026-10-22_sudo_cig/, a4_specs/W868_sudo_activate_loop.md).
  * The unit runs image 1 (committed_image 1); image 0 holds no OLT download but PRESENTS the OLT's planned version (on r657 the
  * configured omcid_version, TASKS #621; since OMCID-FIX(identity active image) an identity version makes image 0 the running one,
@@ -1705,7 +1705,7 @@ static bool up7(u16 inst, u8 out[17])
 	return true;
 }
 
-/* sudo's OLT (DATA, W868 §3: every ME 7 read it made in reports A, B and C and what it did next — loop_recorded below derives it
+/*@ sudo's OLT (DATA, W868 §3: every ME 7 read it made in reports A, B and C and what it did next — loop_recorded below derives it
  * from the recordings): after reading ME 7 it activates the image presenting its planned version when that image is not the
  * active one; while it is active it activates nothing. Returns the instance it activates, -1 none. */
 static int olt_wants(const u8 u[2][17], const u8 planned[14])
@@ -1739,7 +1739,7 @@ static void ident_planned(struct omcid_ident *id)
 	omcid_ident_set(id);
 }
 
-/* W1296 review: the W868 start in a state the daemon can be in — no identity version (the module's own picture: the real slots),
+/*@ W1296 review: the W868 start in a state the daemon can be in — no identity version (the module's own picture: the real slots),
  * the boot loader's versions the OLT's planned one on image 0 and the other on image 1, the unit booted from image 1; the
  * snapshot taken after (rereg_me7), as the daemon takes it at its start. (With an identity version image 0 is presented running
  * from the start — OMCID-FIX(identity active image), t_swdl_ident_active — and the OLT has nothing to activate.) */
@@ -1835,7 +1835,7 @@ static void t_swdl_real_slot(void)
 	       "readable record and the OLT activated at once)");
 	expect_guard_rebuilt("swdl loop power cycle");
 	done();
-	/* the same unit with an identity naming the planned version (sudo's B / C settings), set before the snapshot as the daemon
+	/*@ the same unit with an identity naming the planned version (sudo's B / C settings), set before the snapshot as the daemon
 	 * sets it: image 0 is presented running + committed from the start and the OLT activates nothing (fails without
 	 * OMCID-FIX(identity active image): the start would be the real slots and the OLT would activate image 0) */
 	T.have_file = false;
@@ -1852,7 +1852,7 @@ static void t_swdl_real_slot(void)
 }
 OMCID_UTEST(t_swdl_real_slot);
 
-/* ================================================================================ W1294: the identity's image 0 RUNS
+/*@ ================================================================================ W1294: the identity's image 0 RUNS
  * OMCID-FIX(identity active image) (Tersine's r682 report, 2026-11-14: Turknet over Turk Telekom, a Nokia OLT — the unit boots
  * image 1, omcid_version = the version his ONT ran (identity ALCL / G-010G-R), omcid_version2 = its other image's; the OLT activated image 0, the
  * pretence record says so: image 0 running + committed, no image of its own). t_swdl_real_slot above takes the snapshot BEFORE
@@ -1914,7 +1914,7 @@ static void t_swdl_ident_active(void)
 	expect(up7(0, u0) && up7(1, u1) && u0[15] == 0 && u1[15] == 1 && !memcmp(u1, STANDBY, 14),
 	       "ident active: only the second version typed -> the real flags (image 1 running)");
 	done();
-	/* the pretence is identity state (W1294 follow-up): the OLT activates image 1 (a real slot presenting the second version);
+	/*@ the pretence is identity state (W1294 follow-up): the OLT activates image 1 (a real slot presenting the second version);
 	 * then OUR sysupgrade moves the real slot (the unit boots image 0, the boot loader's versions change) under an unchanged
 	 * identity — the pretence is kept, so the OLT sees what it activated and activates nothing; a change of the identity's
 	 * version drops it */
@@ -1923,7 +1923,7 @@ static void t_swdl_ident_active(void)
 	setup(OMCID_SWDL_PRETEND, 40000);
 	expect(up7(1, u1) && u1[15] == 0 && sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0 &&
 	       T.have_file, "ident active: the OLT activates image 1 (a real slot): pretended, saved");
-	/* W1320: the one state where the RAM version and the presented one differ (the boot loader's REAL-IMAGE1-V0, the identity's
+	/*@ W1320: the one state where the RAM version and the presented one differ (the boot loader's REAL-IMAGE1-V0, the identity's
 	 * second version) — since W1296 t_swdl_real_slot starts with no identity version, where the two are the same */
 	expect(strstr(T.last, "OLT ACTIVATE image 1 (\"STANDBY-AOCK12\", a real slot): PRETENDED") != NULL &&
 	       !strstr(T.last, "REAL-IMAGE1-V0"),
@@ -1959,7 +1959,7 @@ static void t_swdl_ident_active(void)
 }
 OMCID_UTEST(t_swdl_ident_active);
 
-/* ================================================================================ W1462 SW: the Activate keeps the commit
+/*@ ================================================================================ W1462 SW: the Activate keeps the commit
  * OMCID-FIX(swdl activate keeps commit) (the owner, 2026-12-07: "yep I agree we try to be indistinguishable"). Under a model
  * stating the behaviour activate_keeps_commit — the G-010G-R's three builds (CIG MecMgr: W868 §6, MEC_SetNextActiveImg @0x43cd44)
  * — an OLT's Activate moves the running image and keeps the commit; the OLT's Commit moves it; a restart of the UNIT (a new boot
@@ -2144,7 +2144,7 @@ static void t_swdl_keeps_commit(void)
 OMCID_UTEST(t_swdl_keeps_commit);
 
 #if !defined(__mips__)
-/* ================================================================================ W868: the loop on the RECORDED sessions
+/*@ ================================================================================ W868: the loop on the RECORDED sessions
  * OMCID_SWDL_LOOP_RECORDINGS=<trace>[:<trace>…] (make test-omcid-swdl-loop: sudo's scrubbed B and C traces,
  * port_scoping/tester_logs/2026-10-22_sudo_cig/, no identity value in them — tester_report.py). Each trace is read as the OLT
  * saw the session: every ME 7 read it made (a MIB upload's ME 7 rows, or Gets of both instances) is an OBSERVATION, and the
@@ -2279,7 +2279,7 @@ static void t_swdl_loop_recorded(void)
 		gens = nobs - first;
 		g_runs1 = true;
 		T.have_file = false;
-		own_setup();                      /* W1296: the recording's start in a reachable state (the real slots) */
+		own_setup();                      /* the recording's start in a reachable state (the real slots) */ /*@ W1296 */
 		snprintf(nm, sizeof nm, "swdl loop recorded: %s — the observation before the first Activate is the harness's start "
 			 "(image 0 committed %u active %u valid %u, image 1 committed %u active %u valid %u)", base,
 			 g_lobs[first].f[0][0], g_lobs[first].f[0][1], g_lobs[first].f[0][2], g_lobs[first].f[1][0],
@@ -2303,7 +2303,7 @@ static void t_swdl_loop_recorded(void)
 OMCID_UTEST(t_swdl_loop_recorded);
 #endif
 
-/* ================================================================================ whole pushes under the memory rule (W850)
+/*@ ================================================================================ whole pushes under the memory rule (W850)
  * OMCID_SWDL_IMAGES=<path>[:<path>…] (make test-omcid-swdl-real: the stashed OLT pushes and vendor images, gitignored): each image
  * is pushed through the DRIVER's window exactly as the OLT sends it, as itself and with its first four bytes changed (an unknown
  * format), under three memory conditions — the capture ADMITTED, REFUSED at the Start (MemAvailable 17,184 kB: the live unit's rest
@@ -2345,7 +2345,7 @@ static void real_run(const u8 *buf, u32 n, u8 *capbuf, int mode, struct realres 
 	u32 nw = ((n + 30u) / 31u + WIN - 1u) / WIN, crc = crc32_aal5(buf, n);
 	memset(o, 0, sizeof *o);
 	T.have_file = false;
-	/* refused: under the admission level whatever the image (W1451 FWB lowered it to the floor + a margin: 17,184 kB, the live unit's
+	/*@ refused: under the admission level whatever the image (W1451 FWB lowered it to the floor + a margin: 17,184 kB, the live unit's
 	 * rest at r658, admits a small image now) */
 	setup(OMCID_SWDL_PRETEND, mode == RM_REFUSE ? (long)OMCID_SWDL_MEM_ADMIT_KB - 1L : (long)(n / 1024u + OMCID_SWDL_MEM_ADMIT_KB + 4096u));
 	T.cap = capbuf;
@@ -2385,7 +2385,7 @@ static void real_run(const u8 *buf, u32 n, u8 *capbuf, int mode, struct realres 
 	done();
 	T.have_file = false;
 }
-/* ================================================================================ the matrix (always on; every check "swdl stream")
+/*@ ================================================================================ the matrix (always on; every check "swdl stream")
  * OMCID-FIX(swdl stream version): synthetic images past the stream's head, each pushed ADMITTED, REFUSED at the Start and DROPPED
  * mid-way. What the OLT sees — Start, End, the re-sent End, Activate — and what ME 7 reports after the End and after a power cycle
  * must be the admitted push's, for every image a version can be read from and for one that has none (unknown: stock2's refusal,
@@ -2489,7 +2489,7 @@ static void t_swdl_stream(void)
 }
 OMCID_UTEST(t_swdl_stream);
 
-/* ================================================================================ W1451 FWB: what the OLT is answered for ANY
+/*@ ================================================================================ W1451 FWB: what the OLT is answered for ANY
  * format and size (every check "swdl fwb"). GENERATED images only (never a private file): each container of the table
  * (omcid_fwfmt.h) with its version where the measured vendor images carry it, the shape scan (one candidate / several), an
  * unknown format (stored, version unknown, kept when it fits), the owner's key (gpon.onu.olt_fw_version) at once and at the next
@@ -2634,7 +2634,7 @@ static void t_swdl_fwb(void)
 		T.have_file = false;
 		done();
 	}
-	/* W1451 FWC, the bound of OMCID-FIX(swdl stored whatever the format): MEO's 2-byte push (FWP.md §5) is NOT stored — End [6],
+	/*@ W1451 FWC, the bound of OMCID-FIX(swdl stored whatever the format): MEO's 2-byte push (FWP.md §5) is NOT stored — End [6],
 	 * re-sent [1], 7/1 invalid, Activate [3] — even with the owner's key set; 64 bytes (OMCID_SWDL_IMAGE_MIN) of an unknown format
 	 * are stored */
 	for (u32 k = 0; k < 2; k++) {
@@ -2695,7 +2695,7 @@ static void t_swdl_fwb(void)
 OMCID_UTEST(t_swdl_fwb);
 
 #if !defined(__mips__)
-/* W1451 FWB proof: a 46 MB HWNP-shaped stream (GENERATED, never held whole: the bytes are made per window), pushed with the
+/*@ W1451 FWB proof: a 46 MB HWNP-shaped stream (GENERATED, never held whole: the bytes are made per window), pushed with the
  * memory rule refusing the copy — accepted at the Start, every byte CRC'd, the version DERIVED on the stream, stored. Run only by
  * `make test-omcid-swdl-real` (OMCID_SWDL_BIG=1): 48,618 windows */
 static u8 fwb_big_byte(u32 off)
@@ -2718,7 +2718,7 @@ static u8 fwb_big_byte(u32 off)
 static void t_swdl_fwb_big(void)
 {
 	const char *on = getenv("OMCID_SWDL_BIG");
-	const u32 n = 45987528u;                     /* the size of laz's HG8145X6-10 file */
+	const u32 n = 45987528u;                     /*@ the size of laz's HG8145X6-10 file */
 	u8 rsp[OMCI_FRAME_MAX], c[32], b[31];
 	struct omci_msg r;
 	struct omci_rsp rr;
@@ -2879,7 +2879,7 @@ OMCID_UTEST(t_swdl_real);
 #endif
 
 #if !defined(__mips__)
-/* ================================================================================ W1451 FWC: the stream out (every check "swdl out")
+/*@ ================================================================================ W1451 FWC: the stream out (every check "swdl out")
  * omcid_swstream.c driven as omcid's loop drives it (the SYS side's sends: non-blocking, on a socketpair) and read by the FOLLOWER's
  * own code (src/common/omng_oltimg.c, what `omng olt_image follow` runs). GENERATED images only. The windows are 256 sections
  * (7,936 B), simone's. Cases: a small image followed whole; a CRC mismatch (not the image); a reader that stalls (the copy lost

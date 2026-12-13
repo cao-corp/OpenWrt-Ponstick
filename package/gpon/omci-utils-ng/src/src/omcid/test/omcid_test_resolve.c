@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_resolve.c — TASKS #734 (W1189 §1.4, package C2): THE RESOLVER IN FORCE — one test per rule R0-R7 of
+/*@ omcid_test_resolve.c — TASKS #734 (W1189 §1.4, package C2): THE RESOLVER IN FORCE — one test per rule R0-R7 of
  * omcid_profile.h, the owner's change rows at their sites, the export's fold. Every test is named t_persona_resolve_*:
  * OMCID_TEST_ONLY=t_persona runs them with the persona tests (make test-omcid-persona), and every check says "persona resolve"
  * (the mutants' group, cli_mutants.py).
@@ -52,10 +52,10 @@
 #include "omcid_ubusapi.h"
 #include "../common/omng_prof_rows.h"
 #include "../common/profile_fields.h"
-#include "../common/gpon_keys.h"    /* GK_CMP_*: the cell loop's `same` (W1419 P2) */
-#include "omcid_reload.h"            /* W1230: choosing a kept copy, by the reload's own plan */
-#include "omcid_overlay.h"           /* W1334 part O6f: the ext-VLAN rows laid on the VEIP */
-#include "omcid_olt.h"               /* W1334 part O10: the kept OLT reset after the synthetic rows model */
+#include "../common/gpon_keys.h"    /*@ GK_CMP_*: the cell loop's `same` (W1419 P2) */
+#include "omcid_reload.h"            /* choosing a kept copy, by the reload's own plan */ /*@ W1230 */
+#include "omcid_overlay.h"           /* the ext-VLAN rows laid on the VEIP */ /*@ W1334 part O6f */
+#include "omcid_olt.h"               /* the kept OLT reset after the synthetic rows model */ /*@ W1334 part O10 */
 #include "json/json.h"
 #include "str/str.h"
 #include <errno.h>
@@ -168,8 +168,8 @@ static const struct rkv SN_SX[] = { { "nSerial", "SXSX0000A001" }, END };
 static const struct rkv SN_SY[] = { { "nSerial", "SYSY0000A001" }, END };
 
 /* ------------------------------------------------------------------------------------------------ a model that LEAVES
- * W1334 §5.6 (part O4b): dl names the family sz and leaves two of its facts (its fixed answers, its refusals); dk is the same
- * model without `leaves`. sz states a policy, a fixed answer and a refusal, each at maker evidence (none held) */
+ * dl names the family sz and leaves two of its facts (its fixed answers, its refusals); dk is the same
+ * model without `leaves`. sz states a policy, a fixed answer and a refusal, each at maker evidence (none held) */ /*@ W1334 §5.6 (part O4b) */
 static const char LIB_LEAVES[] =
 	"{'format': 4, 'devices': ["
 	"{'name': 'dl', 'label': 'Dev leaves', 'evidence': 'model', 'family': 'sz', 'leaves': ['fixed_answers', 'refusals']}, "
@@ -235,8 +235,8 @@ static void t_persona_resolve_r1(void)
 	static const struct rkv autow[] = { ID("TEST", "DEVMODEL-X"), { "gpon.onu.persona", "auto" }, END };
 	static const struct rkv nomatch[] = { ID("TEST", "OTHER"), END };
 	static const struct rkv lacks[] = { ID("TEST", "DEVMODEL-X"), { "gpon.onu.persona", "fgw6" }, { "gpon.onu.ont_version", "KEEP" }, END };
-	/* W1334 §5.6 (part O2): THE CUSTOM PROFILE the option names — its base chooses (by name, generic, auto), a name no section has
-	 * is refused and named (the automatic choice), a base the section's validator refuses too (its cells stay in force) */
+	/* THE CUSTOM PROFILE the option names — its base chooses (by name, generic, auto), a name no section has
+	 * is refused and named (the automatic choice), a base the section's validator refuses too (its cells stay in force) */ /*@ W1334 §5.6 (part O2) */
 	static const struct rkv prof_named[] = { ID("TEST", "DEVMODEL-X"), { "gpon.onu.persona", "u_mine" }, { "gpon.u_mine", "profile" },
 						 { "gpon.u_mine.base", "du" }, { "gpon.u_mine.cell", "256.4=1" }, END };
 	static const struct rkv prof_auto[] = { ID("TEST", "DEVMODEL-X"), { "gpon.onu.persona", "u_mine" }, { "gpon.u_mine", "profile" },
@@ -352,7 +352,7 @@ static void t_persona_resolve_r3(void)
 	static const struct rkv refused[] = { { "gpon.onu.persona", "u_r3" }, { "gpon.u_r3", "profile" }, { "gpon.u_r3.base", "dv" },
 					      { "gpon.u_r3.cell", "256.4=7" }, ID("TOOLONG", "AN-EQUIPMENT-ID-OF-MORE-THAN-20"),
 					      { "gpon.onu.omcid_version", "\\0X" }, { "gpon.onu.omcc_version", "999" }, { "gpon.u_r3.policy", "card_identity=maybe iop_mask=0x unsupported=lenient dying_gasp=yes" }, END };
-	/* an owner's text with its own trailing 0x00 padding under the model's space padding: the zeros are dropped, then blanks
+	/*@ an owner's text with its own trailing 0x00 padding under the model's space padding: the zeros are dropped, then blanks
 	 * (a rule's pad(ident(...)) — ident_pad_space; W1334 part O5c moved its mutant here from the matrix, which has no model) */
 	static const struct rkv own_pad0[] = { { "gpon.onu.persona", "dv" }, ID("TEST", "OWNEQUIP\\0\\0"), { "gpon.onu.ont_version", "OV9\\0" },
 					       END };
@@ -451,13 +451,13 @@ static void t_persona_resolve_r3(void)
 }
 OMCID_UTEST(t_persona_resolve_r3);
 
-/* ======================================================= THE LABEL CELLS' BYTES ARE THE ONES THE OLT READS (W1334 part O9b)
+/* ======================================================= THE LABEL CELLS' BYTES ARE THE ONES THE OLT READS
  * The small library's dv states the padding `space`. Under it persona.json's label cells carry, in each half (model / owner /
  * in force), the label's bytes AS LAID FOR THE OLT — the engine's one rule (omcid_config.c omcid_cfg_label_lay) — and `same`
  * compares those bytes: the model alone; the owner's text unpadded; with its own trailing blanks; with its own trailing \0;
  * another text. Every in-force hex is checked against the OLT's own Get of the attribute (ONU-G 256.1 / 256.2, ONU2-G 257.1,
  * ME 7 7.0.1) over the MIB the daemon builds with that identity, and an owner's hex against the in-force one where his value
- * is in force. Synthetic values only */
+ * is in force. Synthetic values only */ /*@ W1334 part O9b */
 static char g_ll_doc[1u << 17];
 static const char *ll_doc(const struct omcid_cfg *c)
 {
@@ -571,7 +571,7 @@ static void t_persona_resolve_label_laid(void)
 		{ "the model alone", NULL, NULL, NULL, -1, -1, LL_EQ, LL_VER },
 		/* the owner's texts equal to the model's, typed unpadded: laid as the model's, `same` */
 		{ "typed unpadded", "DEVMODEL", "DV1", NULL, 1, 1, LL_EQ, LL_VER },
-		/* ... typed with blanks of their own (\x20: a blank at either end of an option is never part of its value, W1036): the
+		/*@ ... typed with blanks of their own (\x20: a blank at either end of an option is never part of its value, W1036): the
 		 * same bytes the OLT reads, `same` (a comparison of the texts says otherwise) */
 		{ "typed with its own blanks", "DEVMODEL\\x20\\x20\\x20\\x20", "DV1\\x20\\x20", NULL, 1, 1, LL_EQ, LL_VER },
 		/* ... typed with its own trailing \0: dropped, then the model's blanks — `same` */
@@ -649,8 +649,8 @@ static void t_persona_resolve_label_laid(void)
 }
 OMCID_UTEST(t_persona_resolve_label_laid);
 
-/* W1334 part O9c: persona.base.ident_pad on the SHIPPED library — a model stating `nul` (ptin_gs0100gh: its texts 0x00-filled),
- * a model stating none (fgw6), no model at all: always rendered, `nul`; the `space` model is t_persona_resolve_label_laid's */
+/* persona.base.ident_pad on the SHIPPED library — a model stating `nul` (ptin_gs0100gh: its texts 0x00-filled),
+ * a model stating none (fgw6), no model at all: always rendered, `nul`; the `space` model is t_persona_resolve_label_laid's */ /*@ W1334 part O9c */
 static void t_persona_resolve_pad_member(void)
 {
 	static struct omcid_cfg c;
@@ -672,7 +672,7 @@ static void t_persona_resolve_pad_member(void)
 }
 OMCID_UTEST(t_persona_resolve_pad_member);
 
-/* ================================================================================================ W1327: who wins
+/*@ ================================================================================================ W1327: who wins
  * The user's rule (2026-11-16): (1) a value the owner set himself always wins; (2) the profile IN FORCE — chosen by the identity
  * (automatic) or by the owner's gpon.onu.persona — gives the default of a value the owner did not set; (3) else the module's
  * own. Switching between the automatic and a chosen profile, and the library changing underneath (an upgrade), leave the
@@ -718,7 +718,7 @@ static bool w_use(const char *lib)
 	return true;
 }
 
-/* the owner's values in force after a resolve: both software versions OWN-SW0 and the ONT version OWN-OV from THE UNIT, the TM
+/*@ the owner's values in force after a resolve: both software versions OWN-SW0 and the ONT version OWN-OV from THE UNIT, the TM
  * option 0 from THE CUSTOM PROFILE (W1334 §5.6: the owner's two layers), under the model `base` that came into force `by` */
 static bool w_owner_wins(const struct omcid_cfg *c, const char *base, u8 by)
 {
@@ -732,7 +732,7 @@ static bool w_owner_wins(const struct omcid_cfg *c, const char *base, u8 by)
 static void t_persona_resolve_owner_wins(void)
 {
 	static struct omcid_cfg c;
-	/* W1334 §5.6 (part O2): the unit's options and the custom profile u_w the persona option names, its cell 256.4 = 0 */
+	/* the unit's options and the custom profile u_w the persona option names, its cell 256.4 = 0 */ /*@ W1334 §5.6 (part O2) */
 #define OWNV { "gpon.onu.omcid_version", "OWN-SW0" }, { "gpon.onu.ont_version", "OWN-OV" }, { "gpon.onu.persona", "u_w" }, \
 	     { "gpon.u_w", "profile" }, { "gpon.u_w.cell", "256.4=0" }
 	/* automatic: the identity matches the device (the profile's base auto); chosen: the profile's base names it and the
@@ -818,10 +818,10 @@ static void t_persona_resolve_owner_wins(void)
 }
 OMCID_UTEST(t_persona_resolve_owner_wins);
 
-/* ================================================================================================ THE FIVE LAYERS (W1334 §5.6)
+/* ================================================================================================ THE FIVE LAYERS
  * In force = the unit -> the custom profile -> the model -> the family -> the module: each adjacent pair on a row both state, the
  * walk's order shown by which wins. The unit and the profile state disjoint rows (C1: a profile's common cell is refused by the
- * validator), so their pair is C1 itself: a profile's common cell never presented, the unit's — else the model's — instead */
+ * validator), so their pair is C1 itself: a profile's common cell never presented, the unit's — else the model's — instead */ /*@ W1334 §5.6 */
 static void t_persona_resolve_layers(void)
 {
 	static struct omcid_cfg c;
@@ -857,7 +857,7 @@ static void t_persona_resolve_layers(void)
 	rv(&c, c1u, NULL);
 	expect(c.id.omcc == -1 && has_word(&c, "-o", "162") && omcid_prof_from(&c.prof, "omcc") == OMCID_BY_UNIT,
 	       "persona layers: C1 — beside the unit's own OMCC version the profile's is refused: the unit's");
-	/* ... and the other half of "kept apart" (the second coder, review D2): the unit layer reads a row's OPTION, the profile layer
+	/*@ ... and the other half of "kept apart" (the second coder, review D2): the unit layer reads a row's OPTION, the profile layer
 	 * a non-common row's item — so no row is stated in both stores only while a cell row has an option exactly when it is common
 	 * (profile_fields.h: a profile row has no `uci`). The table the loop walks, row by row (omcid_prof_row_field: the resolver's
 	 * own copy of it, which is what a change of the table changes) */
@@ -881,7 +881,7 @@ static void t_persona_resolve_layers(void)
 }
 OMCID_UTEST(t_persona_resolve_layers);
 
-/* ================================================================================================ THE LEARNED OMCC VERSION (W1462 AO2)
+/*@ ================================================================================================ THE LEARNED OMCC VERSION (W1462 AO2)
  * The module's own home (gpon.onu.omcc_learned, _for, _was — never the owner's omcc_version) and ONE resolver: the owner's option
  * or his custom profile's switch on the row > the version learned on this line (stamped with the model it was learned under) >
  * the model's cell > the family's. The learned version is presented AND run (-o), persona.cells[] says `line`, omcid.json's
@@ -1016,7 +1016,7 @@ static void t_persona_resolve_learned_omcc(void)
 }
 OMCID_UTEST(t_persona_resolve_learned_omcc);
 
-/* ================================================================================================ THE TWO HALVES (W1334 §5.8, W1419 P2, P3 (a))
+/*@ ================================================================================================ THE TWO HALVES (W1334 §5.8, W1419 P2, P3 (a))
  * THE ONE WALK KEEPS BOTH HALVES OF EVERY ROW: whoever gives a row, the cell loop keeps the owner's statement (`own`: its store,
  * taken or refused, its bytes), what the layers under him give IN FORCE (`under`: his switches counted — what would apply were
  * his value removed) and THE comparison of the two (`same`, made there once) — and decides what is in force as before. The
@@ -1145,7 +1145,7 @@ static void t_persona_resolve_r4(void)
 	static const struct rkv dm_named[] = { { "gpon.onu.persona", "dm" }, { "gpon.onu.mib_file", "custom.ini" }, END };
 	static const struct rkv du[] = { { "gpon.onu.persona", "du" }, END };
 	static const struct rkv du_own[] = { { "gpon.onu.persona", "du" }, { "gpon.onu.uni_type", "pptp" }, END };
-	/* W1334 §5.6 R4 (part O4a): the owner's uni_type, pon_slot and ip_hosts over the base's own template */
+	/*@ W1334 §5.6 R4 (part O4a): the owner's uni_type, pon_slot and ip_hosts over the base's own template */
 	static const struct rkv own_same[] = { ID("TEST", "TPLX"), { "gpon.onu.uni_type", "PPTP" }, { "gpon.onu.pon_slot", "4" },
 					       { "gpon.onu.ip_hosts", "3" }, END };
 	static const struct rkv own_veip[] = { ID("TEST", "TPLX"), { "gpon.onu.uni_type", "veip" }, { "gpon.onu.veip_layout", "prx126" },
@@ -1201,7 +1201,7 @@ static void t_persona_resolve_r4(void)
 	rv(&c, du_own, NULL);
 	expect(str_eq(c.tmpl, "/etc/mibs/data_1g_8q_us1280_ds512.ini") && !c.xf.prx126 && c.xf.slot < 0,
 	       "persona resolve R4 (c): the owner's port type comes before the base's");
-	/* W1334 §5.6 R4 (part O4a): under the base's OWN template — his port type equal to its router point's keeps the text (C3),
+	/*@ W1334 §5.6 R4 (part O4a): under the base's OWN template — his port type equal to its router point's keeps the text (C3),
 	 * his slot and IP hosts transform it; another port type sets the text aside for the module's automatic template */
 	rv(&c, own_same, NULL);
 	omcid_profile_set(&c.prof);
@@ -1276,8 +1276,8 @@ static void t_persona_resolve_shape_halves(void)
 	/* du (veip, prx126 — its slot 14): the owner's layout and slot equal to what the base gives */
 	static const struct rkv du_eq[] = { { "gpon.onu.persona", "du" }, { "gpon.onu.veip_layout", "PRX126" }, { "gpon.onu.pon_slot", "14" },
 					    END };
-	/* W1334 part O5c (W1422 L12): ONE grammar, the step's — a template name THE validator refuses (a path) is no value: not
-	 * loaded, never quoted, refused in the validator's words; a name with a blank inside is a file name the step loads */
+	/* ONE grammar, the step's — a template name THE validator refuses (a path) is no value: not
+	 * loaded, never quoted, refused in the validator's words; a name with a blank inside is a file name the step loads */ /*@ W1334 part O5c (W1422 L12) */
 	static const struct rkv bad_tpl[] = { { "gpon.onu.persona", "dm" }, { "gpon.onu.mib_file", "../x y.ini" }, END };
 	static const struct rkv blank_tpl[] = { { "gpon.onu.persona", "dm" }, { "gpon.onu.mib_file", "x y.ini" }, END };
 	/* refused: a port type that is no word, a slot out of range, IP hosts out of range */
@@ -1384,8 +1384,8 @@ static void t_persona_resolve_shape_halves(void)
 }
 OMCID_UTEST(t_persona_resolve_shape_halves);
 
-/* W1334 part O5c (W1422 L5): ONE grammar for the shape words — the loader keeps a model's port type and VEIP layout in the row's
- * own spelling (THE validator reads them in any case), so every reader of the model compares words, never cases */
+/* ONE grammar for the shape words — the loader keeps a model's port type and VEIP layout in the row's
+ * own spelling (THE validator reads them in any case), so every reader of the model compares words, never cases */ /*@ W1334 part O5c (W1422 L5) */
 static void t_persona_resolve_word_case(void)
 {
 	static char t[] = "{'format': 4, 'devices': [{'name': 'dk', 'label': 'Dev k', 'uni_type': 'VEIP', 'veip_layout': 'PrX126'}], "
@@ -1576,8 +1576,8 @@ static void t_persona_resolve_r5(void)
 		       "persona resolve R5 class: CLASS=absent — the OLT's request of that class is answered 4 (the stock ONT lacks "
 		       "it); a row that says what holds already is the same; a second row of the class is refused");
 		fix_done();
-		/* W1334 part O9 (a): ONE ROW A CLASS, whatever the first row's verdict — a row over a class an earlier row judged
-		 * `same` names it too (as part O6j made it for the attribute rows): the second is refused, the class stays */
+		/* ONE ROW A CLASS, whatever the first row's verdict — a row over a class an earlier row judged
+		 * `same` names it too (as part O6j made it for the attribute rows): the second is refused, the class stays */ /*@ W1334 part O9 (a) */
 		{
 			static const struct rkv same_first[] = { ID("TEST", "OTHER"), { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" },
 								 { "gpon.u_t.class", "263=present 263=absent" },
@@ -1666,7 +1666,7 @@ static void t_persona_resolve_r5(void)
 		       "persona resolve R5 answer: the rows removed (the profile set again, no rebuild) = the engine's answer again");
 		fix_done();
 	}
-	/* ---- W1208: a row keyed on the request's attribute MASK (exactly that mask), and the MIB data sync a write answered 0
+	/*@ ---- W1208: a row keyed on the request's attribute MASK (exactly that mask), and the MIB data sync a write answered 0
 	 * here counts (the stock ONT's own rule on this path: W1201 §2.3) — the owner's rows and the base's fixed_answers */
 	{
 		static const struct rkv rows[] = { ID("TEST", "DEVMODEL"), { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.answer", "281.set=2 281.set/0x0080=0 281.get/0x8000=6 263.set.32769=6 263.set=5 263.set.32769/0x0200=4 45.delete=0 46.create=0 47.delete=3 282.get=0" }, END };
@@ -1799,7 +1799,7 @@ static void t_persona_resolve_r6(void)
 	l = &c.prof.rows[OMNG_PROW_SWITCH];
 	expect(l->n == 2 && l->state[0] == OMCID_CS_UNUSED && l->state[1] == OMCID_CS_UNUSED,
 	       "persona resolve R6 rows: a row for a scope that is not in force (no stack, no base) is unused");
-	/* the KINDs a switch may name are the kinds the document lists, and the cells' rows (ONE vocabulary: PROFILE_FACTS — W1334
+	/*@ the KINDs a switch may name are the kinds the document lists, and the cells' rows (ONE vocabulary: PROFILE_FACTS — W1334
 	 * §5.6, part O3: the parsed row IS the kind) */
 	{
 		const char *w;
@@ -1859,8 +1859,8 @@ OMCID_UTEST(t_persona_resolve_r7);
 /* ================================================================================================ the tester's configuration */
 static void t_persona_resolve_notjones(void)
 {
-	/* TASKS #759: PTIN / GR241AG, gpon.onu.persona fgw6, an ONT version typed (the report's values are the tester's: these are
-	 * stand-ins of the same shape) */
+	/* PTIN / GR241AG, gpon.onu.persona fgw6, an ONT version typed (the report's values are the tester's: these are
+	 * stand-ins of the same shape) */ /*@ TASKS #759 */
 	static struct omcid_cfg c;
 	static const struct rkv nj[] = { ID("PTIN", "GR241AG"), { "gpon.onu.ont_version", "3FE56557AAAA" },
 					 { "gpon.onu.persona", "fgw6" }, END };
@@ -1919,7 +1919,7 @@ static void t_persona_resolve_notjones(void)
 OMCID_UTEST(t_persona_resolve_notjones);
 
 /* ================================================================================================ the export's fold */
-/* THE ROUND TRIP'S OWN LIBRARY (W1334 part T29): the export's mechanism never rides on which models ship, nor on a shipped
+/* THE ROUND TRIP'S OWN LIBRARY: the export's mechanism never rides on which models ship, nor on a shipped
  * model's kind (a shipped model that lands as rows fails the round trip until part O6b) — every kind of device it meets is
  * synthetic here: rt_text an automatic model with its own text (the synthetic library's text, RT_TMPL) and a policy of its own,
  * its family as a gateway's (a provisional answer fact, no maker code); rt_tab the same with an OEM table (the synthetic
@@ -1935,7 +1935,7 @@ OMCID_UTEST(t_persona_resolve_notjones);
  * under rtmix3 (a held class-wide answer FIRST, then the confirmed instance's of the same class: the order kept, an answer
  * not), rt_mix4 under rtmix4 (a confirmed answer FIRST, then a held one of another class: every answer kept, the order not);
  * rt_alone, a model naming NO family, with a fixed answer of its own (part O6b commit 14: the export of such a model wrote no
- * fixed answer at all — the household model's case). Read through x_read (RT_PATH: this text, laid out as format 4; XDIR: the installed copy; anything else from the disk) */
+ * fixed answer at all — the household model's case). Read through x_read (RT_PATH: this text, laid out as format 4; XDIR: the installed copy; anything else from the disk) */ /*@ W1334 part T29 */
 #define RT_PATH "src/presets/test/compiled/<the round trip library>"
 #define RT_TMPL "src/presets/test/lib_rows/persona/"
 #define RT_NK "{'not_known': 'synthetic: nothing to settle'}"
@@ -2028,7 +2028,7 @@ static const char RTLIB[] =
 	"], 'oem_tables': [{'id': 'synth_tables', 'sha256': '687f8e938ef92faf585fe1d6273c65ab4ed6393b6704f63ecb32a0dc54cd952f', "
 	"'label': 'Synthetic tables'}]}";
 
-/* a memory directory of local profiles: one profile, x_<name>.json (ONE file: its template inline, W1334 part O6b) */
+/*@ a memory directory of local profiles: one profile, x_<name>.json (ONE file: its template inline, W1334 part O6b) */
 #define XDIR "XLOCAL/"
 static char g_xjson[OMCID_LIB_LOCAL_TEXT_MAX], g_xname[40];
 static long x_read(void *user, const char *path, char *buf, u32 cap)
@@ -2152,8 +2152,8 @@ static bool lib_entry(struct jv doc, const char *name, struct jv *e)
 	}
 }
 
-/* an INSTALLED entry (W1189 §1.5, W1334 §5.6): what the module derives of it — installed, grade provisional, never automatic —
- * and nothing of what it HOLDS: no oem, evidence_from, lines, operators, router advice or cells */
+/* an INSTALLED entry: what the module derives of it — installed, grade provisional, never automatic —
+ * and nothing of what it HOLDS: no oem, evidence_from, lines, operators, router advice or cells */ /*@ W1189 §1.5, W1334 §5.6 */
 static bool installed_bare(struct jv e)
 {
 	struct jv v;
@@ -2167,7 +2167,7 @@ static bool installed_bare(struct jv e)
 	       jv_get(e, "instances.known", &v) && jv_get(e, "family", &v);
 }
 
-/* the library document's entry of the installed model g_xname in l: what the module derives of it, nothing of what it holds
+/*@ the library document's entry of the installed model g_xname in l: what the module derives of it, nothing of what it holds
  * (the document is its owner's: W1189 §1.5) */
 static u32 g_local_seen, g_local_bare;
 static void local_entry(const struct omcid_library *l)
@@ -2294,8 +2294,8 @@ static bool export_again(const char *what, const char *exp, const struct omcid_c
 	return ok;
 }
 
-static u32 g_keep_n, g_keep_rereg;   /* W1230: the round trips that chose the kept copy, and how many of them re-registered */
-/* the fixpoint of ONE configuration (W1189 §5 T1, in the small): resolve -> export -> THE loader takes the export -> the
+static u32 g_keep_n, g_keep_rereg;   /* the round trips that chose the kept copy, and how many of them re-registered */ /*@ W1230 */
+/*@ the fixpoint of ONE configuration (W1189 §5 T1, in the small): resolve -> export -> THE loader takes the export -> the
  * export's device installed as a local profile, the configuration reduced to its credentials + persona = that profile +
  * persona_fact = the export's stack rows -> resolve: the keys are the ones the export was made from */
 static bool roundtrip(const char *what, const struct rkv *uci, const struct rkv *env)
@@ -2337,7 +2337,7 @@ static bool roundtrip(const char *what, const struct rkv *uci, const struct rkv 
 	if (!jv_strict(exp, (u32)strlen(exp), 16, true, &doc))
 		doc.n = 0;
 	local_entry(l);
-	/* (W1334 §5.6, part O6b: the owner's switches of the family are folded into the exported document — B is the installed copy
+	/*@ (W1334 §5.6, part O6b: the owner's switches of the family are folded into the exported document — B is the installed copy
 	 * by name, nothing else) */
 	u2[0] = (struct rkv){ "gpon.onu.persona", g_xname };
 	u2[1] = (struct rkv)END;
@@ -2349,8 +2349,8 @@ static bool roundtrip(const char *what, const struct rkv *uci, const struct rkv 
 	same = str_eq(b.prof.key, a.prof.key) && str_eq(b.prof.model_key, a.prof.model_key) && same;
 	same = !answers_differ(what, &a.prof, &b.prof) && same;   /* (F1: what the OLT is answered) */
 	if (a.prof.base && a.prof.base->inst) {
-		/* W1334 part O6b (the coordinator's ruling): a rows model's case — the installed copy's rows IN FORCE are A's, class by
-		 * class (its rows_in_force), whichever way A chose the model */
+		/* a rows model's case — the installed copy's rows IN FORCE are A's, class by
+		 * class (its rows_in_force), whichever way A chose the model */ /*@ W1334 part O6b (the coordinator's ruling) */
 		int la = omcid_prof_role(&a.prof, OMCID_PK_MODEL), lb = omcid_prof_role(&b.prof, OMCID_PK_MODEL);
 		for (u8 e = 0; e < 2u; e++) {
 			u8 ev = e ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL;
@@ -2364,7 +2364,7 @@ static bool roundtrip(const char *what, const struct rkv *uci, const struct rkv 
 		}
 	}
 	{
-		/* W1334 part O6b (9) (W1429 N23 (a)): the export writes a cell AS THE MODEL STATES IT — B's statement of every cell row
+		/*@ W1334 part O6b (9) (W1429 N23 (a)): the export writes a cell AS THE MODEL STATES IT — B's statement of every cell row
 		 * under the owner (its state and words: persona.cells[].model) is A's wherever A holds no owner's value and no switch
 		 * names the row; an owner's value folded into the export carries no `inferred` */
 		static const char *const ST[] = { "value", "per unit", "not known" };   /* (OMCID_CELL_*) */
@@ -2408,7 +2408,7 @@ static bool roundtrip(const char *what, const struct rkv *uci, const struct rkv 
 	if (!ok)
 		SAY("  key %s -> %s, model_key %s -> %s, base %s\n  %.1500s\n", a.prof.key, b.prof.key, a.prof.model_key, b.prof.model_key,
 		    b.prof.base ? b.prof.base->name : "(none)", exp);
-	/* CHOOSING THE INSTALLED COPY (W1334 §5.6 "Writers", part P1): the import's ONE write over the module's configuration —
+	/*@ CHOOSING THE INSTALLED COPY (W1334 §5.6 "Writers", part P1): the import's ONE write over the module's configuration —
 	 * gpon.onu.persona = the local profile, every other option as it is. Does the reload re-register for it? The reload's own
 	 * plan between a and that configuration — the same comparison a Save & Apply's reload makes */
 	if (ok) {
@@ -2466,7 +2466,7 @@ static bool refused_by_name(const char *what, const struct rkv *uci, const struc
 
 static void t_persona_resolve_export(void)
 {
-	/* W1334 part T29: every configuration on the round trip's OWN library (RTLIB above) — no shipped model is a fixture here */
+	/* every configuration on the round trip's OWN library (RTLIB above) — no shipped model is a fixture here */ /*@ W1334 part T29 */
 	static const struct rkv sn_txt[] = { { "nSerial", "RTXT0000A001" }, END }, sn_tab[] = { { "nSerial", "RTTB0000C003" }, END };
 	static const struct rkv sn_stk[] = { { "nSerial", "RTFM0000B002" }, END }, sn_ans[] = { { "nSerial", "RTZT0000D004" }, END };
 	static const struct rkv sn_syn[] = { { "nSerial", "SYNS0000E005" }, END };
@@ -2493,14 +2493,14 @@ static void t_persona_resolve_export(void)
 					   { "gpon.onu.ont_version", "V9" }, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.policy", "card_identity=all iop_mask=16" }, END };
 	static const struct rkv named[] = { ID("RTZT", "RT-ANS-1"), { "gpon.onu.mib_file", "custom.ini" }, { "gpon.onu.pon_slot", "5" },
 					    END };
-	/* W1334 §5.6 R4 (part O4a): the owner's slot and IP hosts over a model's own text travel beside it; his port type that is not
+	/*@ W1334 §5.6 R4 (part O4a): the owner's slot and IP hosts over a model's own text travel beside it; his port type that is not
 	 * the text's leaves the text behind */
 	static const struct rkv text_xf[] = { ID("RTTB", "RT-TAB-1"), { "gpon.onu.uni_type", "pptp" }, { "gpon.onu.pon_slot", "3" },
 					      { "gpon.onu.ip_hosts", "4" }, END };
 	static const struct rkv text_veip[] = { ID("RTXT", "RT-TEXT-1"), { "gpon.onu.uni_type", "veip" }, END };
-	/* W1334 §5.6 (part O6b): THE FOLD — every held statement of a family switched on (its provisional policy, class set,
+	/* THE FOLD — every held statement of a family switched on (its provisional policy, class set,
 	 * refusals, fixed answers, class entries and extended lengths: the model's own in the export), and every statement of a
-	 * family set aside, its OMCC version among them (the model's leaves, and its own cell with the value in force) */
+	 * family set aside, its OMCC version among them (the model's leaves, and its own cell with the value in force) */ /*@ W1334 §5.6 (part O6b) */
 	static const struct rkv fam_on[] = { ID("RTTB", "RT-TAB-1"), { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" },
 					     { "gpon.u_t.fact", "+family.policy +family.known_classes +family.refusals "
 					       "+family.fixed_answers +family.classes +family.ext_lengths" }, END };
@@ -2572,7 +2572,7 @@ static void t_persona_resolve_export(void)
 	}
 #undef RT
 	{
-		/* W1334 part O6b (d); W1440 S1: the AUTOMATIC rows model picked by name is the same profile as the model chosen by its
+		/*@ W1334 part O6b (d); W1440 S1: the AUTOMATIC rows model picked by name is the same profile as the model chosen by its
 		 * identity — its provisional rows held both ways, its own rows in force both ways, one key (the synthetic document is
 		 * MIXED: one row of evidence model beside provisional ones) */
 		static struct omcid_cfg ci, cn;
@@ -2597,7 +2597,7 @@ static void t_persona_resolve_export(void)
 		(void)rt_base();
 	}
 	{
-		/* W1334 part O6b (9), W1429 C2: rows the installed copy's rows_in_force leaves out are NOT IN THE PROFILE (R6 (A)) — the
+		/*@ W1334 part O6b (9), W1429 C2: rows the installed copy's rows_in_force leaves out are NOT IN THE PROFILE (R6 (A)) — the
 		 * owner's +model.instances / -model.instances over them changes nothing and says so ("it changes nothing"), never "it
 		 * applies already"; over the mixed document's ["model"] the - still sets the model's rows aside and the + brings no
 		 * provisional row in. The installed copy is the export of the SYNTHETIC mixed rows model chosen by its identity */
@@ -2642,7 +2642,7 @@ static void t_persona_resolve_export(void)
 		else
 			SAY("  persona resolve export: the mixed rows model's export: %s\n", why[0] ? why : "not installable");
 		{
-			/* W1429 C1: base.instances.held is R6's hold alone — the installed copy chosen by name with rows_in_force [] holds
+			/*@ W1429 C1: base.instances.held is R6's hold alone — the installed copy chosen by name with rows_in_force [] holds
 			 * nothing: its rows are not in the profile ("not in force where the profile was exported"), never "held" */
 			static char db[131072];
 			struct rkv u[] = { { "gpon.onu.persona", g_xname }, END };
@@ -2677,8 +2677,8 @@ static void t_persona_resolve_export(void)
 	}
 	expect(ok == n, "persona resolve export: every configuration above round-trips — a ROWS model's too (W1334 part O6b: the "
 	       "export carries its rows inline, and the installed copy's rows are read for the persona in force)");
-	/* W1230 (OMCID-FIX(own template by its text)): choosing the kept copy — the installed export with the import plan's writes —
-	 * re-registers for none of them: the profile is the same, and a template device's own template is compared by its text */
+	/* choosing the kept copy — the installed export with the import plan's writes —
+	 * re-registers for none of them: the profile is the same, and a template device's own template is compared by its text */ /*@ W1230 (OMCID-FIX(own template by its text)) */
 	expect(g_keep_n == ok && g_keep_rereg == 0, "persona resolve keep: choosing the kept copy of the profile in force re-registers "
 	       "for no configuration above (a template device's own template under another name is the same template)");
 	expect(g_local_seen == n && g_local_bare == n,
@@ -2717,8 +2717,8 @@ static void t_persona_resolve_export(void)
 		       "persona resolve export: changes list each applied change (a scalar's from / to, a row); no credential, no "
 		       "delivery value, no provenance, no match list — and no switch of the family travels as a row");
 	}
-	/* W1382 (W1334 §5.5): the export writes the software versions in force as the model's CELLS (7.I.1, no flags): the model's
-	 * own (the answer model's release), then the owner's own typed versions (image 1 only when it has its own) */
+	/* the export writes the software versions in force as the model's CELLS (7.I.1, no flags): the model's
+	 * own (the answer model's release), then the owner's own typed versions (image 1 only when it has its own) */ /*@ W1382 (W1334 §5.5) */
 	{
 		static struct omcid_cfg c;
 		static char exp[262144];
@@ -2740,11 +2740,11 @@ static void t_persona_resolve_export(void)
 		       strstr(exp, "\"7.0.1\":{\"text\":\"OWN-A\"},\"7.1.1\":{\"text\":\"OWN-B\"}") && !strstr(exp, "\"sw_images\""),
 		       "persona resolve export: the owner's typed software versions are the ones exported, both images");
 	}
-	/* W1327 (the user's rule: the owner's value wins and survives): the owner's OMCC version EQUAL to the one the profile presents
+	/* the owner's OMCC version EQUAL to the one the profile presents
 	 * (the answer model's 0xA2) is still his change — omcid RUNS the owner's, a profile's is presented only — so the export carries
 	 * it and the copy runs 162 too; an owner's 160 equal to a profile's 160 changes nothing (the module runs 160 anyway).
-	 * W1432 §4.2: ONE JUDGE — the cell loop's `same` (persona.cells[]) says it, and owner.json's change and the export read it:
-	 * a state each (the owner's version = the layers' = 160 · = the layers' and not 160 · not the layers' · none) */
+	 * ONE JUDGE — the cell loop's `same` (persona.cells[]) says it, and owner.json's change and the export read it:
+	 * a state each (the owner's version = the layers' = 160 · = the layers' and not 160 · not the layers' · none) */ /*@ W1327 (the user's rule: the owner's value wins and survives); W1432 §4.2 */
 	{
 		static struct omcid_cfg c;
 		static char exp[262144];
@@ -2804,7 +2804,7 @@ static void t_persona_resolve_export(void)
 OMCID_UTEST(t_persona_resolve_export);
 
 /* ======================================================================== the shape-bound facts under every evidence */
-/* W1334 part O6f: the base's sinks and router point are facts of its OWN TEXT — off it (the owner's VEIP or PPTP where the text is
+/*@ W1334 part O6f: the base's sinks and router point are facts of its OWN TEXT — off it (the owner's VEIP or PPTP where the text is
  * not that port type's, a template he names) they are in force under NO evidence: a confirmed model's, a provisional one's (the
  * GR241 / GR141DG: a sink on the VEIP; the D-Link: a router point), an installed copy's (a local profile is provisional). Every
  * shipped device stating either, by name, each shape: on its text both apply; off it neither, the why "shape" on the layer's
@@ -3005,7 +3005,7 @@ static void t_persona_resolve_library(void)
 	       (ndev = jv_count(v)) == lib->ndev && jv_get(doc, "families", &v) && jv_count(v) == lib->n - lib->ndev &&
 	       jv_get_s64(doc, "v", -1) == 1 && !jv_get(doc, "schema", &v) && !jv_get(doc, "tool", &v) && !jv_get(doc, "stacks", &v),
 	       "persona resolve library: the library document is a bare object — every device and every family of the library");
-	/* (W1334 part T21: the label devices — labels.json's, omcid_test_label_device (part T29) — each named in the document, at
+	/*@ (W1334 part T21: the label devices — labels.json's, omcid_test_label_device (part T29) — each named in the document, at
 	 * least one; no floor: a label leaves when its box lands as a model) */
 	for (u32 i = 0; i < lib->ndev; i++) {
 		char nm[96];
@@ -3020,15 +3020,15 @@ static void t_persona_resolve_library(void)
 	       strstr(buf, "\"auto\":true,\"installed\":false,\"service_point\":{\"class\":11,\"words\":null},\"cells\":[{\"id\":\"vendor_id\","
 			   "\"value\":\"PTIN\",\"state\":\"value\"},{\"id\":\"equipment_id\",\"value\":\"GR141IG\",\"state\":\"value\"},"
 			   "{\"id\":\"ont_version\",\"value\":\"3NTRGW1330r020\",\"state\":\"value\"}") &&
-	       /* (W1443 GD: the last two TEXT models with router advice, gr241 and the D-Link, carry rows beside their texts) */
+	       /*@ (W1443 GD: the last two TEXT models with router advice, gr241 and the D-Link, carry rows beside their texts) */
 	       strstr(buf, "\"router_advice\":true,\"instances\":{\"known\":\"rows\"},\"g\":") &&
-	       /* (W1446 FL: the picker's fidelity mark after the instances' kind — each device's checked below — and the asks table) */
+	       /*@ (W1446 FL: the picker's fidelity mark after the instances' kind — each device's checked below — and the asks table) */
 	       strstr(buf, "\"fidelity_asks\":{") &&
 	       strstr(buf, "{\"name\":\"gr241\"") && strstr(buf, "{\"name\":\"lantiq\"") &&
 	       strstr(buf, "{\"name\":\"huawei\",\"label\":") && !strstr(buf, "\"prefixes\""),
 	       "persona resolve library: a device's picker fields (label, family, grade, auto, installed, service point, the cells its "
 	       "model states, whether it has router advice, its instances' kind, its fidelity mark), the label devices among them; a family's texts");
-	/* W1446 FL: EVERY device's picker mark is its own fidelity entry — the grade and the line word of what lib_dist compiled from
+	/*@ W1446 FL: EVERY device's picker mark is its own fidelity entry — the grade and the line word of what lib_dist compiled from
 	 * tools/corpus/fidelity.json — and null where the library holds none (an installed model's is its based_on device's:
 	 * t_persona_fidelity) */
 	{
@@ -3052,7 +3052,7 @@ static void t_persona_resolve_library(void)
 		expect(fl_ok == lib->ndev, "persona resolve library: every device's g / l is its own fidelity entry's grade and line, "
 		       "null where it has none");
 	}
-	/* EVERY entry of the shipped library against the library itself (W1334 §5.6 "The picker's list"): its cells[] are the cells
+	/*@ EVERY entry of the shipped library against the library itself (W1334 §5.6 "The picker's list"): its cells[] are the cells
 	 * its model states — one row each, in the tables' order (a cell no value row names would be left out: none may be) —, its
 	 * family the model's, its service point the model's port type (omcid_prof_model_uni; null where it states no shape), its
 	 * instances' kind the model's —
@@ -3102,7 +3102,7 @@ static void t_persona_resolve_library(void)
 		    "%u bytes\n", (unsigned)lib->ndev, (unsigned)ncells, (unsigned)nsp, (unsigned)nk[0], (unsigned)nk[1], (unsigned)nk[2],
 		    (unsigned)sb.len);
 	}
-	/* (W1334 §5.6, part O3: r683's word lists `quirks` and `facts` left with their words — the policy's words and the fact
+	/*@ (W1334 §5.6, part O3: r683's word lists `quirks` and `facts` left with their words — the policy's words and the fact
 	 * kinds are the tables `config_onu keys` prints) */
 	expect(!jv_get(doc, "quirks", &v) && !jv_get(doc, "facts", &v) &&
 	       jv_get(doc, "actions", &v) && jv_count(v) == 8 && jv_get_str(doc, "actions.5", t, sizeof t) &&
@@ -3166,7 +3166,7 @@ static void t_persona_resolve_library(void)
 }
 OMCID_UTEST(t_persona_resolve_library);
 
-/* ---- W1446 FL (TASKS #871): A MODEL'S FIDELITY through THE loader ----
+/*@ ---- W1446 FL (TASKS #871): A MODEL'S FIDELITY through THE loader ----
  * The compiled synthetic library (src/presets/test/compiled: lib_dist.py compiled test/lib_rows/fidelity.json, a hand-made
  * sample of I1, into it): a device the file names carries its entry, every member as written; one it names not carries none;
  * the asks table holds the asks the devices name (the unused one left out by the compiler). Then an INSTALLED profile document
@@ -3261,7 +3261,7 @@ static void t_persona_fidelity(void)
 }
 OMCID_UTEST(t_persona_fidelity);
 
-/* ================================================================================ W1334 part O6d: THE TABLE, cell by cell
+/*@ ================================================================================ W1334 part O6d: THE TABLE, cell by cell
  * (W1431 §2; the part's section W1334_parts/O6d.md THE TABLE). A synthetic model `atab` (evidence model, chosen by name) states
  * one class entry per STATE of an attribute — a RESTATEMENT (attrs with access words: each of the access table's seven words, an
  * item without a word, absent, not read, not_uploaded, a table attribute), a BARE entry (no access words: access writable /
@@ -3782,7 +3782,7 @@ static void t_persona_attr_table(void)
 		       "class are each refused by name (the model states that class per OLT / itself); a second row over one attribute "
 		       "— another word — is refused (an earlier row already names it), the first applies");
 	}
-	/* ME 336 ON ITS SECOND LAYOUT (W1431 §2 (c)): by name, and with an owner's row over an attribute of that layout alone */
+	/*@ ME 336 ON ITS SECOND LAYOUT (W1431 §2 (c)): by name, and with an owner's row over an attribute of that layout alone */
 	for (u32 k = 0; k < 2u; k++) {
 		const struct omcid_lib_class *fa, *fb;
 		struct omcid_lib_class ta, tb;
@@ -3825,7 +3825,7 @@ static void t_persona_attr_table(void)
 			    lay2 ? "yes" : "no");
 		expect(ok, t);
 	}
-	/* `=absent` MOVES NO ANSWER (W1431 §0 4): the OLT's Get and Set of ME 278's attribute 3 (restated RW) made absent by the
+	/*@ `=absent` MOVES NO ANSWER (W1431 §0 4): the OLT's Get and Set of ME 278's attribute 3 (restated RW) made absent by the
 	 * owner's row are answered as where the model itself leaves it out (atab2) */
 	{
 		u8 g1, s1, g2, s2, bset[3];
@@ -3848,10 +3848,10 @@ static void t_persona_attr_table(void)
 		       "persona attr table: an owner's =absent row over a restated attribute moves no answer — the OLT's Get and Set "
 		       "of it are answered as where the model itself leaves the attribute out (the Set refused)");
 	}
-	/* W1334 part O6i / O6j: the class parser's `absent` setter is the RECORD's lack (a model's statement — an owner's row lays the
+	/* the class parser's `absent` setter is the RECORD's lack (a model's statement — an owner's row lays the
 	 * held state, above). Its one caller is a bare entry's `absent` list, and the one thing of the attribute laid before it is
 	 * the entry's `access` (the writability): a model document stating `access` and `absent` over one attribute — RW over 1, R
-	 * over 2 — loads with neither side of the writability left over the absent ones, 3's (RW, not absent) kept */
+	 * over 2 — loads with neither side of the writability left over the absent ones, 3's (RW, not absent) kept */ /*@ W1334 part O6i / O6j */
 	{
 		static char doc[] = "{'format': 4, 'devices': [{'name': 'absacc', 'label': 'O6J absacc', 'evidence': 'model', "
 				    "'mib': 'g010g_r.ini', 'classes': [{'class': 280, 'access': [{'n': 1, 'access': 'RW'}, {'n': 2, "
@@ -3877,7 +3877,7 @@ static void t_persona_attr_table(void)
 }
 OMCID_UTEST(t_persona_attr_table);
 
-/* ---- W1334 part O10: AN ATTRIBUTE ROW OVER A CLASS THE PROFILE'S OWN CLASS ROW HIDES (omcid_profile.c class_hides). THE TABLE,
+/*@ ---- W1334 part O10: AN ATTRIBUTE ROW OVER A CLASS THE PROFILE'S OWN CLASS ROW HIDES (omcid_profile.c class_hides). THE TABLE,
  * on the product's resolve over atab: policy {none, unknown_class=4 — alone, with a Create's own word default | 0 —,
  * unknown_class=0} x class {one omcid models that no layer
  * states, 278 the model restates, a class the model states itself} x class row {absent, present} x attribute row {r, rw,
@@ -4119,13 +4119,13 @@ static bool at_exp_entry(const char *exp, u16 cls, bool *has_attrs, bool *bare)
 		}
 	}
 }
-/* W1334 part O6h (the second reader's DEFECT 1; the coordinator's ruling: THE ENTRY'S FORM IS A MEMBER OF THE FACT): a
+/* a
  * restatement no access word shows (g_at_ref[3]: two items, neither worded — part O6i: an owner's =absent keeps the word it hides,
  * so a restatement with no word is a model's statement, never a row's result) — (1) the row hiding the first applied, the fact
  * still a restatement, the attribute held with no word; (2) the export writes it as a restatement (`attrs`, no absent / present
  * lists), its installed copy loads as one and is the same profile; (3) A LATER ROW lays on the copy as on the original: the copy
  * as the base of a custom profile with `r` over the second attribute is the same profile (keys, the class fact, the form) as the
- * original with both rows, the item's word stated (laid as a restatement's, never a bare entry's writability) */
+ * original with both rows, the item's word stated (laid as a restatement's, never a bare entry's writability) */ /*@ W1334 part O6h (the second reader's DEFECT 1; the coordinator's ruling: THE ENTRY'S FORM IS A MEMBER OF THE FACT) */
 static void t_persona_attr_form(void)
 {
 	static struct omcid_cfg a, b, c, d;
@@ -4201,7 +4201,7 @@ static void t_persona_attr_form(void)
 }
 OMCID_UTEST(t_persona_attr_form);
 
-/* W1334 part O6h (the second reader's DEFECT 2, its case c1: ME 311 attribute 6, which omcid's model gates by OMCC version — not
+/*@ W1334 part O6h (the second reader's DEFECT 2, its case c1: ME 311 attribute 6, which omcid's model gates by OMCC version — not
  * valid at the fixture's 0xA0): `r` / `rw` state the attribute WHOLE — the OLT reads it, so a row over a class no layer states
  * (none) makes it PRESENT: THE attribute-validity rule (omcid_mib.c omcid_attr_valid: the OLT's Get / Set / Get-next and the MIB
  * upload read it) holds it valid at 0xA0, where by name it does not; and a
@@ -4261,7 +4261,7 @@ static void t_persona_attr_present(void)
 }
 OMCID_UTEST(t_persona_attr_present);
 
-/* W1334 part O6h (the ruling on BLOCKER 1: ONE FACT FOR EVERY READER): the class's initial image (omcid_persona_image_lay — an
+/*@ W1334 part O6h (the ruling on BLOCKER 1: ONE FACT FOR EVERY READER): the class's initial image (omcid_persona_image_lay — an
  * OLT's Create, a row's instance, a module-made companion) is laid from the class fact WITH the owner's rows, the fact the key,
  * the export and the Create's layout read. W1334 part O6i (W1434 §5.2): an `=absent` row HIDES and keeps — its attribute's
  * NON-ZERO default is laid with the row as by name (laid over a base of 0xff bytes here, so a default laid or not is told apart),
@@ -4319,10 +4319,10 @@ static void t_persona_attr_image(void)
 }
 OMCID_UTEST(t_persona_attr_image);
 
-/* W1334 part O6h (N3): the export is LOUD where a class fact holds an access no word of the class parser's ACCESS table says —
+/* the export is LOUD where a class fact holds an access no word of the class parser's ACCESS table says —
  * planted here (a restatement's attribute made set-by-create alone: no setter lays it) the export is refused by name; and THE
  * SCAN: every class entry of every device of the shipped library — a restatement's stated items, a class of its own's
- * attributes — has a word (the second reader's sweep: none had none) */
+ * attributes — has a word (the second reader's sweep: none had none) */ /*@ W1334 part O6h (N3) */
 static void t_persona_export_unworded(void)
 {
 	static struct omcid_cfg a;

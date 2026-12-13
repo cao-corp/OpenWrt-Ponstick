@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_api_equip.c — the ONU / equipment group's omci_api layer (PURE tier, host + mips; TASKS #375).
+/*@ omcid_api_equip.c — the ONU / equipment group's omci_api layer (PURE tier, host + mips; TASKS #375).
  *
  * Every body below was re-derived from stock2's shipped omcid (md5 5a40144b, MIPS16e — mips16_dis.py); the stock2 VA is
  * at each function. The ioctl reaches the device only through omci_api_issue (/dev/onu0) / omci_api_issue_optic
@@ -100,7 +100,7 @@ int omci_api_onu_g_update(struct omci_ctx *ctx, u16 me_id, u8 battery_backup, u8
 }
 
 /* ================================================================================ ONU2-G (257) */
-/* stock2 0x43e7b0 (ctx, me_id, security_mode, cur_conn_mode, prio_queue_scale): ctx+15048 = scale (0x43e808); scale != 0 ->
+/*@ stock2 0x43e7b0 (ctx, me_id, security_mode, cur_conn_mode, prio_queue_scale): ctx+15048 = scale (0x43e808); scale != 0 ->
  * FIO_GPE_CFG_GET (32 B) then gem_blk_len (word 0) = scale, FIO_GPE_CFG_SET (0x43e810-0x43e838). security_mode and
  * cur_conn_mode are printed only. Returns the last ioctl's result (0 when scale == 0). The caller (omcid_onu2_g_update)
  * hands the scale the module runs, never ONU2-G attribute 14 (OMCID-FIX(pq scale own), omcid_equip.h OMCID_PQ_SCALE_OWN). */
@@ -129,7 +129,7 @@ int omci_api_onu2_g_destroy(struct omci_ctx *ctx, u16 me_id)
 }
 
 /* ================================================================================ OLT-G (131) */
-/* stock2 0x43e370: FIO_GPE_TOD_SYNC_GET (20 B) first — failure returns it (0x43e3cc) — then the struct is overwritten
+/*@ stock2 0x43e370: FIO_GPE_TOD_SYNC_GET (20 B) first — failure returns it (0x43e3cc) — then the struct is overwritten
  * field by field and FIO_GPE_TOD_SYNC_SET (20 B): multiframe_count @0 (a2), tod_seconds @4 (5th arg), tod_extended_seconds
  * @8 (zeh a3), tod_nano_seconds @0xc (6th arg); tod_offset_pico_seconds @0x10 keeps the GET value (0x43e3ce-0x43e3ee).
  * CORRECTED vs 4.5.0: 4.5.0 sends no GET and leaves @0x10 uninitialised (omci_api_olt_g.c). */
@@ -158,14 +158,14 @@ int omci_api_sync_time(struct omci_ctx *ctx)
 	u8 s[OMCID_SZ_SYNC_TIME];
 	if (!ctx)
 		return OMCI_API_ERROR;
-	/* api ctx+15050 (zeroed here by stock2 @0x43346c) is the PM interval counter: omcid_pm_sync_reset zeroes it */
+	/*@ api ctx+15050 (zeroed here by stock2 @0x43346c) is the PM interval counter: omcid_pm_sync_reset zeroes it */
 	set_be32(s, 1);
 	set_be32(s + 4, 0);
 	return issue(ctx, OMCID_IOC_ONU_SYNC_TIME_SET, s, sizeof s);
 }
 
 /* ================================================================================ ONU dyn power mgmt control (336) */
-/* stock2 0x443400 (ctx, me_id, mode, max_sleep, a5, min_aware, min_active_held (u16), ext_hi, ext_lo, a10, a11): a 40-B
+/*@ stock2 0x443400 (ctx, me_id, mode, max_sleep, a5, min_aware, min_active_held (u16), ext_hi, ext_lo, a10, a11): a 40-B
  * struct, memset 0; @0 = mode if mode is 1, 2 or 4, else 0 (0x44347e-0x4434aa); @4 max_sleep; @8 a5; @0xc min_aware; @0x10
  * min_active_held; @0x14 ext_hi; @0x18 ext_lo; @0x1c..0x27 stay 0 (a10/a11 are printed only). FIO_PSM_CFG_SET (onu_fd).
  * The ME 336 update passes a5 = a10 = a11 = 0 (0x42717e/0x4271a6/0x4271a8: v0 still holds the 0 of the capability test). */
@@ -256,7 +256,7 @@ static void round_bits(struct u128 v, s32 e, bool sticky, u32 keep, u64 *m, s32 
 	*eo = e + (s32)sh;
 }
 
-/* ---- log10 in integer arithmetic: 5000*log10(m * 2^e) as signed Q40 ----
+/*@ ---- log10 in integer arithmetic: 5000*log10(m * 2^e) as signed Q40 ----
  * K = 5000*log10(2) in Q40 = 1654929902709531 (DATA: computed from log10(2) to 50 digits, gen_tables in the scratch
  * record of TASKS #375; 5000 = the 10*log10 dB factor x 1/0.002 dB granularity). */
 #define OMCID_K5000_LOG10_2_Q40 1654929902709531ull
@@ -290,7 +290,7 @@ static s32 db5000_trunc(u64 m, s32 e, s32 offset_db)
 	if (d < 0)
 		v = -v;
 	v += (s64)offset_db * 500 * ((s64)1 << OMCID_Q40);
-	/* the integer log2 truncates (each squaring rounds down), so v sits a few 2^-40 BELOW the exact value: lift it by 2^-28
+	/*@ the integer log2 truncates (each squaring rounds down), so v sits a few 2^-40 BELOW the exact value: lift it by 2^-28
 	 * so an exact integer (a power of ten, e.g. p = 10 * 2^17 -> exactly 5000.0 in stock2's double log10) truncates to
 	 * itself. A value within 2^-28 below an integer step is misplaced by one — not seen in the exhaustive host comparison
 	 * (TASKS #375 report). */
@@ -313,7 +313,7 @@ u16 omcid_conv_rx_power(u32 meas, s16 offset_db)
 	return (u16)db5000_trunc(m, e - 17, offset_db);
 }
 
-/* 0x436068 (attr 14) / 0x4361c0 (test, +30): FIO_BOSA_TX_STATUS_GET; fs = slope_efficiency(@0xe) * (1/64); I = bias(@4)/256 +
+/*@ 0x436068 (attr 14) / 0x4361c0 (test, +30): FIO_BOSA_TX_STATUS_GET; fs = slope_efficiency(@0xe) * (1/64); I = bias(@4)/256 +
  * modulation(@6)/256 * 0.5 - laser_threshold(@0xc)/256 (all exact in binary32); P = (float)(fs * I); z = (float)((double)P *
  * 0.001 [0x3f50624dd2f1a9fc]); z != 0 -> (s16)__fixdfsi((log10(z) * 10.0 [+ 30.0]) * 500.0), z == 0 -> 0.
  * ⛔ OMCID-FIX(tx level no power): stock2 answers z == 0 with 0 (= 0 dBm, one milliwatt) and z < 0 (laser below threshold,
@@ -329,7 +329,7 @@ u16 omcid_conv_tx_power(u16 slope, u16 bias, u16 mod, u16 laser_thr, s16 offset_
 	u64 m;
 	s32 e;
 	if (n <= 0)
-		return 0x8000u;                                  /* OMCID-FIX(tx level no power) */
+		return 0x8000u;                                  /*@ OMCID-FIX(tx level no power) */
 	v.hi = 0; v.lo = (u64)n;
 	round_bits(v, -15, false, 24, &m, &e);              /* P = (float)(fs * I) */
 	v = mul64(m, cm);                                    /* (double)P * 0.001, exact product */
@@ -519,7 +519,7 @@ u16 omcid_conv_bias(u16 bias)
 }
 
 /* ================================================================================ ANI-G (263) */
-/* stock2 0x435b88 (ctx, me_id, gem_block_len, sf, sd, lower_opt, upper_opt, lower_tx, upper_tx) — args (DATA) from the
+/*@ stock2 0x435b88 (ctx, me_id, gem_block_len, sf, sd, lower_opt, upper_opt, lower_tx, upper_tx) — args (DATA) from the
  * caller ANI-G me_update 0x410690: a2 = BE16 data[3..4], a3 = data[7], then data[8], [13], [14], [19], [20]:
  *  1 FIO_GTC_CFG_GET (58 B) -> keep a copy; sf_threshold @4 = sf, sd_threshold @8 = sd; FIO_GTC_CFG_SET. Error -> return.
  *  2 FIO_GPE_CFG_GET (32 B) -> keep a copy; gem_blk_len @0 = ctx+15048 (the ONU2-G scale factor) if nonzero, else
@@ -554,7 +554,7 @@ int omci_api_ani_g_update(struct omci_ctx *ctx, u16 me_id, u16 gem_block_len, u8
 	memset(gpe, 0, sizeof gpe);
 	rc = issue(ctx, OMCID_IOC_GPE_CFG_GET, gpe, sizeof gpe);
 	if (rc) {
-		(void)issue(ctx, OMCID_IOC_GTC_CFG_SET, gtc_bak, sizeof gtc_bak);   /* OMCID-FIX(ani-g gpe restore) */
+		(void)issue(ctx, OMCID_IOC_GTC_CFG_SET, gtc_bak, sizeof gtc_bak);   /*@ OMCID-FIX(ani-g gpe restore) */
 		return rc;
 	}
 	memcpy(gpe_bak, gpe, sizeof gpe);
@@ -596,7 +596,7 @@ int omci_api_ani_g_sr_indication_get(struct omci_ctx *ctx, u16 me_id, u8 *v)
 	return OMCI_API_SUCCESS;
 }
 
-/* 0x435f70: FIO_GTC_STATUS_GET (44 B, onu_fd); success -> *v = (u16)onu_response_time (@0x24, `sh` of the word) */
+/*@ 0x435f70: FIO_GTC_STATUS_GET (44 B, onu_fd); success -> *v = (u16)onu_response_time (@0x24, `sh` of the word) */
 int omci_api_ani_g_response_time_get(struct omci_ctx *ctx, u16 me_id, u16 *v)
 {
 	u8 s[OMCID_SZ_GTC_STATUS];
@@ -609,7 +609,7 @@ int omci_api_ani_g_response_time_get(struct omci_ctx *ctx, u16 me_id, u16 *v)
 	return rc;
 }
 
-/* W1443 EA2 (ours): the ONU-ID the unit is ranged with — FIO_GTC_STATUS_GET (the read above) word @0x1c, onu_id (our mod_onu
+/*@ W1443 EA2 (ours): the ONU-ID the unit is ranged with — FIO_GTC_STATUS_GET (the read above) word @0x1c, onu_id (our mod_onu
  * gtc_ll_status_get: downstr_gtc_id) — for the default allocation's T-CONT (omcid_present.c) */
 int omci_api_onu_id_get(struct omci_ctx *ctx, u32 *v)
 {

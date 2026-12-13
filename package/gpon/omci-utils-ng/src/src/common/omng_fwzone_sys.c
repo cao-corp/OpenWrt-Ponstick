@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_fwzone_sys.c — omng_fw_reach_read (omng_fwzone.h): /etc/config/firewall + network and the firewall service's start
+/*@ omng_fwzone_sys.c — omng_fw_reach_read (omng_fwzone.h): /etc/config/firewall + network and the firewall service's start
  * link read, the verdicts computed by omng_fwzone.c. W1005. */
 #include <dirent.h>
 #include <string.h>

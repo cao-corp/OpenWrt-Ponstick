@@ -180,7 +180,7 @@ enum optic_errorcode optic_ll_gtc_pattern_config_get ( enum
 	return ret;
 }
 
-/**
+/*@*
    Read the downstream delay (DSDLY) field of the GTC_PMA DRC register.
 
    7.5.1 ORACLE: mod_optic.ko optic_ll_gtc_dsdly_get @0x19760, seven instructions:
@@ -202,7 +202,7 @@ enum optic_errorcode optic_ll_gtc_pattern_config_get ( enum
 */
 enum optic_errorcode optic_ll_gtc_dsdly_get ( uint8_t *dsdly )
 {
-	/* 999zzzzw — NO NULL GUARD. The oracle's optic_ll_gtc_dsdly_get @0x19760 is 28 bytes
+	/*@ 999zzzzw — NO NULL GUARD. The oracle's optic_ll_gtc_dsdly_get @0x19760 is 28 bytes
 	   with a SINGLE return point and `move $2,$zero` seeded at 0x19768: its return set is
 	   exactly {0}, so -1 is a code stock cannot produce here. It has no caller inside
 	   mod_optic; mod_onu imports it (UND in both our and the oracle's mod_onu.ko) and calls it

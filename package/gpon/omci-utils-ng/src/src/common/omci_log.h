@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_log.h — OUR omcid's OMCI log: the recording, format 3 (TASKS #632 N2.6, DESIGN_N2_POLICY_STAGE.md §2.11 / §3.7).
+/*@ omci_log.h — OUR omcid's OMCI log: the recording, format 3 (TASKS #632 N2.6, DESIGN_N2_POLICY_STAGE.md §2.11 / §3.7).
  * PURE tier: no system call, so the host tests compile it as is. Every reader and the one writer share this file.
  *
  * WHAT IT IS. /var/run/omci-ng/omci.log (RAM: tmpfs) holds every OMCI message omcid exchanged with the OLT, in order, AS IT
@@ -63,9 +63,9 @@
 #define OLOG_F_DROPPED   0x10u            /* upstream, always with INTERNAL: not sent — held by omcid */
 #define OLOG_F_INTERNAL  0x20u            /* upstream, with DROPPED: the answer to a frame the OLT did not send (an `rmr`
                                            * injection) */
-#define OLOG_F_NOANSWER  0x40u            /* downstream, the refused log only (TASKS #737): an OLT request that asked for an
+#define OLOG_F_NOANSWER  0x40u            /* downstream, the refused log only: an OLT request that asked for an
                                            * answer (AR) and got none from omcid — not recognised (a bad frame, an action
-                                           * outside the request set) or dropped */
+                                           * outside the request set) or dropped */ /*@ TASKS #737 */
 /* origin: who made the message (omcid.h OMCID_ORIGIN_* + 1; 0 = not known). Downstream: the OLT, always. */
 #define OLOG_O_UNKNOWN   0u
 #define OLOG_O_N         6u
@@ -88,7 +88,7 @@ struct olog_hdr {
 	u32 created_s;    /* CLOCK_MONOTONIC s when the file was created */
 	u32 enabled;      /* 1 = record (gpon.onu.omci_record, default 1); 0 = nothing is written; omcid's own word */
 	u32 starts;       /* omcid processes that have written to this file (1 = the one that created it) */
-	/* TASKS #737 (W1157): a KEPT log's four words (src/common/omci_keep.h); 0 in the recording itself (the ring), and in every
+	/*@ TASKS #737 (W1157): a KEPT log's four words (src/common/omci_keep.h); 0 in the recording itself (the ring), and in every
 	 * log written before #737 (these were reserved, always 0) */
 	u32 kind;         /* OLOG_KIND_*: 0 the recording (a ring); else a kept log, which never wraps (it fills, then keeps no more) */
 	u32 state;        /* a provisioning pin: 0 still open, else OLOG_END_* (why it ended); the refused log: 0 */
@@ -184,8 +184,8 @@ static inline u32 olog_size_at(const u8 *data, u32 D, u32 p, u32 *seq)
 	return sz;
 }
 
-/* TASKS #737: a new, empty log in a map whose bytes are ALL ZERO already (a file just sized by ftruncate): only the header is
- * written, so a kept log costs the memory of what it holds (tmpfs gives a page only when it is written), never its size */
+/* a new, empty log in a map whose bytes are ALL ZERO already (a file just sized by ftruncate): only the header is
+ * written, so a kept log costs the memory of what it holds (tmpfs gives a page only when it is written), never its size */ /*@ TASKS #737 */
 static inline void olog_init_fresh(void *map, u32 bytes, u32 created_s, u32 kind)
 {
 	struct olog_hdr *h = (struct olog_hdr *)map;
@@ -201,8 +201,8 @@ static inline void olog_init_fresh(void *map, u32 bytes, u32 created_s, u32 kind
 	h->kind = kind;
 }
 
-/* TASKS #737: 1 when a message of len bytes fits in a KEPT log without releasing anything (it never wraps: [0, wpos) is every
- * record it holds, oldest first, and a record that does not fit is not written) */
+/* 1 when a message of len bytes fits in a KEPT log without releasing anything (it never wraps: [0, wpos) is every
+ * record it holds, oldest first, and a record that does not fit is not written) */ /*@ TASKS #737 */
 static inline u32 olog_room(const void *map, u32 len)
 {
 	const struct olog_hdr *h = (const struct olog_hdr *)map;

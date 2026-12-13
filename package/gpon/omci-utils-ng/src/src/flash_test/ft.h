@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ft.h — `omng flash_test`: erase and pattern-test the FREE flash slot, and retire a slot whose flash fails (W840, TASKS #638
+/*@ ft.h — `omng flash_test`: erase and pattern-test the FREE flash slot, and retire a slot whose flash fails (W840, TASKS #638
  * step 5; design port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md §3.1-§3.2, W834; record
  * port_scoping/a4_specs/W840_flash_test.md; document STATUS_SCHEMA.md §31).
  *
@@ -54,8 +54,8 @@
 #define FT_MTD1_END       0x000C0000u              /* its environment: [0x40000, 0xC0000) */
 #define FT_SLOT0_OFF      0x000C0000u
 #define FT_SLOT1_OFF      0x00800000u
-#define FT_FLASH_END      0x01000000u              /* 16 MiB (W950: image1 ends here; the single-slot layout's image0 too) */
-#define FT_MAX_BLOCKS     244u                     /* (16 MiB - 0xC0000) / 64 KiB: the largest slot a moved boundary allows (W950) */
+#define FT_FLASH_END      0x01000000u              /*@ 16 MiB (W950: image1 ends here; the single-slot layout's image0 too) */
+#define FT_MAX_BLOCKS     244u                     /* (16 MiB - 0xC0000) / 64 KiB: the largest slot a moved boundary allows */ /*@ W950 */
 #define FT_MAX_PATTERNS   6u
 #define FT_MTD_MAX        32u
 #define FT_BAD_LIST_MAX   16u                      /* blocks named in flash_bad per slot; more: ",+N" */
@@ -89,7 +89,7 @@ bool ft_root_is_flash(const char *mounts);
 /* the slot U-Boot named "linux" in an mtdparts= value for the device "sflash" (or the only device): 0 / 1 by its offset,
  * -1 when absent or at no slot offset */
 int ft_mtdparts_booted(const char *mtdparts);
-/* the image0 / image1 boundary U-Boot's table declares: the end of the partition at 0xC0000 (FT_FLASH_END = the single-slot layout),
+/*@ the image0 / image1 boundary U-Boot's table declares: the end of the partition at 0xC0000 (FT_FLASH_END = the single-slot layout),
  * FT_SLOT1_OFF when no partition starts there (W950: `omng flash_map layout` moves it) */
 u32 ft_boundary(const char *mtdparts);
 
@@ -217,7 +217,7 @@ struct ft_doc_in {
 };
 void ft_render(strbuf *sb, const struct ft_doc_in *d);
 void ft_render_text(strbuf *sb, const struct ft_doc_in *d);
-/* the plan's duration estimate in seconds (W736's per-block rates on the S25FL128S, the datasheet's typical on others) */
+/*@ the plan's duration estimate in seconds (W736's per-block rates on the S25FL128S, the datasheet's typical on others) */
 u32 ft_estimate_s(const struct ft_part_caps *c, u32 blocks, u32 npat);
 
 #endif

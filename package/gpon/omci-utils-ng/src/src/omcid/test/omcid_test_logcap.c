@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_logcap.c — the -l log file's size bound (TASKS #636, W824; omcid_logcap.h). An in-memory file system: up to four
+/*@ omcid_test_logcap.c — the -l log file's size bound (TASKS #636, W824; omcid_logcap.h). An in-memory file system: up to four
  * named files, fds point at files (a rename keeps the fd on its file, as POSIX does), O_APPEND writes. Asserts the BOUND (never
  * more than cap + one line per generation, never more than two generations) and the CONTENT (no line lost between the two
  * generations at a rotation, the newest line always in <path>), and both fallbacks (rename fails; reopen fails). */

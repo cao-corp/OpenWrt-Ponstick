@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_prof_rows.c — THE ROW GRAMMAR of the owner's identity changes: the parser and the formatter (omng_prof_rows.h; TASKS
+/*@ omng_prof_rows.c — THE ROW GRAMMAR of the owner's identity changes: the parser and the formatter (omng_prof_rows.h; TASKS
  * #734, W1189 §1.3 / §1.8; W1334 §5.6). PURE: no syscall, no omcid header.
  *
  * ONE VOCABULARY. The action words are the ledger's (omcid_asked.c omcid_asked_action_name); the policy's names and words, the
@@ -14,7 +14,7 @@
  * (gpon_keys.c: `<option>: the row "<item>" is refused: <why>`), the page and the agent pass it on. */
 #define PROFILE_FIELDS_DEF   /* profile_fields.h: its tables are defined here, once for every program (declared in every other file) */
 #include "omng_prof_rows.h"
-#include "profile_fields.h"   /* W1334 §5.6: the policy rows and their words, the fact kinds, the cell rows (no list of our own) */
+#include "profile_fields.h"   /* the policy rows and their words, the fact kinds, the cell rows (no list of our own) */ /*@ W1334 §5.6 */
 #include <stdio.h>
 #include <string.h>
 
@@ -24,7 +24,7 @@ static const char *const ACCESS_WORDS[] = { "r", "rw", "absent", "present", NULL
 
 const char *const *omng_prow_action_words(void) { return ACTION_WORDS; }
 
-/* ---- W1334 §5.6 (step 6): the custom profile's switches and policy items ---- */
+/*@ ---- W1334 §5.6 (step 6): the custom profile's switches and policy items ---- */
 static const char *const LAYER_WORDS[] = { "model", "family", NULL };                /* OMNG_PL_* */
 const char *const *omng_prow_layer_words(void) { return LAYER_WORDS; }
 
@@ -226,7 +226,7 @@ static bool class_row(const char *s, struct omng_prow *r, char *why, size_t cap)
 	return true;
 }
 
-/* W1334 §5.6: +LAYER.KIND | -LAYER.KIND (a custom profile's `list fact`) */
+/* +LAYER.KIND | -LAYER.KIND (a custom profile's `list fact`) */ /*@ W1334 §5.6 */
 static bool switch_row(const char *s, struct omng_prow *r, char *why, size_t cap)
 {
 	const char *dot = strchr(s, '.');
@@ -241,7 +241,7 @@ static bool switch_row(const char *s, struct omng_prow *r, char *why, size_t cap
 	return true;
 }
 
-/* W1334 §5.6: NAME=WORD | NAME=VALUE (a custom profile's `list policy`) — VALUE of the row's form, a `num:LO:HI` one */
+/* NAME=WORD | NAME=VALUE (a custom profile's `list policy`) — VALUE of the row's form, a `num:LO:HI` one */ /*@ W1334 §5.6 */
 static bool policy_row(const char *s, struct omng_prow *r, char *why, size_t cap)
 {
 	const char *eq = strchr(s, '=');

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_coverage_dump.c — print OUR omcid's ME-class registry for tools/omcid_coverage.py (TASKS #375 coverage ledger).
+/*@ omcid_coverage_dump.c — print OUR omcid's ME-class registry for tools/omcid_coverage.py (TASKS #375 coverage ledger).
  *
  * Linked with the PURE tier exactly like build/host/omcid_test (src/omcid/tool.mk), it walks the self-registering group
  * registry (omcid_groups.c) and the generated model fallbacks (omcid_model.c) and prints, per class, every non-NULL

@@ -12,29 +12,29 @@
  * skipped) with argv/envp arrays. NEVER a shell, never fork(): musl's posix_spawn (CLONE_VM|CLONE_VFORK, every signal blocked
  * around it, the exec failure REPORTED as -errno, never a silent exit 127). envp == NULL -> a minimal fixed environment (PATH
  * only), never the caller's. Returns the pid.
- * THE CHILD ALWAYS STARTS CLEAN (TASKS #673): no signal blocked and every signal at its default action (POSIX_SPAWN_SETSIGMASK
+ * THE CHILD ALWAYS STARTS CLEAN: no signal blocked and every signal at its default action (POSIX_SPAWN_SETSIGMASK
  * with an empty mask + POSIX_SPAWN_SETSIGDEF with every signal). Without that a child inherits the CALLING THREAD's mask and
  * the process's ignored signals across the exec — a module thread of omci_ngd blocks every signal (ngd_mod.h) and the process
  * ignores SIGPIPE, so its children (the EEPROM monitor's config_onu, ocal's fw_setenv) ignored proc_wait's SIGTERM until the
  * SIGKILL 500 ms later, and started with SIGPIPE ignored.
  * io (NULL = stdio inherited): in / out / err = PROC_INHERIT, PROC_NULL (/dev/null), or an fd >= 0 to dup2 onto it (the same fd:
- * kept across the exec). opt (NULL = none): keep[0 .. nkeep-1] = further descriptors the child keeps at their own numbers (their
+ * kept across the exec). opt (NULL = none): keep[0.. nkeep-1] = further descriptors the child keeps at their own numbers (their
  * close-on-exec cleared in the child only — omci_ngd's guardian gets its page and the driver handles so); setsid = the child
  * leads a session of its own (POSIX_SPAWN_SETSID), a DETACHED start: still the caller's child — the caller reaps it by pid
- * (WNOHANG from its loop), or init does once the caller has exited. */
+ * (WNOHANG from its loop), or init does once the caller has exited. */ /*@ TASKS #673 */
 #define PROC_PATH "/usr/sbin:/usr/bin:/sbin:/bin"      /* OpenWrt's default PATH: every GPON program is in /usr/sbin */
 #define PROC_INHERIT (-1)
 #define PROC_NULL (-2)
 struct proc_io { int in, out, err; };
 struct proc_opt { bool setsid; const int *keep; u32 nkeep; };
 int proc_spawn(const char *const argv[], const char *const envp[], const struct proc_io *io, const struct proc_opt *opt);
-/* Wait for pid until timeout_ms (-1: forever). On timeout: SIGTERM, 500 ms grace, SIGKILL, reap — the child is ALWAYS
+/*@ Wait for pid until timeout_ms (-1: forever). On timeout: SIGTERM, 500 ms grace, SIGKILL, reap — the child is ALWAYS
  * reaped when this returns, so a timeout never leaves a zombie. Returns the wait status (>= 0), -ETIMEDOUT (child was
  * killed), or -errno. On a pidfd (one poll, no wake-ups) when the kernel has pidfd_open (D3, r626), else waitpid with a
  * 1-20 ms back-off. */
 int proc_wait(int pid, int timeout_ms);
 #ifdef PROC_TEST_HOOKS
-/* TEST BUILDS ONLY (proc.c compiled with -DPROC_TEST_HOOKS): proc_wait_pidfd_set(false) forces the back-off;
+/*@ TEST BUILDS ONLY (proc.c compiled with -DPROC_TEST_HOOKS): proc_wait_pidfd_set(false) forces the back-off;
  * proc_wait_backoff_sleeps() counts its sleeps; proc_wait_backoff_sleeps_exited() the ones taken AFTER the pidfd reported the
  * exit (the zombie not reapable yet: a ptracer, strace, holds it until it has reaped it itself; W1056). */
 void proc_wait_pidfd_set(bool on);
@@ -45,7 +45,7 @@ u32 proc_wait_backoff_sleeps_exited(void);
  * through *status. The capture pipe is read with poll, bounded by timeout_ms. The child gets the minimal environment and this
  * process's stderr: proc_capture_ex(argv, NULL, PROC_INHERIT, …). */
 long proc_capture(const char *const argv[], char *buf, size_t cap, int timeout_ms, int *status);
-/* THE capture (W908, TASKS #658 F-D: until then three copies of this loop — proc_capture, config_onu's run_capture_err,
+/*@ THE capture (W908, TASKS #658 F-D: until then three copies of this loop — proc_capture, config_onu's run_capture_err,
  * omng_ubus.c's): argv started with envp (NULL: the minimal one), stdin /dev/null, stdout into a pipe read with
  * poll until EOF or timeout_ms (-1: none), stderr PROC_INHERIT / PROC_NULL / PROC_STDOUT (2>&1: into the same pipe) / an fd.
  * Output past cap-1 bytes is read and dropped (the child never blocks on a full pipe); *truncated (may be NULL) says so. Then

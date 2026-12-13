@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_swimage.h — ME 7 Software image + the OMCI software-download actions of OUR omcid (TASKS #375; TASKS #622, D36).
+/*@ omcid_swimage.h — ME 7 Software image + the OMCI software-download actions of OUR omcid (TASKS #375; TASKS #622, D36).
  *
  * Decode: port_scoping/omcid_build/SPEC_swdownload.md (stock2 omcid md5 5a40144b; every stock2 VA in omcid_me_swimage.c
  * is DATA from its disassembly, port_scoping/scripts/mips16_dis.py). Decision: DECISIONS D36 (user, 2026-10-15) — "We
@@ -33,10 +33,10 @@
 
 #include "omcid.h"
 #include "omcid_oltreq.h"
-#include "omng_mem.h"     /* the unit's memory floor and reserve (TASKS #636, W832) */
+#include "omng_mem.h"     /* the unit's memory floor and reserve */ /*@ TASKS #636, W832 */
 #include "base/base.h"
 
-/* ================================================================================ ME 7 data layout (DATA)
+/*@ ================================================================================ ME 7 data layout (DATA)
  * stock2 record @0x46f3a0, data size 17 (me_init 0x422f68 copies 17 bytes, memcpy len 17 @0x423058); the model
  * (src/omcid/me_desc/omcid751_me.json "7"): 1 Version 14 B · 2 Is committed 1 B · 3 Is active 1 B · 4 Is valid 1 B, all
  * read-only. Offsets: the handlers read data[14] / [15] / [16] (Start 0x423816 / 0x42381c, Activate 0x4232ee). */
@@ -47,31 +47,31 @@
 #define OMCID_SWIMAGE_OFF_ACTIVE   15u
 #define OMCID_SWIMAGE_OFF_VALID    16u
 #define OMCID_SWIMAGE_DATA_SIZE    17u
-/* the version stock2 reports for an invalid slot or a failed env read (DATA: string @0x44b308, loaded @0x441a9e) */
+/*@ the version stock2 reports for an invalid slot or a failed env read (DATA: string @0x44b308, loaded @0x441a9e) */
 #define OMCID_SWIMAGE_DEFAULT_VERSION "6BA1896SPE2C05"
-/* the download timeout (DATA: Start passes 0x0dbba0 = 900000 ms to the timer @0x423922; its callback 0x4235f8 aborts) */
+/*@ the download timeout (DATA: Start passes 0x0dbba0 = 900000 ms to the timer @0x423922; its callback 0x4235f8 aborts) */
 #define OMCID_SWIMAGE_TIMEOUT_MS   900000u
 
-/* ================================================================================ the modes (D36) */
+/* ================================================================================ the modes */ /*@ D36 */
 #define OMCID_SWDL_PRETEND 0u            /* the default (a zeroed configuration) */
 #define OMCID_SWDL_REFUSE  1u
 void omcid_swimage_mode_set(u32 mode);   /* the daemon, before omci_api_init_seq (the startup's test-mode row reads it) */
 u32  omcid_swimage_mode(void);
 
-/* ================================================================================ the bounds (every length is the OLT's)
+/*@ ================================================================================ the bounds (every length is the OLT's)
  * declared size: NO bound (W1451 FWB, OMCID-FIX(swdl any size)): the original ONT takes whatever its operator pushes; the RAM
  * copy is the memory rule's decision, the version is read on the stream (omcid_fwver.h, omcid_fwfmt.h). The driver's download
  * window holds at most 0x2010 bytes (mod_onu OMCI_DL_BUF_SIZE, oracle onu_gpe_omci_handle @0x2a244); a read of more is refused. */
 #define OMCID_SWDL_WINDOW_MAX   0x2010u
 #define OMCID_SWDL_SECTION      31u      /* the image bytes of one baseline Download Section (content[1..31]) */
-/* ⛔ OMCID-FIX(swdl stored whatever the format) — its bound (W1451 FWC, 2026-12-05): an image shorter than this is NOT stored — the
+/*@ ⛔ OMCID-FIX(swdl stored whatever the format) — its bound (W1451 FWC, 2026-12-05): an image shorter than this is NOT stored — the
  * End's failure arm as before W1451 (instance invalid, End 6 then 1) whatever the CRC, the format or gpon.onu.olt_fw_version. The
  * bound is the shortest HEADER any of our version readers needs: reader 1's (stock2's store, store_check) uImage header, 64 bytes
  * (magic at 0, arch at 29, name 32..63) — also the head end_pretend_ok keeps (swim_dl.head). Why a bound: MEO's OLT pushes 2 bytes to
  * instance 1 (FWP.md §5: sessions 2026-11-13 / 2026-11-20 jpatriarca); r682 answered End 6 then 1 and the OLT did not retry in 21 h.
  * Answering 0 would invite an Activate of a 2-byte "image" on every MEO line, with nothing showing the original does that. */
 #define OMCID_SWDL_IMAGE_MIN    64u
-/* THE MEMORY RULE (the capture lives in tmpfs = RAM; this unit has 58 MB and no swap). TASKS #622 (D36: the image is SAVED for
+/*@ THE MEMORY RULE (the capture lives in tmpfs = RAM; this unit has 58 MB and no swap). TASKS #622 (D36: the image is SAVED for
  * analysis, never installed), re-based on the unit's measured memory cliff by TASKS #636 / W832 (2026-10-21) — the capture is the
  * second elastic /tmp writer beside the logger, and it obeys the same two levels (src/common/omng_mem.h: the numbers, measured by
  * W831 on the bench spare, and why):
@@ -109,7 +109,7 @@ u32  omcid_swimage_mode(void);
 #define OMCID_SWDL_MEM_POLL_MS  1000u
 #define OMCID_SWDL_REREG_DELAY_MS 10000u /* stock2's activate passes 10000 (0x423334) — INFERENCE: the vendor's reboot delay */
 
-/* ================================================================================ "no reply" (shared-file request)
+/*@ ================================================================================ "no reply" (shared-file request)
  * A Download-Section with AR = 0 gets NO response (DATA: stock2 0x42374e returns before writing the response when MT & 0x40
  * is clear; SPEC §2, executed). omcid_dispatch.c honours OMCI_RESULT_NO_REPLY (omcid.h). */
 #ifndef OMCI_RESULT_NO_REPLY
@@ -131,9 +131,9 @@ struct omcid_swimage_hooks {
 	int  (*test_mode)(void *user, bool on);
 	long (*dl_window)(void *user, u8 *buf, u32 cap);       /* the bytes of /proc/driver/onu/gpe_omci_dl_data, < 0 = error */
 	long (*mem_kb)(void *user);                            /* MemAvailable in kB, < 0 unknown */
-	long (*mem_yield)(void *user, u32 kb);                 /* TASKS #643 (W857): ask the logger to give back kb kB of its history
+	long (*mem_yield)(void *user, u32 kb);                 /* ask the logger to give back kb kB of its history
 	                                                          first (omng_yield.h; bounded: OMNG_YIELD_WAIT_MS): the kB it gave
-	                                                          back, < 0 no logger / no answer. NULL = never asked */
+	                                                          back, < 0 no logger / no answer. NULL = never asked */ /*@ TASKS #643 (W857) */
 	int  (*cap_begin)(void *user, u32 size);               /* a new capture (replaces any kept image): 0 ok */
 	int  (*cap_write)(void *user, const u8 *p, u32 n);     /* append: 0 ok */
 	int  (*cap_end)(void *user, bool keep, char *path, u32 cap);   /* keep: the file stays (its path), else removed */
@@ -144,14 +144,14 @@ struct omcid_swimage_hooks {
 	int  (*pretend_load)(void *user, struct omcid_swdl_pretend *p);         /* 0 = one was read */
 	int  (*pretend_save)(void *user, const struct omcid_swdl_pretend *p);   /* NULL p = remove it */
 	int  (*reregister)(void *user, u32 delay_ms, const char *why);
-	int  (*boot_id)(void *user, u8 out[16]);               /* W1462 SW: the kernel's boot id (/proc/sys/kernel/random/boot_id,
+	int  (*boot_id)(void *user, u8 out[16]);               /*@ W1462 SW: the kernel's boot id (/proc/sys/kernel/random/boot_id,
 	                                                          its 32 hex digits): 0 = read. NULL / unreadable = a restart of
 	                                                          the unit cannot be told from a daemon restart: the record's
 	                                                          activation is kept as written */
 };
 void omcid_swimage_hooks_set(const struct omcid_swimage_hooks *h);   /* copied; NULL clears */
 
-/* ================================================================================ the boot-time snapshot
+/*@ ================================================================================ the boot-time snapshot
  * stock2 reads every ME 7 value ONCE, at omci_api init (0x441ad8, called from 0x432676), and keeps a static copy of what its
  * first two ME 7 inits produced (0x4a3724 for image 0, 0x4a3710 for image 1): a later init — MIB-Reset re-creating the
  * template's `7 0` / `7 1` — re-serves THOSE boot values (SPEC §1, executed). Ours: the snapshot is taken by the first ME 7
@@ -162,7 +162,7 @@ void omcid_swimage_hooks_set(const struct omcid_swimage_hooks *h);   /* copied; 
  * daemon); ours records it here for the daemon to act on and reports image 0 active (the value stock2 derives when
  * /proc/mtd names neither slot). */
 int  omcid_swimage_boot_read(void);
-/* TASKS #620: the snapshot taken again (and the pretence re-read) — the in-process re-registration standing in for a restart */
+/* the snapshot taken again (and the pretence re-read) — the in-process re-registration standing in for a restart */ /*@ TASKS #620 */
 int  omcid_swimage_reboot_read(void);
 /* the snapshot of one image (0/1): version (14 B), committed, active, valid — false if img > 1 */
 bool omcid_swimage_boot_values(u32 img, u8 version[OMCID_SWIMAGE_VERSION_LEN], u8 *committed, u8 *active, u8 *valid);
@@ -180,13 +180,13 @@ void omcid_swimage_dl_status(struct omcid_swdl_status *st);
  * omcid — the next start reports the real images; omcid itself writes the file only at an Activate / Commit) */
 /* omcid_startup.c's report of the test-mode row it issued at start (stock2 0x4343ac): on = "=1"; rc = the ioctl's result */
 void omcid_swimage_test_mode_note(bool on, int rc);
-/* incremental ITU-T I.363.5 CRC-32 (MSB-first 0x04C11DB7, no inversion per step — stock2 0x4336b4, table @0x48205c);
+/*@ incremental ITU-T I.363.5 CRC-32 (MSB-first 0x04C11DB7, no inversion per step — stock2 0x4336b4, table @0x48205c);
  * exported so the test checks it against crc32_aal5. */
 u32  omcid_swimage_crc_update(u32 crc, const u8 *p, u32 n);
 /* the memory rule's PRESSURE RELEASE (above): omcid's loop calls it on every pass with CLOCK_MONOTONIC ms; it reads
  * MemAvailable at most every OMCID_SWDL_MEM_POLL_MS, and only while a capture file exists */
 void omcid_swimage_tick(u64 now_ms);
-/* W1451 FWB: gpon.onu.olt_fw_version (the owner's 14-byte text; "" / NULL = none), handed over at start and at every reload: the
+/*@ W1451 FWB: gpon.onu.olt_fw_version (the owner's 14-byte text; "" / NULL = none), handed over at start and at every reload: the
  * owner's value wins over a read one — at the next End, and AT ONCE for the instance the last download stored (its ME 7 cell, and
  * the pretence when an Activate / Commit made one) */
 void omcid_swimage_owner_version(struct mib *mib, const u8 *v, u32 n);

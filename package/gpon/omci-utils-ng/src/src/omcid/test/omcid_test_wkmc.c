@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_wkmc.c — the bridge's well-known multicast forwarding entries (TASKS #375, coverage ledger §0 item 1).
+/*@ omcid_test_wkmc.c — the bridge's well-known multicast forwarding entries (TASKS #375, coverage ledger §0 item 1).
  *
  * stock2 omci_api_bridge_init @0x4445c0 deletes 16 IPv4 + 12 IPv6 + 6 MAC entries after writing the bridge row
  * (0x444608-0x44475c), and omci_api_bridge_flooding_modify @0x444314 adds the same 34 for the slot it just enabled
@@ -58,7 +58,7 @@ static int same(const struct cap_ev *e, u32 cmd, const u8 *img, u32 len, u32 raw
 #endif
 }
 
-/* stock2 @0x4445c0 IPv4 delete: memset 84, sw ip @+16, sb (b&7)|0x40 @+20, sb 0x81 @+27; length 32 */
+/*@ stock2 @0x4445c0 IPv4 delete: memset 84, sw ip @+16, sb (b&7)|0x40 @+20, sb 0x81 @+27; length 32 */
 static int is_v4_del(const struct cap_ev *e, u32 b, const u8 *ip)
 {
 	u8 img[32] = { 0 };
@@ -75,7 +75,7 @@ static int is_v6_del(const struct cap_ev *e, u32 b, u32 i)
 	img[32] = 0xff; img[33] = 0x02; img[47] = x_ipv6_last[i];
 	return same(e, IOC_LFWD_DEL, img, 48, 32);
 }
-/* @0x443f8c MAC delete: sh mac0..1 @+22, sw mac2..5 @+16, sb b&7 @+20, sb 0x81 @+27, sb |0x20 @+25; length 32 */
+/*@ @0x443f8c MAC delete: sh mac0..1 @+22, sw mac2..5 @+16, sb b&7 @+20, sb 0x81 @+27, sb |0x20 @+25; length 32 */
 static int is_mac_del(const struct cap_ev *e, u32 b, const u8 *mac)
 {
 	u8 img[32] = { 0 };
@@ -86,7 +86,7 @@ static int is_mac_del(const struct cap_ev *e, u32 b, const u8 *mac)
 	img[27] = 0x81;
 	return same(e, IOC_SFWD_DEL, img, 32, 32);
 }
-/* @0x444278 IPv4 add: {dir, bridge, slot, port_add 1, fid 0, igmp 0, ip}; length 28 */
+/*@ @0x444278 IPv4 add: {dir, bridge, slot, port_add 1, fid 0, igmp 0, ip}; length 28 */
 static int is_v4_add(const struct cap_ev *e, u32 b, u32 slot, const u8 *ent)
 {
 	u8 img[28] = { 0 };
@@ -102,7 +102,7 @@ static int is_v6_add(const struct cap_ev *e, u32 b, u32 slot, u32 i)
 	img[20] = 0xff; img[21] = 0x02; img[35] = x_ipv6_last[i];
 	return same(e, IOC_IPV6_MOD, img, 36, 20);
 }
-/* @0x444238 MAC add: {bridge, slot, port_add 1, fid 0, igmp 0, mac}; length 26 */
+/*@ @0x444238 MAC add: {bridge, slot, port_add 1, fid 0, igmp 0, mac}; length 26 */
 static int is_mac_add(const struct cap_ev *e, u32 b, u32 slot, const u8 *mac)
 {
 	u8 img[26] = { 0 };

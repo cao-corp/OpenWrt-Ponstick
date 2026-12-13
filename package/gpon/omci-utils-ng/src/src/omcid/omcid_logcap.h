@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_logcap.h — the -l log file's SIZE BOUND (TASKS #636, W824, 2026-10-19). The file (/tmp/log/omcid_debug by default) lives
+/*@ omcid_logcap.h — the -l log file's SIZE BOUND (TASKS #636, W824, 2026-10-19). The file (/tmp/log/omcid_debug by default) lives
  * in tmpfs, i.e. in RAM that nothing can reclaim; until W824 it grew for the whole life of the process (rate-bound only: say()'s
  * lines). OMCID-FIX(log size bound): stock2's getopt fopen()s it "w" (omcid_startup.c's -l arm)
  * and every line, the trace printers' too, goes to it unbounded.
@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <unistd.h>
 
-#define OMCID_LOG_CAP    65536u   /* bytes per generation: the live unit held one 16 KiB page after 19 h (W822 §3) */
+#define OMCID_LOG_CAP    65536u   /*@ bytes per generation: the live unit held one 16 KiB page after 19 h (W822 §3) */
 #define OMCID_LOG_PATH_MAX 256u
 
 struct omcid_logcap_ops {

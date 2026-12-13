@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fmt4_shorthand.h — W1372 (W1334 §5.5, library format 4): THE TESTS' SHORTHAND for a device, shared by the test programs that
+/*@ fmt4_shorthand.h — W1372 (W1334 §5.5, library format 4): THE TESTS' SHORTHAND for a device, shared by the test programs that
  * write persona documents by hand (src/omcid/test/omcid_test.c, src/profile/test/pf_test.c). A test writes a device's ENTRY
  * members and its MODEL members together in one object, as every test always wrote its devices; t_fmt4 lays the text out as
  * format 4 before the code under test reads it: a `devices` list's object becomes its entry (the entry keys, + "model": its
@@ -24,9 +24,9 @@
 
 #define T_FMT4_MAX (256u * 1024u)
 static const char *const T_ENTRY_KEYS[] = { "name", "label", "oem", "evidence", "evidence_from", "match", "lines", "operators",
-					    "provisional_in_force",   /* (W1443 PF) */
-					    "fidelity",               /* (W1446 FL) */
-					    "builds", "build_of", "build",   /* (W1462 FV2: a device's builds, a variant's base and build) */
+					    "provisional_in_force",   /*@ (W1443 PF) */
+					    "fidelity",               /*@ (W1446 FL) */
+					    "builds", "build_of", "build",   /*@ (W1462 FV2: a device's builds, a variant's base and build) */
 					    "router_advice", NULL };
 static inline bool t_entry_key(struct jv k)
 {

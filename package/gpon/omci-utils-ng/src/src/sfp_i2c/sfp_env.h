@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sfp_env.h — sfp_i2c's U-Boot environment access (SYS). Replaces stock's `popen("fw_printenv %s 2>&-")` reads and
+/*@ sfp_env.h — sfp_i2c's U-Boot environment access (SYS). Replaces stock's `popen("fw_printenv %s 2>&-")` reads and
  * `fork()+execlp("fw_setenv", …)` writes (S9, S17) with uenv (fw_env.c-exact) under the same
  * /var/lock/fw_printenv.lock, and adds the §8 / D6–D8 rules:
  *   · a READ returns what stock's fw_printenv+sscanf("%*[^=]=%1024[^\n]") returned for a readable env: absent or EMPTY
@@ -35,7 +35,7 @@
 
 #define ENV_V 1100                  /* value buffers: the 906/909-char images + slack; stock's fread was 1024 */
 
-/* Lock-wait bounds (W488 F1). Stock's fw_printenv/fw_setenv block on the lock without limit. A holder is another
+/*@ Lock-wait bounds (W488 F1). Stock's fw_printenv/fw_setenv block on the lock without limit. A holder is another
  * fw_printenv (a 2 x 64 KiB read) or fw_setenv/uenv writer (read + one 64 KiB NOR sector erase + program: ~1-3 s,
  * INFERENCE from the S25FL129P datasheet class). 60 s covers a queue of >= 20 such writers at boot; a holder older than
  * that is stuck (stopped or hung), where stock would hang the boot at S62 or onu.sh's `-g` for ever — we fail with a
@@ -57,7 +57,7 @@ int env_read_error(void);
  * ENV_EUNREADABLE when the env could not be read. *written (may be NULL) = whether the flash/file was written.
  * `why` names the caller in the log line. */
 int env_set(const char *const *names, const char *const *values, u32 n, const char *why, bool *written);
-/* env_set + `same(i, stored, ctx, &value)`: called under the lock for each key i that is present; true = the stored value
+/*@ env_set + `same(i, stored, ctx, &value)`: called under the lock for each key i that is present; true = the stored value
  * is equivalent to values[i], so key i is dropped from the batch (no write at all when every key is dropped). false = key i
  * is written; the callback may then point *value (= values[i] on entry) at the value to write instead, built from the
  * stored one it was handed (W862: the A2 image keeps its stored volatile bytes) — owned by ctx, valid until env_update
@@ -65,7 +65,7 @@ int env_set(const char *const *names, const char *const *values, u32 n, const ch
 typedef bool (*env_same_fn)(u32 i, const char *stored, void *ctx, const char **value);
 int env_update(const char *const *names, const char *const *values, u32 n, const char *why, bool *written,
 	       env_same_fn same, void *ctx);
-/* Count a write that policy refused (D6: host asc0/preboot, D8) — for the status file. */
+/*@ Count a write that policy refused (D6: host asc0/preboot, D8) — for the status file. */
 void env_count_refused(const char *key);
 /* Drop the cached snapshot (after another process may have written). */
 void env_invalidate(void);

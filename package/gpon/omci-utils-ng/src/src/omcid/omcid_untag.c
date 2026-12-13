@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_untag.c — the router's own discovery frames: the service-level check of a router-side change
+/*@ omcid_untag.c — the router's own discovery frames: the service-level check of a router-side change
  * (omcid_untag.h; TASKS #692, W1090, W1112, W1131). PURE tier: the frames come in through omcid_ut_observe (the socket layer,
  * omcid_sys_mcc.c, only observes them: the rows the bits select COPY), the exception bits go out through the driver's request
  * path (omci_api_lan_exception_setup, the profile alone: no port is re-bound) — and only once obs_ready has read that the
@@ -73,7 +73,7 @@ int omcid_ut_parse(const u8 *d, u32 len, struct omcid_ut_frame *f)
 	f->vid = eo >= 16 ? (s32)(be16(eth + 14) & 0x0fffu) : -1;
 	et = be16(eth + eo);
 	p = eth + eo + 2;
-	if (et == 0x8863) {                     /* PPPoE discovery (RFC 2516 §5): ver/type, code, session, length */
+	if (et == 0x8863) {                     /*@ PPPoE discovery (RFC 2516 §5): ver/type, code, session, length */
 		if (p + 6 > end)
 			return -1;
 		f->proto = OMCID_UT_P_PPPOE;

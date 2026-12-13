@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_envsafe.h — is the U-Boot environment this image READ the one U-Boot BOOTS from, at the place /etc/fw_env.config says?
+/*@ omng_envsafe.h — is the U-Boot environment this image READ the one U-Boot BOOTS from, at the place /etc/fw_env.config says?
  * The verdict every env writer of omci-utils-ng must get before it writes (2026-10-17, a tester's non-Huawei Falcon stick came
  * back on its old firmware after one boot of ours; omng_env.h omng_uenv_setvars / omng_env_boot_check are the users).
  *
@@ -45,7 +45,7 @@ static inline const char *omng_envsafe_name(int v)
 	     : v == OMNG_ENVSAFE_GEOMETRY ? "geometry" : "?";
 }
 
-/* How many 64 KiB env copies a "uboot_env" partition of `size` bytes holds, by its SIZE alone (never a board name): 2 = the
+/*@ How many 64 KiB env copies a "uboot_env" partition of `size` bytes holds, by its SIZE alone (never a board name): 2 = the
  * redundant pair at +0x0 / +0x40000 (it needs 0x50000: the MA5671A's 512 KiB), 1 = one copy at +0x0 (a 64 KiB partition: the
  * T&W board), 0 = none fits. THE rule of uboot-envtools files/lantiq (the shell copy, for /etc/fw_env.config at first boot) —
  * gate 2kq (port_scoping/scripts/fwenv_safety_check.py) runs the shell copy, envsafe_test.py this one, over ONE vector list

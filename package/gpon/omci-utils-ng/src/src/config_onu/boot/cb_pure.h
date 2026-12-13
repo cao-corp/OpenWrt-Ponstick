@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* cb_pure.h — `config_onu boot`'s text rules (PURE: no syscalls; host- and MIPS-tested by boot/test/cb_test.c).
+/*@ cb_pure.h — `config_onu boot`'s text rules (PURE: no syscalls; host- and MIPS-tested by boot/test/cb_test.c).
  *
  * TASKS #657 step B (W884 §4, W888): the native bring-up runs the boot scripts' driver calls in process. Each helper here is
  * ONE observable rule of the shell it replaces — the construct is named with each — so the words the driver receives, the
@@ -75,7 +75,7 @@ const char *cb_estop(const char *v);
  * cut_f2'd env olt_type when not empty (taken as it is); else gpon.default.olt_type (config_get default 0). The caller splits
  * the result (the script's `$(falcon_olt_type_get)`). */
 void cb_olt_type(const char *file, const char *env_v, const char *uci_v, char *out, size_t cap);
-/* onu.sh gtc_config: the PLOAM password words' source — env nPassword (cut_f2'd) when not empty, else uci_v (onu.sh's
+/*@ onu.sh gtc_config: the PLOAM password words' source — env nPassword (cut_f2'd) when not empty, else uci_v (onu.sh's
  * gpon.ploam.nPassword; since W922 step 4 the caller passes the vendor default, co_pure.h CO_PW_VENDOR_DEFAULT_WORDS) */
 const char *cb_password_pick(const char *env_v, const char *uci_v);
 /* onu.sh ploam_config's last resort: "SPTC" + octets 3-6 of `echo $ethaddr` split on ':' (awk FS=":") */
@@ -85,19 +85,19 @@ void cb_serial_from_ethaddr(const char *ethaddr, char *out, size_t cap);
 /* onu.sh: `onu gtccs 3600000 5 9 10 <rogue id us> <rogue rep us> <rogue id dev> <rogue rep dev> <rogue en> <T01> <T02>
  * <estop> $nPassword` — opt[7] in that order, each split */
 void cb_gtccs(struct cb_cmd *c, const char *const opt[7], const char *estop, const char *password);
-/* onu.sh: `onu gtci` + dlos_enable dlos_inversion dlos_window_size dlos_trigger_threshold laser_gap laser_offset
+/*@ onu.sh: `onu gtci` + dlos_enable dlos_inversion dlos_window_size dlos_trigger_threshold laser_gap laser_offset
  * laser_en_end_ext laser_en_start_ext (v[8], each split; stock2's options bDlosEnable … nLaserEnStartExt, W927) */
 void cb_gtci(struct cb_cmd *c, const char *const v[8]);
-/* onu.sh: `onu psmcs $ePower 0 0 0 0 0 0 0 0 0` (gpon.gtc.psm_mode since W927) */
+/*@ onu.sh: `onu psmcs $ePower 0 0 0 0 0 0 0 0 0` (gpon.gtc.psm_mode since W927) */
 void cb_psmcs(struct cb_cmd *c, const char *psm_mode);
-/* onu.sh: `onu gpei $fw 1 1 1 $U0 $U1 $U2 $U3 $U0 $U1 $U2 $U3 1 1 0 $nPeNumber 0 0 $(falcon_olt_type_get)` (gpon.ethernet.
+/*@ onu.sh: `onu gpei $fw 1 1 1 $U0 $U1 $U2 $U3 $U0 $U1 $U2 $U3 1 1 0 $nPeNumber 0 0 $(falcon_olt_type_get)` (gpon.ethernet.
  * uni_port_enable0..3 and gpon.gpe.num_pe since W927) */
 void cb_gpei(struct cb_cmd *c, const char *fw, const char *const uni[4], const char *pe, const char *olt);
 /* lan.sh gpon_lan_port_set: `onu lanpcs $pport $lanpe $phy_addr $port_mux $port_mode $clk_delay $max_frame_size 1
  * $autoneg_mode $invtx $invrx` (max frame 1518, invtx / invrx 0 on every arm this image has) */
 void cb_lanpcs(struct cb_cmd *c, const char *port, const char *lanpe, const char *phy, const char *mux, const char *mode,
 	       const char *clk, const char *aneg);
-/* the lan step's `lanpcs` for LAN port 0 (the router's lane), port disabled (`lanpe 0` follows), no PHY (-1): sgmii_mode (the
+/*@ the lan step's `lanpcs` for LAN port 0 (the router's lane), port disabled (`lanpe 0` follows), no PHY (-1): sgmii_mode (the
  * falcon_sgmii_mode number) 0 = auto -> THE host lane (src/common/omng_host_lane.h: what omcid programs on that port, so its
  * CFG_SET at its start finds the record equal and mod_onu skips it); 1-5 -> lan.sh's decode_sgmii_mode (the owner's explicit
  * lane, which omcid's ME 11 update replaces, as on stock2). #CLONE-DELTA(native bring-up) D-34 (TASKS #868, W1441 LP) */
@@ -110,11 +110,11 @@ void cb_ip_fields(const char *ip, char *a, char *gw, char *nm, size_t cap);
  * when it is four dot-separated 1-3 digit fields each < lim, else "" — the text itself, not a canonical form */
 void cb_ip4(const char *v, u32 lim, char *out, size_t cap);
 
-/* ---- the plan: the steps of W884 §4.2 in order, one per replaced script ---- */
+/*@ ---- the plan: the steps of W884 §4.2 in order, one per replaced script ---- */
 enum cb_stage { CB_EARLY = 0, CB_CHAIN, CB_LAN, CB_OCAL, CB_NSTAGE };
 #define CB_NEED_OPTIC 1u               /* /dev/optic0 (D-2: waited for with a deadline; missing = the step is skipped) */
-#define CB_NEED_ONU 2u                 /* /dev/onu0 (W898 F6: waited for with the same deadline; missing = said, the step runs) */
-/* a step's result (W898 F3 / F4 / N9): its forked child exited 0 / exited non-zero (a driver verb or a child of it failed by the
+#define CB_NEED_ONU 2u                 /*@ /dev/onu0 (W898 F6: waited for with the same deadline; missing = said, the step runs) */
+/*@ a step's result (W898 F3 / F4 / N9): its forked child exited 0 / exited non-zero (a driver verb or a child of it failed by the
  * script's rule, or `init`'s refusal) / died on a signal / outlived its bound and was stopped / did not run */
 enum cb_res { CB_R_OK = 0, CB_R_FAILED, CB_R_CRASHED, CB_R_TIMEOUT, CB_R_SKIPPED, CB_R_N };
 const char *cb_res_name(int r);        /* "ok" "failed" "crashed" "timeout" "skipped" */
@@ -125,7 +125,7 @@ struct cb_step {
 	const char *replaces;           /* the init script (or its part) the step replaces */
 	unsigned needs;                 /* devices that must exist, else the step is skipped */
 	unsigned waits;                 /* devices waited for (the same bound), the step runs either way */
-	const char *after;              /* W898 F4: a step id whose SKIP or TIME-OUT skips this step too (a crash does not) */
+	const char *after;              /*@ W898 F4: a step id whose SKIP or TIME-OUT skips this step too (a crash does not) */
 	u32 bound_s;                    /* the step's own bound (its forked child is stopped after it) */
 };
 extern const struct cb_step CB_PLAN[];
@@ -154,9 +154,9 @@ u32 cb_stage_run(enum cb_stage st, const struct cb_ops *ops, void *ctx, int *res
 /* D-2: poll ready(arg) every step_ms until it is true or bound_ms have passed on now(); nap(ms) sleeps. true = ready. */
 bool cb_wait(bool (*ready)(void *arg), void *arg, u32 bound_ms, u32 step_ms, u64 (*now)(void), void (*nap)(u32 ms));
 
-/* W898 N2: a child's wait status as the shell's $? — its exit code, or 128 + the signal that ended it */
+/*@ W898 N2: a child's wait status as the shell's $? — its exit code, or 128 + the signal that ended it */
 int cb_shell_rc(int wait_status);
-/* W898 F8: may `config_onu boot STAGE` run with these flags? early / chain / lan / ocal only with --at-boot (the init scripts)
+/*@ W898 F8: may `config_onu boot STAGE` run with these flags? early / chain / lan / ocal only with --at-boot (the init scripts)
  * or --force (by hand); stop always. 0 = run, else the refusal (rc 2) */
 int cb_boot_allowed(enum cb_stage s, bool at_boot, bool force);
 

@@ -85,7 +85,7 @@ bool iqm_is_enabled(void)
 */
 void iqm_init(void)
 {
-	/* initialization: all queues enabled, and all unblocked by the switch below
+	/*@ initialization: all queues enabled, and all unblocked by the switch below
 	   per-queue discard/backpressure/reservation thresholds from D44 (tables below)
 	   all 36 WRR slots allocated
 	   FW thread masks per queue: all FW threads, except OMCI (link1 only)
@@ -100,7 +100,7 @@ void iqm_init(void)
 		0x43210876,
 		0x32108765,
 	};
-	/* #FAITHFUL-PORT D44 (port_scoping/D44_IQM_INIT_MAP.md, oracle .ko iqm_init
+	/*@ #FAITHFUL-PORT D44 (port_scoping/D44_IQM_INIT_MAP.md, oracle .ko iqm_init
 	   0x59a3c-0x59ac0, objdump-verified per-index): QDTH/QBTH are NOT one constant
 	   across the 9 ingress queues — the oracle programs a 3-value set per queue, and
 	   QBTH always mirrors QDTH (one register computed once, written to both iqt0 and
@@ -191,7 +191,7 @@ void iqm_init(void)
 	iqm_w32(0, gpdc);
 	iqm_w32(0, ts);
 	
-	/*  global occupancy threshold = IQM_SSB_SIZE = 0x400 (1024), the oracle's value
+	/*@  global occupancy threshold = IQM_SSB_SIZE = 0x400 (1024), the oracle's value
 	    (`addiu $5,$zero,0x400' @0x59b18 -> iqm+0x164 @0x59b20) */
 	iqm_w32(IQM_SSB_SIZE, goth);	
 	iqm_w32(36, wrrc);	/*  36 slots in WRR used */
@@ -398,7 +398,7 @@ void iqm_interrupt_capture_get(uint32_t *capt)
 }
 #endif /* #ifdef INCLUDE_UNUSED_LL_FUNCTIONS*/
 
-/* #FAITHFUL-540: NOT unused. The oracle's per-port activate fptr (sub_48720 at
+/*@ #FAITHFUL-540: NOT unused. The oracle's per-port activate fptr (sub_48720 at
    ctrl+0xFE08+p*0x124) toggles the lane's GPE INGRESS QUEUE on EVERY port
    enable/disable: iqm_iqueue_enable_set(3-port, enable) = bit31 (QE) of
    iqm + 0x20*((3-port)+1). Call sites 0x48d04 (enable, $5=1) / 0x48d24 (disable,
@@ -494,7 +494,7 @@ uint32_t iqm_iqueue_discard_counter_get(uint32_t qid)
 	*/
 	uint32_t iqt03;
 
-	/* #FAITHFUL-DEVIATION(portmap iqm queue bound) — DEVIATIONS §A (W677 item 4, W674 §4.1): lan_cnt_update passes the
+	/*@ #FAITHFUL-DEVIATION(portmap iqm queue bound) — DEVIATIONS §A (W677 item 4, W674 §4.1): lan_cnt_update passes the
 	   RAW port-map byte (userland-settable, values never validated; 7.5.1 @0x49a40-0x49a48), and 7.5.1's leaf (@0x5a070)
 	   reads iqm + 0x2c + (qid << 5) unbounded — IQT[255] is 8 KB past the 9-entry array. Bounded to the array; out of
 	   range returns 0 with no read (7.5.1's own eim_mac_cnt_get convention for a bad port). Every other caller < 9. */

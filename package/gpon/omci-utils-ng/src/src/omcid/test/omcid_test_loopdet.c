@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_loopdet.c — ME 65528 ONU loop detection (TASKS #375, coverage ledger §0 item 6; stock2 init 0x427ebc,
+/*@ omcid_test_loopdet.c — ME 65528 ONU loop detection (TASKS #375, coverage ledger §0 item 6; stock2 init 0x427ebc,
  * update 0x428068, tbl_copy 0x427cf4, shutdown 0x427dd4, timers 0x427fac / 0x427ba8, the loop event 0x428318, the api
  * 0x443610 / 0x4436ac / 0x443808 / 0x43f91c). A fake clock drives the timers through the alarm group's tick. */
 #include "omcid_test.h"
@@ -79,7 +79,7 @@ static void t_loopdet(void)
 	expect(uni && omci_map_explicit(&ctx, OMCI_MAP_PPTPETHUNI, 0x0101, 0) == OMCI_API_SUCCESS,
 	       "loopdet: UNI 0x0101 -> map 27 index 0");
 
-	/* only instance 0 (@0x427edc: -12 -> the create worker's 3; OMCID-FIX(loopdet create inst): stock2 dies in its shutdown) */
+	/*@ only instance 0 (@0x427edc: -12 -> the create worker's 3; OMCID-FIX(loopdet create inst): stock2 dies in its shutdown) */
 	ld_content(c, 2, 1, 10, 3);
 	cap.n = cap.total = 0;
 	expect(xfer(&ctx, &mib, 0x500, OMCI_ACT_CREATE, 65528, 1, c, 12, rsp, &r) == 0 && r.content[0] == OMCI_MR_PARAM_ERR &&
@@ -154,7 +154,7 @@ static void t_loopdet(void)
 	(void)omcid_alarm_onu_event(&ctx, OMCID_ONU_EV_LAN_LOOP_DETECT, ev, 4);
 	expect(cap.total == 0, "loopdet: an event on another LAN port -> nothing");
 
-	/* recovery with the UNI refresh failing: it stops there (`bnez s1` @0x427c10) — the alarm stays, nothing re-armed. The
+	/*@ recovery with the UNI refresh failing: it stops there (`bnez s1` @0x427c10) — the alarm stays, nothing re-armed. The
 	 * refresh fails because the driver refuses the LAN port's configuration read (until W906 it failed because this test had
 	 * no driver port map, which the daemon always has) */
 	g_t = 5000;
@@ -187,7 +187,7 @@ static void t_loopdet(void)
 	expect(k >= 0 && ((const u32 *)cap.ev[k].buf)[1] == 0 && ((const u32 *)cap.ev[k].buf)[2] == 1 &&
 	       omcid_loopdet_next_deadline() == 0, "loopdet: disabled -> CFG_SET enable 0, no timer (@0x42829e)");
 
-	/* frequency 100: 1000 / 100 = 10 ms -> the 50-ms floor (`slti a2,50` @0x42826e) */
+	/*@ frequency 100: 1000 / 100 = 10 ms -> the 50-ms floor (`slti a2,50` @0x42826e) */
 	expect(set_u16(&ctx, &mib, 0x50c, 0x1000, 100) == OMCI_MR_OK && set_u16(&ctx, &mib, 0x50d, 0x4000, 2) == OMCI_MR_OK &&
 	       omcid_loopdet_next_deadline() == g_t + 50, "loopdet: frequency 100 -> a 50-ms period (the floor)");
 	(void)set_u16(&ctx, &mib, 0x50e, 0x4000, 1);

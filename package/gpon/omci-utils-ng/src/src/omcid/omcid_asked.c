@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_asked.c — "what the OLT asked" (TASKS #738 / #737 item 3, W1158): the ledger of every OLT request and its answer, and the
+/*@ omcid_asked.c — "what the OLT asked" (TASKS #738 / #737 item 3, W1158): the ledger of every OLT request and its answer, and the
  * OLT's expectations per class. Interface and rules: omcid_asked.h. PURE tier: static tables, no heap; the file is written on
  * MIPS only (omng_status_write), as omcid_tv.c's. It only records — nothing here answers, drives or stores for the OLT. */
 #include "omcid_asked.h"
@@ -159,7 +159,7 @@ u8 omcid_asked_classify(const struct omcid_asked_obs *o, u8 *why)
 	bool policy = !omcid_persona_replaces_policy();   /* the default policy answered (no strict / promiscuous device) */
 	u8 w = OMCID_WHY_NONE, k;
 	if (o->fixed) {
-		/* W1189: a fixed answer, whatever the result — the owner's row, or the stock ONT's own (the library's) */
+		/* a fixed answer, whatever the result — the owner's row, or the stock ONT's own (the library's) */ /*@ W1189 */
 		k = o->owner ? OMCID_ASK_OWNER : OMCID_ASK_AS_OEM;
 	} else if (o->result == 0xff) {
 		k = OMCID_ASK_CARRIED_OUT;                     /* the protocol asks no answer (an AR=0 download section) */
@@ -181,7 +181,7 @@ u8 omcid_asked_classify(const struct omcid_asked_obs *o, u8 *why)
 		else if (o->cause == OMCID_RES_MIB)
 			w = OMCID_WHY_MIB_FULL;
 		else if (o->oem_value || (policy && !o->served && omcid_persona_refusal(o->cls, o->action)))
-			w = OMCID_WHY_OEM_REFUSES;   /* (W1164: a value the stock ONT's Set refuses, in every mode) */
+			w = OMCID_WHY_OEM_REFUSES;   /*@ (W1164: a value the stock ONT's Set refuses, in every mode) */
 		else if (policy && !o->served && !o->rewritten && omcid_accept_excepted(o->cls) &&
 			 (is_write(o->action) || o->own == OMCI_MR_UNKNOWN_ME || o->own == OMCI_MR_UNKNOWN_ME_INST))
 			w = OMCID_WHY_OWN_ENTITY;
@@ -400,7 +400,7 @@ void omcid_asked_retx(u16 tci)
 }
 
 /* ================================================================================================ the document */
-/* a class's name: omcid's OWN compiled model's (omcid_model_find), never a name the model in force gives the class — an installed
+/*@ a class's name: omcid's OWN compiled model's (omcid_model_find), never a name the model in force gives the class — an installed
  * document's class names are its author's text (W1432 §8), and this document has no member saying where its model comes from
  * because it renders no text of the model's (W1334 part O6g; t_asked_installed) */
 static const char *class_name(u16 cls)
@@ -460,7 +460,7 @@ static void render_row(const struct omcid_rb_ops *rb, const struct omcid_asked_r
 		rb->null(rb->u, "after");
 	}
 	if (r->kind == OMCID_ASK_OWNER && r->row[0])
-		rb->str(rb->u, "row", r->row);   /* W1189: the owner's gpon.onu.persona_answer row that answered */
+		rb->str(rb->u, "row", r->row);   /* the owner's gpon.onu.persona_answer row that answered */ /*@ W1189 */
 	else
 		rb->null(rb->u, "row");
 	rb->table_close(rb->u);
@@ -579,7 +579,7 @@ void omcid_asked_flush(void)
 	}
 }
 
-/* ---- W1446 RU (TASKS #871, the interface I3): WHICH OF A MODEL'S UNKNOWN VALUES THIS LINE'S OLT READ — from the expectations above,
+/*@ ---- W1446 RU (TASKS #871, the interface I3): WHICH OF A MODEL'S UNKNOWN VALUES THIS LINE'S OLT READ — from the expectations above,
  * nothing new recorded. A value counts as READ when the OLT asked for it: a Get, a Get current data or a Get next whose mask names
  * the attribute (`read[]`). A Set / Set table / Create does NOT count: the OLT then writes ITS OWN value over the one the module
  * presents, so the original ONT's value there is not what the OLT decided on (the write is in `written[]`, and a Create's

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fm_jffs2_ref.c — TEST ONLY: OpenWrt's own mtd JFFS2 generator (package/system/mtd/src/jffs2.c, linked unchanged) driven the way
+/*@ fm_jffs2_ref.c — TEST ONLY: OpenWrt's own mtd JFFS2 generator (package/system/mtd/src/jffs2.c, linked unchanged) driven the way
  * `mtd -j FILE write - <slot>` drives it when its write loop meets the image's 0xdeadc0de block: mtd_replace_jffs2(mtd, fd, e,
  * FILE). This file stands in for mtd.c: the erase is a no-op on a regular file, no block is bad.
  *   fm_jffs2_ref <archive> <out>   -> <out> = the bytes mtd writes at that block (W950 test-flash_map-jffs2) */

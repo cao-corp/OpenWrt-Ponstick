@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_cli_call.c — one request to OUR omcid's `cli` method, its pages joined (omci_cli_call.h; the method's contract is
+/*@ omci_cli_call.c — one request to OUR omcid's `cli` method, its pages joined (omci_cli_call.h; the method's contract is
  * src/common/omci_cli.h). W914, TASKS #658 D3: omcid has ONE transport — until W914 this was a lib_cli FIFO transaction on
  * /tmp/pipe/omci_0_{cmd,ack} (pipe_client.c, which stays ocal_pipe's).
  *

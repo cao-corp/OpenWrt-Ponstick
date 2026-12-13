@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_oltimg.h — THE OLT IMAGE STREAM's wire format (W1451 FWC): an OLT-pushed image leaving the module WHILE IT ARRIVES, whatever
+/*@ omng_oltimg.h — THE OLT IMAGE STREAM's wire format (W1451 FWC): an OLT-pushed image leaving the module WHILE IT ARRIVES, whatever
  * its size. omcid offers each download on a unix socket (OMNG_OLTIMG_SOCK) from a bounded ring (omcid_swstream.h); its readers are
  * `omng olt_image follow [--wait]` (stdout = the image) and `omng olt_image sink` (the transport the owner configured). PURE: the
  * framing and an incremental decoder, no I/O — linked by omcid (it reads a sink's report frames with it) and by the applet.

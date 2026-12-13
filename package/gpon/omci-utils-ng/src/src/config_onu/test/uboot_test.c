@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* uboot_test.c — co_uboot.c (the U-Boot page's model, TASKS #497) on the SHARED vectors test/uboot_vectors.json, converted by
+/*@ uboot_test.c — co_uboot.c (the U-Boot page's model, TASKS #497) on the SHARED vectors test/uboot_vectors.json, converted by
  * test/uboot_vec.py into a line file. Built twice by tool.mk: host x86_64 with ASan+UBSan (-DRT_HOST_TEST) and static MIPS
  * under qemu (QEMU_CPU=34Kf). The browser's copy of the rules (gpon_uboot.js) runs the SAME JSON in
  * port_scoping/scripts/luci_uboot_check.py — the two must give the same parse, diff, expand and findings.
@@ -128,7 +128,7 @@ struct kase {
 	u32 nxd; const char *xd_name[CU_MAXCH], *xd_val[CU_MAXCH];
 	u32 nxf; const char *xf[CU_MAXF];
 	u32 nxe; int xe_slot[2]; const char *xe[2];
-	bool has_xconsole; int xconsole;        /* W1435 UH: the case's console fact (the page's input) */
+	bool has_xconsole; int xconsole;        /*@ W1435 UH: the case's console fact (the page's input) */
 };
 static struct kase K;
 
@@ -183,7 +183,7 @@ static void run_case(void)
 		int l = cu_expand(&nw, K.xe_slot[i], line, sizeof line);
 		CHECK(l >= 0 && str_eq(line, K.xe[i]), "expand %d:\n   got  '%s'\n   want '%s'", K.xe_slot[i], l >= 0 ? line : "(overflow)", K.xe[i]);
 	}
-	/* W1435 UH: the console fact the page's validator reads is the board's rule on this env's asc0 (omng_board_console) */
+	/*@ W1435 UH: the console fact the page's validator reads is the board's rule on this env's asc0 (omng_board_console) */
 	if (K.has_xconsole) {
 		int con = omng_board_console(K.f.board, cu_get(&env, "asc0"));
 		CHECK(con == K.xconsole, "the case's console fact %d is not the board's rule (%d)", K.xconsole, con);
@@ -273,19 +273,19 @@ static void test_proc_mtd(void)
 	static const char d[] = "mtd0: 00040000 00010000 \"uboot\"\n";
 	cu_slots_from_proc_mtd(d, sizeof d - 1, idx, sz);
 	CHECK(idx[0] == -1 && idx[1] == -1, "no slot");
-	/* W950: the single-slot layout — "linux" to the end of the flash: both slot definitions name it */
+	/* the single-slot layout — "linux" to the end of the flash: both slot definitions name it */ /*@ W950 */
 	static const char e[] = "mtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 \"uboot_env\"\nmtd2: 00f40000 00010000 \"linux\"\n"
 				"mtd3: 001f0000 00010000 \"kernel\"\nmtd5: 008b0000 00010000 \"rootfs_data\"\n";
 	cu_slots_from_proc_mtd(e, sizeof e - 1, idx, sz);
 	CHECK(idx[0] == 2 && idx[1] == 2 && sz[0] == 0xF40000 && sz[1] == 0xF40000, "single slot: %d %d", idx[0], idx[1]);
-	/* W950: a moved boundary (image1 at 9 MiB): by the names */
+	/* a moved boundary (image1 at 9 MiB): by the names */ /*@ W950 */
 	static const char g[] = "mtd2: 00840000 00010000 \"linux\"\nmtd6: 00700000 00010000 \"image1\"\n";
 	cu_slots_from_proc_mtd(g, sizeof g - 1, idx, sz);
 	CHECK(idx[0] == 2 && idx[1] == 6 && sz[0] == 0x840000 && sz[1] == 0x700000, "moved boundary: %d %d", idx[0], idx[1]);
 }
 
-/* ---------------------------------------------------------------------------------------------- sf (W735) */
-#define SF_DEFAULTS 100                         /* smode defaults: cu_defaults_compose (W1453 BD) */
+/* ---------------------------------------------------------------------------------------------- sf */ /*@ W735 */
+#define SF_DEFAULTS 100                         /*@ smode defaults: cu_defaults_compose (W1453 BD) */
 static int compose_sf(const struct cu_env *e, int mode, struct cu_diff *d, char *buf, u32 cap, const char **w)
 {
 	return mode == SF_DEFAULTS ? cu_defaults_compose(e, CU_SF_FAST, d, buf, cap, w) : cu_sf_compose(e, mode, d, buf, cap, w);

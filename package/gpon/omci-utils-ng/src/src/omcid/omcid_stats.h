@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_stats.h — TASKS #632 N2.7 (W828): OUR omcid's OMCI COUNTERS DOCUMENT, /var/run/omci-ng/omci_stats.json (tool `omci_stats`,
+/*@ omcid_stats.h — TASKS #632 N2.7 (W828): OUR omcid's OMCI COUNTERS DOCUMENT, /var/run/omci-ng/omci_stats.json (tool `omci_stats`,
  * STATUS_SCHEMA §27; omcid_sys_stats.c, MIPS). Until N2.7 these were omci_ngd's ngd.json `omci` section, read by omci_ngd from the
  * in-process hook's stats page at its 2-s tick; since N2.7 the producer of the counters publishes them: the same object
  * (ngd_pure.c ngd_omci_json — one renderer), the same refusal tally (#592, ngd_tally_*) — read at every refused answer omcid sends

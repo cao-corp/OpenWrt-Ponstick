@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag.h — `omng agent`, the agent API (TASKS #669; design port_scoping/a4_specs/W947_agent_api_design.md, §8 its decisions).
+/*@ ag.h — `omng agent`, the agent API (TASKS #669; design port_scoping/a4_specs/W947_agent_api_design.md, §8 its decisions).
  *
  * ONE implementation, two doors: this applet is what an agent runs over ssh, and rpcd's `omci.agent` object (src/agent/rpcd/
  * omci.agent) runs it with `--json` for an agent on HTTP. The read verbs, the guide, the revert timer and the boot step are C
@@ -26,7 +26,7 @@
 
 #define AG_VERSION "omci-utils-ng agent 1"
 
-/* exit codes (W947 §3.0; cli_convention: every non-zero code says why on stderr) */
+/*@ exit codes (W947 §3.0; cli_convention: every non-zero code says why on stderr) */
 enum {
 	AG_OK = 0,           /* done (also unchanged, dry run) */
 	AG_USAGE = 2,        /* unknown verb / option, a malformed target */
@@ -61,14 +61,14 @@ enum {
 #define AG_UID_DOOR     "/sys/kernel/debug/spi-falcon/flash_health/unique_id"
 #define AG_LOGGER_GUIDE "/usr/share/pon_watch/README.md"
 #define AG_REPORT       OMNG_PONWATCH_PACK
-/* the HTTP door's own login (ag_auth.c, W1007): the token file (0600; never under /etc/omci-ng — backups carry that — nor
+/*@ the HTTP door's own login (ag_auth.c, W1007): the token file (0600; never under /etc/omci-ng — backups carry that — nor
  * /var/run/omci-ng — the logger reads that), the rpcd login section, its user, its ACL group (rpcd/omci-agent.json) */
 #define AG_TOKEN        "/etc/omci_agent.token"
 #define AG_LOGIN_SEC    "omci_agent"
 #define AG_LOGIN_USER   "omci-agent"
 #define AG_LOGIN_ACL    "omci-agent-token"
 #define AG_UBUS         "/bin/ubus"
-/* the MONITORING KEY (TASKS #739 item 7, W1162): a second, READ-ONLY login for Home Assistant / Prometheus — its switch
+/*@ the MONITORING KEY (TASKS #739 item 7, W1162): a second, READ-ONLY login for Home Assistant / Prometheus — its switch
  * omci_agent.main.monitor (off by default), its token file, rpcd section, user and ACL group (rpcd/omci-agent.json: READ of the
  * object omci.monitor, method telemetry, and nothing else) */
 #define AG_MON_TOKEN    "/etc/omci_monitor.token"
@@ -83,51 +83,51 @@ enum {
 /* the documents state / events read */
 #define AG_D_MONITOR    AG_RUN_DIR "/monitor.json"
 #define AG_D_EVENTS     AG_RUN_DIR "/events.json"
-#define AG_D_DROPS      AG_RUN_DIR "/drops.json"     /* TASKS #701 (W1097): the frozen drop records, omci_ngd */
-#define AG_D_OMCID      OMNG_OMCID_DOC                 /* omcid's two documents (omng_status.h, W1408): the daemon ... */
+#define AG_D_DROPS      AG_RUN_DIR "/drops.json"     /* the frozen drop records, omci_ngd */ /*@ TASKS #701 (W1097) */
+#define AG_D_OMCID      OMNG_OMCID_DOC                 /*@ omcid's two documents (omng_status.h, W1408): the daemon ... */
 #define AG_D_PERSONA    OMNG_PERSONA_DOC               /* ... and the identity in force (`persona`) */
-#define AG_D_SVCMAP     AG_RUN_DIR "/service_map.json"  /* TASKS #672: omcid's Service Map (STATUS_SCHEMA §39) */
-#define AG_D_TV         AG_RUN_DIR "/tv.json"           /* W1264: omcid's TV overview (a TV delivery trial's judge) */
+#define AG_D_SVCMAP     AG_RUN_DIR "/service_map.json"  /* omcid's Service Map */ /*@ TASKS #672; STATUS_SCHEMA §39 */
+#define AG_D_TV         AG_RUN_DIR "/tv.json"           /* omcid's TV overview (a TV delivery trial's judge) */ /*@ W1264 */
 #define AG_D_SFP        AG_RUN_DIR "/sfp_i2c.json"
 #define AG_D_PONWATCH   OMNG_PONWATCH_DOC
-/* W1334 part R2b (W1429): `get file:` reads a status document of a bound of its own WHOLE, up to that bound — omcid's three
+/* `get file:` reads a status document of a bound of its own WHOLE, up to that bound — omcid's three
  * (omng_status.h: the defines themselves) and the picker's list, library.json, whose bound is omcid's (src/omcid/omcid_library.h
  * OMCID_LIB_DOC and OMCID_LIB_DOC_MAX: an omcid header no other program includes). The two below are COPIES of those two defines:
- * ref/gen_ref.py refuses to generate the reference when either differs from omcid_library.h (gate 2kt), and test-agent's
+ * ref/gen_ref.py refuses to generate the reference when either differs from omcid_library.h, and test-agent's
  * `getfile` group reads the bound from omcid_library.h and asks for a file of that size less one (taken) and of that size
- * (refused) */
+ * (refused) */ /*@ W1334 part R2b (W1429); gate 2kt */
 #define AG_D_LIBRARY        AG_RUN_DIR "/library.json"
 #define AG_LIBRARY_DOC_MAX  131072u
 #define AG_OMCI_LOG     AG_RUN_DIR "/omci.log"
 
-/* ---- the JSON reader: lib/json/json.h (W1091: moved there from ag_json.c, which keeps the file readers below) ---- */
-/* a whole file of ANY size up to AG_JV_FILE_MAX as a document, into a heap buffer that grows (b: the caller's, one per reader —
+/*@ ---- the JSON reader: lib/json/json.h (W1091: moved there from ag_json.c, which keeps the file readers below) ---- */
+/*@ a whole file of ANY size up to AG_JV_FILE_MAX as a document, into a heap buffer that grows (b: the caller's, one per reader —
  * a later read through the same b moves the earlier document); n 0 when unreadable / empty / larger. THE document reader of the
  * applet (the journal and every status document): a fixed buffer read a larger file as none at all (W1032 F12 — the timer
  * stopped, the boot step moved a journal aside as not JSON; W1042 F5 — get doc:mib answered exists false) */
 #define AG_JV_FILE_MAX (1024u * 1024u)
 struct ag_fbuf { char *p; u32 cap; };
 struct jv jv_file_grow(const char *path, struct ag_fbuf *b);
-/* the same read, its text in b->p (NUL-terminated): the length, or -errno — -ENOENT absent, -EFBIG over AG_JV_FILE_MAX, any other
+/*@ the same read, its text in b->p (NUL-terminated): the length, or -errno — -ENOENT absent, -EFBIG over AG_JV_FILE_MAX, any other
  * an error. A reader that answers "absent" does so on -ENOENT only (W1042 F5: get doc:mib read a 150 KB document as absent) */
 long ag_read_grow(const char *path, struct ag_fbuf *b);
 
-/* ---- ag_fwlive.c: "reachable from" off the LIVE firewall (W1037): r = the configuration model (omng_fw_reach_read) whose
+/* ---- ag_fwlive.c: "reachable from" off the LIVE firewall: r = the configuration model (omng_fw_reach_read) whose
  * port verdicts and zones are replaced by the kernel ruleset's (nft -j list ruleset); 0, or -errno when the ruleset cannot be
- * read (r untouched); *loaded = an input filter exists in the kernel */
+ * read (r untouched); *loaded = an input filter exists in the kernel */ /*@ W1037 */
 struct omng_fw_reach;
 int ag_fw_live(struct omng_fw_reach *r, bool *loaded);
 
 /* ---- agent.c: shared helpers ---- */
 const char *ag_root(void);
-/* the U-Boot env read WHOLE into buf: its length, < 0 when the read failed (UNKNOWN, never "absent": W1032 F4) */
+/*@ the U-Boot env read WHOLE into buf: its length, < 0 when the read failed (UNKNOWN, never "absent": W1032 F4) */
 long ag_env_read(char *buf, u32 cap);
 /* NAME's value in that text (its line cut in place); NULL = absent */
 char *ag_env_value(char *env, const char *name);
 /* root + rel into out (a static ring of buffers: valid until 8 more calls) */
 const char *ag_p(const char *rel);
 bool ag_enabled(void);                           /* omci_agent.main.enabled == '1' */
-bool ag_monitor_enabled(void);                   /* omci_agent.main.monitor == '1' (the monitoring key, TASKS #739 item 7) */
+bool ag_monitor_enabled(void);                   /*@ omci_agent.main.monitor == '1' (the monitoring key, TASKS #739 item 7) */
 u32 ag_conf_u32(const char *opt, u32 def);       /* omci_agent.main.<opt> as a number */
 void ag_conf_reload(void);                       /* forget the loaded omci_agent (a long-running verb re-reads it) */
 u64 ag_uptime_ms(void);                          /* the root's /proc/uptime (tests pin it) or CLOCK_MONOTONIC */
@@ -138,7 +138,7 @@ void ag_beat(void);                              /* touch agent.beat (every call
 int ag_out(strbuf *sb);                          /* write sb to stdout; 0, or 3 (and says why) */
 int ag_fail(int rc, bool json, const char *code, const char *fmt, ...) ATTR_PRINTF(4, 5);
 void ag_json_head(strbuf *sb, bool ok, const char *code);   /* {"ok":…,"code":… (the caller closes the object) */
-/* the wall clock (TASKS #702 item 5): ,"clock":{"mono_ms","wall","synced","tz"} — every reply that carries a moment has it; a
+/*@ the wall clock (TASKS #702 item 5): ,"clock":{"mono_ms","wall","synced","tz"} — every reply that carries a moment has it; a
  * moment of this boot (ms of the uptime clock) as UTC "YYYY-MM-DDTHH:MM:SS.mmmZ" through this call's offset (false: no clock);
  * ag_put_wall writes ,"wall":"…" (null when there is none) */
 void ag_json_clock(strbuf *sb);
@@ -170,19 +170,20 @@ const char *ag_str(const struct ag_args *a, const char *name);   /* NULL = not g
 
 /* ---- the verbs ---- */
 int ag_state(int argc, char **argv);
-int ag_model_report(int argc, char **argv);      /* ag_model.c (W1446 RU): the model_works document; answers while off */
+int ag_model_report(int argc, char **argv);      /*@ ag_model.c (W1446 RU): the model_works document; answers while off */
 int ag_get(int argc, char **argv);
 int ag_events(int argc, char **argv);
 int ag_trace(int argc, char **argv);
 int ag_live(int argc, char **argv);              /* ag_events.c: omci_ngd's minute history (the SLOW ring), read only */
-/* ag_events.c, for the revert timer (TASKS #712): the OLT's MIB reset requests omcid's recording holds in [from_ms, to_ms) of the
- * uptime clock; -1 = no recording; *complete = it reaches back to from_ms (else a lower bound) */
-s32 ag_rec_olt_resets(u64 from_ms, u64 to_ms, bool *complete);
+/*@ ag_events.c, for the revert timer (TASKS #712): the OLT's MIB reset requests omcid's recording holds in [from_ms, to_ms) of the
+ * uptime clock; -1 = no recording; *complete = it reaches back to from_ms (else the count covers only [*oldest_ms, to_ms): TASKS
+ * #889 c); *oldest_ms = its oldest record's time (UINT64_MAX: no record) */
+s32 ag_rec_olt_resets(u64 from_ms, u64 to_ms, bool *complete, u64 *oldest_ms);
 int ag_timer(int argc, char **argv);
 int ag_auth(int argc, char **argv);              /* ag_auth.c: the HTTP login follows the switch (system) */
 int ag_idle(int argc, char **argv);              /* ag_auth.c: the idle switch-off (system) */
 int ag_inspect(int argc, char **argv);           /* ag_inspect.c: one read-only program of the inspect topic */
-int ag_wait(int argc, char **argv);              /* ag_wait.c: until O5 / provisioned / delivered, or the timeout (TASKS #739) */
+int ag_wait(int argc, char **argv);              /* ag_wait.c: until O5 / provisioned / delivered, or the timeout */ /*@ TASKS #739 */
 /* ag_wait.c: THE reading of the line `wait` judges and `telemetry` reports — the PLOAM state as `state` reads it, the running
  * omcid's Service Map (internet = not multicast, not a broadcast port, not on a UNI the module lacks; delivered "yes") */
 #define AG_LINE_SVC_MAX 32u
@@ -201,7 +202,7 @@ int ag_issue(int argc, char **argv);             /* ag_issue.c: a bug report / f
 /* agent.c: agent.uc and the ucode interpreter that runs it (OMNG_AGENT_LIB / OMNG_AGENT_UCODE: the tests' copies) */
 void ag_ucode_paths(char *prog, u32 pcap, char *bin, u32 bcap);
 bool ag_login_ready(void);                       /* the token file and rpcd's login section agree */
-/* ag_auth.c: a login made to match its switch (the agent's: `auth`; the monitoring key's: ag_mon_sync, `monitor`) */
+/*@ ag_auth.c: a login made to match its switch (the agent's: `auth`; the monitoring key's: ag_mon_sync, `monitor`) */
 struct auth_res { bool on, changed, rotated; int sessions; const char *error; };
 int ag_mon_sync(bool on, bool rotate, struct auth_res *r);   /* rotate: a new token (on only); 0, or AG_REFUSED with r->error */
 bool ag_mon_login_ready(void);

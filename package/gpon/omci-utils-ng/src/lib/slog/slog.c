@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* slog.c — the syslog client over /dev/log, its /dev/kmsg fallback, and a logger(1)-compatible entry point (SYS).
+/*@ slog.c — the syslog client over /dev/log, its /dev/kmsg fallback, and a logger(1)-compatible entry point (SYS).
  *
  * WIRE FORMAT, and why each byte is there (DATA: ubox 2025.10.30 log/syslog.c, the logd BOTH images run — stock2
  * ships /sbin/logd and procd too):
@@ -95,7 +95,7 @@ static struct {
 	struct slog_lost lost;                                  /* the process-wide stream's dropped lines (head comment) */
 } L = { "rt", 0, LOG_USER, -1, "/dev/log", "/dev/kmsg", { 0 } };
 
-/* TASKS #657 C6 (W933): the calling thread's own tag / socket / console, when it is a supervisor's module thread (slog.h) */
+/*@ TASKS #657 C6 (W933): the calling thread's own tag / socket / console, when it is a supervisor's module thread (slog.h) */
 static __thread struct slog_thread *T;
 /* the current stream's socket, -1 = none (a module thread keeps it + 1 in `sock`, so a zero-initialised structure holds none) */
 static int sock_get(void) { return T ? T->sock - 1 : L.fd; }
@@ -177,7 +177,7 @@ static void line_head(strbuf *sb, int pri, const char *ts, u32 *plen)
 }
 
 /* ---- dropped lines: counted per stream, said once (head comment) ---- */
-#define REPORT_HOLD_MS 10000u           /* at most one report per stream in this time (procd patch 110's LOG_QUIET_MS) */
+#define REPORT_HOLD_MS 10000u           /*@ at most one report per stream in this time (procd patch 110's LOG_QUIET_MS) */
 
 /* a count (or a report in flight) inherited across fork() belongs to the parent: the child starts its own */
 static void lost_own(struct slog_lost *s, int pid)
@@ -366,7 +366,7 @@ void vslog(int pri, const char *fmt, va_list ap)
 		}
 		slog_close();                                   /* ECONNREFUSED/ENOTCONN: logd restarted */
 	}
-	/* logd unreachable: the kernel log (#591). Not a drop — the line is taken there; an earlier count rides in front of it. */
+	/* logd unreachable: the kernel log. Not a drop — the line is taken there; an earlier count rides in front of it. */ /*@ #591 */
 	(void)lost_report(lost, pri, ts, REP_KMSG, false);
 	(void)log_kmsg(line, plen, len);
 }
@@ -481,7 +481,7 @@ int slog_logger(const char *tag, const char *prio_spec, const char *msg)
 	if (prio_spec && slog_parse_priority(prio_spec, &pri)) return -EINVAL;
 	char saved[48];
 	int flags = L.flags;
-	const char *ttag = T ? T->tag : NULL;                  /* a module thread logs under its own tag (W933) */
+	const char *ttag = T ? T->tag : NULL;                  /* a module thread logs under its own tag */ /*@ W933 */
 	strlcpy(saved, L.tag, sizeof saved);
 	if (tag) strlcpy(L.tag, tag, sizeof L.tag);
 	if (T && tag) T->tag = L.tag;

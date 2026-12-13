@@ -48,7 +48,7 @@ PKG_FILE_DEPENDS:=$(STAGING_DIR)/usr/include/gpon_keys.h $(STAGING_DIR)/usr/incl
 	$(STAGING_DIR)/usr/include/omng_report.h \
 	$(STAGING_DIR)/usr/include/omng/proc/proc.h $(STAGING_DIR)/usr/include/omng/base/base.h \
 	$(STAGING_DIR)/usr/lib/libomng_keys.a $(STAGING_DIR)/usr/lib/libomng_strip.a $(STAGING_DIR)/usr/lib/libomng_proc.a
-PKG_MAINTAINER:=Pedro Teixeira <pedroteixeira@metric4.io>
+PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=GPL-2.0-only
 
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)

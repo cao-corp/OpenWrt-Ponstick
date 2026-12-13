@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* stuck_probe.c — TEST ONLY (TASKS #632 step 3, W830): the monitor's omcid-stuck check, as the monitor runs it, on a REAL omcid.
+/*@ stuck_probe.c — TEST ONLY (TASKS #632 step 3, W830): the monitor's omcid-stuck check, as the monitor runs it, on a REAL omcid.
  *
  *   mon_stuck_probe <omcid.json> <onu status file> <seconds> [<o5 file>]
  *

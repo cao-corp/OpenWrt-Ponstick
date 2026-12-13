@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* null_glue.c — omcid_glue.h answering "unavailable" (TASKS #375, 2026-10-14). Linked INSTEAD of uci_glue.c + ubus_glue.c
+/*@ null_glue.c — omcid_glue.h answering "unavailable" (TASKS #375, 2026-10-14). Linked INSTEAD of uci_glue.c + ubus_glue.c
  * into the STATIC test programs that carry the daemon's SYS tier (src/omcid/tool.mk: omcid_hook_test, hub_inproc,
  * omcid_crash_fake): they test lib_hook's in-process routing and crash handling, run without ubusd or a UCI tree, and a
  * static program cannot link libubus (the toolchain's staging_dir has libubus.so only — API_TRANSPORT_MEASUREMENT.md).
@@ -51,7 +51,7 @@ int omcid_glue_ubus_take(struct omcid_glue_req *out) { (void)out; return 0; }
 void omcid_glue_ubus_reply(uint32_t slot, const struct omcid_glue_reply *r) { (void)slot; (void)r; }
 int omcid_glue_ubus_object(void) { return 0; }
 
-/* TASKS #632 N1.0: the API answers nothing, no event has a subscriber */
+/*@ TASKS #632 N1.0: the API answers nothing, no event has a subscriber */
 void omcid_glue_api_setup(omcid_glue_api_inline_fn fn) { (void)fn; }
 int omcid_glue_api_take(struct omcid_api_req *out) { (void)out; return 0; }
 int omcid_glue_api_pending(void) { return 0; }

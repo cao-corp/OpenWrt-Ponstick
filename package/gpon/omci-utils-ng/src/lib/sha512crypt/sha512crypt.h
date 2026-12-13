@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sha512crypt.h — SHA-512 crypt ("$6$"), the one password hash omng makes (the agent's HTTP login tokens, src/agent/ag_auth.c)
+/*@ sha512crypt.h — SHA-512 crypt ("$6$"), the one password hash omng makes (the agent's HTTP login tokens, src/agent/ag_auth.c)
  * (PURE: host tests too).
  * Why ours: musl's crypt() dispatches on the setting's prefix, so a static program calling it links all five of its algorithms
  * (DES, MD5, blowfish, SHA-256 and SHA-512 crypt: ~23 KB of the first four in omng) to make one "$6$" hash; the routine itself

@@ -12,7 +12,8 @@
 #   code means editing this package rather than adding a 9xx patch.
 #
 # ⭐ THE EEPROM ENGINE IS THIS PACKAGE'S OWN (W706) AND THE ONLY ONE (W915, TASKS #658 D3, user 2026-10-25: "We only ship
-#   one thing"): sfp_i2c_tc.bin, built from src/engine/ by Build/Compile and installed below at /lib/firmware/sfp_i2c_tc.bin.
+#   one thing"): sfp_i2c_tc.bin, built from src/engine/ (by Build/Compile here; for the kernel, which carries it built in, by
+#   target/linux/lantiq/gpon-builtin.sh), requested by its bare name.
 #   7.5.1's vendor sfp_i2c_vpe.bin (on VPE1) is not shipped and mod_sfp_i2c has no path that could load it
 #   (#FAITHFUL-DEVIATION(sfp_i2c one engine), DEVIATIONS §G).
 #   ⚠ THE PATH IS THE BARE NAME, as 7.5.1's was — measured, not assumed: `strings -a` of the oracle mod_sfp_i2c.ko yields exactly
@@ -30,72 +31,44 @@ PKG_RELEASE:=7
 # pp_driver_rev.h at prepare time, printed after the 7.5.1 banner and as modinfo `peterpon=` (#FAITHFUL-DEVIATION(driver build
 # tag), DEVIATIONS §B). port_scoping/scripts/driver_rev.py (gate 2jr) fails a build whose driver source changed while this did
 # not — bump it to the new image's label with `driver_rev.py --record <label>`, never by hand.
-PP_DRIVER_REV:=r696
+PP_DRIVER_REV:=r703
 
-PKG_MAINTAINER:=Pedro Teixeira <pedroteixeira@metric4.io>
+PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=GPL-2.0
 
 PKG_CHECK_FORMAT_SECURITY:=0
 
 include $(INCLUDE_DIR)/package.mk
+# (W1455 KT) the .ko is built against the gate-only kernel tree: the shipped falcon kernel has no loadable-module support
+include $(TOPDIR)/package/gpon/ko-gate.mk
 
 define KernelPackage/gpon-sfp-i2c-drv
   SUBMENU:=Network Devices
   TITLE:=Lantiq FALC ON SFP EEPROM emulation (I2C slave)
   DEPENDS:=@TARGET_lantiq_falcon
-  FILES:=$(PKG_BUILD_DIR)/mod_sfp_i2c.ko
+  # BUILT IN, NOT INSTALLED (the owner, 2026-12-06, TASKS #876; W1455 BI2): mod_sfp_i2c is linked into the kernel from THIS
+  # package's src/ and its engine sfp_i2c_tc.bin is built into the kernel too (CONFIG_EXTRA_FIRMWARE: the init requests it
+  # before the root is mounted) — kernel patch 931, target/linux/lantiq/gpon-builtin.sh, which runs engine/build_engine.sh
+  # itself. The package still builds mod_sfp_i2c.ko and sfp_i2c_tc.bin here — what the oracle gates and the engine checks
+  # read (build_verify.sh's FRESHSFP) — but installs neither: no FILES, no AUTOLOAD, no /lib/firmware file.
   # ⭐ #FAITHFUL-DEVIATION(sfp_i2c tc engine) (W706, TASKS #535 blocker a): our EEPROM engine, built from src/engine/ and run
   # on thread context 2 — the module's only engine (#FAITHFUL-DEVIATION(sfp_i2c one engine), W915): if it cannot start, the
   # EEPROM is not emulated and the module says so (KERN_ERR); there is no second engine to fall back to.
-  # ✅ AUTOLOAD ENABLED 2026-08-20, AFTER the in-band first load was validated on the bench (r192).
-  # Slot 20 = after ifxos(10), BEFORE optic(30) and onu(35), matching all three vendor rootfs images
-  # (see the measured ordering below). `debug=3` is the parameter stock's own reload_i2c.sh passes.
-  AUTOLOAD:=$(call AutoLoad,20,mod_sfp_i2c)
-  # ⚠ AutoLoad emits a bare `mod_sfp_i2c` with NO parameter, where the vendor images write
-  # `mod_sfp_i2c debug=3`. That difference is UNOBSERVABLE and needs no fix: our default is 4
-  # (matching the oracle's one-byte `.data.sfp_i2c_debug` = 0x04), and `sfp_i2c_debug` is READ
-  # NOWHERE in the module — 0 relocation hits in both the section form and the bare-symbol form. It
-  # is a settable parameter that nothing consults, which is why stock can pass 3 with no effect.
-  # ⇒ Do not add a custom modules.d file just to pass it.
-  # RELOAD (rmmod + insmod): STOCK's module supports one load per boot — measured on the bench 2026-08-20, after `rmmod`
-  # /sys/kernel/debug/gpio still shows `gpio-34 ( |gpio34 request faile) out hi` (the vendor never frees GPIO 34 and stores its
-  # number nowhere exit can see), so a second `insmod` fails rc 255 with `[sfp_i2c] I2C pin setup failed!`: stock's own
-  # reload_i2c.sh cannot work on stock. OURS frees GPIO 34 in sfp_i2c_exit since 2026-09-23 (#FAITHFUL-FIX(sfp_i2c gpio34
-  # free), DEVIATIONS §C; loaded behaviour unchanged), so a reload can work here: /usr/sbin/reload_i2c.sh (written by
-  # port_scoping/scripts/stock2_payload.py) stops omci_ngd — whose EEPROM monitor holds /dev/sfp_eeprom* (the fops' .owner
-  # pins the module) — and that stop returns only once omci_ngd has EXITED (omci_ngd.init service_stopped, W1038), then
-  # rmmod / insmod / the EEPROM one-shots / the start. omcid also keeps /dev/sfp_eeprom1 open: the script then names it and
-  # changes nothing (rc 1); with omcid stopped, rmmod + a second insmod of OUR module work and the EEPROM serves the same bytes
-  # (measured on the r672 spare, W1042 s5c).
-  #
-  # The original NO-AUTOLOAD staging (until r192), kept for its lesson: EXPERIMENT HYGIENE for a first boot. A kernel change
-  # and a new program on another hardware thread bundled into ONE autoloaded boot leave a failure attributable to neither —
-  # so the module shipped unloaded, the boot validated the kernel change alone, and the first `insmod` ran over SSH where it
-  # was observable in-band. (Measured then, and still true: mod_onu imports ZERO vpe1_* symbols on both sides; only this
-  # module touches the EEPROM engine's VPE.)
-  #
-  # 🔴 THE ORDERING IN THIS COMMENT WAS WRONG UNTIL 2026-08-20. It said "our clone autoloads optic at
-  # 30 and onu at 35, so this module belongs at 40", deriving MODULE-LOAD order from stock's init.d
-  # START values (optic.sh 60 / onu.sh 61 / sfp_eeprom.sh 62 / pin_cfg.sh 63). init.d order is NOT
-  # module-load order, and for this module the two point OPPOSITE ways.
-  # MEASURED from three independent FULL vendor rootfs images whose etc/modules.d/ all agree
+  # NO PARAMETER at load, as when AutoLoad wrote a bare `mod_sfp_i2c` where the vendor images write `mod_sfp_i2c debug=3`:
+  # unobservable — our default is 4 (the oracle's one-byte `.data.sfp_i2c_debug` = 0x04) and `sfp_i2c_debug` is READ
+  # NOWHERE in the module (0 relocation hits, section and bare-symbol form). No reload either: a built-in driver cannot be
+  # unloaded, so reload_i2c.sh (stock's rmmod / insmod tool, which needed OUR gpio34 free in sfp_i2c_exit,
+  # #FAITHFUL-FIX(sfp_i2c gpio34 free)) left the image with it (stock2_payload.py DROPPED_BIN).
+  # ORDER: mod_sfp_i2c initialises FIRST of the GPON set after ifxos, BEFORE optic and onu (drivers/gpon/Makefile; the
+  # modules.d slot was 20). MEASURED from three independent FULL vendor rootfs images whose etc/modules.d/ all agree
   # (unpacked/chinese_build_19.07/ma5671a_rootfs and both unpacked/zyxel/rootfs_{A,B}):
   #     10-ifxos -> 60-gpon-sfp-i2c-gpio-drv -> 70-gpon-optic-drv -> 80-gpon-onu-drv
   #                                             81-onu-drv-netdev     82-onu-drv-led-trigger
-  # i.e. mod_sfp_i2c loads FIRST of the GPON set, BEFORE optic and onu, not between them. All three
-  # load it as `mod_sfp_i2c debug=3`. Our numbering is ifxos 10 / optic 30 / onu 35, so the faithful
-  # slot is AUTOLOAD 20, NOT 40.
-  # ⚠ EVIDENCE GRADE: this is PACKAGING evidence, not oracle evidence. A .ko cannot know when it is
-  # loaded, so binding rule 2 does not reach this question, and three shipping builds agreeing is the
-  # strongest evidence obtainable. There is also NO symbol dependency either way: mod_sfp_i2c imports
-  # zero optic_*/onu_* symbols and mod_onu imports zero vpe1_*, so the order is not link-critical.
-  # ⛔ Do NOT try to settle it from port_scoping/stock_bench_baseline/stock_dmesg_baseline.txt: that
-  # file is ALPHABETICALLY SORTED and answers any ordering question confidently and wrongly (its
-  # optic banner sits ABOVE the kernel command line). See port_scoping/TOOL_BLINDSPOTS.md.
-  # Stock's sfp_eeprom.sh does NOT insmod anything; the only insmod in the stock tree is
-  # /opt/lantiq/bin/reload_i2c.sh, which passes `debug=${LEVEL}` -- which is why the module declares
-  # that parameter (see the long note in drv_sfp_i2c.c). Its init.d slot is S26sfp_eeprom.sh (stock2: S62), between
-  # onu.sh (S24) and pin_cfg.sh (S27) as in stock2's order (#482 moved the chain after S20network).
+  # 🔴 init.d START values (optic.sh 60 / onu.sh 61 / sfp_eeprom.sh 62) are NOT module-load order: reading them that way put
+  # this module at 40 until 2026-08-20. ⚠ EVIDENCE GRADE: packaging evidence, not oracle evidence (a .ko cannot know when it
+  # is loaded; three shipping builds agreeing is the strongest obtainable), and the order is not link-critical: mod_sfp_i2c
+  # imports zero optic_* / onu_* symbols and mod_onu zero vpe1_*. ⛔ Never settle it from
+  # port_scoping/stock_bench_baseline/stock_dmesg_baseline.txt: that file is ALPHABETICALLY SORTED (TOOL_BLINDSPOTS.md).
 endef
 
 define KernelPackage/gpon-sfp-i2c-drv/description
@@ -135,11 +108,6 @@ define Build/Compile
 	+$(KERNEL_MAKE) M="$(PKG_BUILD_DIR)" CFLAGS_MODULE="-O2 -mno-dsp -include gpon_gpio.h" modules
 	# the engine: freestanding, linked at vpe1_load_addr (src/engine/build_engine.sh, src/engine/engine.ld)
 	$(PKG_BUILD_DIR)/engine/build_engine.sh "$(TARGET_CC_NOCACHE)" "$(TARGET_CROSS)objcopy" $(PKG_BUILD_DIR)
-endef
-
-define KernelPackage/gpon-sfp-i2c-drv/install
-	$(INSTALL_DIR) $(1)/lib/firmware
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/sfp_i2c_tc.bin $(1)/lib/firmware/sfp_i2c_tc.bin
 endef
 
 MAKE_FLAGS += \

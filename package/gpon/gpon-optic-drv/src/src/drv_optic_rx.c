@@ -89,7 +89,7 @@ enum optic_errorcode optic_rx_init ( const enum optic_manage_mode mode,
 		return OPTIC_STATUS_INIT_FAIL;
 	}
 
-	/* flipping — #FAITHFUL-999zzzzzzzzzzd2 SILENT, because 7.5.1 HAS NOTHING TO SAY HERE.
+	/*@ flipping — #FAITHFUL-999zzzzzzzzzzd2 SILENT, because 7.5.1 HAS NOTHING TO SAY HERE.
 	   The oracle's optic_ll_rx_flipinvert_set @0x1546c (180 B) is VOID: it never writes $2
 	   (censused over the whole body, 0 hits for a $2 constant or move) and its single caller
 	   discards nothing because there is nothing to discard.  So it cannot fail, and
@@ -137,7 +137,7 @@ enum optic_errorcode optic_rx_init ( const enum optic_manage_mode mode,
 	if (ret != OPTIC_STATUS_OK)
 		return OPTIC_STATUS_INIT_FAIL;
 
-	/* #FAITHFUL-999zzzzzzzzzzh4 (W332 §4.2, TASKS #411): ORACLE optic_rx_init @0xe6a8-0xe6c8 re-applies the STORED
+	/*@ #FAITHFUL-999zzzzzzzzzzh4 (W332 §4.2, TASKS #411): ORACLE optic_rx_init @0xe6a8-0xe6c8 re-applies the STORED
 	   level to DAC index 0 (pma+0xAC = DATA_LOW) as (sign = v >= 0, coarse = abs(v) & 0xff, fine = 0).
 	   Ours split the (now un-shifted) word as coarse = (v >> 8) & 0xff, fine = v & 0xff -- the
 	   counterpart of the level << 8 store this patch removes in optic_ll_rx_offset_cancel. */
@@ -196,7 +196,7 @@ enum optic_errorcode optic_rx_init ( const enum optic_manage_mode mode,
 }
 
 
-/**
+/*@*
    Enable or disable the BOSA receiver.
    #FAITHFUL-PORT 7.5.1 optic_rx_enable @0xe520 (28 B) — a two-way TAIL-CALL dispatcher.
 
@@ -234,7 +234,7 @@ enum optic_errorcode optic_rx_enable ( const uint32_t enable )
 	return bosa_rx_disable ( p_dev );
 }
 
-/**
+/*@*
    Read one byte of BOSA receiver status.
    #FAITHFUL-PORT 7.5.1 optic_rx_status_get @0xe53c (76 B).
 
@@ -262,7 +262,7 @@ enum optic_errorcode optic_rx_status_get ( uint8_t *p_status )
 	if (p_status == NULL)
 		return OPTIC_STATUS_ERR_NULL;
 
-	/* #FAITHFUL-DEVIATION(optic export no device), W405 OR-02: the twin of optic_tx_status_get
+	/*@ #FAITHFUL-DEVIATION(optic export no device), W405 OR-02: the twin of optic_tx_status_get
 	   (oracle @0xe53c; bosa_rx_status_get derefs p_dev->p_ctrl first). Same -2 (@0xe574). */
 	if (p_dev == NULL)
 		return OPTIC_STATUS_ERR_NULL;
@@ -276,7 +276,7 @@ enum optic_errorcode optic_rx_status_get ( uint8_t *p_status )
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Pulse-reset the RX PMA/AFE datapath: RX-AFE disable -> GTC-RX domain reset ->
    RX-AFE re-enable -- unless the TX BERT test path is active (then no-op).
    #FAITHFUL-PORT oracle mod_optic.ko 0xe588 optic_rx_pma_rx_data_reset (EXPORTED —

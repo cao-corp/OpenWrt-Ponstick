@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* crash_fake_inproc.c — TEST ONLY (crash_inproc.py, TASKS #608 / W756): a STATIC musl program that carries OUR lib_hook
+/*@ crash_fake_inproc.c — TEST ONLY (crash_inproc.py, TASKS #608 / W756): a STATIC musl program that carries OUR lib_hook
  * in-process exactly as OUR omcid does (the daemon's objects: omcid_hook.c + omcid_sys_hook.c + omcid_sys_crash.c) and
  * calls omio_init() first thing in main and omio_start_cycle() next (omcid_main.c: after its options, before a device
  * opens — TASKS #620), then crashes on demand.
@@ -29,7 +29,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "omcid_hook.h"
-#include "../../../tests/wrap_musl.h"            /* the fakes below wrap musl's functions (TASKS #608 (2), W833) */
+#include "../../../tests/wrap_musl.h"            /*@ the fakes below wrap musl's functions (TASKS #608 (2), W833) */
 
 void abort(void);
 
@@ -47,7 +47,7 @@ static void logline(const char *what)
 	dprintf(1, "CLI %s\nCLIT %llu\n", what, (unsigned long long)mono_ms());   /* when (the 200 ms gap, the grace) */
 }
 
-/* TASKS #688: the leave's typed requests (src/common/omng_line.h's ids) */
+/* the leave's typed requests (src/common/omng_line.h's ids) */ /*@ TASKS #688 */
 static int fake_typed(u32 req, struct gpon_exchange *x)
 {
 	u8 *b = x->p_data;

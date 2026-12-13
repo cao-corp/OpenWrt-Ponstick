@@ -45,7 +45,7 @@ EXTERN_C_BEGIN
    @{
 */
 
-/** Number of gain banks ON THE 7.5.1 WIRE.
+/*@* Number of gain banks ON THE 7.5.1 WIRE.
 
     ⚠ This is deliberately NOT OPTIC_GAINBANK_MAX. 4.5.0's enum optic_gainbank
     has a 4th entry (OPTIC_GAINBANK_GLOBAL) and OPTIC_GAINBANK_MAX == 4, which
@@ -57,7 +57,7 @@ EXTERN_C_BEGIN
 /** Number of transmit power levels on the wire (== OPTIC_POWERLEVEL_MAX). */
 #define OPTIC_MPD_WIRE_POWERLEVELS	3
 
-/** MPD configuration parameters. Used by \ref FIO_MPD_CFG_SET and
+/*@* MPD configuration parameters. Used by \ref FIO_MPD_CFG_SET and
    \ref FIO_MPD_CFG_GET.
 
    ⚠ 7.5.1 WIRE LAYOUT — 100 bytes exactly. Do not reorder, do not widen.
@@ -111,13 +111,13 @@ struct optic_mpd_config {
 	/** Rogue-ONU interburst alarm enable (ocal: monitor.rogue_onu_interburst).
 	    Widened from 4.5.0's bool to uint32_t by 7.5.1. */
 	uint32_t rogue_interburst;
-	/** Rogue-ONU intraburst alarm enable.
+	/*@* Rogue-ONU intraburst alarm enable.
 	    ⚠ There is no monitor.rogue_onu_intraburst in ocal's uci namespace and
 	    the oracle's mpd_cfg_set FORCES this to 0 (sw $zero,0x6f4 @0xc938) while
 	    mpd_cfg_get returns it (@0xa60c). Kept on the wire, ignored on SET. */
 	uint32_t rogue_intraburst;
 
-	/** Backwards-compatibility flags. ocal derives these from the OCAL version
+	/*@* Backwards-compatibility flags. ocal derives these from the OCAL version
 	    recorded in the calibration ("calibration was done with OCAL V %d.%d.%d"
 	    -> "no backwards compatibility mode used"); a current 7.5.1 calibration
 	    leaves all four OFF, which is what a stock unit reports.
@@ -135,7 +135,7 @@ struct optic_mpd_config {
 	    resulting "*" + "/" closes the comment early. That exact typo broke this
 	    file's first build. */
 	enum optic_activation old_cal_dualloop_reg;
-	/** Use the old offset-substitution calibration behaviour.
+	/*@* Use the old offset-substitution calibration behaviour.
 	    The oracle stores the INVERSE at ctrl+0x5c8 (ctrl+0x5c8 = (wire != 1)),
 	    which gates optic_mpd_mpd_calibration / optic_mpd_p_calibration /
 	    cal_mpd_trimming_*. */
@@ -208,7 +208,7 @@ struct optic_mpd_trace {
 */
 #define FIO_MPD_TRACE_GET _IOR(OPTIC_MPD_MAGIC, 2, struct optic_mpd_trace)
 
-/** 7.5.1 mpd table slot 3 payload (#192, patch 920).
+/*@* 7.5.1 mpd table slot 3 payload (#192, patch 920).
     ORACLE: id 0x8002cc03 = _IOW(0xcc, 3, 2), size_in 2 / size_out 0, handler in the
     optic_entry `+0x14` slot. Width sum 2 == size_in 2, no disagreement.
     ⚠ `errorcode` is NOT a wire field. It is word 0 of the SEPARATE 12-byte ioctl control
@@ -230,7 +230,7 @@ struct optic_mpd_param {
    \return OPTIC_STATUS_OK, always. */
 #define FIO_MPD_PARAM_SET _IOW(OPTIC_MPD_MAGIC, 3, struct optic_mpd_param)
 
-/* 3 -> 4: patch 920 appends 7.5.1 slot 3 (FIO_MPD_PARAM_SET).
+/*@ 3 -> 4: patch 920 appends 7.5.1 slot 3 (FIO_MPD_PARAM_SET).
    ⚠ ALL THREE uses of this constant mean "number of table slots" — the array bound,
    the `nr < MAX` ioctl dispatch guard (3 sites) and optic_table_check's argument — so
    widening it has NO second meaning. Grepped before changing, because the r123

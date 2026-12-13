@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_api.h — TASKS #657 C1 + C3 (W895, port_scoping/a4_specs/W895_omci_ngd_ubus_object.md; W886 §4.2-§4.3): the PURE half
+/*@ ngd_api.h — TASKS #657 C1 + C3 (W895, port_scoping/a4_specs/W895_omci_ngd_ubus_object.md; W886 §4.2-§4.3): the PURE half
  * of omci_ngd's ubus object `omci_ngd` — the documents' versions and the material-change events. The libubus half is
  * ngd_ubus.c (the object, the reply / event builder struct ngd_ub_rb); the methods' answers are omci_ngd.c's (status, events,
  * publish) and ngd_live_sys.c's (live, inventory). Compiles for the x86_64 host tests (ngd_test t_api).

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_boot.c — SYS tier: what the module knows of its last reset, for ME 441's latest restart reason (omcid_me_onu3g.c,
+/*@ omcid_sys_boot.c — SYS tier: what the module knows of its last reset, for ME 441's latest restart reason (omcid_me_onu3g.c,
  * W1303). Read once per process (the capability caches the code), three sources, each optional:
  *   · U-Boot's reset-cause word 0xBF20000C — the driver CLI `onurg 32 0x1f20000c` on omcid's /dev/onu0 handle (the luci.gpon
  *     REBOOTCAUSE block reads the same word: U-Boot stores 1 power-on · 2 reset pin · 3 watchdog · 4 software · 5 PLOAM ·

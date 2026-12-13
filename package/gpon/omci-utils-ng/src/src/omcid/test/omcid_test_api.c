@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_api.c — the ubus API's rt side (TASKS #632 N1.0; omcid_ubusapi.c) through a JSON test renderer of the reply
+/*@ omcid_test_api.c — the ubus API's rt side (TASKS #632 N1.0; omcid_ubusapi.c) through a JSON test renderer of the reply
  * builder (sysglue/omcid_rb.h) — host + mips, no libubus. DESIGN_N1_UBUS_API §4 A5: the content is unit-tested here; the
  * real blobmsg path, the pipe equivalence on recorded sessions, the race, R1 and the mutants are
  * tools/omcid_exec_diff/api_xdiff.py's.
@@ -105,7 +105,7 @@ static void status_fix(const struct omcid_rb_ops *rb)
 	rb->table_close(rb->u);
 	rb->table_close(rb->u);
 }
-static u64 g_clock = 123456u;                        /* the env's clock (W914: the kept `cli` reply's expiry) */
+static u64 g_clock = 123456u;                        /*@ the env's clock (W914: the kept `cli` reply's expiry) */
 static u64 fake_now(void) { return g_clock; }
 static const struct omcid_api_env g_env = { .status = status_fix, .now_ms = fake_now };
 
@@ -132,16 +132,16 @@ static void t_api_basics(void)
 	expect(has(s, "\"ok\":true") && jnum(s, "gen") == 1 && jnum(s, "seq") == 0 && jnum(s, "me_count") > 100,
 	       "api: mib.state after the start = gen 1 seq 0");
 	expect(has(s, "\"by\":\"start\""), "api: mib.state last_reset.by = start (the build)");
-	/* status: the env's omcid section, its members rendered straight into the reply (W906: no text parsed back) */
+	/*@ status: the env's omcid section, its members rendered straight into the reply (W906: no text parsed back) */
 	req0(&r, OMCID_API_STATUS);
 	s = api(&r);
 	expect(has(s, "\"template\":\"x.ini\"") && has(s, "\"values\":[1,-2,4294967296]") && has(s, "\"error\":null"),
 	       "api: status = the section's values (strings, null, signed / 64-bit numbers, arrays)");
 	expect(has(s, "\"events\":{\"omcid\":") && has(s, "\"api\":{\"served\":"), "api: status carries events + api blocks");
-	/* (TASKS #658, W906 / W907: the JSON reader omcid_api_json_to_rb went with policy.test's `check` table, its last caller) */
-	/* TASKS #672 (W970 §2.2, W972 step 0): `services` = the Service Map document; with omcid_svc.c's no-op bodies (no compile
+	/*@ (TASKS #658, W906 / W907: the JSON reader omcid_api_json_to_rb went with policy.test's `check` table, its last caller) */
+	/* `services` = the Service Map document; with omcid_svc.c's no-op bodies (no compile
 	 * has run) it is the EMPTY document — every member of the schema, the compile-derived ones null, the lists empty. Part 1
-	 * replaces this check with its own (omcid/test/t_svc*) when it fills the bodies */
+	 * replaces this check with its own (omcid/test/t_svc*) when it fills the bodies */ /*@ TASKS #672 (W970 §2.2, W972 step 0) */
 	req0(&r, OMCID_API_SERVICES);
 	expect(str_eq(api(&r), "{\"tool\":\"service_map\",\"v\":1,\"pid\":null,\"mib_gen\":null,\"compiled_ms\":null,\"router_point\":null,"
 			      "\"lan\":null,\"untagged\":null,\"double_tagged\":null,\"service_check\":null,\"not_run\":[],\"not_run_more\":0,\"td_unit\":null,\"services\":[],\"tconts\":[],"
@@ -196,7 +196,7 @@ static void t_api_me_get(void)
 	r.have = OMCID_AH_INTERVAL;
 	r.interval = 3;
 	expect(has(api(&r), "\"errorcode\":-14"), "api: me.get interval 3 -> -14 (meg's)");
-	/* W1135 (TASKS #726 A1): me.get asks the OLT path's validity rule — ME 310 attribute 6 (OMCID-FIX(me310 a6 at any omcc))
+	/*@ W1135 (TASKS #726 A1): me.get asks the OLT path's validity rule — ME 310 attribute 6 (OMCID-FIX(me310 a6 at any omcc))
 	 * at the env's -o 160 answers its rows, not "not_valid" -14 (sudo r677); attribute 7 stays refused -14 for both */
 	expect(str_startswith(omcid_test_cli_req("mec 45 1\n"), "errorcode=0") &&
 	       str_startswith(omcid_test_cli_req("mec 47 1 1 1 1 257 0 1 01 1 1\n"), "errorcode=0") &&
@@ -218,7 +218,7 @@ static void t_api_me_get(void)
 }
 OMCID_UTEST(t_api_me_get);
 
-/* the write cores (meads / mec / med: the command pipe, the one write path since W906 — TASKS #658 D3): the generation pair,
+/*@ the write cores (meads / mec / med: the command pipe, the one write path since W906 — TASKS #658 D3): the generation pair,
  * the origin, the events; B3d's seq + 1 */
 static void t_api_writes_gen(void)
 {
@@ -359,11 +359,11 @@ static void t_api_dump_pages(void)
 }
 OMCID_UTEST(t_api_dump_pages);
 
-/* D38 (W815; W813 planted this canary to prove the opposite): the GTC serial planted in the harness's driver (a synthetic
+/* the GTC serial planted in the harness's driver (a synthetic
  * canary) reaches ONU-G 3 AND both circuit packs' attribute 3 (6/0x0180, 6/0xff01: omcid answers them from the same ioctl),
  * IN CLEAR — mib.dump carries it at all three and me.get of a circuit pack too, with no "secret" / "masked" mark anywhere:
  * nothing on the unit masks; the logger's export is the one place that strips (pon_watch, the strippers). An argument
- * `mask_secret` (the pre-W815 API) is IGNORED (blobmsg drops an unknown member): the values stay. */
+ * `mask_secret` (the pre-W815 API) is IGNORED (blobmsg drops an unknown member): the values stay. */ /*@ D38 (W815; W813 planted this canary to prove the opposite) */
 static u32 count_of(const char *s, const char *needle)
 {
 	u32 n = 0, k = strlen(needle);
@@ -470,10 +470,10 @@ static void t_api_me_get_vs_meadg(void)
 }
 OMCID_UTEST(t_api_me_get_vs_meadg);
 
-/* r684 part IM1 (TASKS #824): the read rpcd luci.gpon `iphost` makes for ONU Configuration › What the OLT sees — me.get
+/* r684 part IM1: the read rpcd luci.gpon `iphost` makes for ONU Configuration › What the OLT sees — me.get
  * {134, 0, attrs [2]} — answers the host NETDEV's MAC (the cli env's seam: ac:9a:96:00:02:00), uploaded, whatever the ME's
  * stored image held before the read: a value written into the image (the pipe's meads, which an OLT Set of this read-only
- * attribute cannot do) is not what the OLT reads, and the read does not answer it */
+ * attribute cannot do) is not what the OLT reads, and the read does not answer it */ /*@ TASKS #824 */
 static void t_api_iphost_mac(void)
 {
 	static struct omcid_api_req r;
@@ -496,8 +496,8 @@ static void t_api_iphost_mac(void)
 	r.cls = 134;
 	r.inst = 1;
 	expect(has(api(&r), "\"errorcode\":-11"), "api: IM1 me.get 134/1 on a template with IP host 0 alone -> -11 (no_me)");
-	/* r684 part IH1 (TASKS #825): mib.state names THE IP host (omcid_me_uni.c) — 0 here; a MIB that shows the OLT IP host 1
-	 * alone (made here through the pipe: 0 deleted, 1 created) names 1, and me.get {134, 1, [2]} answers the netdev's MAC */
+	/* r684 part IH1: mib.state names THE IP host (omcid_me_uni.c) — 0 here; a MIB that shows the OLT IP host 1
+	 * alone (made here through the pipe: 0 deleted, 1 created) names 1, and me.get {134, 1, [2]} answers the netdev's MAC */ /*@ TASKS #825 */
 	req0(&r, OMCID_API_MIB_STATE);
 	expect(has(api(&r), "\"iphost\":0"), "api: IH1 mib.state iphost 0 (the module template's IP host)");
 	expect(str_startswith(omcid_test_cli_req("med 134 0\n"), "errorcode=0"), "api: IH1 ME 134/0 deleted through the pipe");
@@ -519,7 +519,7 @@ static void t_api_iphost_mac(void)
 }
 OMCID_UTEST(t_api_iphost_mac);
 
-/* TASKS #632 N1.1 (DESIGN_N1 §2.5): the facts omcid.json and `status` carry — session (the PLOAM state event), mib_state
+/*@ TASKS #632 N1.1 (DESIGN_N1 §2.5): the facts omcid.json and `status` carry — session (the PLOAM state event), mib_state
  * (gen, data sync, the resets by who asked, the newest one), olt (the OLT-G an OLT-origin Set stored: the attributes its mask
  * named; a CLI replay of the same Set is not the provider's) — and the section's composition through the builder (the file's
  * text: omcid_main.c doc_write) */
@@ -607,10 +607,10 @@ OMCID_UTEST(t_api_facts);
 
 
 
-/* W914 (TASKS #658 D3: ONE transport): the `cli` method — stock2's command line, its FIFO pipe gone. The text is what
+/* the `cli` method — stock2's command line, its FIFO pipe gone. The text is what
  * omcid_cli_request prints for the same request (the golden replay above holds that to stock2's), byte for byte through the
  * reply builder; a reply longer than OMCI_CLI_PAGE comes in pages from ONE kept copy, which expires OMCI_CLI_HOLD_MS after
- * its last page and is replaced by a newer long reply; the refusals; `quit`. */
+ * its last page and is replaced by a newer long reply; the refusals; `quit`. */ /*@ W914 (TASKS #658 D3: ONE transport) */
 static char g_cli_want[1u << 20];
 static char g_cli_whole[1u << 20];
 /* {"ok":true[,"more":T,"left":N],"text":<n bytes of s>} as the product's JSON backend renders it */
@@ -744,7 +744,7 @@ static void t_api_cli(void)
 }
 OMCID_UTEST(t_api_cli);
 
-/* ---------------------------------------------- W1230: profile_resolve's dispatch (the daemon's hook: omcid_main.c, its answer:
+/*@ ---------------------------------------------- W1230: profile_resolve's dispatch (the daemon's hook: omcid_main.c, its answer:
  * omcid_test_profile.c t_persona_profile_draft) — no set -> invalid; the hook gets the draft's text as the glue formatted it;
  * the hook's refusal -> {ok: false, error: refused, detail}; no hook wired -> error */
 static char g_pr_seen[256];

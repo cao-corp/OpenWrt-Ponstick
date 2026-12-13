@@ -23,11 +23,13 @@ Groups (each check prints PASS/FAIL <name>; sid_mutate.py keys on the names):
             OUI, EEPROM text decoded from the stored A0h image, preboot class)
   board.*   S1 x S2: certain, likely (either alone), conflicting (two rows), unknown; mtdparts in hex, a '-' size, two
             mtdparts= words (the last wins), unparsable; fits per EEPROM variant; the `cig` row certain +
-            conflicting on a REAL G-010S-A U-Boot when SID_CIG_UBOOT names one (a tester dump, never in the tree — W1175);
+            converted_layout (its U-Boot, the sps map) on a REAL G-010S-A U-Boot when SID_CIG_UBOOT names one (a tester dump, never in the tree — W1175);
             W1183: a CONVERTED G-010S-A (g010sa.sh's env: port_scoping/scripts/g010sa_sim.py's model of the A, with the
             tool's writes and install.sh's) reads certain + converted from either slot and in the way back's stage 1, and
-            each missing piece of the conversion (the boot counter's reset, kernel1_offs, addmtdparts1, the map) leaves it
-            conflicting / likely; the converted env on another board's U-Boot or with no U-Boot never decides. The cig U-Boot
+            each missing piece of the conversion (the boot counter's reset, kernel1_offs, addmtdparts1) leaves it
+            converted_layout (TASKS #890: the board by its U-Boot, this firmware's map; the r702 report that raised it, by its
+            own env), the map missing leaves it likely; the converted env on another board's U-Boot or with no U-Boot never
+            decides. The cig U-Boot
             is the real one when SID_CIG_UBOOT names it (host AND mips), else a synthetic one with its banner and the row's
             sha256 given to the host core (sid_host --uboot-sha; host only — the applet takes no such input)
   eeprom.*  mod_sfp_i2c's census (W1291): 0x50 occupied = chip, free = emulated, unknown = undecided, not run / not measured (W1307 F-C1) / no view = not_measured;
@@ -183,19 +185,24 @@ def tree(work, name, cmdline=None, census=None, chip=None, contention=(0, 0), st
 FREE, OCC = ("free", "free"), ("occupied", "free")
 
 
-CHIP_SN = b"SERIALQZ3CANARY1"     # TASKS #783: the chip's serial (A0h 68-83) — must never appear in any output
+CHIP_SN = b"SERIALQZ3CANARY1"     # the chip's serial (A0h 68-83): personal (TASKS #886) — on the unit, never in a stripped report
 
 
-def chip_image(valid=True, vendor=b"FENGHUA", pn=b"GPONSFPSTICK", br=13, diag=0x68, compl=0x03):
+def chip_image(valid=True, vendor=b"FENGHUA", pn=b"GPONSFPSTICK", br=13, diag=0x68, compl=0x03, oui=b"\x00\x90\x65",
+               rev=b"1A", date=b"190305", cc=True, ext=True):
+    """valid: the identifier 03h 04h (False: byte 0 is not 03h — no module data); cc / ext: CC_BASE / CC_EXT right (both summed
+    here)"""
     b = bytearray(256)
-    b[0], b[1], b[2] = 0x03, 0x04, 0x01
+    b[0], b[1], b[2] = (0x03 if valid else 0x55), 0x04, 0x01
     b[12], b[92], b[94] = br, diag, compl      # W1451 EE: the bit rate, diagnostic type, SFF-8472 compliance the chip states
     b[20:36] = vendor.ljust(16, b" ")
+    b[37:40] = oui
     b[40:56] = pn.ljust(16, b" ")
+    b[56:60] = rev.ljust(4, b" ")
     b[68:84] = CHIP_SN
-    b[63] = sum(b[:63]) & 0xFF
-    if not valid:
-        b[63] ^= 0xFF
+    b[84:92] = date.ljust(8, b" ")
+    b[63] = (sum(b[:63]) & 0xFF) ^ (0 if cc else 0xFF)
+    b[95] = (sum(b[64:95]) & 0xFF) ^ (0 if ext else 0xFF)
     return b
 
 
@@ -401,7 +408,8 @@ def g_maker(R):
     check("user.values_shown", s["user_set"] == {"nserial_vendor": "HWTC", "nserial_vendor_name": "Huawei", "mac_oui": "E8:68:19",
                                                   "mac_oui_name": "Huawei", "eeprom_vendor": "HUAWEI",
                                                   "eeprom_part_number": "MA5671A",
-                                                  "chip_vendor": None, "chip_pn": None, "image_name": "huawei_ma5671a_full",
+                                                  "chip_vendor": None, "chip_pn": None, "chip_oui": None, "chip_rev": None,
+                                                  "chip_date": None, "chip_sn": None, "image_name": "huawei_ma5671a_full",
                                                   "image0_version": "V8R017C00S201", "image1_version": "V8R017C00S207",
                                                   "preboot": "sps_a"}, s.get("user_set"))
     # the text summary (what the logger's BUILD section stores as printed) carries no personal value
@@ -474,7 +482,9 @@ def g_board(R):
               b["flash_map"]["match"] == "cig" and b["uboot"]["release"] == "2015.04-lantiq-gpon-1.3.6.1" and
               b["uboot"]["bytes"] == 262144 and b["fits"] == ["Nokia G-010S-A"], b)
         d = scen(R, "cig_uboot_sps_map", uboot="cig", env=env_base(), census=OCC, cmdline=SPS_MAP)
-        check("board.conflicting_cig_sps", S(d)["board"]["verdict"] == "conflicting", S(d).get("board"))
+        # TASKS #890: the G-010S-A's U-Boot with this firmware's map (its converted layout) is no conflict
+        check("board.cig_uboot_sps_map_converted_layout", S(d)["board"]["verdict"] == "converted_layout" and
+              S(d)["board"]["id"] == "cig", S(d).get("board"))
     else:
         print("SKIP board.cig_certain (no G-010S-A U-Boot: SID_CIG_UBOOT) — the map-only row below covers the cig table")
     d = scen(R, "cig_map", env=env_base(), census=OCC, cmdline=CIG_MAP)
@@ -517,9 +527,28 @@ def g_converted(R):
                     ("kernel1", converted_env(G, kernel1_offs="0x6C0000")),
                     ("addmtdparts1", converted_env(G, addmtdparts1="setenv mtdparts " + G.NOKIA_MAP1)),
                     ("no_select", converted_env(G, select_image=None))):
+        # TASKS #890: without one of the conversion's boot settings the map is still this firmware's layout on the board the
+        # U-Boot names (converted another way) — converted_layout, never a conflict; `converted` stays g010sa.sh's own
         b, _ = B(nm, env, ma1)
-        check("board.cig_converted_needs_" + nm, b.get("verdict") == "conflicting" and b.get("converted") is False and
-              b.get("id") is None and b["uboot"]["match"] == "cig" and b["flash_map"]["match"] == "sps", b)
+        check("board.cig_converted_needs_" + nm, b.get("verdict") == "converted_layout" and b.get("converted") is False and
+              b.get("id") == "cig" and b["uboot"]["match"] == "cig" and b["flash_map"]["match"] == "sps" and
+              b.get("model") == "Nokia G-010S-A", b)
+    # TASKS #890: the report that raised it (a G-010S-A converted by another way, r702): its own env and command line with the
+    # row's U-Boot — converted_layout, and the summary line says what it is
+    rep = os.path.join(R.a.tester_logs or "", "2026-12-07_r702_cn_friend7_g010sa", "BUILD.scrubbed.txt")
+    if os.path.isfile(rep):
+        renv, rcmd = corpus_env(rep)
+        root = tree(R.a.work, "conv_cn_friend7", cmdline=rcmd, census=chip)
+        d, _ = R.host(root, R.uboot[ub], R.env_file(renv), sha=sha)
+        b = S(d).get("board", {})
+        check("board.cig_converted_layout_report", b.get("verdict") == "converted_layout" and b.get("id") == "cig" and
+              b.get("converted") is False and b.get("model") == "Nokia G-010S-A", b)
+        t, _ = R.host(root, R.uboot[ub], R.env_file(renv), json_out=False, sha=sha)
+        check("board.cig_converted_layout_text", t is not None and t.startswith("Board:   CIG (Nokia G-010S-A)") and
+              "- converted_layout (U-Boot matches; the flash map is this firmware's layout, as after the G-010S-A layout conversion (g010sa.sh), with "
+              "other boot settings)" in t and "conflicting" not in t.split("\n", 1)[0], t)
+    else:
+        check("board.cig_converted_layout_report_present", False, rep)
     b, _ = B("other_map", converted_env(G), "mtdparts=sflash:256k(uboot)ro,512k(uboot_env),6144k(image0),9472k(linux)")
     check("board.cig_converted_needs_map", b.get("verdict") == "likely" and b.get("converted") is False and
           b.get("id") == "cig" and b["flash_map"]["match"] is None, b)
@@ -565,21 +594,32 @@ def g_eeprom(R):
         ee = S(d).get("eeprom", {})
         got = (ee.get("verdict"), ee.get("basis"), ee.get("census"), S(d).get("safety"))
         check("eeprom.%s" % name, got == (verdict, basis, census, safety), got)
-    for name, chip, want in (("chip_valid", chip_image(True), True), ("chip_invalid", chip_image(False), False),
-                             ("chip_none", None, None)):
+    # TASKS #893 b: chip_valid = module data by the identifier alone; chip_cc_ok = both checksums right — two facts, each its own
+    for name, chip, want, cc in (("chip_valid", chip_image(True), True, True), ("chip_invalid", chip_image(False), False, True),
+                                 ("chip_badcc", chip_image(True, cc=False), True, False),
+                                 ("chip_badext", chip_image(True, ext=False), True, False), ("chip_none", None, None, None)):
         d = scen(R, "ee_" + name, env=e, cmdline=SPS_MAP, census=OCC, chip=chip)
-        check("eeprom.%s" % name, S(d)["eeprom"].get("chip_valid") is want, S(d).get("eeprom"))
-    # TASKS #783: the chip's own vendor name and part number on a chip board, user class; absent on a chip-less one; never its serial
+        ee = S(d)["eeprom"]
+        check("eeprom.%s" % name, ee.get("chip_valid") is want and ee.get("chip_cc_ok") is cc and "chip_cc_ok" in ee, ee)
+    # TASKS #783 + #886: the chip's six vendor fields on a chip board, user class; absent on a chip-less one; the serial only in
+    # user_set.chip_sn (shown on the unit) and gone from the document stripped without consent
+    CHIP_KEYS = ("chip_vendor", "chip_pn", "chip_oui", "chip_rev", "chip_date", "chip_sn")
     d = scen(R, "ee_chip_text", env=e, cmdline=SPS_MAP, census=OCC, chip=chip_image(True))
     us = S(d).get("user_set", {})
-    check("eeprom.chip_text", (us.get("chip_vendor"), us.get("chip_pn")) == ("FENGHUA", "GPONSFPSTICK"), us)
-    check("eeprom.chip_serial_never", CHIP_SN.decode() not in json.dumps(d) and "QZ3CANARY" not in json.dumps(d), us)
+    check("eeprom.chip_text", tuple(us.get(k) for k in CHIP_KEYS) ==
+          ("FENGHUA", "GPONSFPSTICK", "00:90:65", "1A", "190305", CHIP_SN.decode()), us)
+    rest = json.loads(json.dumps(d))
+    S(rest)["user_set"].pop("chip_sn", None)
+    check("eeprom.chip_serial_only_chip_sn", "QZ3CANARY" not in json.dumps(rest), us)
     nc = SC.strip_personal(json.loads(json.dumps(d)), "stick_id", keep_personal=False)
-    check("eeprom.chip_text_personal", "FENGHUA" not in json.dumps(nc) and "GPONSFPSTICK" not in json.dumps(nc),
-          S(nc).get("user_set"))
+    check("eeprom.chip_text_personal", not any(x in json.dumps(nc) for x in ("FENGHUA", "GPONSFPSTICK", "00:90:65", "190305",
+                                                                              "QZ3CANARY")), S(nc).get("user_set"))
+    d = scen(R, "ee_chip_text_blank", env=e, cmdline=SPS_MAP, census=OCC, chip=chip_image(True, oui=b"\0\0\0", rev=b"", date=b""))
+    us = S(d).get("user_set", {})
+    check("eeprom.chip_text_blank", [us.get(k, 0) for k in ("chip_oui", "chip_rev", "chip_date")] == [None] * 3, us)
     d = scen(R, "ee_chip_text_chipless", env=e, cmdline=SPS_MAP, census=FREE, chip=chip_image(True))
     us = S(d).get("user_set", {})
-    check("eeprom.chip_text_chipless", "chip_vendor" in us and us.get("chip_vendor") is None and us.get("chip_pn") is None, us)
+    check("eeprom.chip_text_chipless", all(k in us and us[k] is None for k in CHIP_KEYS), us)
     ee = S(d).get("eeprom", {})
     check("eeprom.chip_bytes_chipless", [ee.get(k, 0) for k in ("chip_br", "chip_diag", "chip_sff8472")] == [None] * 3, ee)
     # W1451 EE: what the chip STATES to the router (raw A0h bytes 12 / 92 / 94), in the document and in the logger's text line —
@@ -601,6 +641,10 @@ def g_eeprom(R):
                   R.env_file(e), json_out=False)
     line = next((x for x in (t or "").splitlines() if x.startswith("EEPROM:")), "")
     check("eeprom.chip_text_line_invalid", "without valid module data" in line and "declares" not in line, line)
+    t, p = R.host(tree(R.a.work, "ee_chip_text_badcc", cmdline=SPS_MAP, census=OCC, chip=chip_image(True, cc=False)), None,
+                  R.env_file(e), json_out=False)
+    line = next((x for x in (t or "").splitlines() if x.startswith("EEPROM:")), "")
+    check("eeprom.chip_text_line_badcc", "with module data, checksum wrong" in line and "valid module data" not in line, line)
     d = scen(R, "ee_stats_no_census", env=e, cmdline=SPS_MAP, stats="engine: tc\nstate: present\n")
     check("eeprom.stats_without_census", "sfp_stats_no_census" in S(d)["errors"] and S(d)["eeprom"]["verdict"] == "not_measured",
           S(d).get("errors"))
@@ -973,8 +1017,8 @@ def g_d12(R):
     errs = SC.validate_doc(d, "stick_id", canaries)
     check("d12.schema_canaries", not errs, errs[:4])
     # D40 (user 2026-11-17, W1335): the nSerial's 4-letter maker code is diagnostic — KEPT without consent (asserted below);
-    # the personal plants are the user-class texts: image names / versions, the stored EEPROM's and the chip's texts
-    planted = ["IMGNAMEQZ7", "IMGVERQZ8", "IMGVERQZ9", "VENDQZ5", "PNQZ6", "CHIPVQZ4", "CHIPPQZ2"]
+    # the personal plants are the user-class texts: image names / versions, the stored EEPROM's and the chip's (its serial too)
+    planted = ["IMGNAMEQZ7", "IMGVERQZ8", "IMGVERQZ9", "VENDQZ5", "PNQZ6", "CHIPVQZ4", "CHIPPQZ2", CHIP_SN.decode()]
     check("d12.personal_present_on_unit", all(x in p.stdout for x in planted), [x for x in planted if x not in p.stdout])
     nc = SC.strip_personal(json.loads(p.stdout), "stick_id", keep_personal=False)
     nct = json.dumps(nc)

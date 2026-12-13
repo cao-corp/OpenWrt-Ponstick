@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_api_vlan.c — the VLAN group's omci_api layer (PURE tier, host + mips) — TASKS #375.
+/*@ omcid_api_vlan.c — the VLAN group's omci_api layer (PURE tier, host + mips) — TASKS #375.
  *
  * Every driver access goes through omci_api_issue (-> ctx->dev_issue: the daemon's dev_ctl on /dev/onu0, the test's capture
  * shim). D6: every body below was re-derived from STOCK2's shipped omcid (md5 5a40144b, MIPS16e, base 0x400000;
@@ -14,9 +14,9 @@
  * the bytes on MIPS are the driver's and a host test reading the words back natively sees the same values.
  */
 #include "omcid_vlan.h"
-#include "omcid_overlay.h"   /* TASKS #672: omcid_ev_lan_held's declaration */
+#include "omcid_overlay.h"   /* omcid_ev_lan_held's declaration */ /*@ TASKS #672 */
 #include "omcid_equip.h"   /* the OMCC store */
-#include "omcid_olt.h"     /* W1344: the OLT-G row (stock2's ctx+2 vendor) */
+#include "omcid_olt.h"     /* the OLT-G row (stock2's ctx+2 vendor) */ /*@ W1344 */
 #include "omcid_mcast.h"   /* map 22 (multicast GEM IWTP -> CTP) + omci_api_ext_vlan_idx_release's prototype */
 #include "omcid_qos.h"     /* map 19 (QOS_MAP_GEMCTP) */
 #include "omcid_uni.h"     /* maps 30 / 31 (VEIP / xDSL -> LAN), the UNI group's */
@@ -47,12 +47,12 @@ struct gpe_tagging_filter_create {  /* 280 B (DATA: GE size_in 280; stock2 0x442
 };
 _Static_assert(sizeof(struct gpe_tagging_filter_create) == 280, "tagging filter create is 280 B");
 
-/* ===================================================================== the group's own id<->index maps ========
+/*@ ===================================================================== the group's own id<->index maps ========
  * DATA (stock2 mapper ids at the call sites): 39 ext-VLAN US index (@0x439002), 40 DS (@0x439010), 41 ext-VLAN key -> LAN
  * port (@0x438de6), 32 = 0x20 tagging filter (@0x4429b0). File-static (the README's group-private state), emptied by the
  * group's reset. The maps other groups own are reached through omci_map_index_get (group 2's): 1 bridge port, 16 p-mapper,
  * 27 PPTP Ethernet UNI, 42 GEM IWTP -> gpix. */
-/* W874: the VLAN group's maps are explicit (both keys free — vmap_explicit), so a map holds at most one pair per index; the
+/*@ W874: the VLAN group's maps are explicit (both keys free — vmap_explicit), so a map holds at most one pair per index; the
  * indices are the driver's: ext-VLAN entries 0..127 (types 39 / 40: OMCID_EXT_VLAN_ENTRIES, ext_vlan_free_idx_get's scan),
  * tagging filters 0..127 (type 32: the oracle's gpe_vlan_tagging_filter_create searches 0x80 entries, `addiu $20,$zero,0x80`
  * @0x39c34), LAN ports (type 41). So 128 is never reached before the index space ends — the cap equals stock2's real bound
@@ -62,9 +62,9 @@ _Static_assert(VMAP_CAP >= OMCID_EXT_VLAN_ENTRIES, "a VLAN map holds every ext-V
 struct vmap { u32 n; u32 id[VMAP_CAP]; u32 idx[VMAP_CAP]; };
 enum { VM_EV_US, VM_EV_DS, VM_EV_LAN, VM_TFILTER, VM_NUM };
 static struct vmap vmaps[VM_NUM];
-/* OMCID-FIX(extvlan dscp ref): the DSCP profile each ext-VLAN entry holds, + 1 (0 = none) — see ev_dscp_take */
+/*@ OMCID-FIX(extvlan dscp ref): the DSCP profile each ext-VLAN entry holds, + 1 (0 = none) — see ev_dscp_take */
 static u8 ev_dscp_held[OMCID_EXT_VLAN_ENTRIES];
-/* stock 0x408bf8 on stock2's ctx+2 OLT vendor cache = the OLT's identity as the engine knows it (W1344, W1334 part M23:
+/*@ stock 0x408bf8 on stock2's ctx+2 OLT vendor cache = the OLT's identity as the engine knows it (W1344, W1334 part M23:
  * omcid_olt_named, the one owner — the row where the class in force takes the OLT's write, else the note of its request) */
 bool omci_olt_vendor_is(struct omci_ctx *ctx, const char *four)
 {
@@ -117,7 +117,7 @@ static int vmap_remove(u32 m, u32 id)
 	return OMCI_API_NOT_FOUND;
 }
 
-/* TASKS #672 (W973, omcid_overlay.h): does an ext-VLAN key hold LAN port `lan`'s ext-VLAN slot (map VM_EV_LAN: one key per LAN,
+/*@ TASKS #672 (W973, omcid_overlay.h): does an ext-VLAN key hold LAN port `lan`'s ext-VLAN slot (map VM_EV_LAN: one key per LAN,
  * vmap_explicit refuses a second)? A refused ME 78 Create leaves its key there (its update maps the LAN before it fails, and the
  * failed init's shutdown finds no entry to release — stock2's order, Micallan 10-28): the placement must not try a ME 171 there */
 bool omcid_ev_lan_held(u32 lan, u32 *key)
@@ -131,7 +131,7 @@ bool omcid_ev_lan_held(u32 lan, u32 *key)
 	return false;
 }
 
-/* stock2's map ids 30 (VEIP -> LAN @0x438dd4) and 31 (PPTP xDSL -> LAN @0x438d90): the UNI group keeps them
+/*@ stock2's map ids 30 (VEIP -> LAN @0x438dd4) and 31 (PPTP xDSL -> LAN @0x438d90): the UNI group keeps them
  * (omcid_uni.h OMCID_UNI_MAP_VEIP / _XDSL, filled by omci_api_veip_create @0x43fa50 and the xDSL create). Until
  * 2026-10-14 this was a stub answering "not found" for every id, so every ME 171 / 78 on a VEIP failed its Create
  * (#375 phase 3, anime4000 VEIP k231: ours result 1, stock2 0). (Maps 22 and 19 are the multicast group's
@@ -158,7 +158,7 @@ static int ev_set(struct omci_ctx *ctx, struct gpe_ext_vlan_buf *b)
 	return omci_api_issue(ctx, OMCID_IOC_GPE_EXT_VLAN_SET, b, (u32)sizeof *b);   /* stock hands 1044 (size word 0x414) */
 }
 
-/* CONFIRMED (stock2 ext_vlan_free_idx_get @0x439e90; 4.5.0 l.22-45): the first of 128 entries whose valid bit is clear
+/*@ CONFIRMED (stock2 ext_vlan_free_idx_get @0x439e90; 4.5.0 l.22-45): the first of 128 entries whose valid bit is clear
  * (w1 bit 31 = byte +12 bit 7, @0x439ebe); an ioctl error returned; none free -> -2. */
 static int ev_free_idx(struct omci_ctx *ctx, u32 *idx)
 {
@@ -175,7 +175,7 @@ static int ev_free_idx(struct omci_ctx *ctx, u32 *idx)
 	return OMCI_API_NOT_FOUND;
 }
 
-/* CONFIRMED (stock2 ext_vlan_create @0x439ee4; 4.5.0 l.47-83, GET + modify, not memset): valid already -> -1; idx * 64 >
+/*@ CONFIRMED (stock2 ext_vlan_create @0x439ee4; 4.5.0 l.47-83, GET + modify, not memset): valid already -> -1; idx * 64 >
  * 960 -> -1 ("no more free rules entries"); valid = 1, max_vlans = 64, rule pointer = idx * 64 (14 bits), SET. */
 static int ev_create(struct omci_ctx *ctx, u32 idx)
 {
@@ -193,7 +193,7 @@ static int ev_create(struct omci_ctx *ctx, u32 idx)
 	return ev_set(ctx, &b);
 }
 
-/* stock2 ext_vlan_idx_get @0x43a0e4 — CORRECTED vs 4.5.0 (l.154-214): no multicast N+1 entry (7.5.1 has no mc_support
+/*@ stock2 ext_vlan_idx_get @0x43a0e4 — CORRECTED vs 4.5.0 (l.154-214): no multicast N+1 entry (7.5.1 has no mc_support
  * argument). Map 39 (US) / 40 (DS) hit -> 0; else the first free entry, mapped, created. */
 int omci_api_ext_vlan_idx_get(struct omci_ctx *ctx, u32 key, u8 ds, u32 *idx)
 {
@@ -210,7 +210,7 @@ int omci_api_ext_vlan_idx_get(struct omci_ctx *ctx, u32 key, u8 ds, u32 *idx)
 	return ev_create(ctx, *idx);
 }
 
-/* the multicast group's ext-VLAN release (stock2 omci_api_mcast_ext_vlan_clear @0x43e200: index_get on map 39 / 40 then
+/*@ the multicast group's ext-VLAN release (stock2 omci_api_mcast_ext_vlan_clear @0x43e200: index_get on map 39 / 40 then
  * id_remove — the delete itself is the caller's): the entry of (key, direction) unmapped, its index in *idx; a miss ->
  * OMCI_API_NOT_FOUND with nothing changed. The maps are this file's (VM_EV_US / VM_EV_DS). */
 int omci_api_ext_vlan_idx_release(struct omci_ctx *ctx, u32 key, u8 ds, u32 *idx)
@@ -222,14 +222,14 @@ int omci_api_ext_vlan_idx_release(struct omci_ctx *ctx, u32 key, u8 ds, u32 *idx
 	return vmap_remove(m, key);
 }
 
-/* ... and its read-only look-up (TASKS #842, ours: the multicast group's read-back judge, omci_api_mcast_ext_vlan_check): the
+/*@ ... and its read-only look-up (TASKS #842, ours: the multicast group's read-back judge, omci_api_mcast_ext_vlan_check): the
  * entry mapped for (key, direction) into *idx, nothing created or changed; a miss -> OMCI_API_NOT_FOUND */
 int omci_api_ext_vlan_idx_lookup(u32 key, u8 ds, u32 *idx)
 {
 	return vmap_get(ds ? VM_EV_DS : VM_EV_US, key, idx);
 }
 
-/* ======================================================================================= the DSCP profiles ==
+/*@ ======================================================================================= the DSCP profiles ==
  * The same three stock functions group 2 keeps file-static in omcid_api_bridge.c, on the same shared state (ctx->api.dscp /
  * pcp): CONFIRMED (stock2 dscp_profile_create @0x4330a0, _delete @0x4331a0, omci_api_dscp_profile_add @0x446af4). */
 u8 omci_api_dscp_profile_create(struct omci_ctx *ctx, const u8 map[24])
@@ -283,7 +283,7 @@ int omci_api_dscp_profile_add(struct omci_ctx *ctx, u8 profile)
 	return OMCI_API_SUCCESS;
 }
 
-/* OMCID-FIX(extvlan dscp ref) — a stock2 defect NOT copied (the ext-VLAN twin of group 2's OMCID-FIX(dscp profile ref)):
+/*@ OMCID-FIX(extvlan dscp ref) — a stock2 defect NOT copied (the ext-VLAN twin of group 2's OMCID-FIX(dscp profile ref)):
  *   stock2 omci_api_ext_vlan_cfg_data_update @0x438bf2 takes a NEW profile reference (dscp_profile_create, refcount + 1)
  *   for EACH direction on EVERY call — every Create and every Set of a non-table ME 171 attribute — and never releases the
  *   one the entry held; ext_vlan_delete @0x439ffa releases one, chosen by the dscp_table_pointer read back from the
@@ -306,7 +306,7 @@ static void ev_dscp_take(struct omci_ctx *ctx, u32 idx, u8 profile)
 		omci_api_dscp_profile_delete(ctx, (u8)(old - 1u));
 }
 
-/* stock2 ext_vlan_delete @0x439fc4 — CONFIRMED vs 4.5.0 (l.85-121: GET, the DSCP profile released, memset, index + the
+/*@ stock2 ext_vlan_delete @0x439fc4 — CONFIRMED vs 4.5.0 (l.85-121: GET, the DSCP profile released, memset, index + the
  * kept rule pointer + max_vlans 64, SET) except OMCID-FIX(extvlan dscp ref): the held reference is released, not the one
  * the read-back pointer names. */
 int omci_api_ext_vlan_delete(struct omci_ctx *ctx, u32 idx)
@@ -316,7 +316,7 @@ int omci_api_ext_vlan_delete(struct omci_ctx *ctx, u32 idx)
 	int rc = ev_get(ctx, idx, &b);
 	if (rc != 0)
 		return rc;
-	if (idx < OMCID_EXT_VLAN_ENTRIES && ev_dscp_held[idx]) {   /* OMCID-FIX(extvlan dscp ref) */
+	if (idx < OMCID_EXT_VLAN_ENTRIES && ev_dscp_held[idx]) {   /*@ OMCID-FIX(extvlan dscp ref) */
 		omci_api_dscp_profile_delete(ctx, (u8)(ev_dscp_held[idx] - 1u));
 		ev_dscp_held[idx] = 0;
 	}
@@ -328,7 +328,7 @@ int omci_api_ext_vlan_delete(struct omci_ctx *ctx, u32 idx)
 	return ev_set(ctx, &b);
 }
 
-/* OMCID-FIX(tpid unset) (W1439 part TP, TASKS #820): the tag type a TPID nobody set goes to the packet engine as. G.988 9.3.13
+/*@ OMCID-FIX(tpid unset) (W1439 part TP, TASKS #820): the tag type a TPID nobody set goes to the packet engine as. G.988 9.3.13
  * attributes 3 / 4 (input / output TPID) are not set by create: a new ME 171 holds 0, and an OLT that never Sets them leaves 0
  * (the household line under another ONT identity, 2026-12-01: rules written, 3 / 4 never Set, no DHCP lease). The engine uses
  * output_tpid as the TAG TYPE a treatment writes whose TPID code takes it (codes 2 / 3 / 6 / 7; the lab's downstream row of the
@@ -344,7 +344,7 @@ static u16 ev_tpid(u16 tpid)
 	return tpid ? tpid : 0x8100u;
 }
 
-/* CONFIRMED (stock2 ext_vlan_modify @0x43a058; 4.5.0 l.123-152): GET, input/output TPID, the DSCP pointer unless 255, SET */
+/*@ CONFIRMED (stock2 ext_vlan_modify @0x43a058; 4.5.0 l.123-152): GET, input/output TPID, the DSCP pointer unless 255, SET */
 static int ev_modify(struct omci_ctx *ctx, u32 idx, u16 in_tpid, u16 out_tpid, u8 dscp)
 {
 	struct gpe_ext_vlan_buf b;
@@ -357,7 +357,7 @@ static int ev_modify(struct omci_ctx *ctx, u32 idx, u16 in_tpid, u16 out_tpid, u
 	return ev_set(ctx, &b);
 }
 
-/* CONFIRMED (stock2 ext_vlan_rule_clear @0x438aa0; 4.5.0 l.324-353): num_valid_rules 0 when it was not */
+/*@ CONFIRMED (stock2 ext_vlan_rule_clear @0x438aa0; 4.5.0 l.324-353): num_valid_rules 0 when it was not */
 int omci_api_ext_vlan_rule_clear(struct omci_ctx *ctx, u8 ds, u32 idx)
 {
 	struct gpe_ext_vlan_buf b;
@@ -370,7 +370,7 @@ int omci_api_ext_vlan_rule_clear(struct omci_ctx *ctx, u8 ds, u32 idx)
 	return ev_set(ctx, &b);
 }
 
-/* CONFIRMED (stock2 rule_delete @0x43ab10; 4.5.0 l.280-322): the entry of (key, dir); rule >= num -> 0; num >= 64 -> -1;
+/*@ CONFIRMED (stock2 rule_delete @0x43ab10; 4.5.0 l.280-322): the entry of (key, dir); rule >= num -> 0; num >= 64 -> -1;
  * the rules above shift down one; num - 1; SET. */
 int omci_api_ext_vlan_rule_delete(struct omci_ctx *ctx, u32 key, u8 ds, u32 rule)
 {
@@ -394,7 +394,7 @@ int omci_api_ext_vlan_rule_delete(struct omci_ctx *ctx, u32 key, u8 ds, u32 rule
 	return ev_set(ctx, &b);
 }
 
-/* OMCID-FIX(ety slot) — two stock2 defects NOT copied (TASKS #703, W1104):
+/*@ OMCID-FIX(ety slot) — two stock2 defects NOT copied (TASKS #703, W1104):
  * (1) THE SLOT. A rule's Ethertype filter is its flag ETYn (rule word 1 bits 21-25, n = the G.988 9.3.13 filter code); the
  *     value it compares against is custom Ethertype word n. DATA, the 7.5.1 oracle mod_onu.ko (W1103 §1-§4): the driver's
  *     COP debug dump reads COP 5 table 0 words 0x300..0x307 and labels word 0x300 + n (bits 15:0) "ETY n", n = 1..5 (0x300 =
@@ -416,7 +416,7 @@ int omci_api_ext_vlan_rule_delete(struct omci_ctx *ctx, u32 key, u8 ds, u32 rule
 #define EV_ETY_CODES 5u
 static const u16 ev_ety_val[EV_ETY_CODES + 1] = { 0, 0x0800, 0x8863, 0x0806, 0x86dd, 0x888e };
 
-/* ===================================================================== filter -> action (the 7.5.1 tables) ==
+/*@ ===================================================================== filter -> action (the 7.5.1 tables) ==
  * DATA: the rule table @0x48a910 (68 x 128 B; the matcher 0x4394f4 reads the first 64: u16 group, u16 number, the name,
  * i32 pattern[14]) and the action map @0x4860d0 (68 x 272 B = {US, DS} x {group << 16 | number, name, i32 v[32]}, v[k] =
  * byte 8 + 4k of the half), extracted from the binary byte for byte (scratch generator gen_tables.py; the names are only
@@ -670,7 +670,7 @@ int omci_api_ext_vlan_find_rule(const u32 f[EVF_NUM])
 				continue;
 		} else if ((s32)p[EVF_I_PRIO] != (s32)f[EVF_I_PRIO])
 			continue;
-		if (p[EVF_O_PRIO] < 15) {   /* the outer tag is a filter (@0x4396b8) */
+		if (p[EVF_O_PRIO] < 15) {   /*@ the outer tag is a filter (@0x4396b8) */
 			if (p[EVF_O_VID] == -3) {
 				if (f[EVF_O_VID] >= 4096)
 					continue;
@@ -682,7 +682,7 @@ int omci_api_ext_vlan_find_rule(const u32 f[EVF_NUM])
 			} else if ((s32)p[EVF_O_TPID] != (s32)f[EVF_O_TPID])
 				continue;
 		}
-		if (p[EVF_I_PRIO] < 15) {   /* the inner tag is a filter (@0x4396be) */
+		if (p[EVF_I_PRIO] < 15) {   /*@ the inner tag is a filter (@0x4396be) */
 			if (p[EVF_I_VID] == -2) {
 				if (f[EVF_I_VID] >= 4096)
 					continue;
@@ -694,7 +694,7 @@ int omci_api_ext_vlan_find_rule(const u32 f[EVF_NUM])
 			} else if ((s32)p[EVF_I_TPID] != (s32)f[EVF_I_TPID])
 				continue;
 		}
-		if (p[EVF_T_REMOVE] != 3) {   /* a drop rule ignores the treatment (@0x43976c) */
+		if (p[EVF_T_REMOVE] != 3) {   /*@ a drop rule ignores the treatment (@0x43976c) */
 			s32 tp;
 			if (p[EVF_T_O_PRIO] == -41) {
 				if (f[EVF_T_O_PRIO] >= 8)
@@ -711,8 +711,8 @@ int omci_api_ext_vlan_find_rule(const u32 f[EVF_NUM])
 			} else if (tp != (s32)f[EVF_T_I_PRIO])
 				continue;
 			if (f[EVF_T_O_PRIO] != 15 && f[EVF_T_O_VID] >= 4096)
-				continue;   /* @0x4398cc */
-			if (f[EVF_T_I_PRIO] != 15) {   /* @0x43990e */
+				continue;   /*@ @0x4398cc */
+			if (f[EVF_T_I_PRIO] != 15) {   /*@ @0x43990e */
 				v = f[EVF_T_I_VID];
 				if (v == 4095 || v >= 4098)
 					continue;
@@ -745,7 +745,7 @@ static s32 ev_res(const u32 f[EVF_NUM], s32 v)
 
 static void a16(u8 *a, u32 off, s32 v) { a[off] = (u8)((u32)v >> 8); a[off + 1] = (u8)v; }
 
-/* the TPID/DE filter enables a frame's TPID/DE code turns on (DATA: the jump tables @0x439bc4/@0x439bfc/@0x439c30 (US) and
+/*@ the TPID/DE filter enables a frame's TPID/DE code turns on (DATA: the jump tables @0x439bc4/@0x439bfc/@0x439c30 (US) and
  * @0x439de4/@0x439e28 (DS)): bytes base+0..3 = de_filter, de_enable, reg_tpid_enable, input_tpid_enable */
 static void tpid_bits(u8 *a, u32 base, u32 code, bool ds)
 {
@@ -762,7 +762,7 @@ static int ev_ethertype(u8 *a, u32 et)
 {
 	if (et == 0)
 		return 0;
-	a[EVA_DEF] = 0;   /* an Ethertype filter makes it a non-default rule (@0x439c52) */
+	a[EVA_DEF] = 0;   /*@ an Ethertype filter makes it a non-default rule (@0x439c52) */
 	if (et >= 1 && et <= EV_ETY_CODES) {
 		a[EVA_ETY1 + et - 1] = 1;
 		return 0;
@@ -810,7 +810,7 @@ static int ev_us_map(u32 rule, const u32 f[EVF_NUM], u8 *a)
 	a[EVA_OUTER_NOT_GEN] = (u8)v[30];
 	a[EVA_INNER_NOT_GEN] = (u8)v[31];
 	a[EVA_DISCARD] = (u8)v[29];
-	if (v[0]) {   /* untagged rules: a TPID taken from a frame code becomes 0x8100 (4) / 0x88a8 (6) (@0x439b66-0x439ba6) */
+	if (v[0]) {   /*@ untagged rules: a TPID taken from a frame code becomes 0x8100 (4) / 0x88a8 (6) (@0x439b66-0x439ba6) */
 		if ((u8)t35 < 6)
 			a[EVA_TA_TPID] = (u8)(((1u << t35) & 0x23u) ? 4 : ((1u << t35) & 0x0cu) ? 6 : a[EVA_TA_TPID]);
 		if ((u8)t30 < 6)
@@ -825,7 +825,7 @@ static int ev_us_map(u32 rule, const u32 f[EVF_NUM], u8 *a)
 	return ev_ethertype(a, f[EVF_ETYPE]);
 }
 
-/* stock2 DS map 0x439c98: the rule's reverse; rule N.3 with DS mode < 5 takes rule N.1's (idx - 2, @0x439cbe); DS modes
+/*@ stock2 DS map 0x439c98: the rule's reverse; rule N.3 with DS mode < 5 takes rule N.1's (idx - 2, @0x439cbe); DS modes
  * 3/6 match the VIDs only, 4/7 the priorities only, the others both; mode 8 discards (@0x439db6). */
 static int ev_ds_map(u32 rule, u8 ds_mode, const u32 f[EVF_NUM], u8 *a)
 {
@@ -873,7 +873,7 @@ static int ev_ds_map(u32 rule, u8 ds_mode, const u32 f[EVF_NUM], u8 *a)
 	return ev_ethertype(a, f[EVF_ETYPE]);
 }
 
-/* stock2 omci_api_ext_vlan_filter2action @0x4390a0: no rule (or several) -> 0 with both actions invalid ("can't find
+/*@ stock2 omci_api_ext_vlan_filter2action @0x4390a0: no rule (or several) -> 0 with both actions invalid ("can't find
  * rule"); the US map; DS mode 1 -> no DS action; else the DS map. */
 int omci_api_ext_vlan_filter2action(struct omci_ctx *ctx, u8 ds_mode, const u32 f[EVF_NUM], u8 ds[EVA_SIZE], u8 us[EVA_SIZE])
 {
@@ -899,10 +899,10 @@ static u32 ev_ety_code(const u8 *a)
 	return 0;
 }
 
-/* the custom Ethertype of filter code n (1..5), in slot n — OMCID-FIX(ety slot) (above EV_ETY_CODES); 0 or OMCI_API_ERROR */
+/*@ the custom Ethertype of filter code n (1..5), in slot n — OMCID-FIX(ety slot) (above EV_ETY_CODES); 0 or OMCI_API_ERROR */
 static int ev_custom_ety(struct omci_ctx *ctx, u32 n)
 {
-	/* the 32-B gpe_ext_vlan_custom, GET and SET alike. W874 (TASKS #648 / W871 §6 (b)): this was a 84-B buffer handed to
+	/*@ the 32-B gpe_ext_vlan_custom, GET and SET alike. W874 (TASKS #648 / W871 §6 (b)): this was a 84-B buffer handed to
 	 * CUSTOM_SET whole ("so the driver's copy never reads past it") where stock2 hands 32 — DATA, the 7.5.1 oracle mod_onu.ko:
 	 * the gpe_table dispatcher copies min(hdr.length, size_in) bytes in (0x4bf34-0x4bfb0: `sltu $3,$2,$6` on hdr.length vs the
 	 * entry's size_in, 84 for nr 0x14 — gpe_table_function_table entry 20 @.rodata+0x1ae44), and gpe_ext_vlan_custom_set
@@ -921,7 +921,7 @@ static int ev_custom_ety(struct omci_ctx *ctx, u32 n)
 	return omci_api_issue(ctx, OMCID_IOC_GPE_EXT_VLAN_CUSTOM_SET, w, 32u) != 0 ? OMCI_API_ERROR : 0;
 }
 
-/* stock2 omci_api_ext_vlan_action_add @0x43a130 (CORRECTED vs 4.5.0 ext_vlan_rule_add: the action is already mapped; no
+/*@ stock2 omci_api_ext_vlan_action_add @0x43a130 (CORRECTED vs 4.5.0 ext_vlan_rule_add: the action is already mapped; no
  * "keep the existing default rule" check): entry >= 64 -> -1; the (key, dir) entry; the Ethertype registered; one rule +
  * treatment packed (bit positions = our DWARF gpe_vlan_rule_table / gpe_vlan_treatment_table) and written at `entry` when
  * it exists, else appended (when fewer than 64); SET. */
@@ -939,7 +939,7 @@ int omci_api_ext_vlan_action_add(struct omci_ctx *ctx, u32 key, u8 ds, u32 entry
 	if (rc != 0)
 		return rc;
 	et = ev_ety_code(a);
-	if (et && ev_custom_ety(ctx, et) != 0)   /* OMCID-FIX(ety slot) */
+	if (et && ev_custom_ety(ctx, et) != 0)   /*@ OMCID-FIX(ety slot) */
 		return OMCI_API_ERROR;
 	r0 = (u32)(a[EVA_O_DE_FILTER] & 1) << 28 | (u32)(a[EVA_O_DE_EN] & 1) << 27 | (u32)(a[EVA_O_REG_TPID] & 1) << 26 |
 	     (u32)(a[EVA_O_IN_TPID] & 1) << 25 | (get_be16(a + EVA_O_VID) & 0xfffu) << 13 | (u32)(a[EVA_O_VID_EN] & 1) << 12 |
@@ -969,7 +969,7 @@ int omci_api_ext_vlan_action_add(struct omci_ctx *ctx, u32 key, u8 ds, u32 entry
 	return ev_set(ctx, &b);
 }
 
-/* TASKS #730 (2) (W1160, ours — OMCID-FIX(me78 merge)): k rule slots opened at the HEAD of (key, dir)'s entry — its rules move
+/*@ TASKS #730 (2) (W1160, ours — OMCID-FIX(me78 merge)): k rule slots opened at the HEAD of (key, dir)'s entry — its rules move
  * up k, num_valid_rules + k (created on first use, as action_add's index get) — so the caller's rules, written there with
  * action_add (entry < k: "replace"), come first in the entry's row order; more than OMCID_EXT_VLAN_RULES in all -> -1, nothing
  * written. *idx = the entry */
@@ -984,7 +984,7 @@ int omci_api_ext_vlan_rules_open(struct omci_ctx *ctx, u32 key, u8 ds, u32 k, u3
 		return rc;
 	if (b.num_valid_rules + k > OMCID_EXT_VLAN_RULES)
 		return OMCI_API_ERROR;
-	/* OMCID-FIX(tpid unset): the set of a direction the ME 78's mode leaves 0 is opened fresh here (TPIDs 0: stock2's
+	/*@ OMCID-FIX(tpid unset): the set of a direction the ME 78's mode leaves 0 is opened fresh here (TPIDs 0: stock2's
 	 * builders give 0x8100 / 0x8100 only to the sets a mode programs, ev78_get) — the owner's rows run with 0x8100 there */
 	b.evt[0] = (u32)ev_tpid((u16)(b.evt[0] >> 16)) << 16 | ev_tpid((u16)b.evt[0]);
 	for (u32 i = b.num_valid_rules; i-- > 0;) {
@@ -1066,7 +1066,7 @@ int omci_api_ds_gem_ext_vlan_set(struct omci_ctx *ctx, u32 gpix, u8 en, u8 idx)
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_DS_GEM_PORT, &e);
 }
 
-/* stock2 bridge-port resolve 0x444f40: map 1 (group 2's bridge-port map; a miss -> -1 after the "can't find" print), then
+/*@ stock2 bridge-port resolve 0x444f40: map 1 (group 2's bridge-port map; a miss -> -1 after the "can't find" print), then
  * the bridge-port row: kind = {0 LAN, -1, 2 p-mapper, 1 GEM}[tp_type] (DATA: the table @0x490ac8), conn = tp_pointer. */
 static int bp_resolve(struct omci_ctx *ctx, u16 bp_me, s32 *kind, u32 *conn)
 {
@@ -1094,7 +1094,7 @@ static int pm_itp_get(struct omci_ctx *ctx, u32 pm, u32 itp[8])
 	return OMCI_API_SUCCESS;
 }
 
-/* ======================================================================================== ME 171 api ==
+/*@ ======================================================================================== ME 171 api ==
  * stock2 omci_api_ext_vlan_cfg_data_update @0x438b4c (string 0x4847d4). D6: args (ctx, assoc a1, me_id a2, ptr a3, in_tpid
  * sp+16, out_tpid sp+20, dscp map sp+24, ds_mode sp+28) CONFIRMED against ME 171 me_update @0x4167c6 (data[0], instance,
  * data[24..25], data[3..4], data[5..6], data+26, data[7]). CORRECTED vs 4.5.0 (l.467-703): no mc_enable argument (and no
@@ -1105,12 +1105,12 @@ int omci_api_ext_vlan_cfg_data_update(struct omci_ctx *ctx, u8 assoc, u16 me_id,
 				      const u8 dscp_map[24], u8 ds_mode)
 {
 	u32 key = omci_ext_vlan_key(171, me_id), idx[2] = { 0, 0 }, conn = 0, lan;
-	u32 ndir = ds_mode == 1 ? 1u : 2u;   /* DATA: 2 - (ds_mode == 1) @0x438b72 */
+	u32 ndir = ds_mode == 1 ? 1u : 2u;   /*@ DATA: 2 - (ds_mode == 1) @0x438b72 */
 	s32 kind = 0;
 	u32 pc[5];
 	int rc;
 
-	in_tpid = ev_tpid(in_tpid);     /* OMCID-FIX(tpid unset): an unset TPID (0) leaves the MIB for the hardware as 0x8100 */
+	in_tpid = ev_tpid(in_tpid);     /*@ OMCID-FIX(tpid unset): an unset TPID (0) leaves the MIB for the hardware as 0x8100 */
 	out_tpid = ev_tpid(out_tpid);
 	for (u32 d = 0; d < ndir; d++) {
 		u8 profile;
@@ -1125,9 +1125,9 @@ int omci_api_ext_vlan_cfg_data_update(struct omci_ctx *ctx, u8 assoc, u16 me_id,
 			    : ev_modify(ctx, idx[d], out_tpid, in_tpid, profile);
 		if (rc != 0)
 			return rc;   /* "Ext VLAN table modify failed" */
-		ev_dscp_take(ctx, idx[d], profile);   /* OMCID-FIX(extvlan dscp ref) */
+		ev_dscp_take(ctx, idx[d], profile);   /*@ OMCID-FIX(extvlan dscp ref) */
 	}
-	/* the parser: tpid[3] = the input TPID (DATA @0x438cb6-0x438cf2; CONFIRMED vs 4.5.0 parser_cfg_update) */
+	/*@ the parser: tpid[3] = the input TPID (DATA @0x438cb6-0x438cf2; CONFIRMED vs 4.5.0 parser_cfg_update) */
 	memset(pc, 0, sizeof pc);
 	if (omci_api_issue(ctx, OMCID_IOC_GPE_PARSER_CFG_GET, pc, (u32)sizeof pc) != 0)
 		return OMCI_API_ERROR;   /* "Parser config update failed" */
@@ -1135,7 +1135,7 @@ int omci_api_ext_vlan_cfg_data_update(struct omci_ctx *ctx, u8 assoc, u16 me_id,
 	if (omci_api_issue(ctx, OMCID_IOC_GPE_PARSER_CFG_SET, pc, (u32)sizeof pc) != 0)
 		return OMCI_API_ERROR;
 
-	switch (assoc) {   /* the jump table @0x438d40 */
+	switch (assoc) {   /*@ the jump table @0x438d40 */
 	case 0:
 		rc = bp_resolve(ctx, ptr, &kind, &conn);
 		if (rc != 0)
@@ -1156,8 +1156,8 @@ int omci_api_ext_vlan_cfg_data_update(struct omci_ctx *ctx, u8 assoc, u16 me_id,
 		break;
 	case 6: {
 		u32 ctp;
-		rc = omci_mcast_map22_get(ptr, &ctp);   /* map 22 @0x438da8: MC GEM IWTP -> GEM CTP (multicast group) */
-		if (rc == 0)   /* map 19 @0x438db8 = the QoS group's GEM CTP map (GPID << 16 | GPIX: the low half used) */
+		rc = omci_mcast_map22_get(ptr, &ctp);   /*@ map 22 @0x438da8: MC GEM IWTP -> GEM CTP (multicast group) */
+		if (rc == 0)   /*@ map 19 @0x438db8 = the QoS group's GEM CTP map (GPID << 16 | GPIX: the low half used) */
 			rc = omci_qos_map_index_get(ctx, QOS_MAP_GEMCTP, ctp, &conn);
 		if (rc != 0)
 			return rc;
@@ -1167,7 +1167,7 @@ int omci_api_ext_vlan_cfg_data_update(struct omci_ctx *ctx, u8 assoc, u16 me_id,
 	}
 	case 2: case 3: case 4: case 10:
 		if (assoc == 3) {
-			conn = 4;   /* IP host: LAN index 4 (DATA @0x438d88) */
+			conn = 4;   /*@ IP host: LAN index 4 (DATA @0x438d88) */
 		} else {
 			rc = assoc == 2 ? omci_map_index_get(ctx, OMCI_MAP_PPTPETHUNI, ptr, &conn)
 					: foreign_map_get(assoc == 4 ? 31u : 30u, ptr, &conn);
@@ -1184,7 +1184,7 @@ int omci_api_ext_vlan_cfg_data_update(struct omci_ctx *ctx, u8 assoc, u16 me_id,
 		return OMCI_API_ERROR;   /* 7, 8, 9: "Unsupported Association Type %u" */
 	}
 
-	/* OMCID-FIX(ds idx uninit) — a stock2 defect NOT copied: with DS mode 1 only the US entry exists, yet stock hands the
+	/*@ OMCID-FIX(ds idx uninit) — a stock2 defect NOT copied: with DS mode 1 only the US entry exists, yet stock hands the
 	 * never-written DS index slot (stack @sp+76/79) to the DS writers — the LAN egress field (enable 0 there) and, for a
 	 * GEM or p-mapper port, the DS GEM row WITH enable 1 (@0x438e96 `li a2,1`): downstream frames then walk a random
 	 * ext-VLAN entry. Ours writes index 0 and, for the GEM rows, enable = (DS mode != 1) — DS mode 1 is "no downstream
@@ -1213,10 +1213,10 @@ int omci_api_ext_vlan_cfg_data_update(struct omci_ctx *ctx, u8 assoc, u16 me_id,
 	}
 	if (kind == 0)
 		return omci_api_lan_port_ext_vlan_set(ctx, conn & 0xffffu, ds_mode != 1, (u8)idx[1], 1, (u8)idx[0], 1);
-	return 0;   /* "Unsupported Bridge Port TP type %d": logged, 0 (@0x438f42) */
+	return 0;   /*@ "Unsupported Bridge Port TP type %d": logged, 0 (@0x438f42) */
 }
 
-/* stock2 omci_api_ext_vlan_cfg_data_destroy @0x438fc0 — CORRECTED vs 4.5.0 (l.705-761): the US then DS entry unmapped and
+/*@ stock2 omci_api_ext_vlan_cfg_data_destroy @0x438fc0 — CORRECTED vs 4.5.0 (l.705-761): the US then DS entry unmapped and
  * deleted (an error returned), then the LAN map 41: absent -> 0; else the LAN port's ext-VLAN fields cleared and the map
  * entry dropped. (The GEM rows and a bridge-port LAN, never put in map 41, keep their stale index — stock.) */
 static int ev_destroy(struct omci_ctx *ctx, u32 key, bool absent_lan_is_error)
@@ -1244,7 +1244,7 @@ int omci_api_ext_vlan_cfg_data_destroy(struct omci_ctx *ctx, u16 me_id)
 	return ev_destroy(ctx, omci_ext_vlan_key(171, me_id), false);
 }
 
-/* stock2 tag_oper_table_entry_remove @0x439364 (string 0x484714) — CONFIRMED vs 4.5.0 (l.1190-1223): entry >= 64 -> -1;
+/*@ stock2 tag_oper_table_entry_remove @0x439364 (string 0x484714) — CONFIRMED vs 4.5.0 (l.1190-1223): entry >= 64 -> -1;
  * the rule removed from the US entry and, unless DS mode 1, the DS entry. */
 int omci_api_ext_vlan_tag_oper_table_entry_remove(struct omci_ctx *ctx, u16 me_id, u32 entry, u8 ds_mode)
 {
@@ -1259,7 +1259,7 @@ int omci_api_ext_vlan_tag_oper_table_entry_remove(struct omci_ctx *ctx, u16 me_i
 	return 0;
 }
 
-/* stock2 tag_oper_table_clear @0x439408 (string 0x4846dc) — CONFIRMED vs 4.5.0 (l.1225-1250): each direction's entry
+/*@ stock2 tag_oper_table_clear @0x439408 (string 0x4846dc) — CONFIRMED vs 4.5.0 (l.1225-1250): each direction's entry
  * (created on first use) cleared; an index error returned, a clear error ignored. */
 int omci_api_ext_vlan_tag_oper_table_clear(struct omci_ctx *ctx, u16 me_id, u8 ds_mode)
 {
@@ -1274,7 +1274,7 @@ int omci_api_ext_vlan_tag_oper_table_clear(struct omci_ctx *ctx, u16 me_id, u8 d
 	return rc;
 }
 
-/* stock2 0x446ba0 — SCE constants: common_ip_handling_en = (en != 0), meter_l2_only_enable = 1 (offsets 96 / 80, DWARF
+/*@ stock2 0x446ba0 — SCE constants: common_ip_handling_en = (en != 0), meter_l2_only_enable = 1 (offsets 96 / 80, DWARF
  * gpe_sce_constants; W679 §2.4 confirmed, the second field is unconditional). */
 int omci_api_sce_common_ip_handling(struct omci_ctx *ctx, u8 en)
 {
@@ -1289,7 +1289,7 @@ int omci_api_sce_common_ip_handling(struct omci_ctx *ctx, u8 en)
 	return omci_api_issue(ctx, OMCID_IOC_GPE_SCE_CONSTANTS_SET, sc, (u32)sizeof sc);
 }
 
-/* ========================================================================================= ME 84 api ==
+/*@ ========================================================================================= ME 84 api ==
  * The forward-operation tables (DATA: 34 words each @0x48fc24 (OMCC versions with bit 0x380: 0xA0-A2 / 0xB0-B2) and
  * @0x48fcac (the others), chosen by `0x4334e8(api, 896)` @0x442a02): byte 0 = the op, bytes 1..2 = the TCI mask, byte 3 =
  * flags: bits 3/4 = ingress/egress filtering (swapped on an ANI-side port), bit 2 = untagged frames pass (clear ->
@@ -1307,9 +1307,9 @@ static const u32 tf_ops_b[34] = {
 	0x1befff30, 0x1c0fff3c, 0x1d0fff38, 0x1ee0003c, 0x1fe00038, 0x20efff3c, 0x21efff38,
 };
 
-/* W998 (G5, TASKS #672): the forward operation's TCI mask and flag byte from the table this file programs the filter with —
+/* the forward operation's TCI mask and flag byte from the table this file programs the filter with —
  * PURE, shared with the Service Map's placement reader (omcid_place.c port_takes), so both read one table. An op >= 34 reads
- * as op 0 (as the update does). flags: may be NULL */
+ * as op 0 (as the update does). flags: may be NULL */ /*@ W998 (G5, TASKS #672) */
 u16 omcid_tf_op_mask(u8 fwd_op, u32 omcc_mask, u8 *flags)
 {
 	const u32 *ops = (omcc_mask & 0x380u) ? tf_ops_a : tf_ops_b;
@@ -1319,7 +1319,7 @@ u16 omcid_tf_op_mask(u8 fwd_op, u32 omcc_mask, u8 *flags)
 	return (u16)((w >> 8) & 0xffffu);
 }
 
-/* stock2 omci_api_vlan_tagging_filter_data_update @0x44293c (string 0x48fbf8) — D6 args (api, me_id, tci list, count,
+/*@ stock2 omci_api_vlan_tagging_filter_data_update @0x44293c (string 0x48fbf8) — D6 args (api, me_id, tci list, count,
  * fwd_op) CONFIRMED against ME 84 me_update @0x424bcc (W723 §2.2, re-read here). CORRECTED vs 4.5.0 (l.19-140): a CHANGE
  * of filter is DELETE + CREATE (the driver's SET/GET are never used — W723 §1.3), the op tables are 7.5.1's (34 ops, two
  * tables by OMCC version), the bridge-port row gets both directions, the ANI-side swap and the untagged-drop pair.
@@ -1336,13 +1336,13 @@ int omci_api_vlan_tagging_filter_data_update(struct omci_ctx *ctx, u16 me_id, co
 	int rc;
 
 	if (count == 0)
-		return 0;                           /* @0x442990 */
+		return 0;                           /*@ @0x442990 */
 	if (count >= 13)
-		return OMCI_API_ERROR;              /* @0x442998: -1 */
+		return OMCI_API_ERROR;              /*@ @0x442998: -1 */
 	if (omci_map_index_get(ctx, OMCI_MAP_MACBRIDGEPORT, me_id, &bp) != OMCI_API_SUCCESS)
-		return -2;                          /* "MAPPER_MACBRIDGEPORT_MEID_TO_IDX: can't find" -> -2 (@0x4429c4) */
+		return -2;                          /*@ "MAPPER_MACBRIDGEPORT_MEID_TO_IDX: can't find" -> -2 (@0x4429c4) */
 	rc = vmap_get(VM_TFILTER, me_id, &old);
-	if (rc == OMCI_API_SUCCESS) {           /* the old filter deleted first (@0x4429d2-0x4429f2) */
+	if (rc == OMCI_API_SUCCESS) {           /*@ the old filter deleted first (@0x4429d2-0x4429f2) */
 		u32 w = old;
 		rc = omci_api_issue(ctx, OMCID_IOC_GPE_TAGGING_FILTER_DELETE, &w, (u32)sizeof w);
 		if (rc != 0)
@@ -1368,7 +1368,7 @@ int omci_api_vlan_tagging_filter_data_update(struct omci_ctx *ctx, u16 me_id, co
 	if (omci_api_table_read(ctx, OMCID_GPE_TBL_BRIDGE_PORT, bp & 0xffffu, OMCID_GPE_SZ_BRIDGE_PORT, &e) != 0)
 		return -6;
 	dir = (flags >> 3) & 3u;
-	if (gte_get(&e, BP_TP_TYPE) & 2u)      /* an ANI-side port: ingress <-> egress (@0x442afc-0x442b20) */
+	if (gte_get(&e, BP_TP_TYPE) & 2u)      /*@ an ANI-side port: ingress <-> egress (@0x442afc-0x442b20) */
 		dir = (dir >> 1) | ((dir & 1u) << 1);
 	gte_set(&e, BP_INGRESS_UNTAGGED_DROP, (flags & 4u) ? 0u : 1u);
 	gte_set(&e, BP_EGRESS_UNTAGGED_DROP, (flags & 4u) ? 0u : 1u);
@@ -1389,7 +1389,7 @@ int omci_api_vlan_tagging_filter_data_update(struct omci_ctx *ctx, u16 me_id, co
 	return 0;
 }
 
-/* stock2 omci_api_vlan_tagging_filter_data_destroy @0x442c04 — CONFIRMED vs 4.5.0 (l.142-226) in shape: the bridge-port
+/*@ stock2 omci_api_vlan_tagging_filter_data_destroy @0x442c04 — CONFIRMED vs 4.5.0 (l.142-226) in shape: the bridge-port
  * row's ingress/egress filter enables cleared (a map miss skips it; read error -3, write error -4), then the mapped filter
  * DELETEd and unmapped; no filter -> 0; an unmap error -> -7.
  * OMCID-FIX(bridge port row keeps other programming) — who owns a field clears it: every field of the row the update above
@@ -1505,7 +1505,7 @@ static int ev78_ds_mode_1(struct omci_ctx *ctx, u32 idx)
 	return ev_set(ctx, &b);
 }
 
-/* stock2 omci_api_vlan_tagging_operation_conf_data_update @0x4430dc (string 0x48fde8) — D6 args (api, me_id, us_mode,
+/*@ stock2 omci_api_vlan_tagging_operation_conf_data_update @0x4430dc (string 0x48fde8) — D6 args (api, me_id, us_mode,
  * us_tci, ds_mode, assoc, ptr) CONFIRMED against ME 78 me_update @0x424ef8 (data[0], data[1..2], data[3], data[4],
  * data[5..6]). CORRECTED vs 4.5.0 (l.282-460: own rule groups at fixed pointers + MC N+1 entries): 7.5.1 uses the ext-VLAN
  * entries of key 0x004e0000 | me_id (maps 39/40, created on first use) and the 7.5.1 association table: 0 and 10 -> the
@@ -1520,7 +1520,7 @@ int omci_api_vlan_tagging_operation_conf_data_update(struct omci_ctx *ctx, u16 m
 
 	if (us_mode != 0) {
 		if (omci_api_ext_vlan_idx_get(ctx, key, 0, &us) != 0)
-			return OMCI_API_ERROR;          /* the same "ExtVLAN index get failed" exit -> -1 (@0x44316c -> 0x4431a8) */
+			return OMCI_API_ERROR;          /*@ the same "ExtVLAN index get failed" exit -> -1 (@0x44316c -> 0x4431a8) */
 		if (us_mode == 1)
 			rc = ev78_us_mode_1(ctx, us, us_tci);
 		else if (us_mode == 2)
@@ -1531,11 +1531,11 @@ int omci_api_vlan_tagging_operation_conf_data_update(struct omci_ctx *ctx, u16 m
 			return OMCI_API_ERROR;          /* "ExtVLAN index get failed" -> -1 */
 		rc = ds_mode == 1 ? ev78_ds_mode_1(ctx, ds) : 0;
 	}
-	switch (assoc) {                             /* the jump table @0x443208 */
+	switch (assoc) {                             /*@ the jump table @0x443208 */
 	case 0: case 10:
 		if (omci_map_index_get(ctx, OMCI_MAP_PPTPETHUNI, me_id, &lan) != OMCI_API_SUCCESS)
 			return OMCI_API_NOT_FOUND;
-		rc = 0;                                  /* `li s0,0` @0x443232: the mode steps' result dropped */
+		rc = 0;                                  /*@ `li s0,0` @0x443232: the mode steps' result dropped */
 		break;
 	case 4: case 11:
 		if (foreign_map_get(assoc == 4 ? 31u : 30u, me_id, &tmp) != OMCI_API_SUCCESS)
@@ -1562,7 +1562,7 @@ int omci_api_vlan_tagging_operation_conf_data_update(struct omci_ctx *ctx, u16 m
 	default:
 		break;
 	}
-	/* OMCID-FIX(ds idx uninit) twin: a mode left 0 leaves stock's index slot unwritten (stack); its field is written with
+	/*@ OMCID-FIX(ds idx uninit) twin: a mode left 0 leaves stock's index slot unwritten (stack); its field is written with
 	 * enable 0 — ours writes index 0 there. */
 	if (lan != 0xffffffffu) {
 		rc = omci_api_lan_port_ext_vlan_set(ctx, lan & 0xffffu, ds_mode != 0, (u8)ds, us_mode != 0, (u8)us, 1);
@@ -1583,7 +1583,7 @@ int omci_api_vlan_tagging_operation_conf_data_update(struct omci_ctx *ctx, u16 m
 	return rc;
 }
 
-/* stock2 omci_api_vlan_tagging_operation_conf_data_destroy @0x443320 — the ME 171 destroy with key 0x004e0000 | me_id,
+/*@ stock2 omci_api_vlan_tagging_operation_conf_data_destroy @0x443320 — the ME 171 destroy with key 0x004e0000 | me_id,
  * except an absent LAN mapping returns the map's -2 (logged by the caller; the Delete still succeeds — quirk kept). */
 int omci_api_vlan_tagging_operation_conf_data_destroy(struct omci_ctx *ctx, u16 me_id)
 {

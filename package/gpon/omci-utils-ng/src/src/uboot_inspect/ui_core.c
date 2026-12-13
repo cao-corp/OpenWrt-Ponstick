@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ui_core.c — `omng uboot_inspect`'s PURE core: sizes, digests, strings, the compiled-in default environment, the
+/*@ ui_core.c — `omng uboot_inspect`'s PURE core: sizes, digests, strings, the compiled-in default environment, the
  * document (TASKS #531 item 16; IMPL_UBOOT_INSPECT.md). See ui.h for the contract. */
 #include "ui.h"
 #include "omng_status.h"
@@ -302,13 +302,13 @@ static bool same_as_first(const struct ui *u, u32 i)
 	return true;
 }
 
-/* W858 (TASKS #644): the U-Boot ENVIRONMENT partition (/dev/mtd1 here) is not U-Boot. Given it, the scan below found its
+/* the U-Boot ENVIRONMENT partition (/dev/mtd1 here) is not U-Boot. Given it, the scan below found its
  * SAVED settings and reported them as U-Boot's compiled-in "default_env". It is refused plainly instead (error
  * env_partition; nothing is reported from it as U-Boot). Recognised by what U-Boot writes there: at offset 0 a CRC-32 of
  * the environment area, then (redundant layout) a flag byte, then the name=value strings — DATA, both units' mtd1: the
  * big-endian CRC over 0x10000 - 5 bytes matches at 0x0 and at 0x40000, flags 0x00 / 0x01. Any common environment size
- * (8 KiB .. 256 KiB), either header (4 = single copy, 5 = redundant) and either byte order is accepted; a U-Boot image
- * starts with code, so its first word is never the CRC of what follows. */
+ * (8 KiB.. 256 KiB), either header (4 = single copy, 5 = redundant) and either byte order is accepted; a U-Boot image
+ * starts with code, so its first word is never the CRC of what follows. */ /*@ W858 (TASKS #644) */
 static bool env_partition_crc(const struct ui *u)
 {
 	static const u32 sizes[] = { 0x2000u, 0x4000u, 0x8000u, 0x10000u, 0x20000u, 0x40000u };

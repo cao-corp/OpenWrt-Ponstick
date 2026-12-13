@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_cred.h — THE credential rule (TASKS #632 step 3, W830: moved VERBATIM out of lib_hook's src/omci_io/omio.h when that
+/*@ omci_cred.h — THE credential rule (TASKS #632 step 3, W830: moved VERBATIM out of lib_hook's src/omci_io/omio.h when that
  * directory was deleted; the names keep their omio_ prefix). Its users: the recording's export reader (omci_trace --mask,
  * src/trace/trace_dec.c) and its tests, OUR omcid's API (omcid_ubusapi.c: mib.dump's marks) and its log writer, and the copies
  * mib_test.py's `secret set` holds to it (src/mib/test/secret_set.c compiles this header).
@@ -11,7 +11,7 @@
 #include "base/base.h"
 #include <string.h>
 
-/* ---- THE credential rule (DESIGN_COMPAT_ASSISTANT.md §2.2; DECISIONS D38, 2026-10-18) ----
+/*@ ---- THE credential rule (DESIGN_COMPAT_ASSISTANT.md §2.2; DECISIONS D38, 2026-10-18) ----
  * The ring keeps every message AS IT WAS and nothing on the unit masks it (D38). This rule is the CREDENTIAL tier of the
  * ONE classification table that drives the logger's EXPORT: the values that let someone clone the subscription — the GPON
  * serial, the PLOAM password, the LOID and the LOID password — and every other password the OLT provisions, stripped from a
@@ -54,7 +54,7 @@ static inline __attribute__((always_inline)) u32 omio_tr_whole(u32 cls)
 {
 	return cls == 65530u || cls == 148u || cls == 250u || cls == 65296u || cls == 65317u || cls == 65323u || cls == 65349u;
 }
-/* a walked class's layout — the classes whose secret attributes are found by walking the mask: ONU-G (256), ZTE's ONT3-G
+/*@ a walked class's layout — the classes whose secret attributes are found by walking the mask: ONU-G (256), ZTE's ONT3-G
  * (247) and (W813) the circuit pack (6), whose attribute 3 omcid fills with the GTC serial number, the SAME 8 bytes as ONU-G
  * attribute 3 (omcid_me_equip.c omcid_equip_volatile_read, stock2 0x4116b4): its attribute sizes (index 0 = attribute 1),
  * the attributes it knows (bit 15 = attribute 1) and the secret ones; NULL for a class that is not walked. The ONE list of
@@ -66,13 +66,13 @@ static inline __attribute__((always_inline)) const u8 *omio_tr_layout(u32 cls, u
 	 * options 2); the secret ones are 3, 10 and 11 */
 	static const u8 onu_g_size[13] = { 4, 14, 8, 1, 1, 1, 1, 1, 1, 24, 12, 1, 2 };
 	const u32 secret = (1u << (16 - 3)) | (1u << (16 - 10)) | (1u << (16 - 11));
-	/* ZTE's ONT3-G (ME 247) as ZTE's own ONU firmware declares it, 2015-2021 (ISPC12 §4.1); the secret one is 10 */
+	/*@ ZTE's ONT3-G (ME 247) as ZTE's own ONU firmware declares it, 2015-2021 (ISPC12 §4.1); the secret one is 10 */
 	static const u8 ont3_g_size[16] = { 1, 1, 14, 4, 1, 4, 4, 4, 4, 10, 4, 4, 1, 1, 2, 1 };
 	const u32 secret247 = (1u << (16 - 10));
-	/* W813: the circuit pack (ME 6) as omcid declares it (me751.json, = G.988 9.1.6: type 1, number of ports 1, serial
+	/* the circuit pack (ME 6) as omcid declares it (me751.json, = G.988 9.1.6: type 1, number of ports 1, serial
 	 * number 8, version 14, vendor id 4, administrative state 1, operational state 1, bridged or IP 1, equipment id 20,
 	 * card configuration 1, T-CONT buffers 1, priority queues 1, traffic schedulers 1, power shed override 4); the secret
-	 * one is 3, the serial number (attributes 15-16 do not exist: sizes unknown, fail closed like ONU-G's 14-16) */
+	 * one is 3, the serial number (attributes 15-16 do not exist: sizes unknown, fail closed like ONU-G's 14-16) */ /*@ W813 */
 	static const u8 cpack_size[14] = { 1, 1, 8, 14, 4, 1, 1, 1, 20, 1, 1, 1, 1, 4 };
 	const u32 secret6 = (1u << (16 - 3));
 	switch (cls) {
@@ -90,7 +90,7 @@ static inline __attribute__((always_inline)) u32 omio_tr_walked(u32 cls)
 	return omio_tr_layout(cls, &sec, &known) != NULL;
 }
 
-/* ⛔ THE PER-ATTRIBUTE RULE (W813; D38, W815) — ONE answer to "is attribute a (G.988 numbering 1-16) of class cls a
+/*@ ⛔ THE PER-ATTRIBUTE RULE (W813; D38, W815) — ONE answer to "is attribute a (G.988 numbering 1-16) of class cls a
  * CREDENTIAL, stripped from the logger's export in both consent modes?": every attribute of a whole class
  * (omio_tr_whole), the secret ones of a walked class (omio_tr_layout) and, failing closed, every attribute past the ones a
  * walked class knows (ONU-G 14-16, the circuit pack's 15-16). The walk below applies exactly this (trace_test R17 checks
@@ -162,7 +162,7 @@ static inline u32 omio_tr_values(const u8 *b, u8 *map, u32 cls, u32 mask, u32 vs
 	}
 }
 
-/* THE RULE above, on b[0..lim) — the first lim bytes of an n-byte message as a recording holds them (the version-2 ring: 48,
+/*@ THE RULE above, on b[0..lim) — the first lim bytes of an n-byte message as a recording holds them (the version-2 ring: 48,
  * zero past n; TASKS #632 N2.6, omcid's log: the whole message, lim = n). map (NULL, or lim bytes the caller zeroed) gets 1
  * at every byte to mask. Returns 1 when the message carries a credential (the record's OMIO_TRF_SECRET), else 0. Reads b
  * only; lim bytes at most. A baseline message's layout is fixed (content 8..40, the CRC 44..48: the same marks whatever lim);

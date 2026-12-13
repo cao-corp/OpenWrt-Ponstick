@@ -12,7 +12,7 @@
 #include "drv_onu_resource_gpe.h"
 #include "drv_onu_ll_tod.h"
 
-/* #FAITHFUL-PORT (patch 999l, #153): the three GTC helpers tod_reload_update calls.
+/*@ #FAITHFUL-PORT (patch 999l, #153): the three GTC helpers tod_reload_update calls.
    Declared here rather than by including drv_onu_ll_gtc.h, which is how this tree already
    handles a cross-layer call (see the mod_optic import block at the top of
    drv_onu_ll_gtc.c). The GTC *register* map needs no import: drv_onu_register.h, already
@@ -42,7 +42,7 @@ void tod_init(const uint16_t intdel, const uint16_t pw)
 	tod_interrupt_enable_set(TOD_IRNEN_PPS | TOD_IRNEN_PPSDEL,
 				 TOD_IRNEN_PPSDEL);
 
-	/* #FAITHFUL-999zzzzk9 (W261, task #351(c)).  THE `onu_asc1_init()' CALL THAT USED TO
+	/*@ #FAITHFUL-999zzzzk9 (W261, task #351(c)).  THE `onu_asc1_init()' CALL THAT USED TO
 	   CLOSE THIS FUNCTION IS DELETED: it is a 4.5.0 edge the oracle does not have.
 	   ORACLE tod_init @0x672b0, 60 B, callee set {onu_register_write, tod_interrupt_
 	   enable_set} (./re_callees.py --ko port_scoping/oracle_751/ko/mod_onu.ko tod_init) --
@@ -89,7 +89,7 @@ uint32_t tod_rldns_get(void)
 	return tod_r32(rldns);
 }
 
-/** #FAITHFUL-PORT tod_tcns_get — oracle @0x66d40, 16 B (W106 §2, checklist item 2).
+/*@* #FAITHFUL-PORT tod_tcns_get — oracle @0x66d40, 16 B (W106 §2, checklist item 2).
  *  #FAITHFUL-PORT tod_tcs_get  — oracle @0x66d30, 16 B (W106 §2, checklist item 1).
  *
  * ⭐ WHY THESE TWO EXIST AT ALL: they were two of the six registers `reg_effect --diff --union`
@@ -119,15 +119,15 @@ uint32_t tod_rldns_get(void)
  */
 uint32_t tod_tcns_get(void)
 {
-	return tod_r32(tcns);			/* tod+0x20 */
+	return tod_r32(tcns);			/*@ tod+0x20 */
 }
 
 uint32_t tod_tcs_get(void)
 {
-	return tod_r32(tcs);			/* tod+0x24 */
+	return tod_r32(tcs);			/*@ tod+0x24 */
 }
 
-/* #FAITHFUL-PORT (task #68, patch 920): oracle tod_hilo2nsec@0x66d50 (108 B).
+/*@ #FAITHFUL-PORT (task #68, patch 920): oracle tod_hilo2nsec@0x66d50 (108 B).
    Personally disassembled; every constant below is derived from the instruction
    stream, then cross-checked THREE independent ways (see below).
 
@@ -209,7 +209,7 @@ void tod_reload_get(const uint32_t sec, const uint32_t nsec,
 	rld->nsec_low	= nsec_l_val;
 }
 
-/* ===== #FAITHFUL-PORT (task #68, patch 920): the oracle's TOD read-back layer =====
+/*@ ===== #FAITHFUL-PORT (task #68, patch 920): the oracle's TOD read-back layer =====
 
    ⚠⚠ NAME COLLISION, READ THIS FIRST. The oracle has a function literally named
    `tod_reload_get` (@0x6719c, 172 B) and it is NOT the function of that name
@@ -231,7 +231,7 @@ void tod_reload_get(const uint32_t sec, const uint32_t nsec,
    below and task #118. */
 
 
-/* #FAITHFUL-999zzzzk7 (task #348): the oracle's global_onu_locks SLOT 5 (+0x78), 6 sites, all three of
+/*@ #FAITHFUL-999zzzzk7 (task #348): the oracle's global_onu_locks SLOT 5 (+0x78), 6 sites, all three of
    them in this file -- tod_sync_get, tod_reload_update, tod_reload_get.  Our port had no object
    for this slot at ALL, which is why every one of the six sites was missing; 999zzzzk0 adds
    `tod_lock' in drv_onu_linux.c, uninitialised, like every other global slot (the oracle calls
@@ -239,9 +239,9 @@ void tod_reload_get(const uint32_t sec, const uint32_t nsec,
    ⚠ W244 §2.2 lists only slots 9 and 11 as having no counterpart object; slot 5 is a THIRD, and
    this file is where it lives.  Mode 1 acquires nothing (7.5.1 @0x4cc8c), so nothing below
    changes what runs. */
-extern onu_lock_t tod_lock;			/* oracle global_onu_locks+0x78 */
+extern onu_lock_t tod_lock;			/*@ oracle global_onu_locks+0x78 */
 
-/** Read the TOD reload registers.
+/*@* Read the TOD reload registers.
 
     #FAITHFUL-PORT: oracle tod_reload_get@0x6719c (172 B). Fills a 12-byte struct:
         rld+0x00 (u32) = register tod+0x14 (rlds)   -> sec
@@ -275,18 +275,18 @@ void tod_reload_hw_get(struct tod_reload_hw *rld)
 	unsigned long flags = 0;
 
 	onu_spin_lock_get(&tod_lock, ONU_LOCK_MODE_NONE, &flags);
-	rldns		= tod_rldns_get();	/* oracle @0x671d8: tod+0x10 read FIRST */
-	rld->sec	= tod_rlds_get();	/* oracle @0x671e8 -> sw rld+0x00 @0x671f0 */
-	/* oracle @0x671f8 ext $2,$19,0x10,0xe = bits 16..29 -> sh rld+0x04 @0x6720c */
+	rldns		= tod_rldns_get();	/*@ oracle @0x671d8: tod+0x10 read FIRST */
+	rld->sec	= tod_rlds_get();	/*@ oracle @0x671e8 -> sw rld+0x00 @0x671f0 */
+	/*@ oracle @0x671f8 ext $2,$19,0x10,0xe = bits 16..29 -> sh rld+0x04 @0x6720c */
 	rld->nsec_high	= (rldns & TOD_RLDNS_RLDNSHI_MASK) >> TOD_RLDNS_RLDNSHI_OFFSET;
-	/* oracle @0x671fc andi $19,0x7fff = bits 0..14 -> sh rld+0x06 @0x67200 */
+	/*@ oracle @0x671fc andi $19,0x7fff = bits 0..14 -> sh rld+0x06 @0x67200 */
 	rld->nsec_low	= (rldns & TOD_RLDNS_RLDNSLO_MASK) >> TOD_RLDNS_RLDNSLO_OFFSET;
-	rld->sfcc	= tod_sfcc_get();	/* oracle @0x67208 -> sw rld+0x08 @0x67218 */
+	rld->sfcc	= tod_sfcc_get();	/*@ oracle @0x67208 -> sw rld+0x08 @0x67218 */
 	(onu_spin_lock_release)(&tod_lock, ONU_LOCK_MODE_NONE, flags,
 				"tod_reload_get");
 }
 
-/** The TOD sync shadow: what was last handed to gpe_tod_sync_set.
+/*@* The TOD sync shadow: what was last handed to gpe_tod_sync_set.
 
     #FAITHFUL-PORT: oracle .bss+0x2CEE0, 16 bytes, reached as `lui 0x3` +
     `-0x3120(reg)` with .bss HI16/LO16 relocations.
@@ -315,7 +315,7 @@ void tod_reload_hw_get(struct tod_reload_hw *rld)
     mean the memmove below was optimised away), not a ledgered exemption. */
 static struct tod_sync_shadow tod_sync_state;
 
-/** Read back the TOD sync shadow.
+/*@* Read back the TOD sync shadow.
 
     #FAITHFUL-PORT: oracle tod_sync_get@0x66dbc (128 B). A straight 16-byte copy of
     the static above into the caller's struct (oracle stores at 0x66dfc/0x66e0c/
@@ -339,7 +339,7 @@ void tod_sync_get(struct tod_sync_shadow *out)
 	onu_spin_lock_release(&tod_lock, ONU_LOCK_MODE_NONE, flags);
 }
 
-/* ===== #FAITHFUL-PORT (patch 999l, #153): ORACLE tod_reload_update @0x66E3C, 864 B =====
+/*@ ===== #FAITHFUL-PORT (patch 999l, #153): ORACLE tod_reload_update @0x66E3C, 864 B =====
 
    The last missing piece of the equalisation-delay -> Time-of-Day chain, and the reason
    PLOAM 0x17 Ranging_Adjustment could not be ported (see fsm_o5_rng_adj in drv_onu_ploam.c).
@@ -394,10 +394,10 @@ void tod_sync_get(struct tod_sync_shadow *out)
    @0x670F4. Note this is NOT the order gpe_tod_sync_set used to write them in (it did SFCC
    first); the oracle's order is preserved because reordering a hardware sequence needs a
    reason and "it looks tidier" is not one. */
-#define TOD_DLT_PS_NUM		(500065UL)	/* @0x66F08, origin UNDETERMINED */
-#define TOD_DLT_PS_DEN		(1000000UL)	/* @0x66F14, == TOD_USEC */
-#define TOD_DLT_NS_BIAS		(19711L)	/* @0x67014, origin UNDETERMINED */
-#define TOD_PICO_PER_NANO	(1000L)		/* @0x66FEC signed magic 0x10624DD3 >> 6 */
+#define TOD_DLT_PS_NUM		(500065UL)	/*@ @0x66F08, origin UNDETERMINED */
+#define TOD_DLT_PS_DEN		(1000000UL)	/*@ @0x66F14, == TOD_USEC */
+#define TOD_DLT_NS_BIAS		(19711L)	/*@ @0x67014, origin UNDETERMINED */
+#define TOD_PICO_PER_NANO	(1000L)		/*@ @0x66FEC signed magic 0x10624DD3 >> 6 */
 
 int tod_reload_update(const struct tod_sync_shadow *src, const uint32_t eqd_us_bits)
 {
@@ -409,16 +409,16 @@ int tod_reload_update(const struct tod_sync_shadow *src, const uint32_t eqd_us_b
 	int ret = 0;
 	unsigned long flags = 0;
 
-	/* oracle @0x66E74: a NULL source means "reuse the last values" */
+	/*@ oracle @0x66E74: a NULL source means "reuse the last values" */
 	s = src ? *src : tod_sync_state;
 
-	/* #FAITHFUL-999zzzzk7 (task #348): ORACLE get @0x66e90 -- AFTER the shadow read @0x66e80 and
+	/*@ #FAITHFUL-999zzzzk7 (task #348): ORACLE get @0x66e90 -- AFTER the shadow read @0x66e80 and
 	   BEFORE gtc_preassigned_delay_get @0x66EA4, which is exactly this position -- and a single
 	   release @0x67160, a3 "tod_reload_update" (.rodata+0x1e220) = __func__.  One release for
 	   one exit on both sides. */
 	onu_spin_lock_get(&tod_lock, ONU_LOCK_MODE_NONE, &flags);
-	pre  = gtc_preassigned_delay_get();		/* oracle @0x66EA4 -> $22 (delay slot) */
-	resp = gtc_onu_resp_time_ds_bit_get();		/* oracle @0x66EAC -> $3  */
+	pre  = gtc_preassigned_delay_get();		/*@ oracle @0x66EA4 -> $22 (delay slot) */
+	resp = gtc_onu_resp_time_ds_bit_get();		/*@ oracle @0x66EAC -> $3  */
 
 	sum_ps = ((uint64_t)eqd_us_bits + (uint64_t)(pre << 8)) * 2 + resp;
 	ONU_DEBUG_WRN("eqd_us_bits %llu, resp_ds_bits %llu, SUM_ps(%llu)",
@@ -429,17 +429,17 @@ int tod_reload_update(const struct tod_sync_shadow *src, const uint32_t eqd_us_b
 	dlt = onu_i64div((int64_t)(sum_ps * TOD_DLT_PS_NUM), TOD_DLT_PS_DEN);
 	ONU_DEBUG_WRN("dlt_ds_bits %lld", (long long)dlt);
 
-	/* oracle @0x66F50-@0x66F6C: subtract twice the PMA downstream delay, SIGN-EXTENDED
+	/*@ oracle @0x66F50-@0x66F6C: subtract twice the PMA downstream delay, SIGN-EXTENDED
 	   (`sra $2,$2,0x1f` @0x66F60) -- gtc_pma_dsdly_get legitimately returns -4. */
 	dlt -= 2 * (int64_t)gtc_pma_dsdly_get();
 	ONU_DEBUG_WRN("dlt_ds_bits2 %lld", (long long)dlt);
 
-	/* oracle @0x66F8C-@0x66FA0: + ((gtc+0x004 & 0x1f) - 32), i.e. always in [-32,-1] */
+	/*@ oracle @0x66F8C-@0x66FA0: + ((gtc+0x004 & 0x1f) - 32), i.e. always in [-32,-1] */
 	psdel = gtc_r32(downstr_gtc_dsdelstat) & GTC_DSDELSTAT_PSDEL_MASK;
 	dlt += (int32_t)psdel - 32;
 	ONU_DEBUG_WRN("dlt_ds_bits3 %lld", (long long)dlt);
 
-	/* oracle @0x66FCC-@0x66FE8: downstream bits -> ns, then @0x66FEC-@0x67018 the
+	/*@ oracle @0x66FCC-@0x66FE8: downstream bits -> ns, then @0x66FEC-@0x67018 the
 	   picosecond offset and the fixed bias, both folded in 32-BIT (`$18 = $3 + $18`
 	   @0x67018 uses only the LOW word of the quotient). */
 	dlt = onu_i64div(dlt * TOD_GTC_DS_DEL_SCALE, TOD_GTC_DS_DEL_DIV);
@@ -448,7 +448,7 @@ int tod_reload_update(const struct tod_sync_shadow *src, const uint32_t eqd_us_b
 	       - TOD_DLT_NS_BIAS;
 	ONU_DEBUG_WRN("dlt_ns %d (after adding offset)", dlt_ns);
 
-	/* oracle @0x67028-@0x67060. SIGNED division by 1e9 with the negative-remainder
+	/*@ oracle @0x67028-@0x67060. SIGNED division by 1e9 with the negative-remainder
 	   correction; `addu $19,$19,$2` @0x67058 sits in the DELAY SLOT of `bgez $7`, so the
 	   seconds carry is applied UNCONDITIONALLY and only the -1 fixup is conditional. */
 	nsec_val = (int32_t)s.tod_nano_seconds - dlt_ns;
@@ -461,40 +461,40 @@ int tod_reload_update(const struct tod_sync_shadow *src, const uint32_t eqd_us_b
 	}
 
 	if (sec_val < 0) {
-		/* oracle @0x67064 `bgez $19` -> @0x67078. ⚠ THE SECOND ARGUMENT IS NOT SET
+		/*@ oracle @0x67064 `bgez $19` -> @0x67078. ⚠ THE SECOND ARGUMENT IS NOT SET
 		   BY THIS BLOCK: $7 already holds the remainder, so the oracle passes it
 		   without a `move`. A reader counting explicit argument setups sees one
 		   argument for a two-%d format and concludes the print is malformed. */
 		ONU_DEBUG_WRN("Skip ToD reload, sec=%d, nsec=%d", sec_val, rem);
-		ret = 1;				/* oracle @0x67084 */
+		ret = 1;				/*@ oracle @0x67084 */
 	} else {
-		/* oracle @0x67068-@0x670EC: the same ns -> (hi, lo) split our 4.5.0
+		/*@ oracle @0x67068-@0x670EC: the same ns -> (hi, lo) split our 4.5.0
 		   tod_reload_get() does, constant for constant. */
 		nsec_h = (uint32_t)rem / TOD_RLDNS_HI_STEP;
 		nsec_l = onu_round_div(((uint32_t)rem % TOD_RLDNS_HI_STEP)
 						* TOD_RLDNS_LO_FREQ,
 				       TOD_RLDNS_LO_FREQ_SCALE);
 
-		tod_frm_enable(false);			/* oracle @0x670F4 */
-		tod_rldns_set((uint16_t)nsec_h, (uint16_t)nsec_l);	/* @0x6710C */
-		tod_rlds_set((uint32_t)sec_val);			/* @0x67120 */
-		tod_sfcc_set(s.multiframe_count);			/* @0x67130 */
+		tod_frm_enable(false);			/*@ oracle @0x670F4 */
+		tod_rldns_set((uint16_t)nsec_h, (uint16_t)nsec_l);	/*@ @0x6710C */
+		tod_rlds_set((uint32_t)sec_val);			/*@ @0x67120 */
+		tod_sfcc_set(s.multiframe_count);			/*@ @0x67130 */
 	}
 
-	/* oracle @0x67138: the shadow is refreshed on BOTH exits, skip-reload included. */
+	/*@ oracle @0x67138: the shadow is refreshed on BOTH exits, skip-reload included. */
 	if (src)
 		memmove(&tod_sync_state, src, sizeof(tod_sync_state));
 
-	onu_spin_lock_release(&tod_lock, ONU_LOCK_MODE_NONE, flags);	/* oracle @0x67160 */
+	onu_spin_lock_release(&tod_lock, ONU_LOCK_MODE_NONE, flags);	/*@ oracle @0x67160 */
 	return ret;
 }
 
-/* ===== #FAITHFUL-PORT: the four ToD conversion leaves =====
+/*@ ===== #FAITHFUL-PORT: the four ToD conversion leaves =====
    Oracle addresses and semantics from a4_specs/W106 §3/§4/§5 (full decodes) and §15 (the compact
    spec list), with W112 §4 confirming every call site and argument. Each is called exactly once,
    from the ToD/NMEA thread. */
 
-/** #FAITHFUL-PORT: oracle `tod_tai_get` @0x672ec, 52 B, 13 instructions.
+/*@* #FAITHFUL-PORT: oracle `tod_tai_get` @0x672ec, 52 B, 13 instructions.
     ⚠ IT STORES **AND** RETURNS. Both are used: the thread passes `&tai` and ignores the return,
     but `gpe_tod_get` uses the returned value, so dropping either half diverges one caller.
     ⚠ NO NULL CHECK — the oracle has none and adding one would change the fault behaviour.
@@ -510,7 +510,7 @@ uint32_t tod_tai_get(uint32_t *out)
 	return v;
 }
 
-/** #FAITHFUL-PORT: oracle `tod_tai2gps` @0x67320, 128 B, 32 instructions.
+/*@* #FAITHFUL-PORT: oracle `tod_tai2gps` @0x67320, 128 B, 32 instructions.
     GPS epoch conversion. ⚠ THE THRESHOLD AND THE SUBTRAHEND DIFFER BY ONE (315964782 vs
     315964781) and that is the oracle's own arithmetic — keep both literals. Unsigned compare.
     ⚠ ALL FOUR WORDS ARE ALWAYS STORED and `out[3]` is the LAST store on both paths, which is why
@@ -536,7 +536,7 @@ void tod_tai2gps(const uint32_t *tai, uint32_t out[4])
 	out[3] = rem;
 }
 
-/** #FAITHFUL-PORT: oracle `tod_tai2nmea` @0x673a0, 220 B, 55 instructions.
+/*@* #FAITHFUL-PORT: oracle `tod_tai2nmea` @0x673a0, 220 B, 55 instructions.
 
     ⚠ NO VALIDATION AND NO ERROR CODE (W106's own epilogue census: the single `jr $ra` returns
     snprintf's count). In particular **there is NO bounds check on `format`** — the oracle indexes
@@ -561,7 +561,7 @@ int tod_tai2nmea(const uint32_t *tai, struct onu_tod_nmea_ctx *ctx)
 
 	onu_time_to_tm(*tai - (uint32_t)(int32_t)ctx->time_offset, 0, &tm);
 
-	/* ⚠⚠ NO +1 ON THE MONTH AND NO +1900 ON THE YEAR. W106 describes the ORACLE's compact
+	/*@ ⚠⚠ NO +1 ON THE MONTH AND NO +1900 ON THE YEAR. W106 describes the ORACLE's compact
 	   struct as holding `mon = tm_mon+1` and `year = tm_year+1900`, which reads like a bias this
 	   caller must apply — it is not. OUR compiled onu_time_to_tm (drv_onu_linux.c) already
 	   applies both, matching the oracle's own `addiu $2,$2,0x76c` @0x4dd24, and task #68 records
@@ -578,7 +578,7 @@ int tod_tai2nmea(const uint32_t *tai, struct onu_tod_nmea_ctx *ctx)
 	return snprintf(&ctx->buf[len + 1], 39 - len, "%02X\r\n", csum);
 }
 
-/** #FAITHFUL-PORT: oracle `tod_asc_handle` @0x6747c, 24 B, no stack frame.
+/*@* #FAITHFUL-PORT: oracle `tod_asc_handle` @0x6747c, 24 B, no stack frame.
     The whole body is `if (fn) fn((char *)p + 4);`.
     ⚠ THE `+4` IS IN THE `jr $25` DELAY SLOT, so it applies ONLY when fn != NULL — and `p + 4` is
     `&ctx->buf[0]`, i.e. the sink never sees `format`/`time_offset`.
@@ -614,7 +614,7 @@ static unsigned long sec_per_year(unsigned long year)
 	return (is_leap(year) ? 366 : 365) * SEC_PER_DAY;
 }
 
-/* TOD-ISR-NO-ASC1: its only caller was the ASC1 debug block removed below, so it is
+/*@ TOD-ISR-NO-ASC1: its only caller was the ASC1 debug block removed below, so it is
    unreferenced today. KEPT, not deleted: it is the TAI->GPS epoch conversion the W115 body
    will need, and CLAUDE.md is explicit that deleting a function to silence
    -Wunused-function erases the evidence of an unported edge. __maybe_unused keeps it
@@ -638,7 +638,7 @@ static unsigned long __maybe_unused to_gps_sec(unsigned long tai_sec)
 
 void tod_isr_handle(void)
 {
-	/* #FAITHFUL-PORT: WAKE THE ToD THREAD FIRST. The oracle's ToD interrupt handler
+	/*@ #FAITHFUL-PORT: WAKE THE ToD THREAD FIRST. The oracle's ToD interrupt handler
 	   (anon@0x4a860, decoded in a4_specs/W115) opens with
 	   `IFXOS_EventWakeUp(ctrl + 0x12F54)` @0x4a884 — before it touches anything else — and the
 	   thread body waits on exactly that object (W112 §3.3). Without this the thread only ever

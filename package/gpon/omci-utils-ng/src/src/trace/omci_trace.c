@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_trace.c — the OMCI recording's reader (TASKS #486 P1, DESIGN_COMPAT_ASSISTANT.md §2.3; TASKS #632 N2.6).
+/*@ omci_trace.c — the OMCI recording's reader (TASKS #486 P1, DESIGN_COMPAT_ASSISTANT.md §2.3; TASKS #632 N2.6).
  *
  *   omci_trace [--json | --assist | --pcap FILE | --raw] [--mask | --no-mask] [--since SEQ] [--last N] [--follow] [--file PATH]
  *
@@ -72,7 +72,7 @@ static char obuf[65536];      /* (a format-3 record of a 2 KB message renders to
 	"                (every distinct OLT request omcid refused or did not answer, with its answer)\n" \
 	"  exit 0 ok, 2 a usage error or no recording to read, 3 the output could not be written\n"
 
-/* W855: --help on stdout (rc 0); a usage error names what was wrong and exits 2 (it reprinted the usage, rc 1) */
+/*@ W855: --help on stdout (rc 0); a usage error names what was wrong and exits 2 (it reprinted the usage, rc 1) */
 static int usage(void)
 {
 	io_write_str(2, USAGE_TEXT);
@@ -85,7 +85,7 @@ static int usage_bad(const char *what, const char *arg)
 	return usage();
 }
 
-/* W855: every failed write says so (r659: `--pcap /proc/version` exited 3 with no message) — once */
+/* every failed write says so (r659: `--pcap /proc/version` exited 3 with no message) — once */ /*@ W855 */
 static const char *g_out_name = "the output";
 static bool g_follow, g_gone;   /* --follow; its output's reader has gone (EPIPE): the end, rc 0, said nowhere */
 static int out_failed(void)
@@ -294,7 +294,7 @@ int main(int argc, char **argv, char **envp)
 	if (mask && no_mask) return usage_bad("give --mask or --no-mask, not both", NULL);
 	if (hex && (json || raw || assist || pcap)) return usage_bad("--hex is for the text output (--json and --raw carry the bytes)", NULL);
 	if (g_follow && (json || assist)) return usage_bad("--follow is for the text, --raw and --pcap outputs (a JSON document ends)", NULL);
-	(void)no_mask;                                       /* D38 (W815): a pcap is no longer masked by default */
+	(void)no_mask;                                       /* a pcap is no longer masked by default */ /*@ D38 (W815) */
 
 	if ((r = ring_open(path, &g, &src, &inf, false))) return r;
 	trc_select(&src, since_set, since, last);
@@ -360,7 +360,7 @@ int main(int argc, char **argv, char **envp)
 		sb_printf(&sb, "{\"version\":2,\"tool\":\"%s\",\"ring\":{\"written\":%u,\"slots\":%u,\"created_s\":%u,"
 			     "\"enabled\":%s", TRC_VERSION, inf.head, inf.slots, inf.created_s, inf.enabled ? "true" : "false");
 		sb_printf(&sb, ",\"bytes\":%u", inf.bytes);    /* (slots = the records the log holds) */
-		if (inf.kind) {                /* TASKS #737: a kept log (omci_keep.h) */
+		if (inf.kind) {                /* a kept log (omci_keep.h) */ /*@ TASKS #737 */
 			const char *k = olog_kind_name(inf.kind), *e = olog_end_name(inf.state);
 			sb_puts(&sb, ",\"kept\":{\"kind\":");
 			if (k) omng_json_str(&sb, k);

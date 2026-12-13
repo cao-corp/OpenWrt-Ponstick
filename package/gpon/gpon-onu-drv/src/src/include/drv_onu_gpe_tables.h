@@ -575,7 +575,7 @@ struct gpe_us_gem_port_table {
 	uint32_t ext_vlan_index:7;
 	/** Egress queue index, values 0 to GPON_MAX_QUEUE are valid. */
 	uint32_t egress_queue_index:8;
-	/* 🔴 #FAITHFUL-999zzzzhb — THIS ENTRY IS TWO WORDS IN 7.5.1 (cop_tbl_cfg id 33 declares 64 bits; the oracle's
+	/*@ 🔴 #FAITHFUL-999zzzzhb — THIS ENTRY IS TWO WORDS IN 7.5.1 (cop_tbl_cfg id 33 declares 64 bits; the oracle's
 	   formatter anon@0x2d3b8 loads both, `lwl $3,0x0($7)' @0x2d48c and `lwl $2,0x4($7)' @0x2d490).
 	   #FAITHFUL-PORT(473 usgem valid word) — 999zzzzzzzzz83, W559 §9. WHICH bit 31 is which, from the same formatter:
 	     2d4a0  bgez $2,0x2d5b4      $2 = WORD 1 — the row guard      ⇒ word 1 bit 31 = valid
@@ -587,7 +587,7 @@ struct gpe_us_gem_port_table {
 	   Programming is unaffected: 7.5.1's only driver-side writer of table 0x21, gpe_ani_exception_cfg_set
 	   (@0x35058-0x35088), read-modify-writes word 0 bits 30:28 and sets neither bit 31; ours has no other writer.
 	   Word 0's remaining fields are exact (`ext 0x1c,3' exception_profile … `ext 0x8,7' ext_vlan_index). */
-	/** Entry validity (7.5.1: WORD 1 bit 31, the formatter's row guard @0x2d4a0).
+	/*@* Entry validity (7.5.1: WORD 1 bit 31, the formatter's row guard @0x2d4a0).
 	    - 0: This table entry is void.
 	    - 1: This table entry is valid.
 	*/
@@ -854,7 +854,7 @@ struct gpe_bridge_port_table {
 	/** Start pointer into the ONU_GPE_MAC_FILTER_TABLE. */
 	uint32_t sa_filter_pointer:8;
 	/** Unused data field, set to 0. */
-	/* 🔴🔴 #FAITHFUL-999zzzzha — THIS WORD'S LAYOUT WAS WRONG AND THE STRUCT *IS* THE
+	/*@ 🔴🔴 #FAITHFUL-999zzzzha — THIS WORD'S LAYOUT WAS WRONG AND THE STRUCT *IS* THE
 	   WIRE FORMAT (every user does memcpy on the raw table words; there is no packer).
 	   Derived from 7.5.1's own proc decoder, which reads the entry BYTE BY BYTE:
 	     2ea08  ext  $19,$5,0x4,0x3    byte 0x1c bits 6:4  -> egress_color_marking 30:28
@@ -931,7 +931,7 @@ struct gpe_bridge_port_table {
 	    - 1: Enabled
 	*/
 	uint32_t port_lock_enable:1;
-	/** #FAITHFUL-999zzzzha Unknown IPv6 Multicast Flooding Disable, bit 10.
+	/*@* #FAITHFUL-999zzzzha Unknown IPv6 Multicast Flooding Disable, bit 10.
 	    Absent from our struct until 2026-09-06; see the block comment above
 	    `unused3' for the layout evidence.
 	    - 0: Disabled
@@ -951,7 +951,7 @@ struct gpe_bridge_port_table {
 	    - 1: Enabled
 	*/
 	uint32_t local_switching_enable:1;
-	/** #FAITHFUL-999zzzzha Drop untagged frames on egress, bit 7.
+	/*@* #FAITHFUL-999zzzzha Drop untagged frames on egress, bit 7.
 	    Absent from our struct until 2026-09-06.
 	    - 0: Disabled
 	    - 1: Enabled
@@ -987,7 +987,7 @@ struct gpe_bridge_port_table {
 	    - 1: Flooding disabled
 	*/
 	uint32_t uuc_flood_disable:1;
-	/** #FAITHFUL-999zzzzha Drop untagged frames on ingress, bit 2.
+	/*@* #FAITHFUL-999zzzzha Drop untagged frames on ingress, bit 2.
 	    Absent from our struct until 2026-09-06.
 	    - 0: Disabled
 	    - 1: Enabled
@@ -1014,7 +1014,7 @@ struct gpe_bridge_port_table {
 	    - 1: Enabled
 	*/
 	uint32_t tagging_filter_ingress_enable:1;
-	/** #FAITHFUL-999zzzzha Drop untagged frames on ingress, bit 2.
+	/*@* #FAITHFUL-999zzzzha Drop untagged frames on ingress, bit 2.
 	    Absent from our struct until 2026-09-06.
 	    - 0: Disabled
 	    - 1: Enabled
@@ -1050,7 +1050,7 @@ struct gpe_bridge_port_table {
 	    - 1: Enabled
 	*/
 	uint32_t tagging_filter_egress_enable:1;
-	/** #FAITHFUL-999zzzzha Drop untagged frames on egress, bit 7.
+	/*@* #FAITHFUL-999zzzzha Drop untagged frames on egress, bit 7.
 	    Absent from our struct until 2026-09-06.
 	    - 0: Disabled
 	    - 1: Enabled
@@ -1069,7 +1069,7 @@ struct gpe_bridge_port_table {
 	    - 1: Enabled
 	*/
 	uint32_t meter_egress_enable:1;
-	/** #FAITHFUL-999zzzzha Unknown IPv6 Multicast Flooding Disable, bit 10.
+	/*@* #FAITHFUL-999zzzzha Unknown IPv6 Multicast Flooding Disable, bit 10.
 	    Absent from our struct until 2026-09-06; see the block comment above
 	    `unused3' for the layout evidence.
 	    - 0: Disabled
@@ -3348,7 +3348,7 @@ struct gpe_ds_mc_ipv6_source_filter_table {
 #endif
 } __PACKED__;
 
-/** ONU_GPE_DS_MC_IP_SOURCE_FILTER_TABLE structure definition (COP table id 34).
+/*@* ONU_GPE_DS_MC_IP_SOURCE_FILTER_TABLE structure definition (COP table id 34).
    7.5.1 MERGED the two 4.5.0 tables above into ONE 128-bit entry that serves both
    IGMPv3 and MLDv2; `cop_tbl_cfg[34]` in drv_onu_tse_config.c is
    {ONU_GPE_COP_LIST, base 512, 512 rows, entry_width 128, key_len 64}.  The
@@ -5261,7 +5261,7 @@ struct gpe_table {
 	uint32_t instance;
 	/** Table index */
 	uint32_t index;
-	/** 7.5.1 ABI addition (absent in 4.5.0), offset 0xC. RE-identified (oracle
+	/*@* 7.5.1 ABI addition (absent in 4.5.0), offset 0xC. RE-identified (oracle
 	    cop_add@0x4ff24 branches bnez on this word and OR's bit 11 =
 	    LINKC1_NIL_OFFSET into the COP LINKC1 command word when nonzero) as the
 	    COP "nil" flag, promoted from a side-channel function argument into the
@@ -5294,7 +5294,7 @@ struct gpe_table_entry {
 	uint32_t instance;
 	/** Table index */
 	uint32_t index;
-	/** 7.5.1 ABI addition (absent in 4.5.0), offset 0xC. RE-identified (oracle
+	/*@* 7.5.1 ABI addition (absent in 4.5.0), offset 0xC. RE-identified (oracle
 	    cop_add@0x4ff24 branches bnez on this word and OR's bit 11 =
 	    LINKC1_NIL_OFFSET into the COP LINKC1 command word when nonzero) as the
 	    COP "nil" flag, promoted from a side-channel function argument into the
@@ -5311,7 +5311,7 @@ struct gpe_table_entry {
 	uint32_t result;
 } __PACKED__;
 
-/* 7.5.1 ABI regression guards (see GPE_TABLE_ENTRY_ABI_DRAFT.md §2/§5.4):
+/*@ 7.5.1 ABI regression guards (see GPE_TABLE_ENTRY_ABI_DRAFT.md §2/§5.4):
    the +4B `nil` field at offset 0xC widens these to the oracle's declared
    ioctl sizes. If either fails, the union gpe_table_data size drifted. */
 _Static_assert(sizeof(struct gpe_table) == 48,
@@ -5319,8 +5319,8 @@ _Static_assert(sizeof(struct gpe_table) == 48,
 _Static_assert(sizeof(struct gpe_table_entry) == 84,
 	"struct gpe_table_entry must be 84 bytes to match the 7.5.1 ioctl ABI");
 
-/* #FAITHFUL-999zzzx1 (W133 §4.1) */
-/** Raw COP table access payload — the CLI verb `gpetrd` / `gpe_table_raw_do`.
+/*@ #FAITHFUL-999zzzx1 (W133 §4.1) */
+/*@* Raw COP table access payload — the CLI verb `gpetrd` / `gpe_table_raw_do`.
     ORACLE layout, lifted from 7.5.1's OWN usage[] text at .rodata+0x10988 (W118 §5.3,
     abi_string grade) and independently confirmed twice: the sscanf destinations are
     sp+0x6c/+0x70/+0x74/+0x78 = +0x00/+0x04/+0x08/+0x0c from `in`, and the required

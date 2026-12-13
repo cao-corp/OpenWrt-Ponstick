@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_tv.c — the TV / multicast overview (omcid_tv.h; W1150, design W1149 §1). PURE tier: the document, its tick and its
+/*@ omcid_tv.c — the TV / multicast overview (omcid_tv.h; W1150, design W1149 §1). PURE tier: the document, its tick and its
  * counter reads (through ctx->dev_issue like every omci_api call). It READS: the Service Map (omcid_svc.h / omcid_place.h:
  * which services are multicast, their GEM ports, VLAN steps, delivery), the MIB and the multicast handlers' tables
  * (omcid_mcast.h: ME 281 / 309 / 65531 / 310), the multicast core (omcid_mcc.h: the joined groups, its frame counts) and two
@@ -198,7 +198,7 @@ static void profile_json(const struct omcid_rb_ops *rb, const struct omcid_pl_sv
 		rb->u32(rb->u, "ctrl", dc);
 		code_json(rb, "action", DS_ACT, 8, dc);
 		/* what omcid realises (omcid_place.c G1b: 5-7 take the profile's TCI as 2-4; a ZTE ME 65282 sets the tags itself;
-		 * TASKS #740: the owner's TV choice in force on this subscriber — `choice` says the rest) */
+		 * the owner's TV choice in force on this subscriber — `choice` says the rest) */ /*@ TASKS #740 */
 		const struct omcid_pl_map *m = omcid_place_map();
 		if (m->tv_placed && g->has_sub && g->sub == m->tv_sub)
 			rb->str(rb->u, "realised", DS_ACT[m->tv_ds_ctrl & 7u]);
@@ -551,7 +551,7 @@ static void ctr_read(struct omci_ctx *ctx, u32 now_ms)
 }
 
 /* ------------------------------------------------------------------------------------ the router's joins == */
-/* TASKS #750 (Laz and sudo, r678): the core holds EVERY group the router reports — stock2's rule (omcid_mcc.c: no address
+/*@ TASKS #750 (Laz and sudo, r678): the core holds EVERY group the router reports — stock2's rule (omcid_mcc.c: no address
  * class is tested anywhere in its MCC; RFC 4541 §3: MLD is mandated for scope 2 and up, so a snooping switch tracks ff02::2
  * too). What it holds is not what the router WATCHES: ff02::2 / ff02::16 / ff02::1:ffXX:XXXX (the router's own IPv6), ff05::2
  * and 239.255.255.250 (SSDP) were listed as "channels" and raised a false TV warning. A held group is a TV CHANNEL unless:
@@ -711,7 +711,7 @@ static void igmp_json(const struct omcid_rb_ops *rb)
 	rb->u32(rb->u, "rate_dropped", st->rate_dropped);
 	rb->u32(rb->u, "refused", st->refused);
 	rb->u32(rb->u, "malformed", st->malformed);
-	/* TASKS #750: what the malformed frames were (omcid_mcc.h enum omci_mcc_bad), and the module's own frames apart */
+	/* what the malformed frames were (omcid_mcc.h enum omci_mcc_bad), and the module's own frames apart */ /*@ TASKS #750 */
 	{
 		static const char *const WHY[OMCI_MCC_BAD_N] = { "exception", "tagging", "checksum", "not_igmp", "short", "type",
 								 "direction" };
@@ -726,7 +726,7 @@ static void igmp_json(const struct omcid_rb_ops *rb)
 		rb->null(rb->u, "malformed_type");
 	rb->u32(rb->u, "own", st->own);
 	rb->u32(rb->u, "failed", st->failed);
-	/* TASKS #759: where the failed frames stopped (omcid_mcc.h enum omci_mcc_step), and the joins outside ME 281's table */
+	/* where the failed frames stopped (omcid_mcc.h enum omci_mcc_step), and the joins outside ME 281's table */ /*@ TASKS #759 */
 	{
 		static const char *const STEP[OMCI_MCC_STEP_N] = { "subscriber", "list", "bridge", "table", "memory", "forward",
 								   "query" };
@@ -736,7 +736,7 @@ static void igmp_json(const struct omcid_rb_ops *rb)
 		rb->table_close(rb->u);
 	}
 	rb->u32(rb->u, "outside_table", st->outside_table);
-	/* TASKS #841: the VLANs the queries come on (vid "untagged" = untagged or priority-tagged), and the last failed frame */
+	/* the VLANs the queries come on (vid "untagged" = untagged or priority-tagged), and the last failed frame */ /*@ TASKS #841 */
 	rb->array_open(rb->u, "query_vids");
 	for (u8 k = 0; k < st->nqvid; k++) {
 		rb->table_open(rb->u, NULL);
@@ -785,9 +785,9 @@ static void igmp_json(const struct omcid_rb_ops *rb)
 	rb->table_close(rb->u);
 }
 
-/* TASKS #740 (W1160): the owner's TV delivery (gpon.onu.mc_vlan; null while it is not set) — the setting, whether it is in force
+/* the owner's TV delivery (gpon.onu.mc_vlan; null while it is not set) — the setting, whether it is in force
  * (the Service Map's local.tv: the same state), and in force the controls the module realises on the router's port in place
- * of the profile's (up: the joins, OMCID_MC_US_STRIP = strip_tag, ours; down: the TV frames) */
+ * of the profile's (up: the joins, OMCID_MC_US_STRIP = strip_tag, ours; down: the TV frames) */ /*@ TASKS #740 (W1160) */
 static void choice_json(const struct omcid_rb_ops *rb, const struct omcid_pl_map *m)
 {
 	if (!m->compiled || !m->intent.has_mc) {
@@ -797,7 +797,7 @@ static void choice_json(const struct omcid_rb_ops *rb, const struct omcid_pl_map
 	rb->table_open(rb->u, "choice");
 	rb->str(rb->u, "source", "owner");
 	if (m->intent.mc_off)
-		rb->str(rb->u, "router_vid", "none");   /* W1437: not delivered — no tag control changed: up / down null */
+		rb->str(rb->u, "router_vid", "none");   /* not delivered — no tag control changed: up / down null */ /*@ W1437 */
 	else if (m->intent.mc_untag)
 		rb->str(rb->u, "router_vid", "untagged");
 	else
@@ -826,7 +826,7 @@ static void choice_json(const struct omcid_rb_ops *rb, const struct omcid_pl_map
 	rb->table_close(rb->u);
 }
 
-/* TASKS #740 follow-up (W1160): the DRY evaluation of the TV choice at the router's port — ALWAYS present (null before the first
+/*@ TASKS #740 follow-up (W1160): the DRY evaluation of the TV choice at the router's port — ALWAYS present (null before the first
  * compile): whether a choice could be put in force (`ok`; else `reason`, local.tv's codes, and `why`), and `now`, what the router
  * gets as the OLT set it (the checks' own R: {untagged, vid}; null when not known). The same checks a choice meets (place_tv) */
 static void choosable_json(const struct omcid_rb_ops *rb, const struct omcid_pl_map *m)
@@ -837,7 +837,7 @@ static void choosable_json(const struct omcid_rb_ops *rb, const struct omcid_pl_
 	}
 	rb->table_open(rb->u, "choosable");
 	rb->boolean(rb->u, "ok", m->tv_can_ok);
-	rb->boolean(rb->u, "off", m->tv_can_off);   /* W1437: "do not deliver" could be put in force (the tag checks do not apply) */
+	rb->boolean(rb->u, "off", m->tv_can_off);   /* "do not deliver" could be put in force (the tag checks do not apply) */ /*@ W1437 */
 	if (!m->tv_can_ok && m->tv_can.reason)
 		rb->str(rb->u, "reason", m->tv_can.reason);
 	else

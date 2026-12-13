@@ -238,7 +238,7 @@ struct sce_lan_counter {
 	uint64_t rx_uc_frames;
 	/** Discarded non-PPPoE frames/packets */
 	uint64_t rx_non_pppoe_frames;
-	/** Transmitted (egress UNI) multicast frames/packets.
+	/*@* Transmitted (egress UNI) multicast frames/packets.
 	    ⚠ 7.5.1-ONLY. These three egress counters sit between the SCE ingress
 	    block and the OCTRLL block on the wire (positions 19-21 of 46) — see
 	    the oracle's own `lan_counter_get` / `lan_total_counter_get` CLI help.
@@ -328,7 +328,7 @@ struct mac_counter {
 	uint64_t algn_err;
 	/** Received fragment counter */
 	uint64_t rx_frag;
-	/* ⚠ 4.5.0's `rx_buff_overflow_events` was HERE and is NOT on the 7.5.1
+	/*@ ⚠ 4.5.0's `rx_buff_overflow_events` was HERE and is NOT on the 7.5.1
 	   wire at all (the oracle's lan_counter_get help lists no such field), and
 	   `tx_drop_events` was between tx_jabber_frames and tx_buff_overflow_events
 	   — on the wire it is the LAST field of all 46 and it is not a MAC counter:
@@ -367,7 +367,7 @@ struct mac_counter {
    There are three hardware modules involved in performance counting. Each of
    these modules delivers a set of data in a separate data structure.
 */
-/* ⚠ 7.5.1 WIRE LAYOUT — exactly 368 bytes = 46 u64, pinned by a compile-time
+/*@ ⚠ 7.5.1 WIRE LAYOUT — exactly 368 bytes = 46 u64, pinned by a compile-time
    assert in drv_onu_gpe.c. Field names and ORDER come from the oracle's own
    `lan_counter_get` and `lan_total_counter_get` CLI help text (both list the
    same 46 counters in the same order), and the four block boundaries are
@@ -454,7 +454,7 @@ enum lan_phy_status {
 	LAN_PHY_STATUS_1000_UP = 4,
 	/** No PHY connected */
 	LAN_PHY_STATUS_NONE = 5,
-	/** 2500BASE-X link up. #FAITHFUL task #66 (A3): the 7.5.1 oracle's
+	/*@* 2500BASE-X link up. #FAITHFUL task #66 (A3): the 7.5.1 oracle's
 	    lan_port_status_get@0x450a0 maps rate LAN_MODE_SPEED_2500 (=5) to link_status
 	    literal **5** — `beq $2,$3(=5), 0x45234` @0x4520c, then `addiu $2,$zero,5` @0x45234.
 	    That is the SAME wire value 4.5.0 names LAN_PHY_STATUS_NONE, so this is an ALIAS, not
@@ -557,7 +557,7 @@ enum mdio_mode {
 
 /** MDIO speed modes
 */
-/* #FAITHFUL-PORT (#178, patch 999zv) — 7.5.1 RENUMBERED THIS ENUM AND WE WERE STILL ON 4.5.0's.
+/*@ #FAITHFUL-PORT (#178, patch 999zv) — 7.5.1 RENUMBERED THIS ENUM AND WE WERE STILL ON 4.5.0's.
    ORACLE, from its own usage[] help text (the authoritative enum listing, quoted verbatim):
        MDIO_MODE_SPEED_UNDEFINED = -1
        MDIO_MODE_SPEED_DEFAULT   =  0      <- 7.5.1-only

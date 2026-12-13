@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* json.c — THE JSON reader of omci-utils-ng's C programs (lib/json/json.h): a value is a span of the document's text, read IN
+/*@ json.c — THE JSON reader of omci-utils-ng's C programs (lib/json/json.h): a value is a span of the document's text, read IN
  * PLACE. No tree: a lookup walks the text (a call reads a few values). A malformed document reads as "absent" (every lookup
  * false), never as a value; jv_strict decides whether a text is ONE JSON value by RFC 8259 before anything trusts it.
  * Moved here from src/agent/ag_json.c (W1091): the agent applet and OUR omcid (the persona library, omcid_library.c) read
@@ -174,7 +174,7 @@ static int hexv(char c)
 	return -1;
 }
 
-/* ONE READING OF AN ESCAPED CHARACTER (W1334 part M7 (a0)): an escape \uXXXX is a CHARACTER — its UTF-8 bytes, whatever the
+/*@ ONE READING OF AN ESCAPED CHARACTER (W1334 part M7 (a0)): an escape \uXXXX is a CHARACTER — its UTF-8 bytes, whatever the
  * code point (RFC 8259 §7). Until then jv_str read \u0080-\u00ff as ONE byte while every writer of ours escapes a character's code
  * point (omng_status.c omng_json_strn: é = C3 A9 -> \u00e9), so a character U+0080-U+00FF did not survive one write and read */
 u32 jv_esc_utf8(const char *p, const char *end, char b[4], u32 *used)
@@ -260,7 +260,7 @@ bool jv_str(struct jv v, char *out, u32 cap)
 	return true;
 }
 
-/* BYTES CARRIED AS CHARACTERS — the inverse of a writer that puts each byte of a byte field into a JSON string as the character of
+/*@ BYTES CARRIED AS CHARACTERS — the inverse of a writer that puts each byte of a byte field into a JSON string as the character of
  * the same number, U+0000-U+00FF (JSON has no byte type: the member's schema says it is bytes). The one such writer today:
  * src/sfp_i2c/sfp_daemon.c json_esc (the EEPROM's A0h fields in sfp_i2c.json). A byte may be spelt as the character itself (its
  * UTF-8, two bytes for 0x80-0xff) or as its escape: either is that ONE byte (W1334 part M7 (a0)) */
@@ -302,7 +302,7 @@ long jv_bytes(struct jv v, u8 *out, u32 cap)
 
 bool jv_s64(struct jv v, s64 *x)
 {
-	/* W1433 AU4 (APP-07): the exact s64 range (until AU4 a bound 16 times too small refused values from about 5.8e17) and the
+	/*@ W1433 AU4 (APP-07): the exact s64 range (until AU4 a bound 16 times too small refused values from about 5.8e17) and the
 	 * WHOLE token: after the integer only a JSON fraction / exponent (cut, as before), never other text ("12abc") */
 	u64 r = 0;
 	u32 i = 0;
@@ -360,7 +360,7 @@ void jv_put(strbuf *sb, struct jv v)
 	else sb_puts(sb, "null");
 }
 
-/* ---- jv_strict: ONE JSON text by RFC 8259, nothing lax (W1067: inspect's stdout_json is the program's text copied INTO the
+/*@ ---- jv_strict: ONE JSON text by RFC 8259, nothing lax (W1067: inspect's stdout_json is the program's text copied INTO the
  * reply, so whatever this accepts must parse in every reader of the reply — rpcd's json(), json-c with its depth 32, included).
  * Strings: valid UTF-8 (no overlong form, no surrogate, <= U+10FFFF), no raw control byte, only the escapes JSON names, a \u
  * surrogate only as a high + low pair; numbers by the grammar; literals true / false / null; nesting <= maxdepth. */

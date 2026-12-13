@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fh_core.c — the PURE half of `omng flash_health` (fh.h): parse the door's texts, /proc/mtd and the mounts table, plan and
+/*@ fh_core.c — the PURE half of `omng flash_health` (fh.h): parse the door's texts, /proc/mtd and the mounts table, plan and
  * account a scan of the eccsr file, decide the exit code, render. TASKS #607 item 2. */
 #include "fh.h"
 #include "omng_status.h"
@@ -127,9 +127,9 @@ int fh_parse_status(const char *text, struct fh_status *s)
 			if (!reg_value(v, le, &s->sr3)) bad = true;
 		} else if (kv_is(k, kn, "cr1")) {
 			if (!reg_value(v, le, &s->cr1)) bad = true;
-		} else if (kv_is(k, kn, "scur")) {            /* W1129: the Macronix security register */
+		} else if (kv_is(k, kn, "scur")) {            /* the Macronix security register */ /*@ W1129 */
 			if (!reg_value(v, le, &s->scur)) bad = true;
-		} else if (kv_is(k, kn, "sfdp")) {            /* W1129: "present" / "absent" */
+		} else if (kv_is(k, kn, "sfdp")) {            /* "present" / "absent" */ /*@ W1129 */
 			if (le - v == 7 && !strncmp(v, "present", 7)) s->sfdp = 1;
 			else if (le - v == 6 && !strncmp(v, "absent", 6)) s->sfdp = 0;
 			else bad = true;
@@ -220,7 +220,7 @@ bool fh_debugfs_mounted(const char *mounts)
 	return false;
 }
 
-/* --------------------------------------------------------------------------------------------- the sfdp file (W1129) */
+/* --------------------------------------------------------------------------------------------- the sfdp file */ /*@ W1129 */
 static u32 le32_at(const u8 *b)
 {
 	return (u32)b[0] | (u32)b[1] << 8 | (u32)b[2] << 16 | (u32)b[3] << 24;
@@ -343,7 +343,7 @@ void fh_sfdp_for_part(struct fh_sfdp *s, const char *jedec)
 	if (!fh_jedec_mx(jedec)) s->match = NULL;
 }
 
-/* the parts whose door `sr2` is Read Status Register-2 35h, JESD216's status register 2 (kernel patch 918's entries that read
+/*@ the parts whose door `sr2` is Read Status Register-2 35h, JESD216's status register 2 (kernel patch 918's entries that read
  * FH_W_RDSR2): the W25Q128 (W25Q128FV §8.2.4) and the GD25Q64 (GD25Q64C §7.4; its QE is S9 = SR2 bit 1, §6). On the S25FL128S
  * the door's sr2 is 07h, its own SR2, and its 35h is printed as cr1. */
 static bool door_sr2_is_35h(const char *jedec)
@@ -658,7 +658,7 @@ static void key_i(strbuf *sb, const char *k, s32 v)             /* -1 -> null */
 	else sb_putu(sb, (u32)v);
 }
 
-/* W1129: the sfdp object (STATUS_SCHEMA §23) */
+/* the sfdp object */ /*@ W1129; STATUS_SCHEMA §23 */
 static void render_sfdp(strbuf *sb, const struct fh_run *r)
 {
 	static const char HX[] = "0123456789abcdef";

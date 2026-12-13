@@ -574,7 +574,7 @@ struct onu_reg_gtc
 #define GTC_DSTEST_1_SF_ACC_EN 0x00000001
 
 /* Fields of "GTC Downstream Test Register 1" */
-/** PORT-ID RAM Ready. NOT a level (W1436 part PK5, measured on the bench spare 2026-11-30): an EVENT — set when the read an
+/*@* PORT-ID RAM Ready. NOT a level (W1436 part PK5, measured on the bench spare 2026-11-30): an EVENT — set when the read an
     RXPID_ADDR write without the write strobe asked for has completed (RD then holds the row), CLEARED BY READING THIS
     REGISTER (reading RD does not clear it; the strobe does not set it); one flag, not a count. A poll is right only
     directly after the caller's own address write, and consumes the flag. */

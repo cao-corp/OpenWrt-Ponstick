@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag_wait.c — `omng agent wait --until COND[,COND…] [--timeout S] [--json]` (TASKS #739 item 3, W1162): returns as soon as every
+/*@ ag_wait.c — `omng agent wait --until COND[,COND…] [--timeout S] [--json]` (TASKS #739 item 3, W1162): returns as soon as every
  * condition holds, or at the timeout (rc 9, code timeout) with the last reading.
  *
  *   O5            the PLOAM state is O5 — the reading `state` gives (pon.ploam: the monitor's 1-s tick, else omci_ngd's timeline)

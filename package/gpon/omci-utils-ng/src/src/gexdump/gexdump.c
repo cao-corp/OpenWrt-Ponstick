@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gexdump.c — OUR musl re-derivation of the vendor `gexdump` (opt/lantiq/bin/gexdump), the GPON Exception Dump
+/*@ gexdump.c — OUR musl re-derivation of the vendor `gexdump` (opt/lantiq/bin/gexdump), the GPON Exception Dump
  * Tool (TASKS #589 complete 2026-10-13; W761 §4 decode, W790 §2 hazard analysis; DEVIATIONS §G "Three vendor CLIs replaced
  * by omng applets"). The ONE vendor CLI that WRITES driver state the live RX path and omcid depend on: while it captures it
  * re-routes the GPE exception profile / queues to the `dbg` interface, and it must restore them. No caller in the image; a
@@ -80,13 +80,13 @@ static int o_timestamp, o_verbose, o_help, o_version;
 static u32 o_timeout, o_count;
 static const char *o_file;
 
-/* ---- restore state (D1) ---- */
-#define GX_DBG_QUEUE 176                  /* DATA: the exception_queue gexdump writes (vendor `li v0,176` @0x401744) */
+/* ---- restore state ---- */ /*@ D1 */
+#define GX_DBG_QUEUE 176                  /*@ DATA: the exception_queue gexdump writes (vendor `li v0,176` @0x401744) */
 
 static int g_applied, g_restored;
 static u32 g_profile;                     /* the resolved exception-profile index used for APPLY */
-static u32 g_save_prof[3];                /* saved profile GET struct {echo, ingress, egress} (vendor @0x4135a4) */
-static u32 g_save_q[32][5];               /* saved per-exception queue GET struct (vendor @0x413324) */
+static u32 g_save_prof[3];                /*@ saved profile GET struct {echo, ingress, egress} (vendor @0x4135a4) */
+static u32 g_save_q[32][5];               /*@ saved per-exception queue GET struct (vendor @0x413324) */
 static u32 g_save_q_bits;                 /* which bits were saved (so restore writes the same set) */
 static volatile int g_stop;
 
@@ -123,9 +123,9 @@ void gx_localtime(long t, int tm[9]);
  * gexdump_sim.o which DEFINES the same gx_* symbols with fakes — a cross-object reference, so the fakes bind
  * (a same-object direct call cannot be intercepted by -Wl,--wrap). */
 #ifndef GX_TEST_SEAMS
-/* musl's struct ifreq (W833): the flags are a SHORT at +16 — the port's own copy read an int there, whose low half is the
+/* musl's struct ifreq: the flags are a SHORT at +16 — the port's own copy read an int there, whose low half is the
  * NEXT two bytes on big-endian, so the dbg interface's flags read 0 and the promiscuous set wrote 0 (down); the vendor
- * reads the short (its fake, gexdump_shim.c, answers bytes 16-17) */
+ * reads the short (its fake, gexdump_shim.c, answers bytes 16-17) */ /*@ W833 */
 int gx_socket_open(void) { return socket(AF_PACKET, SOCK_RAW | SOCK_CLOEXEC, ETH_P_ALL_BE); }
 
 int gx_if_flags(int sfd, const char *ifname, int *flags)
@@ -222,8 +222,8 @@ static void outf(const char *fmt, ...)
 }
 #define errf(...) dprintf(2, __VA_ARGS__)
 
-/* ---- -v / -h ----
- * -v, and -h's first line: which build of omci-utils-ng this is (src/common/omng_build.h). The vendor printed "@(#)GPON
+/* ---- -v / -h ---- */
+/*@ -v, and -h's first line: which build of omci-utils-ng this is (src/common/omng_build.h). The vendor printed "@(#)GPON
  * Exception Dump Tool, version 7.5.1.0 (c) Copyright 2017, Intel Corporation - Testpatch GPONSW-3406 v H05" for -v and
  * "%s V7.5.1.0 (compiled on Mar 21 2022 15:23:21)" above its usage — true of its binary only (DEVIATIONS §G "gexdump
  * command line"). */
@@ -272,7 +272,7 @@ static void gx_usage_fd(int ufd, const char *a0)
 
 static void gx_usage(const char *a0) { gx_usage_fd(1, a0); }
 
-/* W855: a numeric option's value must BE a number (until W855 `-m zz` parsed as 0 and the capture ran anyway, rewriting
+/*@ W855: a numeric option's value must BE a number (until W855 `-m zz` parsed as 0 and the capture ran anyway, rewriting
  * the exception config for a mask of nothing). The first bad value is kept for the message. */
 static const char *g_badnum_opt, *g_badnum_val;
 static u32 gx_num(const char *opt, const char *s)
@@ -285,9 +285,9 @@ static u32 gx_num(const char *opt, const char *s)
 	return v;
 }
 
-/* W855: the dbg interface is put back as it was found — its flags read before this run touched them (promiscuous off, and
+/* the dbg interface is put back as it was found — its flags read before this run touched them (promiscuous off, and
  * DOWN again when this run brought it up: the vendor left it UP, as `gexdump -m zz` did on r659). Every exit after the
- * first read calls it, the SIGINT/SIGTERM handler's too (one ioctl: async-signal-safe). */
+ * first read calls it, the SIGINT/SIGTERM handler's too (one ioctl: async-signal-safe). */ /*@ W855 */
 static int g_dbg_sfd = -1, g_dbg_orig;
 int gx_if_setflags(int sfd, const char *ifname, int flags);
 static void dbg_put_back(void)
@@ -370,12 +370,12 @@ static void ex_cfg_restore(void)
 		return;
 	g_restored = 1;                   /* set first: a second signal must not re-enter */
 #ifdef GX_MUTANT_SKIP_RESTORE
-	return;                           /* W761 §11.5 mutant: skip the restore — the suite MUST catch it */
+	return;                           /*@ W761 §11.5 mutant: skip the restore — the suite MUST catch it */
 #endif
 	int fd = open(GPON_ONU_DEV, O_RDWR | O_CLOEXEC, 0644);
 	if (fd < 0) fd = -errno;
 	if (fd < 0) { errf("%s exception config clear failed, GPIX=%u, LPIX=%u!\n", "dbg", o_gpix, o_lpix); return; }
-	/* write the saved GET structs back VERBATIM (vendor restores the saved profile @0x4135a4 + queue table
+	/*@ write the saved GET structs back VERBATIM (vendor restores the saved profile @0x4135a4 + queue table
 	 * @0x413324 — no re-GET). The same ex_cfg_set prints its lines, now reflecting the SAVED values: the
 	 * profile masks (g_save_prof[1]/[2]) and, per bit, the saved snoop/queue/index (g_save_q[i][2]/[1]/[0]). */
 	const char *side = (o_side == 0) ? "HOST" : "LAN";
@@ -393,14 +393,14 @@ static void ex_cfg_restore(void)
 	close(fd);
 }
 
-/* ---- the signal handler (D1): restore wherever we are, then exit. ---- */
+/* ---- the signal handler: restore wherever we are, then exit. ---- */ /*@ D1 */
 static void gx_sig(int sig)
 {
 	(void)sig;
 	g_stop = 1;
 	if (g_applied && !g_restored) {
 		ex_cfg_restore();         /* a no-op under GX_MUTANT_SKIP_RESTORE */
-		dbg_put_back();           /* W855 */
+		dbg_put_back();           /*@ W855 */
 		_exit(0);               /* restored from the handler: robust in the apply→loop window too */
 	}
 }
@@ -530,7 +530,7 @@ int main(int argc, char **argv, char **envp)
 	}
 done_parse:;
 
-	/* -h: the usage on stdout, rc 0; -v the banner. W855: the arguments are read BEFORE the device is opened (the vendor
+	/*@ -h: the usage on stdout, rc 0; -v the banner. W855: the arguments are read BEFORE the device is opened (the vendor
 	 * opened /dev/onu0 and read the capability first, so `gexdump --help` needed a driver), and a usage error — a bad
 	 * option (named above), a value that is not a number, no -m, a LAN port past the last — prints the usage on STDERR,
 	 * rc 2 (the vendor: stdout, rc 1). */
@@ -584,7 +584,7 @@ done_parse:;
 		errf("[%s] ioctl SIOCGIFFLAGS failed\n", "dbg");
 		close(sfd); if (g_out_fd != 1) close(g_out_fd); close(fd); return -1;
 	}
-	g_dbg_sfd = sfd;                           /* W855: dbg_put_back restores these flags on every exit below */
+	g_dbg_sfd = sfd;                           /* dbg_put_back restores these flags on every exit below */ /*@ W855 */
 	g_dbg_orig = flags;
 	if ((flags & (IFF_UP | IFF_RUNNING)) != (IFF_UP | IFF_RUNNING)) {
 		errf("try to bring device up: %s\n", "ifconfig dbg up");
@@ -605,12 +605,12 @@ done_parse:;
 		dbg_put_back(); close(sfd); if (g_out_fd != 1) close(g_out_fd); close(fd); return -1;
 	}
 
-	/* D1 tinkerer's warning, emitted exactly when the hazardous write begins (the vendor has no such line;
+	/*@ D1 tinkerer's warning, emitted exactly when the hazardous write begins (the vendor has no such line;
 	 * an EXPECT'd stderr divergence). SIGKILL cannot be caught, so a -9 leaves the queues re-routed. */
 	errf("gexdump: writing GPE exception config; it is restored on exit (incl. SIGINT/SIGTERM). A SIGKILL (-9) cannot restore it - avoid it.\n");
 
 	if (ex_cfg_apply() != 0) {
-		/* a partial apply still needs restoring (D1): */
+		/* a partial apply still needs restoring: */ /*@ D1 */
 		ex_cfg_restore();
 		dbg_put_back(); close(sfd); if (g_out_fd != 1) close(g_out_fd); close(fd); return -1;
 	}
@@ -641,8 +641,8 @@ done_parse:;
 			g_pkt_count++;
 	}
 
-	ex_cfg_restore();                          /* D1: single teardown restore (idempotent) */
-	dbg_put_back();                            /* clear PROMISC; down again when this run brought it up (W855) */
+	ex_cfg_restore();                          /* single teardown restore (idempotent) */ /*@ D1 */
+	dbg_put_back();                            /* clear PROMISC; down again when this run brought it up */ /*@ W855 */
 	close(sfd);
 	if (g_out_fd != 1) close(g_out_fd);
 	close(fd);

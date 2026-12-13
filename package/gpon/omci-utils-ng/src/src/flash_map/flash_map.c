@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* flash_map.c — `omng flash_map`: the GPON › Flash page's flash map and its jobs (W950; the rules, the layout grammar and the
+/*@ flash_map.c — `omng flash_map`: the GPON › Flash page's flash map and its jobs (W950; the rules, the layout grammar and the
  * limits: fm.h; record port_scoping/a4_specs/W950_flash_backend.md; document STATUS_SCHEMA.md §38).
  *
  *   flash_map show [--json]                                            read-only: the map, the layout, every job's refusals
@@ -430,7 +430,7 @@ static int mtd_fd(int ri, bool write)
 		char want[32];
 		snprintf(want, sizeof want, "/dev/mtdblock%u ", r->idx);
 		if (io_read_file("/proc/mounts", mounts_buf, sizeof mounts_buf) < 0 || strstr(mounts_buf, want)) return -EBUSY;
-		/* the write switch, "am I the installed program" (/proc/self/exe) and the partition's name: the guard's (W1218: the
+		/*@ the write switch, "am I the installed program" (/proc/self/exe) and the partition's name: the guard's (W1218: the
 		 * same switch / readlink / omng_exe_is pair stood here by hand before it, W1215 D2) */
 		if (omng_mtd_guard_named(p, true, FLASH_MAP_MTD_WRITE, false, NULL, r->name) != OMNG_MTD_OK) return -EPERM;
 	}
@@ -576,10 +576,10 @@ static void ival(strbuf *sb, s32 v)
 /* A part of the flash the map draws and the backup reads. mtd: the kernel's index when the row came from the kernel's table,
  * else -1 (map_json matches it by offset and size). */
 struct bpart { const char *name, *file; u32 off, size; s32 mtd; };
-/* W1238: a layout this tool does not know (FM_L_UNSUPPORTED: a hand-edited boot command, another firmware's variables) — the
+/* a layout this tool does not know (FM_L_UNSUPPORTED: a hand-edited boot command, another firmware's variables) — the
  * kernel's own slot partitions, by offset: "linux" (the booted one, whatever U-Boot named it) and image0 / image1, from
  * FM_SLOT0_OFF up; the one AT FM_SLOT0_OFF is image0, any other image1. The map lists them (from_kernel) and the backup reads
- * them: ONE rule, so the Flash page never drops a part the backup holds. p[n..max) receives them; returns the new count. */
+ * them: ONE rule, so the Flash page never drops a part the backup holds. p[n..max) receives them; returns the new count. */ /*@ W1238 */
 static u32 kernel_slots(struct bpart *p, u32 n, u32 max)
 {
 	for (u32 i = 0; i < F.nm && n < max; i++) {
@@ -846,7 +846,7 @@ static int make_archive(u32 *len, struct stat *st)
 	mkdir(dir, 0700);
 	snprintf(file, sizeof file, "%s/sysupgrade.tgz", dir);
 	unlink(file);
-	/* W1038 (R4 #7): a program is started with proc_spawn, the one way (lib/proc: no fork, stdio on /dev/null, the minimal
+	/*@ W1038 (R4 #7): a program is started with proc_spawn, the one way (lib/proc: no fork, stdio on /dev/null, the minimal
 	 * environment, a 120-s bound — TERM, grace, KILL — and the child always reaped); until W1038 a fork + execl + a WNOHANG loop */
 	const char *argv[] = { FM_ROOT "/sbin/sysupgrade", "-b", file, NULL };
 	struct proc_io io = { PROC_NULL, PROC_NULL, PROC_NULL };
@@ -1079,7 +1079,7 @@ static int layout_engine(u8 op, bool single, u32 b, u32 alen)
 		names[0] = "image1_is_valid", values[0] = "0", names[1] = FM_MARKER, values[1] = mk;
 		progress("marker", 0, 1);
 		if (env_write(names, values, 2, false, -1, false)) {
-			/* no marker, no change: the file would stay in the overlay with nothing to remove it (W1034 F8). A marker that was
+			/*@ no marker, no change: the file would stay in the overlay with nothing to remove it (W1034 F8). A marker that was
 			 * written but did not read back finds no file at the next start and is withdrawn there */
 			layout_file_remove();
 			return -1;
@@ -1133,7 +1133,7 @@ static int cmd_layout(bool run, bool single, u32 b, bool bg)
 	if (!J.refuse && op == FM_OP_SHRINK && make_archive(&alen, &st)) J.refuse |= OMNG_FR_ARCHIVE;
 	J.settings_len = alen;
 	if (!J.refuse && op == FM_OP_SHRINK) {
-		/* the new overlay must hold this archive and its restore (fm_overlay_need; W1034 F2: an archive past 193 KB filled a
+		/*@ the new overlay must hold this archive and its restore (fm_overlay_need; W1034 F2: an archive past 193 KB filled a
 		 * 5-block overlay, past 257 KB its image ran into image1) */
 		J.settings_blocks = fm_jffs2_len(alen) / FM_BLOCK - 1;
 		J.refuse |= fm_layout_decide(&F, single, b, alen, &op);
@@ -1231,7 +1231,7 @@ static int archive_from_overlay(u32 len, u32 crc)
 	return 0;
 }
 
-/* a withdrawn shrink's settings file out of the old overlay (W1034 F8: it stayed there, up to 256 KiB of a small overlay). Before
+/*@ a withdrawn shrink's settings file out of the old overlay (W1034 F8: it stayed there, up to 256 KiB of a small overlay). Before
  * 80_mount_root: the overlay's JFFS2 mounted writable for the unlink, as mount_root mounts it a moment later; a partition still
  * opening with the end mark (never mounted) holds no file and is left alone */
 static void overlay_file_remove(void)
@@ -1265,7 +1265,7 @@ static void withdraw(const char *why)
 	if (env_one(FM_MARKER, "")) say(LOG_ERR, "the flash layout marker could not be removed (%s)", J.err);
 }
 
-/* a write in start 2 failed: no second try (W1034 F2 — each repeated start 2 erased the settings partition again, and the marker
+/*@ a write in start 2 failed: no second try (W1034 F2 — each repeated start 2 erased the settings partition again, and the marker
  * refused every flash job with no way to remove it but a shell). The partition gets the end mark alone, so mount_root formats it
  * as after an upgrade without settings, and the marker goes */
 static void phase2_give_up(u32 re, const char *why)
@@ -1294,7 +1294,7 @@ static void preinit_reboot(void)
 static int cmd_preinit(void)
 {
 	g_preinit = true;
-	/* no write-through of the unit snapshot here (W969 S6): before 80_mount_root /etc is the read-only image, so the refresh
+	/*@ no write-through of the unit snapshot here (W969 S6): before 80_mount_root /etc is the read-only image, so the refresh
 	 * omng_env.c runs after each env write below failed with -EROFS and put a false warning in the kernel log at both starts.
 	 * The snapshot is refreshed at the boot that follows (/etc/init.d/unit_env, `omng unit_env snapshot`) and by the next env
 	 * write after it — unit_env's reset --preinit does the same */
@@ -1371,7 +1371,7 @@ static int cmd_preinit(void)
 	bool have = stash_find(b, len, crc) == 0;
 	if (!have) say(LOG_ERR, "the settings kept for the flash layout change are gone; this start begins with default settings");
 	else if (!fm_overlay_fits(len, b - re)) {
-		/* never past the partition's end (W1034 F2: the image of a 258 KB archive ran into image1's first block) and never a
+		/*@ never past the partition's end (W1034 F2: the image of a 258 KB archive ran into image1's first block) and never a
 		 * partition the restore would fill */
 		say(LOG_ERR, "the settings kept for the flash layout change do not fit the new settings partition; this start begins "
 			     "with default settings");
@@ -1406,7 +1406,7 @@ static u32 backup_parts(struct bpart *p)
 {
 	u32 n = 0;
 	if (fm_one_slot(&F)) {
-		/* the kernel's top-level partitions, the boot settings first (a backup's rule: W1039), each <name>.bin */
+		/*@ the kernel's top-level partitions, the boot settings first (a backup's rule: W1039), each <name>.bin */
 		u32 idx[FM_MTD_MAX], nt = fm_top_rows(&F, idx, FM_MTD_MAX);
 		for (int pass = 0; pass < 2; pass++)
 			for (u32 i = 0; i < nt && n < FM_BACKUP_MAX; i++) {
@@ -1606,7 +1606,7 @@ static int cmd_show(void)
 		if (F.lay.kind == FM_L_TWO) n += snprintf(b + n, sizeof b - (size_t)n, ", image0 %u KiB, image1 %u KiB",
 							  fm_slot_size(&F.lay, 0) / 1024u, fm_slot_size(&F.lay, 1) / 1024u);
 		if (F.lay.why) n += snprintf(b + n, sizeof b - (size_t)n, " (%s is not in the known form)", F.lay.why);
-		if (!F.lay.kind) {                              /* W1238: the slots as the kernel's table has them */
+		if (!F.lay.kind) {                              /* the slots as the kernel's table has them */ /*@ W1238 */
 			struct bpart k[2];
 			u32 nk = kernel_slots(k, 0, 2);
 			for (u32 i = 0; i < nk; i++)

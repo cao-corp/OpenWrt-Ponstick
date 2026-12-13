@@ -86,7 +86,7 @@ void fsqm_free_segment_threshold_set(const uint32_t threshold[5]);
 
 void fsqm_free_segment_threshold_get(uint32_t threshold[5]);
 
-/* #FAITHFUL-DEVIATION(fsqm peak ratchet) — DEVIATIONS §B B40, TASKS #546 (W638 §3, W653 §3): the FSQT4 ratchet's state,
+/*@ #FAITHFUL-DEVIATION(fsqm peak ratchet) — DEVIATIONS §B B40, TASKS #546 (W638 §3, W653 §3): the FSQT4 ratchet's state,
    printed by /proc/driver/onu/pe_live (format W653 §3.1). */
 #define FSQM_PEAK_OFF		0	/* never armed (no FSQM init yet) */
 #define FSQM_PEAK_ARMED		1
@@ -137,7 +137,7 @@ void fsqm_fsqm_interrupt_capture_set(const uint32_t capt);
 void fsqm_fsqm_interrupt_capture_get(uint32_t *capt);
 #endif /* #ifdef INCLUDE_UNUSED_LL_FUNCTIONS*/
 
-bool fsqm_check(uint32_t len_arg);	/* #FAITHFUL-999zzzzt2: masked to 16 bits inside, oracle @0x53e50 */
+bool fsqm_check(uint32_t len_arg);	/*@ #FAITHFUL-999zzzzt2: masked to 16 bits inside, oracle @0x53e50 */
 
 #if defined(INCLUDE_DUMP)
 
@@ -148,7 +148,7 @@ void fsqm_dump(struct seq_file *s);
 int fsqm_llt(struct seq_file *s, int pos);
 int fsqm_rcnt(struct seq_file *s, int pos);
 
-/* #IRQ-TRIO: IRNCR read/decode/W1C-ack body shared by the fsqm(83) and fsqm_err(147)
+/*@ #IRQ-TRIO: IRNCR read/decode/W1C-ack body shared by the fsqm(83) and fsqm_err(147)
    primary ISRs (oracle @0x53a30). is_err selects the error-decode logging. */
 void fsqm_irq_handle(uint32_t is_err);
 

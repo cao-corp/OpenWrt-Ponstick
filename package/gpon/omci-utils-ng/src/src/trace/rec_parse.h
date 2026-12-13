@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* rec_parse.h — the OMCI recording parser: omci_trace's text (also as pon_watch / tester_report.py scrubbed it) and omci_trace
+/*@ rec_parse.h — the OMCI recording parser: omci_trace's text (also as pon_watch / tester_report.py scrubbed it) and omci_trace
  * --raw, back into messages with a per-bit "known" mask (rec_parse.c). PURE. Its users: the exec-diff harness's encoder
  * (tools/omcid_exec_diff/trace_bytes.c, the corpus runner's feed) and trace_mkring (src/trace/test). Proved SOUND against the
  * REAL renderers by src/trace/test/rec_parse_test.c.

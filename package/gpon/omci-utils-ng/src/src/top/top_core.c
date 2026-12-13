@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* top_core.c — the SHARED batch engine of the vendor gtop/otop programs (TASKS #589, W761 §5/§6/§10/§12.5).
+/*@ top_core.c — the SHARED batch engine of the vendor gtop/otop programs (TASKS #589, W761 §5/§6/§10/§12.5).
  * See top.h for the full DATA/INFERENCE header. Byte-identity (stdout/stderr/exit/ioctl-stream/files) with the shipped
  * uClibc gtop/otop is proven on the PROC-group + -h + -v + invalid-option cases by omci-utils-ng/tools/vendor_exec_diff.
  * The formatted (ioctl + float) groups each have a formatter (otop's six, #589); a group with neither prints a loud stub. */
@@ -25,10 +25,10 @@
 /* a proc-file group, the vendor's linux_file_read (top.h: at most TOP_PROC_MAX_BYTES read, at most TOP_PROC_MAX_LINES
  * lines, a trailing line with no '\n' dropped, a NUL ends the parse, the 25,000th line replaced by TOP_PROC_MORE), streamed
  * through a 64 KiB window: every complete line is written as it is found. A missing file prints nothing (the vendor's
- * fopen fails -> 0 lines). Residual (W917): one line longer than the window is written in pieces as it arrives, so if that
+ * fopen fails -> 0 lines). Residual: one line longer than the window is written in pieces as it arrives, so if that
  * very line then turns out to be the unterminated last one, the one a NUL cuts, or the 25,000th, its first part is already
  * out where the vendor (holding the whole file in a 25 MB buffer) would print nothing / the marker. /proc/driver lines are
- * under 1 KiB. */
+ * under 1 KiB. */ /*@ W917 */
 static char g_procbuf[64u * 1024u];
 
 static void top_cat_proc(const struct top_ctx *c, int outfd, const char *proc)
@@ -87,7 +87,7 @@ static void top_cat_proc(const struct top_ctx *c, int outfd, const char *proc)
 	close(fd);
 }
 
-/* the tool's open check (gtop: CAPABILITY_GET into c->cap, retained for the GPE-capability / FW-status groups, which read
+/*@ the tool's open check (gtop: CAPABILITY_GET into c->cap, retained for the GPE-capability / FW-status groups, which read
  * it instead of fetching — DATA: their table_get returns a constant). The vendor's messages, each its own line: the
  * open() failure and the check failure differ (gtop_device_open @0x4011ac). */
 static int top_device_open(struct top_ctx *c)
@@ -104,7 +104,7 @@ static int top_device_open(struct top_ctx *c)
 	return 0;
 }
 
-/* the vendor's activity_check @0x4030f0: the tool's hook, and on its failure "ERROR: activity check failed\n" to the
+/*@ the vendor's activity_check @0x4030f0: the tool's hook, and on its failure "ERROR: activity check failed\n" to the
  * same stream. 0 = the page may be fetched and written. */
 static int top_activity(const struct top_ctx *c, int fd)
 {
@@ -114,7 +114,7 @@ static int top_activity(const struct top_ctx *c, int fd)
 		io_write_all(fd, msg, sizeof msg - 1);
 		return -1;
 	}
-#endif  /* MUTANT (W761 §11.5): drop the per-group check (gtop: its SCE_STATUS_GET) -> the gtop ioctl-stream axis MUST diverge */
+#endif  /* MUTANT: drop the per-group check (gtop: its SCE_STATUS_GET) -> the gtop ioctl-stream axis MUST diverge */ /*@ W761 §11.5 */
 	return 0;
 }
 
@@ -136,7 +136,7 @@ static int top_select_group(const struct top_ctx *c, const char *arg)
 	return -1;
 }
 
-/* cnt_select @0x403274: the selected group changes — the old one's on_leave, then the new one's on_enter (only gtop's FW
+/*@ cnt_select @0x403274: the selected group changes — the old one's on_leave, then the new one's on_enter (only gtop's FW
  * perfmeter has them: its sampler thread). -1 = none (the Help page). The vendor selects the -g group while it parses the
  * options (top_select_group @0x403ee4), with the device already open; ours after the open (W855 reads options first). */
 static int g_top_sel = -1;
@@ -172,7 +172,7 @@ static void top_emit_body(const struct top_ctx *c, int outfd, int idx)
 	}
 }
 
-/* write one group's dump to outfd: "Page: <name>\n", then the body (the vendor's table_write @0x402fec). */
+/*@ write one group's dump to outfd: "Page: <name>\n", then the body (the vendor's table_write @0x402fec). */
 static void top_dump_group(const struct top_ctx *c, int outfd, int idx)
 {
 	const struct top_group *g = &c->groups[idx];
@@ -183,14 +183,14 @@ static void top_dump_group(const struct top_ctx *c, int outfd, int idx)
 #ifndef TOP_MUTANT_PAGE_NOSPACE
 	sb_printf(&sb, "Page: %s\n", g->name);
 #else
-	sb_printf(&sb, "Page:%s\n", g->name);   /* MUTANT (W761 §11.5): the stdout axis MUST diverge */
+	sb_printf(&sb, "Page:%s\n", g->name);   /* MUTANT: the stdout axis MUST diverge */ /*@ W761 §11.5 */
 #endif
 	io_write_all(outfd, sb_str(&sb), sb.len);
 
 	top_emit_body(c, outfd, idx);
 }
 
-/* every group into fd, each after its activity check and followed by an empty line — a failed check ends the dump (its
+/*@ every group into fd, each after its activity check and followed by an empty line — a failed check ends the dump (its
  * message is the last thing in fd). DATA: top_batch's loop @0x403de6-0x403e1a and Ctrl-A's @0x403adc-0x403b1a are the
  * same loop: table_write, then fputc('\n') (until W917 ours wrote no empty line: vexd gtop.activity.batch_all). */
 static void top_dump_all(const struct top_ctx *c, int fd)
@@ -206,7 +206,7 @@ static void top_dump_all(const struct top_ctx *c, int fd)
 static void top_batch(const struct top_ctx *c, int group_sel)
 {
 	if (group_sel >= 0) {
-		if (top_activity(c, 2) == 0)            /* -g: the check's messages go to stderr (DATA @0x403d7c) */
+		if (top_activity(c, 2) == 0)            /*@ -g: the check's messages go to stderr (DATA @0x403d7c) */
 			top_dump_group(c, 1, group_sel);
 		return;
 	}
@@ -214,7 +214,7 @@ static void top_batch(const struct top_ctx *c, int group_sel)
 	int fd = open("/tmp/gtop.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	if (fd < 0) fd = -errno;
 	if (fd < 0) {
-		dprintf(2, "Can't save dump to /tmp/gtop.txt\n");     /* stderr (DATA @0x403dda; ours said it on stdout until W917) */
+		dprintf(2, "Can't save dump to /tmp/gtop.txt\n");     /*@ stderr (DATA @0x403dda; ours said it on stdout until W917) */
 		return;
 	}
 	top_dump_all(c, fd);
@@ -228,7 +228,7 @@ static const char *top_basename(const char *a0)
 	return s ? s + 1 : a0;
 }
 
-/* -v, and -h's first line: which build of omci-utils-ng this is (src/common/omng_build.h). The vendor printed "%s V7.5.1.0
+/*@ -v, and -h's first line: which build of omci-utils-ng this is (src/common/omng_build.h). The vendor printed "%s V7.5.1.0
  * (compiled on Mar 21 2022 …)", true of its binary only (DEVIATIONS §G "top tools command line") */
 static void top_version_fd(const char *prog, int fd)
 {
@@ -257,7 +257,7 @@ static void top_usage(const struct top_ctx *c, const char *prog)
 	top_usage_fd(c, prog, 1);
 }
 
-/* W855: a usage error names what was wrong, prints the usage on stderr and exits 2 (the vendor exited 0 silently on an
+/*@ W855: a usage error names what was wrong, prints the usage on stderr and exits 2 (the vendor exited 0 silently on an
  * unknown option, an option with no value and -r; an invalid -d/-g printed "Invalid value for option" and exited 0) */
 static int top_bad(const struct top_ctx *c, const char *prog, const char *what, const char *arg)
 {
@@ -287,7 +287,7 @@ static int top_long_is(const char *n, const char *name)
 	return *n == 0 || *n == '=';
 }
 
-/* ==================================================================================================================
+/*@ ==================================================================================================================
  * The INTERACTIVE tty UI (TASKS #589, W761 §12.5). Shared by otop and gtop — the vendor's libtop/top_linux.c loop.
  *
  * DATA — decoded from the MIPS16 ELFs (port_scoping/scripts/mips16_dis.py on unpacked/stock2/rootfs/opt/lantiq/bin/
@@ -355,7 +355,7 @@ static int top_long_is(const char *n, const char *name)
 #define TTY_LFLAG_OFF   0x17bu          /* ISIG|ICANON|ECHO|ECHOE|ECHOK|ECHONL|IEXTEN (vendor cbreak mask) */
 #define TTY_CLR_OFF     12u             /* c_lflag byte offset in struct termios (first four u32 are the flags) */
 
-/* the vendor's virtual key codes, 255 + N (console_getch @0x4041a0) */
+/*@ the vendor's virtual key codes, 255 + N (console_getch @0x4041a0) */
 enum { KEY_DOWN = 258, KEY_UP = 259, KEY_LEFT = 260, KEY_RIGHT = 261, KEY_HOME = 262, KEY_PGDN = 338, KEY_PGUP = 339,
        KEY_END = 360 };
 
@@ -384,7 +384,7 @@ static void tty_restore_termios(void)
 static void tty_sig_exit(int s)
 {
 	static const char restore[] = "\x1b[?25h\x1b[0m";  /* ours (a signal may land mid-frame, inside an attribute) */
-	write(1, restore, sizeof restore - 1);              /* W858: the length was a literal 9 — "ESC[0" cut short */
+	write(1, restore, sizeof restore - 1);              /* the length was a literal 9 — "ESC[0" cut short */ /*@ W858 */
 	tty_restore_termios();
 	_exit(128 + s);
 }
@@ -433,7 +433,7 @@ static void tty_set_cbreak(void)
 	ioctl(0, TTY_TCSETS, t);
 }
 
-/* read one key (console_getch @0x4041a0): a raw byte, a KEY_* code for an ESC[ sequence, 0 for any other ESC sequence. Blocks
+/*@ read one key (console_getch @0x4041a0): a raw byte, a KEY_* code for an ESC[ sequence, 0 for any other ESC sequence. Blocks
  * until a byte is available (the caller polls first). Returns -1 when stdin ends before the first byte. */
 static int tty_getkey(void)
 {
@@ -512,7 +512,7 @@ static void tty_help_body(const struct top_ctx *c, int fd)
 	}
 }
 
-/* fetch the current page into the mapped body and index its lines: the tool's activity check first (the vendor's
+/*@ fetch the current page into the mapped body and index its lines: the tool's activity check first (the vendor's
  * ui_redraw @0x4032d8 runs it on every fetch, the Help page — gtop's group 0 — included), then the body (the -b-verified
  * formatter / proc dump, or the Help page). Returns the number of lines, or -1 when the activity check failed: its
  * messages went to stderr and the previous page stays on screen (the vendor returns before drawing). */
@@ -559,7 +559,7 @@ static int tty_capture_body(const struct top_ctx *c, int cur, int scratch_fd)
 	return nl;
 }
 
-/* the filter (top.h / the '/' key): a line is shown when it contains it (is_filtered @0x4032b8: strstr) */
+/*@ the filter (top.h / the '/' key): a line is shown when it contains it (is_filtered @0x4032b8: strstr) */
 #define TTY_FILTER_CAP 1000u            /* the vendor's filter buffer (ctx+44 .. ctx+1043) */
 static char g_tty_filter[TTY_FILTER_CAP];
 
@@ -569,7 +569,7 @@ static int tty_shown(int i)
 	       memmem(g_tty_body + g_tty_line_off[i], g_tty_line_len[i], g_tty_filter, strlen(g_tty_filter)) != NULL;
 }
 
-/* lines_num @0x4030d0: the screen rows a line takes — ceil(length / columns), 1 for an empty line */
+/*@ lines_num @0x4030d0: the screen rows a line takes — ceil(length / columns), 1 for an empty line */
 static int tty_rows_of(int i, int cols)
 {
 	u32 n = g_tty_line_len[i], w = cols > 0 ? (u32)cols : 120u;
@@ -605,7 +605,7 @@ static void fr_printf(const char *fmt, ...)
 		fr_put(t, (size_t)n < sizeof t ? (size_t)n : sizeof t - 1);
 }
 
-/* one frame (ui_redraw @0x4032d8): the underlined title; from the page's top line, every SHOWN line at the next row, written
+/*@ one frame (ui_redraw @0x4032d8): the underlined title; from the page's top line, every SHOWN line at the next row, written
  * as console_addstr writes it (screen-width chunks, '\n' between) and the row cleared after it, the row advancing by the
  * rows the line takes (a filtered line takes none); while the next row is above the last one; past the page's end every
  * row cleared; then the footer and the status line. */
@@ -649,7 +649,7 @@ static void tty_draw(const struct top_ctx *c, int cur, int nlines, int top, int 
 	g_fr_len = 0;
 }
 
-/* first_line_get @0x403520: the first shown line, else 0 */
+/*@ first_line_get @0x403520: the first shown line, else 0 */
 static int tty_first_shown(int nlines)
 {
 	for (int i = 0; i < nlines; i++)
@@ -658,7 +658,7 @@ static int tty_first_shown(int nlines)
 	return 0;
 }
 
-/* prev_line_get @0x403568: the nearest shown line strictly above i, else -1 */
+/*@ prev_line_get @0x403568: the nearest shown line strictly above i, else -1 */
 static int tty_prev_shown(int i)
 {
 	for (i--; i >= 0; i--)
@@ -667,7 +667,7 @@ static int tty_prev_shown(int i)
 	return -1;
 }
 
-/* map a dispatched key to an action, updating the selection / scroll / filter state. `*cur` is the group index
+/*@ map a dispatched key to an action, updating the selection / scroll / filter state. `*cur` is the group index
  * (-1 = Help), `*top` the page's top LINE (an index into the page, filtered or not — the vendor's per-group state, which
  * the caller keeps per group), `*pending` the group-key prefix. The scroll keys are ui_process_key's (@0x4035a8): */
 static int tty_dispatch(const struct top_ctx *c, int key, int *cur, int *top, char *pending, int nlines, int rows,
@@ -679,16 +679,16 @@ static int tty_dispatch(const struct top_ctx *c, int key, int *cur, int *top, ch
 	case 24:            /* Ctrl-X */
 	case 3:             /* Ctrl-C — BUG FIX: honour the legend (TOP-UI-CTRLC-QUIT) */
 		return ACT_QUIT;
-#endif  /* MUTANT (W858): Ctrl-X / Ctrl-C ignored -> the vexd quit row MUST FAIL at any host load */
-	case KEY_UP: case 25:            /* Up / Ctrl-Y (@0x40387e): the shown line above */
+#endif  /* MUTANT: Ctrl-X / Ctrl-C ignored -> the vexd quit row MUST FAIL at any host load */ /*@ W858 */
+	case KEY_UP: case 25:            /*@ Up / Ctrl-Y (@0x40387e): the shown line above */
 		s = tty_prev_shown(*top);
 		if (s >= 0) *top = s;
 		return ACT_REDRAW;
-	case KEY_DOWN: case 5:           /* Down / Ctrl-E (@0x403830): the next shown line, never the page's last one */
+	case KEY_DOWN: case 5:           /*@ Down / Ctrl-E (@0x403830): the next shown line, never the page's last one */
 		for (s = *top + 1; s < nlines - 1; s++)
 			if (tty_shown(s)) { *top = s; break; }
 		return ACT_REDRAW;
-	case KEY_PGUP: case 21:          /* PgUp / Ctrl-U (@0x403922): back over a screen's rows (rows - 2), else line 0 */
+	case KEY_PGUP: case 21:          /*@ PgUp / Ctrl-U (@0x403922): back over a screen's rows (rows - 2), else line 0 */
 		for (s = *top - 1; ; s--) {
 			if (s < 1) { *top = 0; break; }
 			if (!tty_shown(s)) continue;
@@ -696,7 +696,7 @@ static int tty_dispatch(const struct top_ctx *c, int key, int *cur, int *top, ch
 			if (budget < 1) { *top = s; break; }
 		}
 		return ACT_REDRAW;
-	case KEY_PGDN: case 4:           /* PgDn / Ctrl-D (@0x4038a2): forward over a screen's rows; nothing if the page's
+	case KEY_PGDN: case 4:           /*@ PgDn / Ctrl-D (@0x4038a2): forward over a screen's rows; nothing if the page's
 	                                  * last line comes first */
 		for (s = *top + 1; s < nlines - 1; s++) {
 			if (!tty_shown(s)) continue;
@@ -704,10 +704,10 @@ static int tty_dispatch(const struct top_ctx *c, int key, int *cur, int *top, ch
 			if (budget < 1) { *top = s; break; }
 		}
 		return ACT_REDRAW;
-	case KEY_HOME:                   /* Home (@0x4037b8): the first shown line */
+	case KEY_HOME:                   /*@ Home (@0x4037b8): the first shown line */
 		*top = tty_first_shown(nlines);
 		return ACT_REDRAW;
-	case KEY_END:                    /* End (@0x40363c): from the last line back, the line where a screen's rows run out;
+	case KEY_END:                    /*@ End (@0x40363c): from the last line back, the line where a screen's rows run out;
 	                                  * nothing if the whole page fits */
 		for (s = nlines - 1; s >= 0; s--) {
 			if (!tty_shown(s)) continue;
@@ -733,12 +733,12 @@ static int tty_dispatch(const struct top_ctx *c, int key, int *cur, int *top, ch
 	default:
 		break;
 	}
-	/* a key the switch does not know goes to the tool's own keys first (the vendor's default arm @0x403b50: the hook,
+	/*@ a key the switch does not know goes to the tool's own keys first (the vendor's default arm @0x403b50: the hook,
 	 * and only when it returns nonzero the group-key lookup). Handled = no redraw (ui_process_key returns 0). */
 #ifndef TOP_MUTANT_NO_CUSTOM_KEY
 	if (c->custom_key && c->custom_key(c, key) == 0)
 		return ACT_NONE;
-#endif  /* MUTANT (W917): the tool's keys never asked -> vexd gtop.keys.mutant_caught */
+#endif  /* MUTANT: the tool's keys never asked -> vexd gtop.keys.mutant_caught */ /*@ W917 */
 	if (key < 0 || key > 255)
 		return ACT_NONE;
 	/* a group key: resolve against the table, honouring a pending c/l/p/t prefix (vendor 0x404510); each group keeps its
@@ -766,7 +766,7 @@ static int tty_dispatch(const struct top_ctx *c, int key, int *cur, int *top, ch
 	return ACT_NONE;            /* unknown key: ignore (vendor does nothing) */
 }
 
-/* console_addstr @0x40429c: the text in screen-width chunks, a '\n' between two chunks (none after the last) */
+/*@ console_addstr @0x40429c: the text in screen-width chunks, a '\n' between two chunks (none after the last) */
 static void tty_addstr(int cols, const char *t)
 {
 	size_t n = strlen(t), w = cols > 0 ? (size_t)cols : 120u;
@@ -791,7 +791,7 @@ static void tty_move_last_row(int rows)
 
 static void tty_clear(void) { io_write_all(1, "\x1b[2J", 4); }
 
-/* notify @0x403234: the message on the last row, the rest of the row cleared, and a key read and dropped */
+/*@ notify @0x403234: the message on the last row, the rest of the row cleared, and a key read and dropped */
 static void tty_notify(int rows, int cols, const char *msg)
 {
 	tty_move_last_row(rows);
@@ -800,7 +800,7 @@ static void tty_notify(int rows, int cols, const char *msg)
 	(void)tty_getkey();
 }
 
-/* Ctrl-W / Ctrl-A (vendor @0x4039ae / @0x403a58; top.h's header bullets): the file, then the message, a key, a clear. */
+/*@ Ctrl-W / Ctrl-A (vendor @0x4039ae / @0x403a58; top.h's header bullets): the file, then the message, a key, a clear. */
 static void tty_save(const struct top_ctx *c, int cur, int all, int rows, int cols)
 {
 	struct timespec ts;
@@ -845,7 +845,7 @@ static void tty_save(const struct top_ctx *c, int cur, int all, int rows, int co
 	/* the caller redraws the page it holds (TOP-UI-SAVEALL-REDRAW: the vendor's table is stale here after Ctrl-A) */
 }
 
-/* the '/' filter (@0x403656): edits the CURRENT filter in place; ends on Enter / Ctrl-D */
+/*@ the '/' filter (@0x403656): edits the CURRENT filter in place; ends on Enter / Ctrl-D */
 static void tty_read_filter(int rows, int cols, char *buf)
 {
 	io_write_all(1, "\x1b[?25h", 6);                       /* curs_set(1) */
@@ -941,7 +941,7 @@ static int top_interactive(struct top_ctx *c, int start_group)
 		}
 	}
 done:
-	/* show the cursor and leave two lines, as the vendor does (DATA, W858: its pty capture ends "ESC[?25h\r\n\r\n").
+	/*@ show the cursor and leave two lines, as the vendor does (DATA, W858: its pty capture ends "ESC[?25h\r\n\r\n").
 	 * Until W858 this wrote "ESC[?25hESC[0m" with a literal length of 9: an "ESC[0" cut short (the terminal took the
 	 * shell prompt's first byte as the end of that sequence) and no newline (the prompt landed on the status line). */
 	static const char bye[] = "\x1b[?25h\n\n";
@@ -962,8 +962,8 @@ int top_main(struct top_ctx *c, int argc, char **argv)
 	if (!c->delay_ms)
 		c->delay_ms = 1000;             /* vendor top_init default; -d/--delay overrides (DATA) */
 
-	/* W855: the options are read BEFORE the device is opened (the vendor opened it first — gtop's CAPABILITY ioctl was
-	 * issued even for -h/-v — so `otop --help` needed a driver); -h/-v exit at once, a usage error exits 2 naming it */
+	/* the options are read BEFORE the device is opened (the vendor opened it first — gtop's CAPABILITY ioctl was
+	 * issued even for -h/-v — so `otop --help` needed a driver); -h/-v exit at once, a usage error exits 2 naming it */ /*@ W855 */
 	for (int i = 1; i < argc; i++) {
 		char *a = argv[i];
 		const char *val;
@@ -1041,9 +1041,9 @@ int top_main(struct top_ctx *c, int argc, char **argv)
 	if (batch)
 		top_batch(c, group);
 	else
-		top_interactive(c, group);      /* the live tty UI (W761 §12.5); group==-1 -> the Help page */
+		top_interactive(c, group);      /* the live tty UI; group==-1 -> the Help page */ /*@ W761 §12.5 */
 
-	/* leave the page before its descriptor closes: gtop's FW perfmeter sampler thread is joined here (W1433 AU4, APP-04 — the
+	/*@ leave the page before its descriptor closes: gtop's FW perfmeter sampler thread is joined here (W1433 AU4, APP-04 — the
 	 * vendor never leaves at exit, so its thread still issued ioctls on the closed descriptor until the process ended) */
 	top_select(c, -1);
 	if (c->fd >= 0)

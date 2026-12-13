@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_vlan.c — the VLAN handler group (171 / 84 / 78) and the table-attribute framework (TASKS #375).
+/* omcid_test_vlan.c — the VLAN handler group (171 / 84 / 78) and the table-attribute framework.
  *
  * Every test builds its own ctx + MIB (cap_ctx + mib_init) and drives msg_handle with real OMCI frames. The driver is the
  * shared capture shim (omcid_test.h; its `fake` GPE table store) WRAPPED by vlan_issue, which also models the driver ioctls
  * this group adds: the ext-VLAN entries (GET answers what SET stored, all 1042 bytes), the tagging-filter CREATE (hands out
  * indices from 7) / DELETE, the custom Ethertype, parser and SCE constants. The expected rule/treatment words were derived
  * BY HAND from the decoded stock2 tables (rule numbers named at each site), not by running the code under test.
- */
+ */ /*@ TASKS #375 */
 #include "omcid_test.h"
 #include "omng_mem.h"      /* OMNG_MEM_FLOOR_KB (t_w874_vlan) */
 #include "omcid_rows.h"    /* omcid_rows_mem_set (t_w874_vlan) */
@@ -306,7 +306,7 @@ static void t_vlan171_rows(void)
 	       "171 rows: generic arm sorted: rule 0 = VID 100 (rule 1.19 action)");
 	expect(ev_r(0, 1, 0) == R0_VID(200) && ev_r(0, 2, 0) == R0_D0 && ev_r(1, 1, 0) == R0_VID(200),
 	       "171 rows: VID 200 next, then the defaults (US and DS)");
-	/* the same row again: a TABLE attribute always counts as changed (stock2 is_data_updated @0x40af90: record prop & 0x40
+	/*@ the same row again: a TABLE attribute always counts as changed (stock2 is_data_updated @0x40af90: record prop & 0x40
 	 * -> the bit set without a memcmp — framework merge 2026-10-13), so the update runs again: result 0, the rules as
 	 * they were (the row replaces itself) */
 	{
@@ -319,7 +319,7 @@ static void t_vlan171_rows(void)
 	row(b, 0xf0000000u, 0x80000000u | 100u << 15, 0x000f0000u, 0x000f0000u);
 	expect(ev171_set_row(&ctx, &mib, 0x0201, b) == OMCI_MR_OK && ev_num(0) == 5,
 	       "171 rows: a single-tagged filter differing only in the outer VID overrides the row (masked key)");
-	/* drop all untagged (rule 2 = 0.3, the untagged default's key): the default overridden in place; its DS rule comes from
+	/*@ drop all untagged (rule 2 = 0.3, the untagged default's key): the default overridden in place; its DS rule comes from
 	 * rule 0.1 (a rule N.3 takes N.1's reverse when DS mode < 5, @0x439cbe) */
 	row(b, 0xf0000000u, 0xf0000000u, 0xc00f0000u, 0x000f0000u);   /* untagged, VIDs 0: the untagged arm masks them */
 	(void)ev171_set_row(&ctx, &mib, 0x0201, b);
@@ -370,7 +370,7 @@ static void t_vlan171_alcl(void)
 }
 OMCID_UTEST(t_vlan171_alcl);
 
-/* OMCID-FIX(extvlan delete): a row with no DS reverse shifts the DS rule numbers; a delete must not hit another rule */
+/*@ OMCID-FIX(extvlan delete): a row with no DS reverse shifts the DS rule numbers; a delete must not hit another rule */
 static void t_vlan171_delete_fix(void)
 {
 	static struct mib mib;
@@ -468,7 +468,7 @@ static void t_vlan_table_getnext(void)
 }
 OMCID_UTEST(t_vlan_table_getnext);
 
-/* the 5-slot copy store: a sixth table evicts the first valid copy (stock2 empty_get @0x409b94) */
+/*@ the 5-slot copy store: a sixth table evicts the first valid copy (stock2 empty_get @0x409b94) */
 static void t_vlan_table_slots(void)
 {
 	static struct mib mib;
@@ -518,7 +518,7 @@ static void t_vlan_set_table(void)
 }
 OMCID_UTEST(t_vlan_set_table);
 
-/* OMCID-FIX(extvlan dscp ref): repeated cfg Sets do not pile up DSCP references; Delete releases them */
+/*@ OMCID-FIX(extvlan dscp ref): repeated cfg Sets do not pile up DSCP references; Delete releases them */
 static void t_vlan171_dscp_ref(void)
 {
 	static struct mib mib;
@@ -546,7 +546,7 @@ static void t_vlan171_dscp_ref(void)
 }
 OMCID_UTEST(t_vlan171_dscp_ref);
 
-/* OMCID-FIX(tpid unset) (W1439 part TP): an ME 171 whose input / output TPID the OLT never Sets (G.988 9.3.13 attributes 3 / 4,
+/*@ OMCID-FIX(tpid unset) (W1439 part TP): an ME 171 whose input / output TPID the OLT never Sets (G.988 9.3.13 attributes 3 / 4,
  * not set by create) — the household line's stream of 2026-12-01. The hardware gets 0x8100 for each unset TPID: both
  * directions' tables (DS swaps input / output) and the parser's fourth slot; the OLT reads back the MIB's own 0. A TPID the OLT
  * does Set (0x88a8) reaches the hardware unchanged, half by half. The ME 78 merge's freshly opened set (a direction its mode
@@ -595,7 +595,7 @@ static void t_vlan171_tpid_unset(void)
 }
 OMCID_UTEST(t_vlan171_tpid_unset);
 
-/* OMCID-FIX(ds idx uninit): a GEM IWTP association with DS mode 1 writes the DS GEM row disabled, index 0 */
+/*@ OMCID-FIX(ds idx uninit): a GEM IWTP association with DS mode 1 writes the DS GEM row disabled, index 0 */
 static void t_vlan171_gem_ds1(void)
 {
 	static struct mib mib;
@@ -628,7 +628,7 @@ static void t_vlan171_gem_ds1(void)
 	}
 }
 
-/* the DS map's per-mode field selection (@0x439cf8-0x439d66) and mode 8's discard */
+/*@ the DS map's per-mode field selection (@0x439cf8-0x439d66) and mode 8's discard */
 static void t_vlan_ds_modes(void)
 {
 	const u32 f[EVF_NUM] = { 15, 4096, 0, 8, 100, 0, 0, 0, 15, 0, 0, 15, 0, 0 };
@@ -648,7 +648,7 @@ static void t_vlan_ds_modes(void)
 OMCID_UTEST(t_vlan_ds_modes);
 OMCID_UTEST(t_vlan171_gem_ds1);
 
-/* =========================================================================== W874: ME 171 without an instance / row bound
+/*@ =========================================================================== W874: ME 171 without an instance / row bound
  * stock2 mallocs the 40-B internal per ME (@0x41582c) and a 32-B node per row (@0x415c4e …) with no count limit; ours held 16
  * instances and 128 rows each. Every check here is named "w874 171" (the mutants' group). */
 static long w874_mem_kb = -1;
@@ -667,7 +667,7 @@ static void t_w874_vlan(void)
 	static u8 all[8192];
 	vfix(&ctx, &mib);
 	omcid_rows_mem_set(NULL, NULL);
-	/* the instances: the 9th Create fails at its ext-VLAN entry (16 entries in all, 2 per Create — stock2's `sltiu 961` on index x
+	/*@ the instances: the 9th Create fails at its ext-VLAN entry (16 entries in all, 2 per Create — stock2's `sltiu 961` on index x
 	 * 64 @0x439f22), before the 16-instance table — the bound the table never reaches */
 	for (u16 k = 0; k < 9; k++) {
 		u8 cc[3];
@@ -726,7 +726,7 @@ static void t_w874_vlan(void)
 	omcid_rows_mem_set(NULL, NULL);
 	expect(xfer(&ctx, &mib, 0x32, OMCI_ACT_DELETE, 171, W874_EV, NULL, 0, rsp, &r) == 0 &&
 	       r.content[0] == OMCI_MR_OK && !mib_me_find(&mib, 171, W874_EV), "w874 171: delete");
-	/* the custom Ethertype registration hands the driver 32 bytes, as stock2 (W871 §6 (b); W874 §4) */
+	/*@ the custom Ethertype registration hands the driver 32 bytes, as stock2 (W871 §6 (b); W874 §4) */
 	{
 		u32 sz = 0;
 		V.n = 0;
@@ -742,7 +742,7 @@ static void t_w874_vlan(void)
 }
 OMCID_UTEST(t_w874_vlan);
 
-/* association 10 (VEIP): the VEIP -> LAN map is stock2's map 30, kept by the UNI group (omci_api_veip_create @0x43fa50); the
+/*@ association 10 (VEIP): the VEIP -> LAN map is stock2's map 30, kept by the UNI group (omci_api_veip_create @0x43fa50); the
  * cfg update resolves it there (@0x438dd4). #375 phase 3: anime4000 VEIP's Create ME 171 answered 1 on ours (a stub map that
  * never matched), 0 on stock2 */
 static void t_vlan171_veip(void)
@@ -762,7 +762,7 @@ static void t_vlan171_veip(void)
 }
 OMCID_UTEST(t_vlan171_veip);
 
-/* map 41's index uniqueness (7.5.1 explicit_map @0x434ac0): a second ME 171 on the same LAN port (IP host -> LAN 4) fails.
+/*@ map 41's index uniqueness (7.5.1 explicit_map @0x434ac0): a second ME 171 on the same LAN port (IP host -> LAN 4) fails.
  * At the api: ME 134 / 11 / 329 (the association classes that use map 41) belong to groups not in this tree, so no ME 171
  * of those types passes validation here. */
 static void t_vlan171_lan_unique(void)
@@ -853,7 +853,7 @@ static void t_vlan84(void)
 }
 OMCID_UTEST(t_vlan84);
 
-/* a MIB reset tears ME 84 down through its shutdown, at its place in stock2's mib_destroy (class order: 84 before 47, both
+/*@ a MIB reset tears ME 84 down through its shutdown, at its place in stock2's mib_destroy (class order: 84 before 47, both
  * before the api tail's FIO_GPE_FWD_TABLES_CLEANUP) — #375 2026-10-14: the teardown was the VLAN group's reset hook,
  * run AFTER every class (the bridge port already gone) */
 static void t_vlan84_reset(void)
@@ -901,7 +901,7 @@ static void t_vlan84_variants(void)
 	expect(rowget(&V.cap, OMCID_GPE_TBL_BRIDGE_PORT, 7, BP_TAGGING_INGRESS_EN) == 1 &&
 	       rowget(&V.cap, OMCID_GPE_TBL_BRIDGE_PORT, 7, BP_TAGGING_EGRESS_EN) == 0,
 	       "84 table B: egress-only, swapped to ingress on an ANI-side port");
-	/* stock2: 0x80 has no bit in 1020, so operations >= 0x15 were refused; OMCID-FIX(omcc 80 and 81) gives 0x80 0x86's bit
+	/*@ stock2: 0x80 has no bit in 1020, so operations >= 0x15 were refused; OMCID-FIX(omcc 80 and 81) gives 0x80 0x86's bit
 	 * (inside 1020): no OMCC version omcid accepts lacks it now, and the op is taken as at 0x82-0x86 */
 	omcid_omcc_version_set(0x80);
 	mk_bport(&ctx, &mib, 0x0303, 1, 8, 0, 1);
@@ -938,7 +938,7 @@ static void t_vlan78(void)
 	       rowget(&V.cap, OMCID_GPE_TBL_LAN_PORT, 3, LP_EXT_VLAN_ENABLE_EGRESS) == 1 &&
 	       rowget(&V.cap, OMCID_GPE_TBL_LAN_PORT, 3, LP_EXT_VLAN_INDEX_INGRESS) == 0,
 	       "78: LAN 3 ext-VLAN egress 1 / ingress 0");
-	/* 7.5.1 GETs and modifies the entry: a stale "inner not generated" bit on the double-tagged DS treatment is cleared
+	/*@ 7.5.1 GETs and modifies the entry: a stale "inner not generated" bit on the double-tagged DS treatment is cleared
 	 * (`li v0,5; neg; and` @0x4430ae), and US mode 2 ORs its rule bits over mode 1's */
 	{
 		u32 t;
@@ -960,7 +960,7 @@ static void t_vlan78(void)
 	expect(xfer(&ctx, &mib, 4, OMCI_ACT_DELETE, 78, 0x0701, NULL, 0, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
 	       (evw(0, EV_OFF_W1) >> 31) == 0 && (evw(1, EV_OFF_W1) >> 31) == 0 &&
 	       rowget(&V.cap, OMCID_GPE_TBL_LAN_PORT, 3, LP_EXT_VLAN_ENABLE_EGRESS) == 0, "78 delete: entries + LAN 3 cleared");
-	/* at the api: IP host (association 1) -> LAN 4; DS mode 0 leaves the egress index 0 (OMCID-FIX(ds idx uninit) twin) */
+	/*@ at the api: IP host (association 1) -> LAN 4; DS mode 0 leaves the egress index 0 (OMCID-FIX(ds idx uninit) twin) */
 	expect(omci_api_vlan_tagging_operation_conf_data_update(&ctx, 0x0720, 2, 0x0064, 0, 1, 0) == 0 &&
 	       rowget(&V.cap, OMCID_GPE_TBL_LAN_PORT, 4, LP_EXT_VLAN_ENABLE_INGRESS) == 1 &&
 	       rowget(&V.cap, OMCID_GPE_TBL_LAN_PORT, 4, LP_EXT_VLAN_ENABLE_EGRESS) == 0 &&
@@ -1002,7 +1002,7 @@ static void t_vlan_find_rule(void)
 	expect(omci_api_ext_vlan_find_rule(f) == 3, "find_rule: untagged IPv4 drop = rule 3 (0.4)");
 	f[EVF_T_O_PRIO] = 0; f[EVF_T_I_PRIO] = 0;
 	expect(omci_api_ext_vlan_find_rule(f) == 3, "find_rule: a drop row's treatment fields are not compared (@0x43976c)");
-	/* OMCID-FIX(ety slot): code 5 (EAPOL, G.988 3/2020) matches like 1-4 (stock2's matcher stops at 4); 6-15 match nothing */
+	/*@ OMCID-FIX(ety slot): code 5 (EAPOL, G.988 3/2020) matches like 1-4 (stock2's matcher stops at 4); 6-15 match nothing */
 	f[EVF_ETYPE] = 5;
 	expect(omci_api_ext_vlan_find_rule(f) == 3, "ety slot: find_rule: untagged EAPOL (code 5) drop = rule 3 (0.4)");
 	f[EVF_ETYPE] = 6;
@@ -1014,7 +1014,7 @@ static void t_vlan_find_rule(void)
 }
 OMCID_UTEST(t_vlan_find_rule);
 
-/* OMCID-FIX(ety slot) (TASKS #703): a rule's flag ETYn compares custom Ethertype word 0x300 + n (the 7.5.1 driver's own
+/*@ OMCID-FIX(ety slot) (TASKS #703): a rule's flag ETYn compares custom Ethertype word 0x300 + n (the 7.5.1 driver's own
  * labels, W1103), so code n's value goes in slot n whatever order the codes arrive in (stock2: the first empty slot) — the
  * other words as the driver holds them (word 0x300, the 0xFFFF upper halves tse5.bin seeds, the spares); code 5 = 0x888E;
  * a slot holding another value refuses the rule. The seed is tse5.bin's, with a non-zero word 0x300, slot-5 mask and spares

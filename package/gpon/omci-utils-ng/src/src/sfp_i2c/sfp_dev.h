@@ -18,11 +18,11 @@
 #define SFP_NR_ADDR_SET 0x80015302u
 #define SFP_NR_ADDR_GET 0x40015303u
 #define SFP_NR_WR_GET 0xc2845306u
-#define SFP_NR_RD_GET 0xc2845307u      /* W652: ours only — stock2's daemon never issues it (SPEC_SFP_I2C §2.2) */
+#define SFP_NR_RD_GET 0xc2845307u      /*@ W652: ours only — stock2's daemon never issues it (SPEC_SFP_I2C §2.2) */
 #define SFP_NR_CURRENT_SET 0x20005308u
 #define SFP_NR_MASKED_SET 0x8004530bu
 #define SFP_NR_PROCESSING 0x8001530cu
-/* TASKS #624 (SFP-WP): the oracle's write-protect verbs (stock2's tool has wrappers for 4/5/9 that nothing calls, SPEC §1.2;
+/*@ TASKS #624 (SFP-WP): the oracle's write-protect verbs (stock2's tool has wrappers for 4/5/9 that nothing calls, SPEC §1.2;
  * nr 10 is in no stock userland at all, W37 §7.3). wp[] is one byte per I2C address 0..255 of the minor, a SET bit keeps the
  * host's hands off that data bit; our EEPROM engine enforces it (inner engine/sfp_i2c_tc.c wp_keep, SFP-TC-WP) */
 #define SFP_NR_WP_RANGE_SET 0x80045304u
@@ -44,10 +44,10 @@ int dev_addr_get(int minor, u8 *addr);
 int dev_current_set(int minor);
 int dev_processing(int on);                                  /* nr 12 on minor 0 */
 int dev_wr_get(int minor, u8 flags[256]);                    /* nr 6, clear-on-read */
-int dev_rd_get(int minor, u8 flags[256]);                    /* nr 7, clear-on-read (TASKS #546, W652) */
-int dev_wp_range(int minor, bool set, u32 start, u32 count); /* #624: nr 4 (set: 0xFF) / nr 5 (clear: 0x00), {be16 count, be16 start} */
-int dev_wp_mask_set(int minor, const u8 *mask, u32 count, u32 start);  /* #624: nr 9, wp[start..] = mask[] */
-int dev_wp_get(int minor, u8 wp[256]);                       /* #624: nr 10, the whole wp[]; SILENT on failure (like rd_get) */
+int dev_rd_get(int minor, u8 flags[256]);                    /* nr 7, clear-on-read */ /*@ TASKS #546, W652 */
+int dev_wp_range(int minor, bool set, u32 start, u32 count); /* nr 4 (set: 0xFF) / nr 5 (clear: 0x00), {be16 count, be16 start} */ /*@ #624 */
+int dev_wp_mask_set(int minor, const u8 *mask, u32 count, u32 start);  /* nr 9, wp[start..] = mask[] */ /*@ #624 */
+int dev_wp_get(int minor, u8 wp[256]);                       /* nr 10, the whole wp[]; SILENT on failure (like rd_get) */ /*@ #624 */
 void dev_close_all(void);                                    /* fn_403adc */
 
 int dev_fio(int fd, u32 cmd, void *buf, u32 len);

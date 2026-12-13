@@ -43,7 +43,7 @@ enum optic_errorcode {
 	OPTIC_STATUS_WRN = 1,
 	/** Generic or unknown error occurred */
 	OPTIC_STATUS_ERR = -1,
-	/** NULL output pointer.
+	/*@* NULL output pointer.
 	    ⚠ 7.5.1 returns the LITERAL -2 here and no vendor name is recoverable for it
 	      (`name_source = inferred`); the literal is what matters because it crosses the
 	      ioctl boundary to stock userland.  TWO sites, and the oracle has exactly two
@@ -89,7 +89,7 @@ enum optic_errorcode {
 	OPTIC_STATUS_INVAL_OCTHR = -4016,
 	/** No action was needed the calling function may continue */
 	OPTIC_STATUS_IGNORE = 4017,
-	/** gpio_request() failed (in optic_gpio_init, AFTER the one retry).
+	/*@* gpio_request() failed (in optic_gpio_init, AFTER the one retry).
 	    ⚠ 7.5.1 literal -0xfb2 = -4018, at exactly TWO sites and both are ported here:
 	        14c6c  addiu $2, $zero, -0xfb2   optic_gpio_init, retry also failed (DELAY SLOT)
 	        14d5c  addiu $2, $zero, -0xfb2   optic_gpio_set_input, first request failed
@@ -98,14 +98,14 @@ enum optic_errorcode {
 	      strings are the two IRQ labels and `gpio port %d made free`), so the NAME is a
 	      hypothesis and the LITERAL is verified. Same convention as OPTIC_STATUS_FUSE_FORMAT. */
 	OPTIC_STATUS_GPIO_REQUEST_FAIL = -4018,
-	/** gpio_direction_output() failed in optic_gpio_init.
+	/*@* gpio_direction_output() failed in optic_gpio_init.
 	    ⚠ 7.5.1 literal -0xfb3 = -4019, ONE site (whole-module sweep count = 1):
 	        14c88  jal   gpio_direction_output   with $5 = 1
 	        14c90  beqz  $2, 0x14c78             success -> carry on
 	        14c9c  addiu $2, $zero, -0xfb3       failure
 	      `name_source = inferred`. */
 	OPTIC_STATUS_GPIO_DIRECTION_FAIL = -4019,
-	/** gpio_to_irq() returned an irq whose low byte is 0, in optic_gpio_init.
+	/*@* gpio_to_irq() returned an irq whose low byte is 0, in optic_gpio_init.
 	    ⚠ 7.5.1 literal -0xfb4 = -4020:
 	        14ca0  jal   __gpio_to_irq
 	        14ca8  andi  $3, $2, 0xff            the store is ONE byte
@@ -116,7 +116,7 @@ enum optic_errorcode {
 	      silently inverted logic on this project before.
 	      `name_source = inferred`. */
 	OPTIC_STATUS_GPIO_IRQ_FAIL = -4020,
-	/** The internal fusing structure carries a VERSION TAG this driver does not know,
+	/*@* The internal fusing structure carries a VERSION TAG this driver does not know,
 	    so none of the analog trim values in it can be trusted.
 	    ⚠ 7.5.1 literal -0xfb5 = -4021, from optic_ll_status_fuses_get:
 	        148b0  srl   $4, $2, 0x1d      fuse word 2, bits [31:29]
@@ -127,7 +127,7 @@ enum optic_errorcode {
 	      a hypothesis and the LITERAL is verified. Three independent sites agree the tag is
 	      bits [31:29] of fuse word 2 (also optic_ll_fuse_format_get @0x14830 and anon@0x150). */
 	OPTIC_STATUS_FUSE_FORMAT = -4021,
-	/** Laser enable REFUSED because the host has asserted the SFP TX_DISABLE pin.
+	/*@* Laser enable REFUSED because the host has asserted the SFP TX_DISABLE pin.
 	    ⚠ 7.5.1 literal -0xfb8 = -4024, from optic_bosa_tx_enable @0xf5f0
 	      `addiu $2,$zero,-0xfb8`.  `name_source = inferred` — the oracle ships no string
 	      for this code; the NAME is a hypothesis, the LITERAL is verified. */
@@ -168,7 +168,7 @@ enum optic_errorcode {
 	/** Coarse and fine level search type seems not to be aligned */
 	OPTIC_STATUS_LEVELSEARCH_TYPE_CONFLICT = -4308,
 
-	/* 999n / #192 — 🔴 -4309 AND -4310 BELONG TO THE MPD COMPARATOR-LEVEL ERRORS IN 7.5.1,
+	/*@ 999n / #192 — 🔴 -4309 AND -4310 BELONG TO THE MPD COMPARATOR-LEVEL ERRORS IN 7.5.1,
 	   NOT TO THE APD.  This is a SECOND instance of the defect 999g fixed (where our APD
 	   range check returned -4309 and the oracle returns -4504), found while porting
 	   optic_ll_mpd_level_find, and it is wire-visible: stock omcid/ocal read the 7.5.1 values.
@@ -194,9 +194,9 @@ enum optic_errorcode {
 	OPTIC_STATUS_MPD_LEVEL_TOO_HIGH = -4309,
 	/** MPD: measured duty >= 179 at BOTH extremes — the level is too LOW for the comparator */
 	OPTIC_STATUS_MPD_LEVEL_TOO_LOW = -4310,
-	/** APD interpolation failed (7.5.1 optic_search_apd_saturation @0x65f0) */
+	/*@* APD interpolation failed (7.5.1 optic_search_apd_saturation @0x65f0) */
 	OPTIC_STATUS_IPOL_APD = -4602,
-	/** APD table error.
+	/*@* APD table error.
 	    #FAITHFUL 999zzzm (#205, now SETTLED): 7.5.1 returns -4603 here, not -4311.
 	    optic_search_apd_saturation @0x6610 `addiu $2,$zero,-0x11fb`, reached through
 	    `j 0x6614` whose sibling arm at 0x660c is the plain -1. Its guard is the
@@ -205,7 +205,7 @@ enum optic_errorcode {
 	    occurs ZERO times. Controls for that count: -0xfa2 = 34 hits, a nonsense code
 	    = 0 hits, so the instrument discriminates. */
 	OPTIC_STATUS_APD_TBL = -4603,
-	/** APD regulation error.
+	/*@* APD regulation error.
 	    #FAITHFUL 999zzzm (#205): 7.5.1 returns -4604, not -4312.
 	    optic_dcdc_apd_voltage_set @0x1295c `addiu $2,$zero,-0x11fc`, in the DELAY SLOT
 	    of `j 0x12974` and immediately after the ±0x200 vapd nudge. -0x11fc occurs once
@@ -217,7 +217,7 @@ enum optic_errorcode {
 	    return uses the enumerator, not the literal. */
 	OPTIC_STATUS_REGULATION = -4604,
 
-	/* 999l / #192 — THE 7.5.1 MPD SWEEP-ENGINE STATUS BLOCK, 4313..4317.
+	/*@ 999l / #192 — THE 7.5.1 MPD SWEEP-ENGINE STATUS BLOCK, 4313..4317.
 	   4.5.0's enum stops at -4312; 7.5.1 extends it and the literals below are read
 	   straight off the oracle's instruction stream, not inferred from a name:
 	     +0x10d9 = +4313  optic_mpd_p_calibration  "gain correction not possible"
@@ -246,7 +246,7 @@ enum optic_errorcode {
 	/** The fine-index sweep ran off max_index without crossing both thresholds */
 	OPTIC_STATUS_MPD_LEVEL_NOT_FOUND = -4317,
 
-	/* #183, patch 880 — the two arithmetic-overflow codes optic_mult_i32 reports. Both were
+	/*@ #183, patch 880 — the two arithmetic-overflow codes optic_mult_i32 reports. Both were
 	   ABSENT from our tree; the literals are the oracle's, read off the instruction stream:
 	     -0x1261 = -4705  @0x3f14, logged with "multiplication overflow in %s/%s #%d"
 	     -0x1260 = -4704  @0x3f50, logged with "mult sign loss in %s/%s #%d"
@@ -259,7 +259,7 @@ enum optic_errorcode {
 	/** multiplication result lost its sign on negation */
 	OPTIC_STATUS_MULT_SIGN_LOSS = -4704,
 
-	/* #193, patch 910 — THE REST OF 7.5.1's CHECKED-ARITHMETIC ERROR SET. Patch 880 landed
+	/*@ #193, patch 910 — THE REST OF 7.5.1's CHECKED-ARITHMETIC ERROR SET. Patch 880 landed
 	   only the two MULTIPLY codes; the DIVIDE and SHIFT helpers report five more, and all
 	   five were ABSENT. Literals read off the instruction stream, message text is the
 	   oracle's own `.rodata`:
@@ -294,7 +294,7 @@ enum optic_errorcode {
 	OPTIC_STATUS_DCDC_APD_CHANGE= 4502,
 	/** DCDC APD target voltage wait for ramp step */
 	OPTIC_STATUS_DCDC_APD_RAMP_WAIT = 4503,
-	/** DCDC APD voltage outside [vapd_min, vapd_max].
+	/*@* DCDC APD voltage outside [vapd_min, vapd_max].
 	    999g / #192.  THE NUMERIC VALUE IS THE REQUIREMENT AND THE IDENTIFIER IS OURS:
 	    7.5.1 returns the literal -0x1198 = -4504 from optic_rangecheck_apd_dcdc
 	    @0x12ba0, and that literal occurs EXACTLY ONCE in the whole oracle module, so
@@ -310,7 +310,7 @@ enum optic_errorcode {
 	      lineage) but nothing returns it now. */
 	OPTIC_STATUS_DCDC_APD_RANGE = -4504,
 
-	/* 7.5.1 CALIBRATION/DEBUG FAMILY (48xx) -- #192, patch 997. Two literals our enum
+	/*@ 7.5.1 CALIBRATION/DEBUG FAMILY (48xx) -- #192, patch 997. Two literals our enum
 	   never received. THE NUMERIC VALUE IS THE REQUIREMENT AND THE IDENTIFIER IS OURS:
 	   mod_optic ships no error-name table, so no vendor spelling is recoverable from the
 	   binary for either code. Stock userland reads the NUMBERS.

@@ -14,13 +14,13 @@
 #include "drv_onu_gpe_tables_interface.h"
 #include "drv_onu_ll_sys.h"
 #include "drv_onu_ll_cop.h"
-#include "drv_onu_ll_ssb.h"	/* #FAITHFUL-999zzzzs8: link_fifo_read, the oracle's ONE FIFO reader */
+#include "drv_onu_ll_ssb.h"	/*@ #FAITHFUL-999zzzzs8: link_fifo_read, the oracle's ONE FIFO reader */
 #include "drv_onu_gpe_tables.h"
 #include "drv_onu_tse_config.h"
 #include "drv_onu_tse.h"
 #include "drv_onu_ethertypes.h"
 #include "drv_onu_gpe_tables_api.h"
-/* #599 (W773 §4.6, DEVIATIONS §B `cop pe trace ring`): the default-off COP trace ring */
+/* the default-off COP trace ring */ /*@ #599 (W773 §4.6, DEVIATIONS §B `cop pe trace ring`) */
 #include <linux/vmalloc.h>
 #include <linux/seq_file.h>
 #include <linux/jiffies.h>
@@ -109,7 +109,7 @@ uint32_t cop_table_size_get(uint32_t cop_id, uint32_t table_id)
 		return (cop_tbl_cfg[global_id].entry_width / 8) / 4;
 }
 
-/* #FAITHFUL-999zzzzu7 (W348 §4 Z1): reset_message_data is gone. It cleared data[] and command[] but
+/*@ #FAITHFUL-999zzzzu7 (W348 §4 Z1): reset_message_data is gone. It cleared data[] and command[] but
    neither length byte nor the format word, and only three of the eight verbs called it. Every verb
    now memsets the whole 56-byte message first, as every oracle verb clears all 14 words. */
 /** \addtogroup ONU_MAPI_REFERENCE_INTERNAL
@@ -129,7 +129,7 @@ enum cop_errorcode cop_code_set(struct onu_device *p_dev)
 	tse_loader_t loader;
 	uint16_t cop_id;
 	uint32_t label_idx;
-	char names_buffer[ONU_GPE_COP_NAMES_BUF_SIZE];	/* #FAITHFUL-PORT(999zzzze8): oracle 0x140 */
+	char names_buffer[ONU_GPE_COP_NAMES_BUF_SIZE];	/*@ #FAITHFUL-PORT(999zzzze8): oracle 0x140 */
 
 	/* handle structure of images for COP loader */
 	const char* tse_images[ONU_GPE_NUMBER_OF_COPWMC] = {
@@ -153,7 +153,7 @@ enum cop_errorcode cop_code_set(struct onu_device *p_dev)
 		labelmapping[label_idx].cop_id = 0;
 		labelmapping[label_idx].func_addr = 0;
 		labelmapping[label_idx].label_name[0] = '\0';
-		/* #FAITHFUL-PORT(999zzzze8): the oracle's 4th store, `sw $zero,0x28($2)` @0x4e2d4
+		/*@ #FAITHFUL-PORT(999zzzze8): the oracle's 4th store, `sw $zero,0x28($2)` @0x4e2d4
 		   -- the TAG (#FAITHFUL-999zzzzu7, W348 §1.4 T2). */
 		labelmapping[label_idx].tag = 0;
 	}
@@ -194,7 +194,7 @@ enum cop_errorcode cop_code_set(struct onu_device *p_dev)
 
 		/* map the physical address of microcode function pointers to
 		   logical IDs */
-    /* #FAITHFUL-DEVIATION(cop label bound) #FAITHFUL-999zzzzhs, SEVENTH SANCTIONED BOUND
+    /*@ #FAITHFUL-DEVIATION(cop label bound) #FAITHFUL-999zzzzhs, SEVENTH SANCTIONED BOUND
        DEVIATION, and it exists only because the array above shrank to the oracle's 26.
        BOTH indices here are unbounded in stock: `label_idx' advances with no limit (the
        oracle does the same, `addiu $6,$6,0x8' @0x289c4) and it relies on a terminating
@@ -228,7 +228,7 @@ enum cop_errorcode cop_code_set(struct onu_device *p_dev)
     }
 	}
 
-	/* #FAITHFUL-999zzzzu7 (W348 §1.4 T1, W337 §6.2): ORACLE cop_code_set @0x4e3dc..0x4e44c, the
+	/*@ #FAITHFUL-999zzzzu7 (W348 §1.4 T1, W337 §6.2): ORACLE cop_code_set @0x4e3dc..0x4e44c, the
 	   22 tail stores of labelmapping[k].tag (+0x28) -- success path only: the -100 / 0x80
 	   returns above jump PAST them in the oracle too (0x4e3e4 / 0x4e3ec -> 0x4e454). tag = the
 	   COP reply length in words that cop_exec expects for label k (`lw $6,0x28($22)' @0x50f98).
@@ -257,7 +257,7 @@ enum cop_errorcode cop_cfg_set(void)
 	struct gpe_table_entry 	entry;
 	struct gpe_ext_vlan_custom extvlancustom;
 	uint16_t cop_id;
-	uint32_t index;	/* #FAITHFUL-PORT(init order) W440: the learning-limitation loop */
+	uint32_t index;	/*@ #FAITHFUL-PORT(init order) W440: the learning-limitation loop */
 
 	entry.id = 0; /* Table 0 accesses the register table */
 	for (cop_id = 0; cop_id < ONU_GPE_NUMBER_OF_COPWMC; cop_id++) {
@@ -303,7 +303,7 @@ enum cop_errorcode cop_cfg_set(void)
 	if (errorcode != COP_STATUS_SUCCESS)
 		return errorcode;
 
-	/* #FAITHFUL-PORT(init order) W440 §2 — ORACLE cop_cfg_set @0x4fd68-0x4fda8 runs THIS loop
+	/*@ #FAITHFUL-PORT(init order) W440 §2 — ORACLE cop_cfg_set @0x4fd68-0x4fda8 runs THIS loop
 	   UNCONDITIONALLY after cop_table_init(0, 0x40): rows = cop_tbl_cfg[11].size (`lw $17,0x110($2)'
 	   @0x4fd68), desc = {table 3, cop 1, index i}, data[0] = 0xFFFF0000 (`lui $19,0xffff'), engine
 	   mask -1, rc != 8 -> return it. It was compiled out here behind ONU_COP_USE_COP_LOADER_RAM_INIT
@@ -394,7 +394,7 @@ enum cop_errorcode cop_debug_set(const uint8_t cop_id,
 	if (errorcode != COP_STATUS_SUCCESS)
 		return errorcode;
 
-	/* #FAITHFUL-PORT(473 cop debug step mask) — 999zzzzzzzzz879, V2 §4 / W586: pctrl+0xf0 gets 1 << cop
+	/*@ #FAITHFUL-PORT(473 cop debug step mask) — 999zzzzzzzzz879, V2 §4 / W586: pctrl+0xf0 gets 1 << cop
 	   (`sllv $5,$16,$22' @0x4f934, $16 = 1 from @0x4f84c on every path in). Shifted HERE, at the call:
 	   cop_debug_step's two other callers already pass 1 << cop_id. */
 	cop_debug_step(1 << cop_id);
@@ -413,7 +413,7 @@ uint32_t cop_debug_get(const uint8_t cop_id)
 #ifdef INCLUDE_COP_DEBUG
 void cop_debug_step(const uint32_t cop_id)
 {
-	/* #FAITHFUL-999zzzzhf: ours-only; the oracle's cop_debug_set resolves no .rodata
+	/*@ #FAITHFUL-999zzzzhf: ours-only; the oracle's cop_debug_set resolves no .rodata
 	   string reference at all. */
 	pctrl_w32(cop_id, tsestep);
 }
@@ -424,7 +424,7 @@ void cop_debug_step(const uint32_t cop_id)
  *
  * It initializes the COP microcode, COP configuration and DRAM.
  */
-/* #FAITHFUL-PORT(473 cop hw version) — 999zzzzzzzzz88993, W586 §8: 7.5.1's .bss+0x2786c (6 words), written by cop_init
+/*@ #FAITHFUL-PORT(473 cop hw version) — 999zzzzzzzzz88993, W586 §8: 7.5.1's .bss+0x2786c (6 words), written by cop_init
    @0x4fec0 and read nowhere (closed ledger #339 found it write-only); kept so the store has its object. */
 static uint32_t cop_hw_version[6];
 
@@ -436,13 +436,13 @@ enum cop_errorcode cop_init(struct onu_device *p_dev)
 	errorcode = cop_code_set(p_dev);
 
 	if (errorcode == COP_STATUS_OK) {
-		/* #FAITHFUL-PORT(473 cop hw version): 7.5.1 @0x4fe78-0x4fed0, between a successful cop_code_set and
+		/*@ #FAITHFUL-PORT(473 cop hw version): 7.5.1 @0x4fe78-0x4fed0, between a successful cop_code_set and
 		   cop_cfg_set: for each of the six COPs one TABLE0 read of {id 0, instance i, index 0x101} (rc ignored),
 		   data[0] >> 28 stored and printed at level 0. */
 		struct gpe_table_entry entry;
 		uint32_t i;
 
-		/* #FAITHFUL-FIX(cop hw version entry init) — DEVIATIONS §C: the oracle's descriptor is an uninitialised
+		/*@ #FAITHFUL-FIX(cop hw version entry init) — DEVIATIONS §C: the oracle's descriptor is an uninitialised
 		   stack frame, so a failed first read prints stack contents; ours prints 0. */
 		memset(&entry, 0, sizeof(entry));
 		for (i = 0; i < 6; i++) {
@@ -460,7 +460,7 @@ enum cop_errorcode cop_init(struct onu_device *p_dev)
 
 	if (is_falcon_chip_a2x()) {
 		/* GPONC-178 Mgmt for LIST type */
-		/* The LIST Mgmt is required for:
+		/*@ The LIST Mgmt is required for:
 		 * ONU_GPE_DS_MC_IPV4_SOURCE_FILTER_TABLE
 		 * ONU_GPE_DS_MC_IPV6_SOURCE_FILTER_TABLE
 		 * ONU_GPE_MAC_FILTER_TABLE
@@ -479,7 +479,7 @@ enum cop_errorcode cop_init(struct onu_device *p_dev)
 	return errorcode;
 }
 
-/* #FAITHFUL-PORT(init order) W440 §2 — THE ROW WRITER, ORACLE anon@0x4f4d8 (316 B, no FUNC symbol,
+/*@ #FAITHFUL-PORT(init order) W440 §2 — THE ROW WRITER, ORACLE anon@0x4f4d8 (316 B, no FUNC symbol,
  * ONE caller: cop_table_init @0x4fc6c). Per table:
  *   4f4f8/4f500/4f534/4f538  words = cfg.entry_width >> 5, type, base, rows
  *   4f53c  memset(&desc.data, 0, words*4)      4f540 (delay) desc+0x30 = hashdata[0] = 0
@@ -508,7 +508,7 @@ static enum cop_errorcode cop_table_rows_init(const uint32_t table_id)
 	uint32_t row;
 
 	memset(&entry.data, 0, words * 4);			/* 4f53c */
-	entry.hashdata.message.data[0] = 0;			/* 4f540, desc+0x30 */
+	entry.hashdata.message.data[0] = 0;			/*@ 4f540, desc+0x30 */
 
 	if (type == ONU_GPE_COP_UNDEF)				/* 4f548 */
 		return COP_STATUS_SUCCESS;
@@ -532,7 +532,7 @@ static enum cop_errorcode cop_table_rows_init(const uint32_t table_id)
 	return errorcode;
 }
 
-/* ⚠ `__noipa__' IS LOAD-BEARING (W440): with the oracle's guard-first order GCC 15's partial
+/*@ ⚠ `__noipa__' IS LOAD-BEARING (W440): with the oracle's guard-first order GCC 15's partial
    inlining outlines the body into `cop_table_init.part.0' behind a 48-byte stub, and every
    name-keyed instrument (A3 / gate 6ad, re_callees, ko_audit) then reads the whole body as
    ORACLE-ONLY — the ploam_fsm_state_set.part.0 shape (drv_onu_ploam.c). The oracle has ONE
@@ -544,9 +544,9 @@ enum cop_errorcode cop_table_init(uint32_t from_table_id, uint32_t to_table_id)
 	struct gpe_table_entry 	entry;
 	uint16_t table_id;
 	uint32_t index;
-	uint32_t cfg_mismatch = 0;	/* #FAITHFUL-999zzzzhu the oracle's `err |= 0x10' word */
+	uint32_t cfg_mismatch = 0;	/*@ #FAITHFUL-999zzzzhu the oracle's `err |= 0x10' word */
 
-	/* #FAITHFUL-PORT(init order) W440 §2 — THE ORACLE'S ORDER, @0x4f974-0x4fc88:
+	/*@ #FAITHFUL-PORT(init order) W440 §2 — THE ORACLE'S ORDER, @0x4f974-0x4fc88:
 	     1. the three argument rejects FIRST (0x80, @0x4f978-0x4f9bc), then bound = last, or
 	        first+1 when first == last (`movz' @0x4f9d0);
 	     2. pass 1 VERIFIES tables [first, bound) ONLY (`sltu $2,$17,$16' @0x4fc3c);
@@ -578,7 +578,7 @@ enum cop_errorcode cop_table_init(uint32_t from_table_id, uint32_t to_table_id)
 			entry.instance = table_id / 8;
 			cop_table0_read(&entry);
 
-			/* #FAITHFUL-999zzzzhr 7.5.1 VERIFIES THE MICROCODE TABLE
+			/*@ #FAITHFUL-999zzzzhr 7.5.1 VERIFIES THE MICROCODE TABLE
 			   DESCRIPTORS AGAINST SOFTWARE AND WE DID NOT. Oracle cop_table_init
 			   @0x4f974 (840 B) reads the descriptors back and COMPARES field by field,
 			   as a straight-line chain of `beq skip / print / err |= 0x10' triples:
@@ -618,7 +618,7 @@ enum cop_errorcode cop_table_init(uint32_t from_table_id, uint32_t to_table_id)
 								COP_TABLE11_BASE_OFFSET;
 				const uint32_t tse = table_id / 8, tno = table_id % 8;
 
-				/* #FAITHFUL-PORT(init order) W440 §2 — the LLIST free-list head re-arm, IN THE
+				/*@ #FAITHFUL-PORT(init order) W440 §2 — the LLIST free-list head re-arm, IN THE
 				 * ORACLE'S PLACE: after descriptor read #1 and BEFORE the size/base compare and
 				 * read #2 (@0x4fa5c-0x4fa98), with the READ-BACK base (`andi $fp,$2,0xffff'
 				 * @0x4fa58; `or $2,$fp,$2' @0x4fa80), on its own zeroed 84-byte descriptor
@@ -671,7 +671,7 @@ enum cop_errorcode cop_table_init(uint32_t from_table_id, uint32_t to_table_id)
 				const uint32_t tse = table_id / 8, tno = table_id % 8;
 
 				if (cop_tbl_cfg[table_id].type != mc_type) {
-					/* #FAITHFUL-PORT(cop type print) W445: the oracle's "type" arm alone passes `andi $7,$17,0xf`
+					/*@ #FAITHFUL-PORT(cop type print) W445: the oracle's "type" arm alone passes `andi $7,$17,0xf`
 					   (@0x4fb80, delay slot of the print @0x4fb7c) as Table:%d -- table & 0xf, where its other four
 					   arms pass table & 7. Printed value only; the check and cfg_mismatch are unchanged. */
 					ONU_DEBUG_ERR("[TSE%1d] Table:%d %6s sw-mc-mismatch:0x%x vs 0x%x !",
@@ -700,7 +700,7 @@ enum cop_errorcode cop_table_init(uint32_t from_table_id, uint32_t to_table_id)
 		}
 	}
 
-	/* #FAITHFUL-999zzzzhu THE FAILURE ARM -- 7.5.1 REFUSES TO COME UP WITH A MISMATCHED
+	/*@ #FAITHFUL-999zzzzhu THE FAILURE ARM -- 7.5.1 REFUSES TO COME UP WITH A MISMATCHED
 	   TABLE CONFIG, and 999zzzzhr deliberately landed only the reporting half first.
 	     4fc48  lw    $2,0xdc($sp)      the accumulated error word
 	     4fc4c  beqz  $2,0x4fc7c        clean -> carry on
@@ -722,7 +722,7 @@ enum cop_errorcode cop_table_init(uint32_t from_table_id, uint32_t to_table_id)
 		return COP_STATUS_TABLE_CFG_MISMATCH;
 	}
 
-	/* pass 2 — ORACLE @0x4fc6c-0x4fc88: `for (k = first; k < bound; k++) { rc = rows(k);
+	/*@ pass 2 — ORACLE @0x4fc6c-0x4fc88: `for (k = first; k < bound; k++) { rc = rows(k);
 	   if (rc != 8) return rc; } return 8;' */
 	for (table_id = from_table_id; table_id < to_table_id; table_id++) {
 		errorcode = cop_table_rows_init(table_id);
@@ -754,7 +754,7 @@ enum cop_errorcode cop_table0_read(struct gpe_table_entry *entry)
 /** The cop_message_send function is used to send data from
  *  software via the LINK2 interface to the COP hardware.
  */
-/* #FAITHFUL-DEVIATION(cop pe trace ring) — #599 (W773 §4.6, DEVIATIONS §B `cop pe trace ring`).
+/*@ #FAITHFUL-DEVIATION(cop pe trace ring) — #599 (W773 §4.6, DEVIATIONS §B `cop pe trace ring`).
    An ordered ring of the COP messages the driver sends/receives — the GPE table rows omcid programs
    (VLAN, bridge, multicast) and their replies — for tester reports (W773's `omng vlan_hw` reads only
    the END state; the OMCI trace only what the OLT asked; this is the ordered HISTORY in between).
@@ -813,7 +813,7 @@ enum cop_errorcode cop_message_send(const struct cop_message *message)
 	uint32_t cop_id, cmd;
 #endif
 
-	/* #FAITHFUL D-wave6: oracle @0x4e498 rejects an oversized request_length
+	/*@ #FAITHFUL D-wave6: oracle @0x4e498 rejects an oversized request_length
 	   before the LINK wait loop even starts, protecting message->data[]/
 	   command[] from a caller-supplied overrun. */
 	if (message->request_length >
@@ -847,7 +847,7 @@ enum cop_errorcode cop_message_send(const struct cop_message *message)
 							ONU_GPE_COP_CMD_MSK;
 #endif
 
-	/* #FAITHFUL-PORT(473 cop pair loop) — 999zzzzzzzzz88993, W586 §10: 7.5.1's ONE loop over word pairs
+	/*@ #FAITHFUL-PORT(473 cop pair loop) — 999zzzzzzzzz88993, W586 §10: 7.5.1's ONE loop over word pairs
 	   (@0x4e56c-0x4e610, `sltu $2,$17,$3' i < request_length). The first pair carries FORMAT1 ? data[0] :
 	   command[1] and command[0], after a ctrl write of BMX|SOP — BMX|SOP|EOP when the request is exactly one pair
 	   (@0x4e574-0x4e5a4); every later pair carries data[off+i-2], data[off+i-1] (off = 1 for FORMAT1), and only
@@ -890,11 +890,11 @@ enum cop_errorcode cop_message_send(const struct cop_message *message)
 	}*/
 #endif
 
-	cop_trace_record(message, 0);	/* #599 W773 §4.6: trace the sent COP message */
+	cop_trace_record(message, 0);	/*@ #599 W773 §4.6: trace the sent COP message */
 	return COP_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzs8 -- THE ORACLE'S RX HELPER, anon@0x4e13c (220 B, no symbol; the two call sites are
+/*@ #FAITHFUL-999zzzzs8 -- THE ORACLE'S RX HELPER, anon@0x4e13c (220 B, no symbol; the two call sites are
    cop_message_receive @0x4f0f4 and @0x4f210). COP_MESSAGE_LINK_FIFO_SPEC section 2.1, re-read from
    the .ko 2026-09-15. It waits for a whole PACKET, not for a word count:
        4e16c  onu_register_read(link+0x220)   ; the LINK2 LEN register
@@ -914,28 +914,28 @@ STATIC enum cop_errorcode cop_rx_message(uint32_t *buf, uint8_t *out_len)
 {
 	uint32_t i = 0, pos = 0, v;
 
-	/* #FAITHFUL-PORT(473 cop rx poll) — 999zzzzzzzzz6, W552: 7.5.1 performs up to LINK_TIMEOUT+1 reads but TESTS
+	/*@ #FAITHFUL-PORT(473 cop rx poll) — 999zzzzzzzzz6, W552: 7.5.1 performs up to LINK_TIMEOUT+1 reads but TESTS
 	   only the first LINK_TIMEOUT — the last read bails (`bnez $16` @0x4e194) before its test (@0x4e1b4). The same
 	   shape cop_message_send and cop_debug_server already have. Ours tested the extra read too. */
 	do {
 		v = link_r32_table(len, port[2]);
 		if (i >= LINK_TIMEOUT) {
-			ONU_DEBUG_MSG(LINK2 "bail out in receive...");	/* $LC0, level 0 @0x4e1a0 */
-			return COP_STATUS_TIMEOUT;			/* 0x20 @0x4e1b0 */
+			ONU_DEBUG_MSG(LINK2 "bail out in receive...");	/*@ $LC0, level 0 @0x4e1a0 */
+			return COP_STATUS_TIMEOUT;			/*@ 0x20 @0x4e1b0 */
 		}
 		i++;
 	} while (((v & LINK_LEN_PACR_MASK) >> LINK_LEN_PACR_OFFSET) == 0);
 
 	if (link_fifo_read(2, &pos, ONU_GPE_COP_DATASIZE_MAX, buf) != 0) {
-		ONU_DEBUG_ERR(LINK2 "FIFO read failed");		/* $LC1, level 2 @0x4e1dc */
-		return COP_STATUS_ERR;					/* 0x10 @0x4e1ec */
+		ONU_DEBUG_ERR(LINK2 "FIFO read failed");		/*@ $LC1, level 2 @0x4e1dc */
+		return COP_STATUS_ERR;					/*@ 0x10 @0x4e1ec */
 	}
 
-	*out_len = (uint8_t)pos;					/* @0x4e1f4 */
+	*out_len = (uint8_t)pos;					/*@ @0x4e1f4 */
 	return COP_STATUS_OK;
 }
 
-/** The cop_message_receive function is used to receive data from
+/*@* The cop_message_receive function is used to receive data from
  *  the COP hardware via the LINK2 interface for the software.
  *
  *  #FAITHFUL-999zzzzs8 -- ORACLE cop_message_receive @0x4f0c0 (460 B), decoded instruction by
@@ -962,24 +962,24 @@ enum cop_errorcode cop_message_receive(struct cop_message *message)
 	enum cop_errorcode ret;
 
 	for (;;) {
-		ret = cop_rx_message(rx, &len);			/* @0x4f0f4 */
+		ret = cop_rx_message(rx, &len);			/*@ @0x4f0f4 */
 		if (ret != COP_STATUS_OK)
-			return ret;					/* @0x4f100 */
+			return ret;					/*@ @0x4f100 */
 
 		cop_id = (rx[1] >> ONU_GPE_COP_COPID_POS) &
-						ONU_GPE_COP_COPID_MSK;	/* @0x4f114 */
+						ONU_GPE_COP_COPID_MSK;	/*@ @0x4f114 */
 		if (((rx[1] >> ONU_GPE_COP_TID_POS) & ONU_GPE_COP_TID_MSK) !=
 								TID_CPU32)
-			break;						/* @0x4f110: a normal reply */
+			break;						/*@ @0x4f110: a normal reply */
 
 		/* a 0x7e TRACE record: print it, let the stepped COP run on, fetch the next frame.
 		   The pctrl write is the load-bearing half -- without it the COP waits forever. */
 #ifdef INCLUDE_COP_DEBUG
-		cop_debug_trace_print(rx);				/* @0x4f118 */
+		cop_debug_trace_print(rx);				/*@ @0x4f118 */
 #endif
-		pctrl_w32(1 << cop_id, tsestep);			/* @0x4f128: pctrl+0xf0 = 1 << cop_id */
+		pctrl_w32(1 << cop_id, tsestep);			/*@ @0x4f128: pctrl+0xf0 = 1 << cop_id */
 
-		/* #FAITHFUL-DEVIATION(cop trace retry bound) -- the oracle's retry (`j 0x4f0f4' @0x4f130)
+		/*@ #FAITHFUL-DEVIATION(cop trace retry bound) -- the oracle's retry (`j 0x4f0f4' @0x4f130)
 		   has NO counter (COP_MESSAGE_LINK_FIFO_SPEC section 2.3, full-span scan): it ends only
 		   when a non-trace frame arrives or the helper's 1000-poll timeout fires. A COP that
 		   streamed trace records forever would hang stock here in kernel context. We cap the
@@ -990,53 +990,53 @@ enum cop_errorcode cop_message_receive(struct cop_message *message)
 	}
 
 	if (len < 2) {
-		ONU_DEBUG_ERR(LINK2 "wrong packet length %u", len);	/* $LC37 @0x4f13c */
-		return COP_STATUS_ERR;					/* 0x10 @0x4f148 */
+		ONU_DEBUG_ERR(LINK2 "wrong packet length %u", len);	/*@ $LC37 @0x4f13c */
+		return COP_STATUS_ERR;					/*@ 0x10 @0x4f148 */
 	}
-	if (len >= 11) {						/* @0x4f14c: the over-capacity CLAMP */
-		len = 10;						/* @0x4f154 */
-		n = 8;							/* @0x4f164 */
+	if (len >= 11) {						/*@ @0x4f14c: the over-capacity CLAMP */
+		len = 10;						/*@ @0x4f154 */
+		n = 8;							/*@ @0x4f164 */
 	} else {
-		n = len - 2;						/* @0x4f180 */
+		n = len - 2;						/*@ @0x4f180 */
 	}
 
-	message->response_length = len;				/* @0x4f15c / @0x4f16c */
-	message->command[0] = rx[1];					/* @0x4f174 / @0x4f184: msg+0x2c */
+	message->response_length = len;				/*@ @0x4f15c / @0x4f16c */
+	message->command[0] = rx[1];					/*@ @0x4f174 / @0x4f184: msg+0x2c */
 	if (len == 2) {
-		message->data[0] = rx[0];				/* @0x4f17c: msg+0x04 */
+		message->data[0] = rx[0];				/*@ @0x4f17c: msg+0x04 */
 	} else {
-		message->command[1] = rx[0];				/* @0x4f194: msg+0x30 */
-		for (i = 0; i < n; i += 2) {				/* @0x4f19c..@0x4f1bc, two words a step */
+		message->command[1] = rx[0];				/*@ @0x4f194: msg+0x30 */
+		for (i = 0; i < n; i += 2) {				/*@ @0x4f19c..@0x4f1bc, two words a step */
 			message->data[i + 0] = rx[2 + i];
 			message->data[i + 1] = rx[3 + i];
 		}
 	}
 
 #ifdef INCLUDE_COP_DEBUG
-	/* section 2.5: in trace mode (cop_debugmode[cop_id] == 1 EXACTLY, @0x4f1d4/@0x4f1d8) the reply
+	/*@ section 2.5: in trace mode (cop_debugmode[cop_id] == 1 EXACTLY, @0x4f1d4/@0x4f1d8) the reply
 	   is followed by a trace record for the step that produced it, unless cop_debug_set has armed
 	   the one-shot `block_debug_read' (.bss+0x2788c), which is consumed here (@0x4f1f4). */
 	if (cop_debug_get(cop_id) == 1) {
 		if (block_debug_read) {
-			block_debug_read = 0;				/* @0x4f1f4 */
+			block_debug_read = 0;				/*@ @0x4f1f4 */
 		} else {
-			pctrl_w32(1 << cop_id, tsestep);		/* @0x4f204 */
-			ret = cop_rx_message(rx, &len);		/* @0x4f210 */
+			pctrl_w32(1 << cop_id, tsestep);		/*@ @0x4f204 */
+			ret = cop_rx_message(rx, &len);		/*@ @0x4f210 */
 			if (ret != COP_STATUS_OK)
-				return ret;				/* @0x4f218 */
+				return ret;				/*@ @0x4f218 */
 			if (((rx[1] >> ONU_GPE_COP_TID_POS) &
 						ONU_GPE_COP_TID_MSK) != TID_CPU32)
-				return COP_STATUS_ERR;			/* 0x10 @0x4f248 */
-			cop_debug_trace_print(rx);			/* @0x4f234 */
+				return COP_STATUS_ERR;			/*@ 0x10 @0x4f248 */
+			cop_debug_trace_print(rx);			/*@ @0x4f234 */
 		}
 	}
 #endif
 
-	cop_trace_record(message, 1);	/* #599 W773 §4.6: trace the received COP reply */
+	cop_trace_record(message, 1);	/*@ #599 W773 §4.6: trace the received COP reply */
 	return COP_STATUS_OK;
 }
 
-/* #599 (W773 §4.6, DEVIATIONS §B `cop pe trace ring`): read /proc/driver/onu/cop_trace — one line per
+/*@ #599 (W773 §4.6, DEVIATIONS §B `cop pe trace ring`): read /proc/driver/onu/cop_trace — one line per
    captured COP message, oldest first, as "SEQ S|R tick=.. req=.. resp=.. fmt=.. cmd=W:W data=W:..".
    Snapshots head/count once; a concurrent writer can only append past the snapshot, never tear an
    entry (island, single CPU, non-sleeping writer). Registered in drv_onu_linux.c's proc table through
@@ -1088,7 +1088,7 @@ static long cop_trace_apply(void *arg)
 	return 0;
 }
 
-/* Called by onu_exit (drv_onu_linux.c) so an rmmod/insmod does not leak the ring (DEVIATIONS §C
+/*@ Called by onu_exit (drv_onu_linux.c) so an rmmod/insmod does not leak the ring (DEVIATIONS §C
    `onu reload safety`). */
 void cop_trace_cleanup(void)
 {
@@ -1154,7 +1154,7 @@ void cop_debug_server(const uint32_t stepcnt, const uint32_t cop_mask)
 			/* check for last data */
 			eop = (link_r32_table(ctrl, port[2]) & LINK_CTRL_EOP) != 0;
 
-			/* copy data
+			/*@ copy data
 			   #FAITHFUL-DEVIATION(cop debug frame bound) — DEVIATIONS §A (W403 LL-14): the oracle
 			   stores pairs until the hardware EOP with no count, past a 10-word stack array. Both
 			   link registers are still READ on every iteration (the same reads, in the same order,
@@ -1179,7 +1179,7 @@ void cop_debug_server(const uint32_t stepcnt, const uint32_t cop_mask)
 			pc = ((data[0] >> ONU_GPE_COP_DBGPC_POS) &
 							ONU_GPE_COP_DBGPC_MSK);
 
-			/* 🔴 #FAITHFUL-999zzzzgu #FAITHFUL-DEVIATION(cop trace copid bound) — OOB
+			/*@ 🔴 #FAITHFUL-999zzzzgu #FAITHFUL-DEVIATION(cop trace copid bound) — OOB
 			   READ OF UP TO 12 KiB, DRIVEN BY A HARDWARE TRACE RECORD, AND
 			   7.5.1 HAS THE SAME HOLE.
 			   `cop_id' above is `(data[1] >> COPID_POS) & ONU_GPE_COP_COPID_MSK'
@@ -1283,7 +1283,7 @@ void cop_debug_server(const uint32_t stepcnt, const uint32_t cop_mask)
 #endif
 
 #ifdef INCLUDE_COP_DEBUG
-/* #FAITHFUL-999zzzzs8 -- ORACLE cop_debug_trace_print @0x4ef00 (448 B; ONU_COP_LAYER_ORACLE_SPEC section 25).
+/*@ #FAITHFUL-999zzzzs8 -- ORACLE cop_debug_trace_print @0x4ef00 (448 B; ONU_COP_LAYER_ORACLE_SPEC section 25).
    Takes the WHOLE 10-word trace record cop_rx_message already pulled from the FIFO. Our old
    cop_debug_receive(temp0, temp1) read the record's last four word pairs itself, straight from
    the FIFO -- a second, count-driven reader on the same link. Field map straight off the
@@ -1300,17 +1300,17 @@ void cop_debug_trace_print(const uint32_t *rec)
 	uint32_t pc, cop_id;
 	char opcode[256];
 
-	cop_id = (rec[1] >> ONU_GPE_COP_COPID_POS) & ONU_GPE_COP_COPID_MSK;	/* @0x4ef28 */
-	pc = (rec[0] >> ONU_GPE_COP_DBGPC_POS) & ONU_GPE_COP_DBGPC_MSK;		/* @0x4ef3c */
+	cop_id = (rec[1] >> ONU_GPE_COP_COPID_POS) & ONU_GPE_COP_COPID_MSK;	/*@ @0x4ef28 */
+	pc = (rec[0] >> ONU_GPE_COP_DBGPC_POS) & ONU_GPE_COP_DBGPC_MSK;		/*@ @0x4ef3c */
 
-	if (last_pc[cop_id] == (int16_t)pc) {				/* @0x4ef40 */
-		last_pc[cop_id] = -1;					/* @0x4ef5c */
-		ONU_DEBUG_MSG("message skipped");			/* $LC36 @0x4ef58 */
+	if (last_pc[cop_id] == (int16_t)pc) {				/*@ @0x4ef40 */
+		last_pc[cop_id] = -1;					/*@ @0x4ef5c */
+		ONU_DEBUG_MSG("message skipped");			/*@ $LC36 @0x4ef58 */
 		return;
 	}
-	last_pc[cop_id] = (int16_t)pc;					/* @0x4ef94 */
+	last_pc[cop_id] = (int16_t)pc;					/*@ @0x4ef94 */
 
-	/* #FAITHFUL-DEVIATION(cop trace copid bound) -- same guard, same reason as cop_debug_server:
+	/*@ #FAITHFUL-DEVIATION(cop trace copid bound) -- same guard, same reason as cop_debug_server:
 	   code_ram has ONU_GPE_NUMBER_OF_COP rows and cop_id is a 5-bit field from a microcode-written
 	   word; the oracle indexes it unbounded. Records with a valid cop_id behave identically. */
 	if (cop_id >= ONU_GPE_NUMBER_OF_COP)
@@ -1335,7 +1335,7 @@ void cop_debug_trace_print(const uint32_t *rec)
 	ONU_DEBUG_MSG("%s DATA:  %08x.%08x.%08x.%08x.%08x.%08x.%08x.%08x",
 		      cop_str[cop_id],
 		      rec[9], rec[8], rec[7], rec[6], rec[5], rec[4], rec[3], rec[2]);
-	/* #FAITHFUL-PORT(473 cop trace blank) — 999zzzzzzzzz879, W586 §13: the fifth level-0 print @0x4f098,
+	/*@ #FAITHFUL-PORT(473 cop trace blank) — 999zzzzzzzzz879, W586 §13: the fifth level-0 print @0x4f098,
 	   $LC33 = "" (the separator line; cop_debug_server prints the same). */
 	ONU_DEBUG_MSG("");
 }
@@ -1412,7 +1412,7 @@ void cop_debug_disassembly(uint16_t instr, char *opcode, uint32_t len)
 		-1
 	};
 
-	/* #FAITHFUL-PORT(999zzzzx4), W403 LL-13: 64 entries, as the oracle's table at .rodata 0x1d798..0x1d898
+	/*@ #FAITHFUL-PORT(999zzzzx4), W403 LL-13: 64 entries, as the oracle's table at .rodata 0x1d798..0x1d898
 	   (index `ext $3,$16,0x5,0x6` @0x4e8d8). A missing comma after "%res2, %res1" made it 63 until r551. */
 	static const char *mov_s[] = {
 		"%index, %data1.16",
@@ -1630,7 +1630,7 @@ enum cop_errorcode cop_message(struct cop_message *message)
 	if (message->request_length & 0x1)
 		return COP_STATUS_ERR;
 
-	/* #FAITHFUL-999zzzzi1 (task #310): the ORACLE's ONE softirq-masked region.
+	/*@ #FAITHFUL-999zzzzi1 (task #310): the ORACLE's ONE softirq-masked region.
 	   cop_message @0x4f28c passes $5 = 4 to BOTH primitives -- `addiu $5,$zero,0x4'
 	   @0x4f2bc before the get @0x4f2c4, and @0x4f338 before the release @0x4f33c --
 	   and mode 4 is the only value that reaches `jal local_bh_disable' @0x4cca0 /
@@ -1645,7 +1645,7 @@ enum cop_errorcode cop_message(struct cop_message *message)
 
 	/* 2) receive LINK C1 command response */
 
-	/* #FAITHFUL-999zzzzu7 (W348 §5.1, W344 §6.1): the ours-only odd-response_length test that
+	/*@ #FAITHFUL-999zzzzu7 (W348 §5.1, W344 §6.1): the ours-only odd-response_length test that
 	   stood here is gone -- the oracle's only length test is the `tx_len & 1' above, before the
 	   lock (W337 §1). And response_length is no longer an input to this function at all: each
 	   verb keeps its expected length in a local and zeroes the message, so this byte arrives 0
@@ -1656,7 +1656,7 @@ enum cop_errorcode cop_message(struct cop_message *message)
 		goto COP_MESSAGE_ERROR;
 	}
 
-	/* #FAITHFUL-999zzzzhw -> 999zzzzs8 -> #FAITHFUL-999zzzzu7 (W348 §5.3/§5.4 R, W337 §1/§2.2):
+	/*@ #FAITHFUL-999zzzzhw -> 999zzzzs8 -> #FAITHFUL-999zzzzu7 (W348 §5.3/§5.4 R, W337 §1/§2.2):
 	   NO LENGTH CHECK HERE. The oracle's cop_message compares no length. cop_message_receive
 	   writes the frame's ACTUAL length into response_length (`sb' @0x4f15c/@0x4f16c) and each
 	   of the eight callers -- the write engine anon@0x4f360 and
@@ -1682,7 +1682,7 @@ enum cop_errorcode cop_message(struct cop_message *message)
 		errorcode = errorcode & 0x7;
 
 COP_MESSAGE_ERROR:
-	/* #FAITHFUL-999zzzzi1 (task #310): the ORACLE's ONE softirq-masked region.
+	/*@ #FAITHFUL-999zzzzi1 (task #310): the ORACLE's ONE softirq-masked region.
 	   cop_message @0x4f28c passes $5 = 4 to BOTH primitives -- `addiu $5,$zero,0x4'
 	   @0x4f2bc before the get @0x4f2c4, and @0x4f338 before the release @0x4f33c --
 	   and mode 4 is the only value that reaches `jal local_bh_disable' @0x4cca0 /
@@ -1697,7 +1697,7 @@ COP_MESSAGE_ERROR:
  * Level 2 - Data Link
  * ======================================================================== */
 
-/* #FAITHFUL-999zzzw9: cop_write_masked — ORACLE mod_onu.ko `cop_write_masked` @0x4f61c (8 B) and
+/*@ #FAITHFUL-999zzzw9: cop_write_masked — ORACLE mod_onu.ko `cop_write_masked` @0x4f61c (8 B) and
    its twin `cop_write` @0x4f614 (8 B).  Decode: a4_specs/W125 §Q3.1 / §3.1, code W133 §1.2.
    THE TWO 8-BYTE SYMBOLS ARE ONE BODY WITH TWO ENTRY POINTS: each is a bare `j 0x4f360` into the
    shared 376-byte write engine (both encode 0x08013cd8), and the ONLY difference is the DELAY SLOT
@@ -1717,11 +1717,11 @@ COP_MESSAGE_ERROR:
 enum cop_errorcode cop_table_entry_write(struct gpe_table_entry *entry,
 					 uint32_t command)
 {
-	/* ORACLE `cop_write` @0x4f614: its delay slot supplies mask = 0xFFFFFFFF. */
+	/*@ ORACLE `cop_write` @0x4f614: its delay slot supplies mask = 0xFFFFFFFF. */
 	return cop_table_entry_write_masked(entry, command, 0xFFFFFFFF);
 }
 
-/* The cop_table_entry_write_masked function is the shared body (ORACLE anon@0x4f360).
+/*@ The cop_table_entry_write_masked function is the shared body (ORACLE anon@0x4f360).
  * Upper driver layers should handle the access to this function.
  * Direct use is only meant for debugging.
  */
@@ -1736,14 +1736,14 @@ enum cop_errorcode cop_table_entry_write_masked(struct gpe_table_entry *entry,
 	uint32_t tabletype;
 	uint32_t expected;
 
-	/* #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE anon@0x4f360 clears the whole message first (14
+	/*@ #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE anon@0x4f360 clears the whole message first (14
 	   `sw $zero', COP spec §9), so no payload word an arm leaves unset reaches the wire, and
 	   the received-length byte starts at 0 for the compare after cop_message. */
 	memset(&message, 0, sizeof(message));
 
 	tabletype = cop_tbl_cfg[entry->instance*8 + entry->id].type;
 
-	/* configuration
+	/*@ configuration
 	   #FAITHFUL-999zzzzw2 (W383 §1.4): 7.5.1's write engine anon@0x4f360 has no command input and
 	   takes the word size from the row for EVERY write (`lw 0xc(row)' @0x4f3ec, `srl 5' @0x4f484).
 	   Rows 48/56 (cops 6/7, gpe_cop_debug_set) are width 0 -> a length-2 FORMAT2 message whose
@@ -1777,7 +1777,7 @@ enum cop_errorcode cop_table_entry_write_masked(struct gpe_table_entry *entry,
 	memcpy(&message.data[0], srcdatapnt, wordsize*4);
 
 	/* command */
-	/* #FAITHFUL-PORT(#402) (W434 §1-§3): ORACLE anon@0x4f360 ORs the CONSTANT `lui $3,0x7f2' @0x4f420
+	/*@ #FAITHFUL-PORT(#402) (W434 §1-§3): ORACLE anon@0x4f360 ORs the CONSTANT `lui $3,0x7f2' @0x4f420
 	   -- opcode 2 -- into every command word and expects 2 (`addiu $3,$zero,0x2' @0x4f44c), so the
 	   opcode sent and the reply length expected come from the same place. Ours shifted the caller's
 	   `command' in, and the 4.5.0 intcmd EXEC arm (r518..r533) passed LINKC1_EXEC through here: on
@@ -1785,7 +1785,7 @@ enum cop_errorcode cop_table_entry_write_masked(struct gpe_table_entry *entry,
 	   path ends `return 64' in tse1.bin -- a 4-word reply against this constant 2, i.e. the fibre
 	   `[LNK2] expected vs. received resp len 2/4'. 999zzzzu6 removed that caller; this removes the
 	   door: an EXEC goes out only through cop_table_entry_exec, with its label's PC and tag. */
-	/* #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70. LINKC1 is COPID[31:27] TID[26:20]
+	/*@ #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70. LINKC1 is COPID[31:27] TID[26:20]
 	   CMD[19:16] TABLE[15:12] OFF[11:10] (NIL bit 11) INDEX[9:0]. 7.5.1 ORs the caller's 32-bit index in
 	   UNMASKED here (anon@0x4f360: `lwl/lwr 0x8/0xb' @0x4f41c/0x4f428, `or' @0x4f434) and in all six of its
 	   siblings; only cop_add masks (`andi 0x3ff' @0x4fff0). Nothing upstream bounds it -- the dispatchers
@@ -1806,12 +1806,12 @@ enum cop_errorcode cop_table_entry_write_masked(struct gpe_table_entry *entry,
 	command |= entry->instance << LINKC1_COPID_OFFSET;
 	message.command[0] = command; /* high word */
 
-	expected = LINKC2_HEADER_SIZE;		/* `addiu $3,$zero,0x2' @0x4f44c, all three arms */
+	expected = LINKC2_HEADER_SIZE;		/*@ `addiu $3,$zero,0x2' @0x4f44c, all three arms */
 
 	/* communication */
 	errorcode = cop_message(&message);
 
-	/* #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE anon@0x4f360 `lbu' @0x4f448 +
+	/*@ #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE anon@0x4f360 `lbu' @0x4f448 +
 	   `beq $7,$3' @0x4f450, 0x200 @0x4f46c. The compare is the VERB's, on the RECEIVED length,
 	   whatever cop_message returned; a mismatch -- a send or receive failure reads the 0 that
 	   Z1 left -- prints $LC40 and returns 0x200 with nothing written back. See cop_message. */
@@ -1829,7 +1829,7 @@ enum cop_errorcode cop_table_entry_write_masked(struct gpe_table_entry *entry,
 }
 
 
-/* The cop_table_entry_read function is used to read any COP table entry.
+/*@ The cop_table_entry_read function is used to read any COP table entry.
  * Upper driver layers should handle the access to this function.
  * Direct use is only meant for debugging.
  */
@@ -1837,7 +1837,7 @@ enum cop_errorcode cop_table_entry_read(struct gpe_table_entry *entry,
 					uint32_t command)
 {
 	/* 0:32, 1:64, 2:128, 3:256 */
-	/* #FAITHFUL-999zzzzv0 (W360 §D): `signed' -- the oracle loads this with `lb' (@0x4f6e4 in
+	/*@ #FAITHFUL-999zzzzv0 (W360 §D): `signed' -- the oracle loads this with `lb' (@0x4f6e4 in
 	   cop_read, @0x50708 in cop_searchr), so [0] is -1; kbuild's -funsigned-char had made ours
 	   `lbu' (255). */
 	static const signed char wordsize_to_len[] = { -1, 0, 1, 2,  2, 3, 3, 3,  3};
@@ -1846,14 +1846,14 @@ enum cop_errorcode cop_table_entry_read(struct gpe_table_entry *entry,
 	uint16_t wordsize;
 	uint32_t expected;
 
-	/* #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_read clears the whole message first (11
+	/*@ #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_read clears the whole message first (11
 	   `sw $zero' + 3 values, COP spec §12), so no payload word an arm leaves unset reaches the
 	   wire, and the received-length byte starts at 0 for the compare after cop_message. */
 	memset(&message, 0, sizeof(message));
 
 	/* configuration */
 	if (command == ONU_GPE_COP_TABLE0R) {
-		/* #FAITHFUL-999zzzzv0 (W360 §C): ORACLE cop_read takes the word size from the row,
+		/*@ #FAITHFUL-999zzzzv0 (W360 §C): ORACLE cop_read takes the word size from the row,
 		   cop_tbl_cfg[cop*8 + 0].entry_width >> 5 (`lw $18,0xc($4)' @0x4f674, `srl' @0x4f760);
 		   cop_table0_read only zeroes the table id. Ours forced 1. Equal for cops 0..5 (rows
 		   0/8/16/24/32/40 are 32 bits wide); rows 48/56 (cops 6/7) are 0 bits, so 0 words.
@@ -1865,7 +1865,7 @@ enum cop_errorcode cop_table_entry_read(struct gpe_table_entry *entry,
 			wordsize = cop_tbl_cfg[entry->instance*8 + entry->id].entry_width >> 5;
 		else
 			wordsize = 1;
-		/* #FAITHFUL-PORT(#402): no opcode is chosen here -- see the command word below. */
+		/*@ #FAITHFUL-PORT(#402): no opcode is chosen here -- see the command word below. */
 	} else {
 		wordsize = cop_table_size_get(entry->instance, entry->id);
 
@@ -1878,18 +1878,18 @@ enum cop_errorcode cop_table_entry_read(struct gpe_table_entry *entry,
 	message.format = COP_FRM_FORMAT1;
 	if (wordsize == 1) /* optimization for 32 bit values */
 		expected = LINKC2_HEADER_SIZE;
-	else		/* `(n0 + 3) & 0xfffe' @0x4f6b4/@0x4f6b8 */
+	else		/*@ `(n0 + 3) & 0xfffe' @0x4f6b4/@0x4f6b8 */
 		expected = cop_round_up(LINKC2_HEADER_SIZE +
 			wordsize);
 
 	message.request_length = LINKC1_HEADER_SIZE + 1;
 
 	/* command */
-	/* #FAITHFUL-PORT(#402) (W434 §3): ORACLE cop_read ORs the CONSTANT `lui $6,0x7f0' @0x4f6d8 --
+	/*@ #FAITHFUL-PORT(#402) (W434 §3): ORACLE cop_read ORs the CONSTANT `lui $6,0x7f0' @0x4f6d8 --
 	   opcode 0 -- and takes one argument (the descriptor); its expected length is the read's own
 	   `(n0 + 3) & 0xfffe'. `command' selects only the TABLE0R row sizing above, never the opcode,
 	   so no caller can send another verb against a read-sized expectation (the #402 class). */
-	/* #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
+	/*@ #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
 	   (cop_read `or' @0x4f6e0); refuse what the 10-bit INDEX field cannot hold, -5 as in cop_table_entry_write_masked. */
 	if (entry->index > LINKC1_INDEX_MSK)
 		return (enum cop_errorcode)-5;
@@ -1906,7 +1906,7 @@ enum cop_errorcode cop_table_entry_read(struct gpe_table_entry *entry,
 	/* communication */
 	errorcode = cop_message(&message);
 
-	/* #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_read `lbu' @0x4f710 +
+	/*@ #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_read `lbu' @0x4f710 +
 	   `beq $7,$17' @0x4f714, 0x200 @0x4f734. The compare is the VERB's, on the RECEIVED length,
 	   whatever cop_message returned; a mismatch -- a send or receive failure reads the 0 that
 	   Z1 left -- prints $LC40 and returns 0x200 with nothing written back. See cop_message. */
@@ -1940,7 +1940,7 @@ enum cop_errorcode cop_table_entry_add(	struct gpe_table_entry *entry,
 	uint32_t key_words, start, datawords, wordsize, tabletype;
 	uint32_t *srcdatapnt;
 
-	/* #FAITHFUL-999zzzzu7 (W355 -- all 904 bytes of cop_add @0x4ff24, arm by arm; COP spec §19;
+	/*@ #FAITHFUL-999zzzzu7 (W355 -- all 904 bytes of cop_add @0x4ff24, arm by arm; COP spec §19;
 	   W348 §3/§4; W353 D1/D2). ⚠ W355 SUPERSEDES W348 §3.7: the HASH arms and E' are settled
 	   from the binary. Z1: 11 `sw $zero' @0x4ff94..0x4ffbc + msg+0x30 @0x4ffc8 -- every word
 	   the arms below leave unset is 0 on the wire (the FID hash add, id 2, used to send a stack
@@ -1957,11 +1957,11 @@ enum cop_errorcode cop_table_entry_add(	struct gpe_table_entry *entry,
 			cop_tbl_cfg[entry->instance*8 + entry->id].size);
 #endif /* ONU_COP_DEBUG_LL */
 
-	key_words = (key_len + 16) / 32; /* bits -> words, `addiu 0x10' + `srl 5' @0x4ff90/@0x4ffcc */
+	key_words = (key_len + 16) / 32; /*@ bits -> words, `addiu 0x10' + `srl 5' @0x4ff90/@0x4ffcc */
 
 	message.format = COP_FRM_FORMAT1;
 
-	/* command -- #FAITHFUL-999zzzzu7 (W355 §2.1, W348 §3.6 A1, W353 D1): `bnez' on desc+0x0c
+	/*@ command -- #FAITHFUL-999zzzzu7 (W355 §2.1, W348 §3.6 A1, W353 D1): `bnez' on desc+0x0c
 	   @0x4ffd0 selects one of two command words, and there is NO chip-version test anywhere in
 	   the span (its complete reloc set is cop_tbl_cfg, $LC49, $LC40, memcpy x2, onu_debug_print
 	   x2, cop_message). NIL (entry->nil != 0): 0x07fa0800 | tid<<12 | cid<<27 @0x50220..0x50238
@@ -1979,33 +1979,33 @@ enum cop_errorcode cop_table_entry_add(	struct gpe_table_entry *entry,
 	command |= entry->instance 	<< LINKC1_COPID_OFFSET;
 	message.command[0] = command;
 
-	/* key -- W355 §2.2: memcpy(&W[0], d+0x10, kw*4) @0x50014, then the key-tail fix-up */
+	/*@ key -- W355 §2.2: memcpy(&W[0], d+0x10, kw*4) @0x50014, then the key-tail fix-up */
 	memcpy(&message.data[0], &(entry->data.message.data[0]), key_words*4);
 
-	if ((key_len & ~0x80u) == 16) {		/* klen 16/144: `addiu $fp,$zero,-0x81' + `and' @0x50018 */
+	if ((key_len & ~0x80u) == 16) {		/*@ klen 16/144: `addiu $fp,$zero,-0x81' + `and' @0x50018 */
 		start = key_words;
-		message.data[key_words-1] &= 0xffff;	/* the low half, `lhu' @0x5003c */
-	} else if (key_len == 96) {		/* nothing stored, S = kw+1 @0x50054 */
+		message.data[key_words-1] &= 0xffff;	/*@ the low half, `lhu' @0x5003c */
+	} else if (key_len == 96) {		/*@ nothing stored, S = kw+1 @0x50054 */
 		start = key_words+1;
-	} else {				/* the W[kw] zero pad @0x50074, S = kw+1 */
+	} else {				/*@ the W[kw] zero pad @0x50074, S = kw+1 */
 		start = key_words+1;
 		message.data[key_words] = 0;
 	}
 
-	/* data -- W355 §2.3/§2.5, the oracle's arms. dw = cfg.entry_width >> 5 (`srl $6,$6,5' @0x5008c);
+	/*@ data -- W355 §2.3/§2.5, the oracle's arms. dw = cfg.entry_width >> 5 (`srl $6,$6,5' @0x5008c);
 	   cop_add reads no klen from the row -- the key size is the caller's argument. */
 	datawords = cop_tbl_cfg[entry->instance*8 + entry->id].entry_width >> 5;
 
 	if (tabletype == ONU_GPE_COP_HASH) {
-		/* arms A/B: ONE data word, from d+0x30 = hashdata[0] (`addiu $5,$16,0x30' @0x50138/@0x50204) */
+		/*@ arms A/B: ONE data word, from d+0x30 = hashdata[0] (`addiu $5,$16,0x30' @0x50138/@0x50204) */
 		srcdatapnt = &(entry->hashdata.message.data[0]);
 		wordsize = 1;
 		if (key_len == 128) {
-			/* arm A @0x501f8: tx = (kw+5) & ~1 and the data at W[kw+1], after the W[kw] pad
+			/*@ arm A @0x501f8: tx = (kw+5) & ~1 and the data at W[kw+1], after the W[kw] pad
 			   (id 26: d0..d3, 0, d8, 0 -- tx 8; ours sent tx 6 with the data at W[kw]) */
 			message.request_length = (key_words + 5) & ~1u;
 		} else {
-			/* arm B @0x5011c: tx = (kw+3) & ~1; `movz' @0x5013c moves the data to W[kw] ONLY for
+			/*@ arm B @0x5011c: tx = (kw+3) & ~1; `movz' @0x5013c moves the data to W[kw] ONLY for
 			   klen 32 (id 2). ⚠ For klen 64 (id 9) the data stays at W[kw+1] = W[3] with tx 4, i.e.
 			   the hash data word is NOT TRANSMITTED -- that is the oracle's own behaviour (W355 §3,
 			   §5 arm B: W348's "implausible" is refuted), so it is reproduced, not fixed. */
@@ -2016,14 +2016,14 @@ enum cop_errorcode cop_table_entry_add(	struct gpe_table_entry *entry,
 	} else {
 		wordsize = datawords - key_words;
 		if (wordsize != 0) {
-			/* arms C = D @0x5011c/@0x50214: tx = (dw+2) & ~1, dw-kw words from d+0x10+4kw.
+			/*@ arms C = D @0x5011c/@0x50214: tx = (dw+2) & ~1, dw-kw words from d+0x10+4kw.
 			   ⚠ unsigned like the oracle's `n' -- the id-42 hazard (W355 §3) is unchanged and
 			   unreached: the LIST helper rejects 42 before any COP traffic. */
 			message.request_length = (datawords + 2) & ~1u;
 		} else if (key_len == 32 &&
 			   (tabletype == ONU_GPE_COP_LLIST ||
 			    tabletype == ONU_GPE_COP_LIST)) {
-			/* arm E, errata no2 @0x500c8: level-0 print, W[2] = 0, tx 4, S = 1 and kw := 0
+			/*@ arm E, errata no2 @0x500c8: level-0 print, W[2] = 0, tx 4, S = 1 and kw := 0
 			   (@0x50100), so the shared source below is d+0x10 -- the key word again. Dead for the
 			   shipped table (no LIST/LLIST row has ewid == klen == 32). Unconditional in the oracle;
 			   ONU_COP_BUGFIX, which used to wrap it, is always defined (drv_onu_ll_cop.h). */
@@ -2034,7 +2034,7 @@ enum cop_errorcode cop_table_entry_add(	struct gpe_table_entry *entry,
 			start = 1;
 			key_words = 0;
 		} else if (key_len == 16) {
-			/* arm E' @0x501e8 -> 0x50104: W[2] = 0, tx 4, S = 1 and kw := 1 (delay slot 0x50118), so
+			/*@ arm E' @0x501e8 -> 0x50104: W[2] = 0, tx 4, S = 1 and kw := 1 (delay slot 0x50118), so
 			   the source is d+0x14 = data[1] (ids 3, 18, 36, 44; W355 §5 answers W348 §3.7 and
 			   agrees with W353 D2). Ours was a copy of arm E here and read data[0]. */
 			message.data[2] = 0;
@@ -2043,26 +2043,26 @@ enum cop_errorcode cop_table_entry_add(	struct gpe_table_entry *entry,
 			start = 1;
 			key_words = 1;
 		} else {
-			/* arm F @0x50248/@0x50250: tx = (kw+2) & ~1, no data word */
+			/*@ arm F @0x50248/@0x50250: tx = (kw+2) & ~1, no data word */
 			message.request_length = (key_words + 2) & ~1u;
 		}
-		/* the shared source @0x50148: d + 0x10 + 4*kw, with kw as arms E / E' left it */
+		/*@ the shared source @0x50148: d + 0x10 + 4*kw, with kw as arms E / E' left it */
 		srcdatapnt = &(entry->data.message.data[key_words]);
 	}
 
-	if (wordsize != 0)			/* `beqz $6' @0x50154 skips the copy */
+	if (wordsize != 0)			/*@ `beqz $6' @0x50154 skips the copy */
 		memcpy(&message.data[start], srcdatapnt, wordsize*4);
 
-	if ((key_len & ~0x80u) == 16)		/* post-copy mask @0x50178..0x50194 */
+	if ((key_len & ~0x80u) == 16)		/*@ post-copy mask @0x50178..0x50194 */
 		message.data[start] &= 0xffff0000;
 
-	/* #FAITHFUL-AUDIT E-no5: the GPONC-76 / errata-no5 a1x arm stays deleted -- the oracle has no
+	/*@ #FAITHFUL-AUDIT E-no5: the GPONC-76 / errata-no5 a1x arm stays deleted -- the oracle has no
 	   chip test in this function at all (W355 §2.1). */
 
-	expected = LINKC2_HEADER_SIZE;		/* `addiu $3,$zero,0x2' @0x501a4 */
+	expected = LINKC2_HEADER_SIZE;		/*@ `addiu $3,$zero,0x2' @0x501a4 */
 	errorcode = cop_message(&message);
 
-	/* #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_add `lbu' @0x501a0 +
+	/*@ #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_add `lbu' @0x501a0 +
 	   `beq $7,$3(=2)' @0x501a8, 0x200 @0x501c4. The compare is the VERB's, on the RECEIVED
 	   length, whatever cop_message returned; a mismatch -- a send or receive failure reads the
 	   0 that Z1 left -- prints $LC40 and returns 0x200 with nothing written back. See
@@ -2074,7 +2074,7 @@ enum cop_errorcode cop_table_entry_add(	struct gpe_table_entry *entry,
 		return COP_STATUS_RESP_LEN;
 	}
 
-	/* #FAITHFUL-999zzzzu7 (W355 §4.1, W348 §3.6 A2): on rx_len == 2 ONLY, the reply index ->
+	/*@ #FAITHFUL-999zzzzu7 (W355 §4.1, W348 §3.6 A2): on rx_len == 2 ONLY, the reply index ->
 	   desc+0x08 (`andi 0x3ff' @0x501cc) and reply bit 11 -> desc+0x0c (`ext $3,$3,0xb,0x1'
 	   @0x501d8), with no chip test. No data word of the reply is copied back. Ours parked bit
 	   11 in entry->result (+0x50) under is_falcon_chip_a2x() and wrote both even after a length
@@ -2100,7 +2100,7 @@ enum cop_errorcode cop_table_entry_delete(struct gpe_table_entry *entry,
 	uint32_t command, key_words, entry_width, bugfilling = 0;
 	uint32_t expected;
 
-	/* #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_delete clears the whole message first (12
+	/*@ #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_delete clears the whole message first (12
 	   words + msg+0x34 from @0x5034c, COP spec §15/16), so no payload word an arm leaves unset
 	   reaches the wire, and the received-length byte starts at 0 for the compare after
 	   cop_message. */
@@ -2121,7 +2121,7 @@ enum cop_errorcode cop_table_entry_delete(struct gpe_table_entry *entry,
 	message.format = COP_FRM_FORMAT1;
 
 	/* command */
-	/* #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
+	/*@ #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
 	   (cop_delete `or' @0x50304); refuse what the 10-bit INDEX field cannot hold, -5 as in cop_table_entry_write_masked. */
 	if (entry->index > LINKC1_INDEX_MSK)
 		return (enum cop_errorcode)-5;
@@ -2162,11 +2162,11 @@ enum cop_errorcode cop_table_entry_delete(struct gpe_table_entry *entry,
 
 	message.request_length  = cop_round_up(LINKC1_HEADER_SIZE + key_words +
 					   bugfilling);
-	expected = LINKC2_HEADER_SIZE;		/* `addiu $3,$zero,0x2' @0x50430 */
+	expected = LINKC2_HEADER_SIZE;		/*@ `addiu $3,$zero,0x2' @0x50430 */
 
 	errorcode = cop_message(&message);
 
-	/* #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_delete `lbu' @0x5042c +
+	/*@ #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_delete `lbu' @0x5042c +
 	   `beq $7,$3(=2)' @0x50434, 0x200 @0x50450. The compare is the VERB's, on the RECEIVED
 	   length, whatever cop_message returned; a mismatch -- a send or receive failure reads the
 	   0 that Z1 left -- prints $LC40 and returns 0x200 with nothing written back. See
@@ -2178,7 +2178,7 @@ enum cop_errorcode cop_table_entry_delete(struct gpe_table_entry *entry,
 		return COP_STATUS_RESP_LEN;
 	}
 
-	/* #FAITHFUL-999zzzzu7 (W355 §4.3, W324 §4.1, W348 §3.6 A2): rx_len == 2 only -- reply &
+	/*@ #FAITHFUL-999zzzzu7 (W355 §4.3, W324 §4.1, W348 §3.6 A2): rx_len == 2 only -- reply &
 	   0x3ff -> desc+0x08 @0x50458..0x50460 and reply bit 11 -> desc+0x0c @0x50464..0x5046c, no
 	   chip test. The LIST helper reads the new NIL bit from there (word3), not from ->result. */
 	entry->index = (message.command[0] >> LINKC1_INDEX_OFFSET ) &
@@ -2202,7 +2202,7 @@ enum cop_errorcode cop_table_entry_search(struct gpe_table_entry *entry,
 	uint32_t command, key_words, entry_width, bugfilling = 0;
 	uint32_t expected;
 
-	/* #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_search clears the whole message first (12
+	/*@ #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_search clears the whole message first (12
 	   words + msg+0x34 from @0x50538, COP spec §15/16), so no payload word an arm leaves unset
 	   reaches the wire, and the received-length byte starts at 0 for the compare after
 	   cop_message. */
@@ -2223,7 +2223,7 @@ enum cop_errorcode cop_table_entry_search(struct gpe_table_entry *entry,
 	message.format = COP_FRM_FORMAT1;
 
 	/* command */
-	/* #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
+	/*@ #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
 	   (cop_search `or' @0x504f0); refuse what the 10-bit INDEX field cannot hold, -5 as in cop_table_entry_write_masked. */
 	if (entry->index > LINKC1_INDEX_MSK)
 		return (enum cop_errorcode)-5;
@@ -2264,11 +2264,11 @@ enum cop_errorcode cop_table_entry_search(struct gpe_table_entry *entry,
 
 	message.request_length  = cop_round_up(LINKC1_HEADER_SIZE + key_words +
 					   bugfilling);
-	expected = LINKC2_HEADER_SIZE;		/* `addiu $3,$zero,0x2' @0x5061c */
+	expected = LINKC2_HEADER_SIZE;		/*@ `addiu $3,$zero,0x2' @0x5061c */
 
 	errorcode = cop_message(&message);
 
-	/* #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_search `lbu' @0x50618 +
+	/*@ #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_search `lbu' @0x50618 +
 	   `beq $7,$3(=2)' @0x50620, 0x200 @0x5063c. The compare is the VERB's, on the RECEIVED
 	   length, whatever cop_message returned; a mismatch -- a send or receive failure reads the
 	   0 that Z1 left -- prints $LC40 and returns 0x200 with nothing written back. See
@@ -2280,7 +2280,7 @@ enum cop_errorcode cop_table_entry_search(struct gpe_table_entry *entry,
 		return COP_STATUS_RESP_LEN;
 	}
 
-	/* W355 §4.4: rx_len == 2 writes ONLY the index (@0x50644..0x5064c); desc+0x0c is not stored. */
+	/*@ W355 §4.4: rx_len == 2 writes ONLY the index (@0x50644..0x5064c); desc+0x0c is not stored. */
 	entry->index = (message.command[0] >> LINKC1_INDEX_OFFSET ) &
 			LINKC1_INDEX_MSK;
 
@@ -2297,7 +2297,7 @@ enum cop_errorcode cop_table_entry_searchr(struct gpe_table_entry *entry,
 					   const uint32_t key_len)
 {
 	/* 0:32, 1:64, 2:128, 3:256 */
-	/* #FAITHFUL-999zzzzv0 (W360 §D): `signed' -- the oracle loads this with `lb' (@0x4f6e4 in
+	/*@ #FAITHFUL-999zzzzv0 (W360 §D): `signed' -- the oracle loads this with `lb' (@0x4f6e4 in
 	   cop_read, @0x50708 in cop_searchr), so [0] is -1; kbuild's -funsigned-char had made ours
 	   `lbu' (255). */
 	static const signed char wordsize_to_len[] = { -1, 0, 1, 2,  2, 3, 3, 3,  3};
@@ -2306,7 +2306,7 @@ enum cop_errorcode cop_table_entry_searchr(struct gpe_table_entry *entry,
 	uint32_t command, wordsize, key_words, tabletype, bugfilling = 0;
 	uint32_t expected;
 
-	/* #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_searchr clears the whole message first (12
+	/*@ #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_searchr clears the whole message first (12
 	   words, W348 §4), so no payload word an arm leaves unset reaches the wire, and the
 	   received-length byte starts at 0 for the compare after cop_message. */
 	memset(&message, 0, sizeof(message));
@@ -2330,7 +2330,7 @@ enum cop_errorcode cop_table_entry_searchr(struct gpe_table_entry *entry,
 	message.format = COP_FRM_FORMAT1;
 
 	/* command */
-	/* #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
+	/*@ #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
 	   (cop_searchr `or' @0x50710); refuse what the 10-bit INDEX field cannot hold, -5 as in cop_table_entry_write_masked. */
 	if (entry->index > LINKC1_INDEX_MSK)
 		return (enum cop_errorcode)-5;
@@ -2372,13 +2372,13 @@ enum cop_errorcode cop_table_entry_searchr(struct gpe_table_entry *entry,
 					   bugfilling);
 	if (wordsize <= 1)
 		expected = LINKC2_HEADER_SIZE;
-	else		/* `(resp_words + 3) & 0xfe' @0x50828/@0x5082c */
+	else		/*@ `(resp_words + 3) & 0xfe' @0x50828/@0x5082c */
 		expected = cop_round_up(LINKC2_HEADER_SIZE +
 						   wordsize);
 
 	errorcode = cop_message(&message);
 
-	/* #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_searchr `lbu' @0x50838 +
+	/*@ #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_searchr `lbu' @0x50838 +
 	   `beq $7,$18' @0x5083c, 0x200 @0x5085c. The compare is the VERB's, on the RECEIVED length,
 	   whatever cop_message returned; a mismatch -- a send or receive failure reads the 0 that
 	   Z1 left -- prints $LC40 and returns 0x200 with nothing written back. See cop_message. */
@@ -2418,7 +2418,7 @@ enum cop_errorcode cop_table_entry_searchw(struct gpe_table_entry *entry,
 		 key_align, filling = 0;
 	uint32_t expected;
 
-	/* #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_searchw clears the whole message first (W348
+	/*@ #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_searchw clears the whole message first (W348
 	   §4), so no payload word an arm leaves unset reaches the wire, and the received-length
 	   byte starts at 0 for the compare after cop_message. */
 	memset(&message, 0, sizeof(message));
@@ -2445,7 +2445,7 @@ enum cop_errorcode cop_table_entry_searchw(struct gpe_table_entry *entry,
 		offset = 0;
 
 	/* command */
-	/* #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
+	/*@ #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
 	   (cop_searchw `or' @0x509f0 and @0x50c20); refuse what the 10-bit INDEX field cannot hold, -5 as in cop_table_entry_write_masked. */
 	if (entry->index > LINKC1_INDEX_MSK)
 		return (enum cop_errorcode)-5;
@@ -2495,7 +2495,7 @@ enum cop_errorcode cop_table_entry_searchw(struct gpe_table_entry *entry,
 		ONU_DEBUG_MSG(COP "using bugfix for errata no2");
 	}
 
-	/* #FAITHFUL-AUDIT E-no5: GPONC-76 / errata-no5 a1x bugfix DELETED — dead on a2x; oracle
+	/*@ #FAITHFUL-AUDIT E-no5: GPONC-76 / errata-no5 a1x bugfix DELETED — dead on a2x; oracle
 	   has zero "GPONC-76" (removed). Completes task #39. (this block also set start=1) */
 #endif
 
@@ -2516,7 +2516,7 @@ enum cop_errorcode cop_table_entry_searchw(struct gpe_table_entry *entry,
 						((key_words + wordsize) > 8 ?
 						      0 : key_words + filling));
 
-	expected = LINKC2_HEADER_SIZE;		/* `addiu $3,$zero,0x2' @0x50ba8 */
+	expected = LINKC2_HEADER_SIZE;		/*@ `addiu $3,$zero,0x2' @0x50ba8 */
 
 
 	memcpy(	&message.data[start], &(entry->data.message.data[0+2 *
@@ -2525,7 +2525,7 @@ enum cop_errorcode cop_table_entry_searchw(struct gpe_table_entry *entry,
 
 	errorcode = cop_message(&message);
 
-	/* #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_searchw `lbu' @0x50ba4 +
+	/*@ #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_searchw `lbu' @0x50ba4 +
 	   `beq $7,$3(=2)' @0x50bac, 0x200 @0x50bc8. The compare is the VERB's, on the RECEIVED
 	   length, whatever cop_message returned; a mismatch -- a send or receive failure reads the
 	   0 that Z1 left -- prints $LC40 and returns 0x200 with nothing written back. See
@@ -2553,7 +2553,7 @@ enum cop_errorcode cop_table_entry_exec(struct gpe_table_entry *entry,
 	uint32_t expected;
 	uint32_t key_words, start, wordsize, tabletype, filling = 0;
 
-	/* #FAITHFUL-999zzzx1 — a RESTORATION, not a new bound (W118 §3.3 / W133 §4.3(3)): the
+	/*@ #FAITHFUL-999zzzx1 — a RESTORATION, not a new bound (W118 §3.3 / W133 §4.3(3)): the
 	   oracle's cop_exec bounds the COP id as its FIRST act. Without it, ids 48..63 reach the
 	   mailbox with cop 6 or 7 instead of failing; with it they return -3995 through
 	   cop_to_onu_errorcode, which is what stock returns.
@@ -2564,11 +2564,11 @@ enum cop_errorcode cop_table_entry_exec(struct gpe_table_entry *entry,
 	   signed underlying type tree-wide — a much wider blast radius for the same behaviour.
 	   ⚠ No-op for the other four callers; every one passes a cop < 6. */
 	if (entry->instance >= ONU_GPE_NUMBER_OF_COPWMC) {
-		/* #FAITHFUL-PORT(473 cop_exec text) — 999zzzzzzzzz879, W587: $LC50 has no "[COP ] " prefix. */
+		/*@ #FAITHFUL-PORT(473 cop_exec text) — 999zzzzzzzzz879, W587: $LC50 has no "[COP ] " prefix. */
 		ONU_DEBUG_ERR("Invalid COP ID %u on cop_exec()", entry->instance);
 		return (enum cop_errorcode)-5;
 	}
-	/* #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
+	/*@ #FAITHFUL-DEVIATION(cop row bound) -- W639, DEVIATIONS A70: 7.5.1 ORs the index in unmasked
 	   (cop_exec `or' @0x50d44); refuse what the 10-bit INDEX field cannot hold, -5 as in cop_table_entry_write_masked. */
 	if (entry->index > LINKC1_INDEX_MSK)
 		return (enum cop_errorcode)-5;
@@ -2603,7 +2603,7 @@ enum cop_errorcode cop_table_entry_exec(struct gpe_table_entry *entry,
 
 
 
-	/* #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_exec clears the whole message first (12
+	/*@ #FAITHFUL-999zzzzu7 (W348 §4 Z1): ORACLE cop_exec clears the whole message first (12
 	   words after the cop-id bound, W348 §2), so no payload word an arm leaves unset reaches
 	   the wire, and the received-length byte starts at 0 for the compare after cop_message. */
 	memset(&message, 0, sizeof(message));
@@ -2676,7 +2676,7 @@ enum cop_errorcode cop_table_entry_exec(struct gpe_table_entry *entry,
 		ONU_DEBUG_MSG(COP "using bugfix for errata no2");
 	}
 
-	/* #FAITHFUL-AUDIT E-no5: GPONC-76 / errata-no5 a1x bugfix DELETED — dead on a2x; oracle
+	/*@ #FAITHFUL-AUDIT E-no5: GPONC-76 / errata-no5 a1x bugfix DELETED — dead on a2x; oracle
 	   has zero "GPONC-76" (removed). Completes task #39. */
 
 #endif
@@ -2695,7 +2695,7 @@ enum cop_errorcode cop_table_entry_exec(struct gpe_table_entry *entry,
 	message.request_length = cop_round_up(LINKC1_HEADER_SIZE + key_words +
 					  wordsize + filling);
 
-	/* #FAITHFUL-999zzzzu7 (W348 §1.6 X1, W337 §6): ORACLE cop_exec `lw $6,0x28($22)' @0x50f98
+	/*@ #FAITHFUL-999zzzzu7 (W348 §1.6 X1, W337 §6): ORACLE cop_exec `lw $6,0x28($22)' @0x50f98
 	   -- the expected reply length is labelmapping[label].tag, seeded by cop_code_set's 22 tail
 	   stores (T1). No label is refused and nothing is skipped: the oracle sends the EXEC for
 	   every label, and a tag-0 label (0, 11, 17, 18) then fails the compare below with 0x200.
@@ -2712,7 +2712,7 @@ enum cop_errorcode cop_table_entry_exec(struct gpe_table_entry *entry,
 	else
 		srcdatapnt = &(entry->data.message.data[key_words]);
 
-	/* #FAITHFUL-DEVIATION(cop exec length bound) -- 999zzzzv0, W360 §A.5/§E, W367 §A.
+	/*@ #FAITHFUL-DEVIATION(cop exec length bound) -- 999zzzzv0, W360 §A.5/§E, W367 §A.
 	   The oracle's GENERIC arm forms the data length as (entry_width>>5) - kw (`subu $21,$21,$19'
 	   @0x50e7c) and copies `$21*4' bytes (`sll $6,$21,0x2' @0x50e98, memcpy @0x50f34) with no
 	   test. For id 42 (VLAN_RULE, ew 64 / klen 96: 2 - 3) that is 0xFFFFFFFC bytes into the
@@ -2741,7 +2741,7 @@ enum cop_errorcode cop_table_entry_exec(struct gpe_table_entry *entry,
 
 	errorcode = cop_message(&message);
 
-	/* #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_exec `lbu' @0x50f94 +
+	/*@ #FAITHFUL-999zzzzu7 (W348 §5.4 R, W337 §2.2): ORACLE cop_exec `lbu' @0x50f94 +
 	   `beq $7,$6' @0x50f9c ($6 = the tag, @0x50f98), 0x200 @0x50fb8. The compare is the VERB's,
 	   on the RECEIVED length, whatever cop_message returned; a mismatch -- a send or receive
 	   failure reads the 0 that Z1 left -- prints $LC40 and returns 0x200 with nothing written
@@ -2759,7 +2759,7 @@ enum cop_errorcode cop_table_entry_exec(struct gpe_table_entry *entry,
 		/* Extended VLAN table handling */
 		wordsize = 4;
 
-	/* #FAITHFUL-999zzzzu7 (W348 §1.7 X2, W347 §5.2): ORACLE @0x50fe0..0x51000 copies 8 bytes
+	/*@ #FAITHFUL-999zzzzu7 (W348 §1.7 X2, W347 §5.2): ORACLE @0x50fe0..0x51000 copies 8 bytes
 	   for labels {0x0a, 0x0d, 0x19} (`movn' on label != 0x19). 25 is IF_FID_LOOKUP_UC in the
 	   stock tse0 blob (W348 §1.3); latent until X1 above let label 25 be sent at all. */
 	if (instruction_id == IF_FID_GET_PREVIOUS ||

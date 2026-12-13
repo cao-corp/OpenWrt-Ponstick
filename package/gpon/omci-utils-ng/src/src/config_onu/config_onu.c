@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* config_onu.c — libc-free drop-in replacement for stock2's config_onu (ours: /usr/sbin/config_onu).
+/*@ config_onu.c — libc-free drop-in replacement for stock2's config_onu (ours: /usr/sbin/config_onu).
  *
  * CONTRACT = the stock2 ELF (20,536 B, md5 fe5919c7e59b4a131d02df38bb602182), whose behaviour is Wake's
  * config_onu.c + shell_str.c (SPEC_CONFIG_ONU_MONITOR.md §1, W467). Every verb below keeps that ELF's argv, exit
@@ -44,8 +44,8 @@
 #include <dirent.h>
 #include "../common/omng_reboot.h"
 #include "../common/gpon_keys.h"
-#include "../common/gpon_keys_facts.h"   /* W1334 part R4: key_facts */
-#include "../common/omng_service.h"      /* W1334 part R4b: service_state */
+#include "../common/gpon_keys_facts.h"   /*@ W1334 part R4: key_facts */
+#include "../common/omng_service.h"      /* service_state */ /*@ W1334 part R4b */
 
 #include "../common/omng_ident.h"
 #include "../common/omng_loid.h"
@@ -58,7 +58,7 @@
 #include "../common/omng_paths.h"
 #include "../common/omng_fwzone.h"
 #include "../sfp_i2c/sfp_img.h"
-#include "../common/omng_board.h"   /* W1178: the board fact (was stock2's is_nokia_device: `ver` ∋ "2015.04") */
+#include "../common/omng_board.h"   /* the board fact (was stock2's is_nokia_device: `ver` ∋ "2015.04") */ /*@ W1178 */
 
 #define GOI_STAMP "/etc/optic/.goi_recovered"
 #define GOI_BACKUP_PREV "/etc/optic/goi_config.env.prev"
@@ -70,11 +70,11 @@ static void get_device_info(char *sn, size_t sncap, char *vendor, size_t vcap)
 {
 	char ns[CO_V];
 	co_uci_get("gpon.onu.nSerial", ns, sizeof ns);
-	co_sn_normalise(ns, sn, sncap, vendor, vcap);   /* W922: ONE copy of the notation rule (co_pure.h), the boot's too */
+	co_sn_normalise(ns, sn, sncap, vendor, vcap);   /* ONE copy of the notation rule (co_pure.h), the boot's too */ /*@ W922 */
 }
 
 /* ========================================================================== GPON identity (env/uci -> EEPROM) */
-/* DECISIONS D38 (2026-10-18, superseding D22's `<set>`): a credential's VALUE is logged — inside the unit nothing is masked; the
+/*@ DECISIONS D38 (2026-10-18, superseding D22's `<set>`): a credential's VALUE is logged — inside the unit nothing is masked; the
  * logger's export strips it in both consent modes (pon_watch: sb_redacted's `Password:` and cred_mask's `LOID:` patterns, plus
  * the unit's own values learned at its start). Shown as the text when that is ONE word those patterns read whole (bytes
  * 0x21-0x7e, no quote or comma); otherwise — a space, a quote, a comma, a non-printable byte, or (`hex` passed true) a PLOAM password
@@ -101,10 +101,10 @@ static const char *cred_shown(const u8 *b, u32 n, bool hex, char *out, size_t ca
 	return out;
 }
 
-static bool clear_allowed(const char *name);     /* #574: below cmd_reload */
+static bool clear_allowed(const char *name);     /* below cmd_reload */ /*@ #574 */
 static void update_sfp_i2c(int idx, const char *nv, const char *old, const char *name, bool init)
 {
-	/* D38: every value is logged, the credentials (9 LOID, 10 LOID password, 11 PLOAM password) in cred_shown's form */
+	/* every value is logged, the credentials (9 LOID, 10 LOID password, 11 PLOAM password) in cred_shown's form */ /*@ D38 */
 	static char sh[2 * CO_V + 8];
 	bool secret = idx == 9 || idx == 10 || idx == 11;
 	const char *shown = secret ? cred_shown((const u8 *)nv, (u32)strlen(nv), false, sh, sizeof sh) : nv;
@@ -118,7 +118,7 @@ static void update_sfp_i2c(int idx, const char *nv, const char *old, const char 
 			co_log("Setting %s: %s.", name, shown);
 			co_sfp_i2c_set(idx, nv);
 		}
-	} else if (clear_allowed(name)) {             /* #574 */
+	} else if (clear_allowed(name)) {             /*@ #574 */
 		co_log("Clearing %s.", name);
 		co_sfp_i2c_set(idx, "");
 	}
@@ -128,14 +128,14 @@ static void apply_env_to_uci(void)
 {
 	char v[CO_V], a[CO_V];
 	if (co_env_get("nSerial", v, sizeof v) == 0) {
-		/* D17: never change an identity value the user did not edit — vendor_id / equipment_id ARE what the OLT
-		 * receives, so the SN does not overwrite them (stock set both from it here). */
+		/* never change an identity value the user did not edit — vendor_id / equipment_id ARE what the OLT
+		 * receives, so the SN does not overwrite them (stock set both from it here). */ /*@ D17 */
 		co_uci_set("gpon.onu.nSerial", v);
 	}
 	if (co_env_get("omci_loid", v, sizeof v) == 0) co_uci_set("gpon.onu.omci_loid", v);
 	if (co_env_get("omci_lpwd", v, sizeof v) == 0) co_uci_set("gpon.onu.omci_lpwd", v);
 	if (co_env_get("nPassword", v, sizeof v) == 0) {
-		/* FIX F6 (W467 B3 / risk 7): stock decoded only hex pairs, so the "0xHH 0xHH …" form sfp_i2c writes
+		/*@ FIX F6 (W467 B3 / risk 7): stock decoded only hex pairs, so the "0xHH 0xHH …" form sfp_i2c writes
 		 * decoded to "" and `load` DELETED ploam_password. All 10 bytes are decoded (a 0x00 inside no longer cuts
 		 * the value) and stored in the notation that holds them: printable text + 0x00 padding -> text (the
 		 * notation option deleted: absent = text), anything else -> 20 hex digits with ploam_password_fmt = hex.
@@ -157,7 +157,7 @@ static void apply_env_to_uci(void)
 	co_uci_commit("gpon.onu");
 }
 
-/* The configured serial into the EEPROM, where A2[233..240] are a VIEW of gpon.onu.nSerial (W922, TASKS #657 D2 step 3; a HOST
+/*@ The configured serial into the EEPROM, where A2[233..240] are a VIEW of gpon.onu.nSerial (W922, TASKS #657 D2 step 3; a HOST
  * write of them becomes the configuration through `host_identity` below). init: written whenever configured (stock). reload
  * (TASKS #621 Step 4, reconcile): written when the STORED image's serial bytes differ from the configured serial's (until W922 the
  * configured text was compared with the env's nSerial — the anchor, which no longer follows the EEPROM, and which an unusable
@@ -190,7 +190,7 @@ static bool apply_gpon_sn(bool init, bool may_clear)
 		co_sfp_i2c_set(8, sn);
 		return true;
 	}
-	if (!init && !sn[0] && may_clear && clear_allowed("GPON SN")) {     /* #574 */
+	if (!init && !sn[0] && may_clear && clear_allowed("GPON SN")) {     /*@ #574 */
 		co_log("Clearing GPON SN.");
 		co_sfp_i2c_set(8, "");
 		return true;
@@ -216,7 +216,7 @@ static void apply_loid_password(bool init)
 	explicit_bzero(old, sizeof old);
 }
 
-/* The PLOAM password: gpon.onu.ploam_password in the notation gpon.onu.ploam_password_fmt names (absent / text = up to
+/*@ The PLOAM password: gpon.onu.ploam_password in the notation gpon.onu.ploam_password_fmt names (absent / text = up to
  * 10 printable characters padded with 0x00, hex = exactly 10 bytes; co_pure.h) -> the 10 bytes of A2[191..200], which
  * anchors_persist then writes into env nPassword (ten 0xHH tokens; W922 — `sfp_i2c -g`'s mirror until then). Written when the bytes differ
  * from the env's (FIX F6: compared as BYTES, every one of the 10), stock's log texts with the value (D38; cred_shown). A
@@ -233,7 +233,7 @@ static void apply_ploam_password(bool init)
 	if (r < 0) {
 		co_log("PLOAM password not written: the configured value is not valid (%s).", co_ploam_error(r));
 	} else if (r == CO_PW_EMPTY) {
-		if (!init && clear_allowed("Ploam Password")) {     /* #574 */
+		if (!init && clear_allowed("Ploam Password")) {     /*@ #574 */
 			co_log("Clearing %s.", "Ploam Password");
 			co_sfp_i2c_set(11, "");
 		}
@@ -245,7 +245,7 @@ static void apply_ploam_password(bool init)
 			while (z < CO_PLOAM_LEN && nb[z]) z++;
 			bool tail = false;
 			for (u32 i = z; i < CO_PLOAM_LEN; i++) tail |= nb[i] != 0;
-			co_log("Setting %s: %s.", "Ploam Password", cred_shown(nb, tail ? CO_PLOAM_LEN : z, tail, arg, sizeof arg));   /* D38 */
+			co_log("Setting %s: %s.", "Ploam Password", cred_shown(nb, tail ? CO_PLOAM_LEN : z, tail, arg, sizeof arg));   /*@ D38 */
 			if (tail) {
 				co_ploam_hex(nb, arg, sizeof arg);
 				co_sfp_i2c_set_hex(11, arg);
@@ -270,7 +270,7 @@ static void set_env1(const char *name, const char *val)
 	co_env_set(n, v, 1);
 }
 
-/* TASKS #418 — the LCT address follows LuCI into the U-Boot env. `addip` hands the env's ipaddr / gatewayip / netmask to
+/*@ TASKS #418 — the LCT address follows LuCI into the U-Boot env. `addip` hands the env's ipaddr / gatewayip / netmask to
  * every slot as `ip=`, and the boot's lct step copies them into network.lct at each boot, so a value not in the env reverts at the next
  * boot. stock2 wrote the RAW options (apply_lct_ip / apply_lct_gateway): LuCI's CIDR form went into `ipaddr` verbatim (lct.sh
  * then dropped it and fell back), the netmask never, and a REMOVED gateway never (the env's came back). Here: the address and
@@ -331,13 +331,13 @@ static void apply_lct_net(void)
 	if (k) co_env_set(n, v, k);
 }
 
-/* W1036: the boot's lct step (config_onu boot, step C) ends with the env made equal to network.lct (apply_lct_net) */
+/* the boot's lct step (config_onu boot, step C) ends with the env made equal to network.lct (apply_lct_net) */ /*@ W1036 */
 void co_cmd_lct_env(void)
 {
 	apply_lct_net();
 }
 
-/* ⭐ FIX (Daniil's tester report, 2026-10-17): stock2 wrote network.host.macaddr into `ethaddr` whatever it held.
+/*@ ⭐ FIX (Daniil's tester report, 2026-10-17): stock2 wrote network.host.macaddr into `ethaddr` whatever it held.
  * `ethaddr` is the base every boot derives the netdevs' MACs from (/lib/falcon.sh: host +0, lct0 +2 on octet 5): an all-zero
  * one gives `host` 00:00:00:00:00:00, a multicast / broadcast one gives lct0 a multicast MAC — mod_onu_netdev ignores it and
  * lct0 keeps 00:00:00:00:00:00 while the lct step programs the filter with it (no LuCI, no SSH) — and a malformed one (dashes, no
@@ -370,7 +370,7 @@ static void apply_host_mac(void)
 }
 
 #ifdef CONFIG_ONU_SANDBOX
-/* `config_onu lct_mac [netdev]` — the SANDBOX build's (W908: lct.sh, its caller, is retired; the boot's step C and the Save &
+/*@ `config_onu lct_mac [netdev]` — the SANDBOX build's (W908: lct.sh, its caller, is retired; the boot's step C and the Save &
  * Apply resolve the MAC in process; sandbox/diffrun.sh's lct_mac scenarios still reach it alone) (Daniil's tester report,
  * 2026-10-17): prints the ONE MAC lct.sh programs into
  * the LAN_PORT unicast filter AND sets on the LCT netdev — THE resolver's order (src/common/omng_mac_home.h omng_mac_pick): the
@@ -389,11 +389,11 @@ static int cmd_lct_mac(const char *arg)
 	dprintf(1, "%s\n", out);
 	return 0;
 }
-/* `config_onu lct_gw IPADDR NETMASK GATEWAY` (W861): lct.sh's boot-time gateway decision — co_lct_gw's rule (co_pure.h) over
+/* `config_onu lct_gw IPADDR NETMASK GATEWAY`: lct.sh's boot-time gateway decision — co_lct_gw's rule (co_pure.h) over
  * the LCT's address (network.lct.ipaddr as `uci get` prints it, every entry of a list), its netmask option and the gateway
  * lct.sh is about to keep (`ip=`'s, else the configured one). Exit 0 with the canonical address on stdout when it is a usable
  * host of the LCT subnet; exit 1 with nothing on stdout otherwise (lct.sh then deletes network.lct.gateway), and ONE syslog
- * line saying why for a gateway that was set; exit 2 on a wrong command line. Writes nothing. */
+ * line saying why for a gateway that was set; exit 2 on a wrong command line. Writes nothing. */ /*@ W861 */
 static int cmd_lct_gw(int argc, char **argv)
 {
 	char out[16];
@@ -411,7 +411,7 @@ static int cmd_lct_gw(int argc, char **argv)
 }
 #endif
 
-/* `config_onu mac NAME` (W908, #658: ONE way for the shell to the unit's MAC — board.d/02_network and the uci-defaults asked
+/*@ `config_onu mac NAME` (W908, #658: ONE way for the shell to the unit's MAC — board.d/02_network and the uci-defaults asked
  * /lib/falcon.sh falcon_mac_get, the monitor ran falcon.sh): NAME host, lan1, lct* / lan / lan0 or wan, the MAC omng_mac_unit
  * gives for its offset from the kernel command line's ethaddr= (common/omng_mac.h: the rule the LCT step and the monitor use).
  * Exit 0 with the MAC (lower case) on stdout; 2 for another name. Writes nothing. */
@@ -435,10 +435,10 @@ static int cmd_mac(const char *name)
 	return 0;
 }
 
-/* the LCT VLAN (network.lct.vlan / vlan_id): co_knobs.c co_knob_lct_vlan — at every Save & Apply and, since TASKS #621 Step
+/*@ the LCT VLAN (network.lct.vlan / vlan_id): co_knobs.c co_knob_lct_vlan — at every Save & Apply and, since TASKS #621 Step
  * 4 (F6), at boot (`config_onu lct_vlan` from lct.sh, after lan.sh's LAN init) */
 
-/* TASKS #604 (W779 §5.1): the operator MANAGEMENT VLAN, when terminated on the stick. The GPE delivers it (untagged — the
+/*@ TASKS #604 (W779 §5.1): the operator MANAGEMENT VLAN, when terminated on the stick. The GPE delivers it (untagged — the
  * `host` netdev strips one tag) to `host` / EPN 68, and a DHCP client on `host` gets the lease the BNG grants service on.
  * The OMCI half (ME 134 IP-host + ME 47 TP-4 + ME 171 type-3 + ME 84) is the OLT's; THIS is the netifd half: a
  * dedicated `network.mgmt` interface riding device `@host` — the same "two netifd interfaces on one device" trick as
@@ -467,12 +467,12 @@ static int cmd_mac(const char *name)
  * that — bail before any write. */
 #define MGMT_DEV "@host"               /* device of network.host6 as 02_network generates it: an alias of iface `host` */
 
-/* W1005: the module's interfaces in the firewall zones' network lists (common/omng_fwzone.h: THE table, the four rules). only =
+/* the module's interfaces in the firewall zones' network lists (common/omng_fwzone.h: THE table, the four rules). only =
  * NULL: all of them (`config_onu fw_zones`: an image's first boot — target base-files uci-defaults/90-gpon-network — and a
  * configuration restore, unit_env); "mgmt": that one (the reconcile above). The firewall package is committed BEFORE the
  * network one, and the network one only when the firewall commit succeeded: an interface-side zone is dropped only once its
  * list entry is saved. Both packages are read into buffers of this function's own (the get cache may drop a model on its
- * next load). 0, or 1 when a change was due and could not be saved / planned (logged). */
+ * next load). 0, or 1 when a change was due and could not be saved / planned (logged). */ /*@ W1005 */
 static int co_fw_zones(const char *only, bool quiet)
 {
 	static struct omng_fw_plan plan;
@@ -515,7 +515,7 @@ static int co_fw_zones(const char *only, bool quiet)
  * every image, fresh or with kept settings, and every configuration restore.
  * ONE transaction for both interfaces: the plan is decided on /etc/config/network as read UNDER the commit's lock
  * (co_uci_commit_edit) and made on that same model, so what is logged is what was written. Nothing written when nothing is due.
- * The log lines name options, never a MAC (D12). 0 · 1 a change was due and could not be saved (logged) · 2 usage. */
+ * The log lines name options, never a MAC. 0 · 1 a change was due and could not be saved (logged) · 2 usage. */ /*@ D12 */
 struct mh_job { char netdev[OMNG_MAC_IFACES_N][64]; struct co_mh_plan plan[OMNG_MAC_IFACES_N]; };
 
 static int mh_edit(ucf_pkg *p, void *ctx)
@@ -542,7 +542,7 @@ static int cmd_mac_home(void)
 		return 0;                                      /* no /etc/config/network: no interface to give a MAC home */
 	for (u32 k = 0; k < OMNG_MAC_IFACES_N; k++) {
 		if (str_eq(OMNG_MAC_IFACES[k].iface, "lct"))
-			co_lct_device(j.netdev[k], sizeof j.netdev[k], false);   /* netifd's device, else its rule (W1036) */
+			co_lct_device(j.netdev[k], sizeof j.netdev[k], false);   /* netifd's device, else its rule */ /*@ W1036 */
 		else
 			omng_mac_iface_netdev(co_cfg_get, NULL, OMNG_MAC_IFACES[k].iface, j.netdev[k], sizeof j.netdev[k]);
 	}
@@ -565,9 +565,9 @@ static int cmd_mac_home(void)
 	return 0;
 }
 
-/* `config_onu fw_reach [--json]` (W1005): where TCP 22 / 80 / 443 (ssh, LuCI, the agent API) are accepted from, per the
+/* `config_onu fw_reach [--json]`: where TCP 22 / 80 / 443 (ssh, LuCI, the agent API) are accepted from, per the
  * committed firewall configuration (common/omng_fwzone.h, its limits). Writes nothing. 0, 1 when /etc/config/network cannot
- * be read, 2 on a wrong command line. */
+ * be read, 2 on a wrong command line. */ /*@ W1005 */
 static int cmd_fw_reach(int argc, char **argv)
 {
 	bool json = argc == 3 && str_eq(argv[2], "--json");
@@ -589,7 +589,7 @@ static int cmd_fw_reach(int argc, char **argv)
 	return 0;
 }
 
-/* `config_onu notice [--json|--dismiss]` (W1334 §5.5.1): the one-time notice of the identity settings an upgrade or a restore
+/*@ `config_onu notice [--json|--dismiss]` (W1334 §5.5.1): the one-time notice of the identity settings an upgrade or a restore
  * reset — the record OMNG_IDENTITY_RESET the migration table wrote (files/gpon_config_migrate, row 9), READ AND NOTHING ELSE: no
  * ubus, no UCI, no omcid (it answers with the line down and omcid stopped). A line of the record is kind TAB label TAB was_on TAB
  * now TAB place TAB value, each field escaped by the record's rule (notice_unesc: any value whole, a newline in it included);
@@ -605,7 +605,7 @@ static int cmd_fw_reach(int argc, char **argv)
  * under their own heading, the reset ones after. --dismiss removes the record (rc 0 also when there is none).
  * Who may show a value: this command (the owner's shell) and the unit's own page (rpcd luci.gpon identity_notice) — never
  * syslog, a status document or the agent API.  rc 0 · 1 the record cannot be read or removed (the reason on stderr) · 2 usage */
-/* THE RECORD: written by the migration table (files/gpon_config_migrate, row 9 — its IDENTITY_RECORD names the same path:
+/*@ THE RECORD: written by the migration table (files/gpon_config_migrate, row 9 — its IDENTITY_RECORD names the same path:
  * test/migrate_test.py T checks the two equal), root's, 0600; read out and removed only here. Under /etc/omci-ng: kept by a
  * sysupgrade and in the owner's own backup; it holds the values the settings had, so no collector reads it — the logger's two
  * files of /etc/omci-ng are pinned by gate 2hs (pon_plan_check.py (f), which reads this define). Its one home: config_onu is its
@@ -855,7 +855,7 @@ static void apply_mgmt_vlan(void)
 {
 	char v[CO_V], ty[CO_V], dev[CO_V];
 	u32 vid = 0;
-	if (co_uci_pkg_err("gpon")) {          /* #574: unreadable gpon = "every option absent"; do not act on a read failure */
+	if (co_uci_pkg_err("gpon")) {          /* unreadable gpon = "every option absent"; do not act on a read failure */ /*@ #574 */
 		co_log("Management VLAN not reconciled: /etc/config/gpon cannot be read.");
 		return;
 	}
@@ -1114,7 +1114,7 @@ static struct co_goi g_goi_cur, g_goi_new;
 static u8 g_goi_arena[64 * 1024] __attribute__((aligned(8)));
 static char g_goival[16384];
 
-/* W487 F3: `cur` is the RAW env value (co_env_peek: every byte, untrimmed, any length), so the backup is the whole
+/*@ W487 F3: `cur` is the RAW env value (co_env_peek: every byte, untrimmed, any length), so the backup is the whole
  * value the env held — never a copy cut to a parse buffer. io_replace_file writes all n bytes or fails (then the
  * update is refused). */
 static int goi_backup(const char *cur)
@@ -1142,17 +1142,17 @@ static void cmd_update_goi(void)
 		sb_puts(&why, "gpon.goi.goivalue is longer than 16383 characters");
 		goto refuse;
 	}
-	/* W487 F3: the current value RAW and whole (co_env_get would cut it at the buffer and trim it). The pointer
+	/*@ W487 F3: the current value RAW and whole (co_env_get would cut it at the buffer and trim it). The pointer
 	 * stays valid until the next env write or spawn; nothing below writes the env before co_env_set. */
 	co_dbg_exec("/usr/sbin/fw_printenv goi_config 2>/dev/null");
 	const char *goicur = co_env_peek("goi_config");
-	if (!goicur && !co_env_readable()) co_dbg_fail(1, "/usr/sbin/fw_printenv goi_config 2>/dev/null");   /* W855 */
+	if (!goicur && !co_env_readable()) co_dbg_fail(1, "/usr/sbin/fw_printenv goi_config 2>/dev/null");   /*@ W855 */
 	bool have_cur = goicur && goicur[0];
 	long an = io_read_file("/etc/goiupgrade.conf", allow_text, sizeof allow_text);
 	u32 nallow = co_goi_allowlist(an >= 0 ? allow_text : NULL, an >= 0 ? (size_t)an : 0, allow_buf, sizeof allow_buf,
 				      allow, CO_GOI_MAX_MEMBERS);
 
-	/* FIX F8 (D3): the new value is parsed completely and must keep every key of the current one */
+	/* FIX F8: the new value is parsed completely and must keep every key of the current one */ /*@ D3 */
 	if (co_goi_parse(&g_goi_new, g_goival, allow, nallow, &a, &why)) goto refuse;
 	if (have_cur) {
 		char w2b[256];
@@ -1179,7 +1179,7 @@ static void cmd_update_goi(void)
 		}
 		const char *n[1] = { "goi_config" }, *v[1] = { g_goival };
 		if (co_env_set(n, v, 1)) {
-			/* W489 F-04: the stamp stays. recover_goi.sh re-extracts the env value only when it is absent, and the
+			/*@ W489 F-04: the stamp stays. recover_goi.sh re-extracts the env value only when it is absent, and the
 			 * env still holds the OLD value — removing the stamp here would overwrite the overlay with it at the
 			 * next boot although nothing changed. (The backups just written hold that same, still current, value.) */
 			co_log("goi_config not updated: the U-Boot environment write failed.");
@@ -1187,10 +1187,10 @@ static void cmd_update_goi(void)
 		}
 		/* stock order was `rm -f` then fw_setenv; the stamp goes only after a write that read back identical
 		 * (co_env_set returns 0 only then), so the next boot extracts the NEW value. uenv_setvars' contract
-		 * (W493): rc 0 = U-Boot and fw_env both select the new value, ANY error = both still select the old one —
+		 *: rc 0 = U-Boot and fw_env both select the new value, ANY error = both still select the old one —
 		 * so the stamp (kept above) and the env agree after every failure. If rc 0 were followed by a read-back
 		 * mismatch (a broken contract), overwrite/goivalue stay and the next stop takes the "unchanged" path,
-		 * which removes the stamp then. */
+		 * which removes the stamp then. */ /*@ W493 */
 		co_dbg_exec("rm -f " GOI_STAMP);
 		unlink(GOI_STAMP);
 		co_log("goi_config written to the U-Boot environment (%u characters, read back identical).",
@@ -1205,7 +1205,7 @@ refuse:
 	co_log("goi_config not updated: %s.", whyb);
 }
 
-/* D39 (W816, user 2026-10-18: LuCI's own Save / Save & Apply, nothing custom): the Optical Calibration page saves its import
+/*@ D39 (W816, user 2026-10-18: LuCI's own Save / Save & Apply, nothing custom): the Optical Calibration page saves its import
  * (gpon.goi.overwrite '1' + gpon.goi.goivalue) like any other setting, so a Save & Apply that committed one writes it HERE, in
  * the reload — what the page's own pre-save dialog did at once until D39 (`config_onu update`), and what the
  * init script's stop does at a clean reboot (stock2). Nothing else changes: cmd_update_goi checks the value, keeps every key of
@@ -1221,10 +1221,10 @@ static bool goi_import_pending(void)
 	return r == 2 || g_goival[0];                 /* too long: cmd_update_goi refuses it, saying why */
 }
 
-/* W1039 (W1034 F5): the flash jobs' locks — `omng flash_map` (copy, layout change: src/flash_map/fm.h FM_LOCK_PATH) and `omng
+/* the flash jobs' locks — `omng flash_map` (copy, layout change: src/flash_map/fm.h FM_LOCK_PATH) and `omng
  * flash_test` (ft.h FT_LOCK_PATH). A switch while one runs could commit a copy its job has not verified yet (the slot checker passes
  * once the firmware is written, before the settings and the verify), or a slot a test is erasing. Both taken for the switch's env
- * write (a job starting meanwhile finds them held and refuses as busy); -1 = one is held. */
+ * write (a job starting meanwhile finds them held and refuses as busy); -1 = one is held. */ /*@ W1039 (W1034 F5) */
 static const char *const SWITCH_LOCKS[2] = { "/var/lock/omng_flash_map.lock", "/var/lock/omng_flash_test.lock" };
 static int switch_locks_take(int fds[2])
 {
@@ -1243,7 +1243,7 @@ static int cmd_switch_image(void)
 	long n = io_read_file("/proc/mtd", mtd, sizeof mtd);
 	char c = n > 0 ? co_mtd_slot_char(mtd, (size_t)n) : 0;
 	if (!c) {
-		/* W950: the single-slot layout (`omng flash_map layout --single`): one partition, both slot definitions name it */
+		/* the single-slot layout (`omng flash_map layout --single`): one partition, both slot definitions name it */ /*@ W950 */
 		if (n > 0) co_log("switch: this module has one flash slot (the single-slot layout); nothing changed.");
 		return 0;
 	}
@@ -1258,7 +1258,7 @@ static int cmd_switch_image(void)
 		for (int i = 0; i < 2; i++) if (fds[i] >= 0) close(fds[i]);
 		return 1;
 	}
-	/* W840 (TASKS #638): a slot a flash test RETIRED (env flash_bad, omng_flashbad.h) is never started again — stock2's switch
+	/*@ W840 (TASKS #638): a slot a flash test RETIRED (env flash_bad, omng_flashbad.h) is never started again — stock2's switch
 	 * had no such state (DEVIATIONS §G "flash test and retired slots") */
 	if (omng_flash_bad_names(co_env_peek(OMNG_FLASH_BAD_VAR), c - '0')) {
 		co_log("switch: image%c was retired after a flash failure (flash_bad); nothing changed.", c);
@@ -1273,7 +1273,7 @@ static int cmd_switch_image(void)
 	return 0;
 }
 
-/* the console switch and its page state against env asc0, read by the board's ONE rule (omng_board_console_on: the G-010S-A's
+/*@ the console switch and its page state against env asc0, read by the board's ONE rule (omng_board_console_on: the G-010S-A's
  * U-Boot runs the console while bit 0 is clear, an absent asc0 included; every other board only for "0"). Switching off writes
  * the board's off value. #CLONE-DELTA(console switch) W1410 UART (DEVIATIONS §G "serial console switch"): stock2 compared with
  * "0" alone, so on the G-010S-A a console its U-Boot runs (asc0 unset) read as off and could not be switched off; and a Save &
@@ -1314,11 +1314,11 @@ static void cmd_init_asc(void)
 }
 
 /* ========================================================================== rx_los / rx loss / reboot */
-/* rx_los (both halves + the LOS / TX pins) and ignore_rx_loss: co_knobs.c (TASKS #621 Step 4, F9: ONE owner). `init` and
+/*@ rx_los (both halves + the LOS / TX pins) and ignore_rx_loss: co_knobs.c (TASKS #621 Step 4, F9: ONE owner). `init` and
  * the sandbox's `disable` run the LOS half there (co_pins(CO_PINS_LOS, NULL): config_onu's own "[config_onu]" lines, as
  * before); the sandbox's `ignore` is co_knob_ignore_rx_loss; a Save & Apply runs the whole driver-knob phase (co_knobs_apply). */
 
-/* FIX F16 (W619, user 2026-09-27: "the reboot must be clean"): the cause is CONSUMED ONCE PER BOOT. The init script runs
+/*@ FIX F16 (W619, user 2026-09-27: "the reboot must be clean"): the cause is CONSUMED ONCE PER BOOT. The init script runs
  * `config_onu init` at start (S60) AND at stop (K15); stock's automatic reboots were `reboot -f`, so the stop never ran
  * before them and the monitor's `rebootcause` (1 not-O5, 2 FIFO overflow, 4 COP) survived into the next boot. Since every
  * reboot is clean (F15, monitor N12), K15 runs AFTER the monitor wrote the cause: a second call in the same boot (the
@@ -1353,7 +1353,7 @@ static void cmd_reboot_delay(void)
 			co_log("Reboot not scheduled: rebootwait is not a number.");
 			return;
 		}
-		/* FIX F15 (W619, user 2026-09-27: "the reboot must be clean, we are not vandals") + TASKS #543 (W637): stock ran
+		/*@ FIX F15 (W619, user 2026-09-27: "the reboot must be clean, we are not vandals") + TASKS #543 (W637): stock ran
 		 * `reboot -f -d N`, i.e. reboot(2) after N s with no service stop and no unmount. Ours starts the shared reboot
 		 * (src/common/omng_reboot.h) in a detached process that sleeps N s, syncs, stops procd's watchdog feeding (the SoC
 		 * watchdog then resets the board within its timeout whatever happens), runs busybox `reboot` without -f (procd
@@ -1368,7 +1368,7 @@ static void cmd_reboot_delay(void)
 	}
 }
 
-/* ========================================================================== reload: reconcile, and the intent record
+/*@ ========================================================================== reload: reconcile, and the intent record
  * TASKS #621 Step 4 (DESIGN_NATIVE_CONFIG R2): a Save & Apply RECONCILES — every step compares the configured value with its
  * TARGET (the U-Boot env, the stored EEPROM image, the driver's own read-back, omcid's applied state) and writes only what
  * differs. There is no baseline copy of the configuration any more (the init script's /tmp/config.orig + `diff -u` are gone),
@@ -1400,7 +1400,7 @@ static void cmd_reboot_delay(void)
 static const char *const INTENT_CRED[4] = { "gpon.onu.nSerial", "gpon.onu.omci_loid", "gpon.onu.omci_lpwd",
 					    "gpon.onu.ploam_password" };
 static const char *const INTENT_ACT[2] = { "gpon.onu.rebootdirect", "gpon.onu.rebootwait" };
-/* the options that follow a USER change (user_changed): the version anchors and the serial console switch (W1410 UART: env asc0
+/*@ the options that follow a USER change (user_changed): the version anchors and the serial console switch (W1410 UART: env asc0
  * is its target, but a stored "on" older than a hand-made `fw_setenv asc0` must not switch the console back at an unrelated Save) */
 static const char *const INTENT_ANCH[3] = { "gpon.onu.ont_version", "gpon.onu.omcid_version", "gpon.onu.asc" };
 /* N3: the host's CONFIGURED MAC (omng_mac_home.h omng_mac_pick: the home's, else the interface's where no device section names
@@ -1520,7 +1520,7 @@ static void intent_save(void)
 		       "is.");
 }
 
-/* ========================================================================== W922: the credentials' env ANCHORS
+/*@ ========================================================================== W922: the credentials' env ANCHORS
  * #CLONE-DELTA(one identity store) W922 (TASKS #657 D2 step 2, DEVIATIONS §G "one store per identity value"). /etc/config/gpon
  * is the ONE canonical store of the GPON serial, the PLOAM password and the LOID pair; the U-Boot env keeps an ANCHOR of each
  * (nSerial, nPassword, omci_loid, omci_lpwd) because it must survive a fresh flash (TASKS #559) and because a factory / ISP
@@ -1541,11 +1541,11 @@ static void intent_save(void)
  *                                             envguard's exception, armed by co_env_set_pw_clear); omci_loid / omci_lpwd: deleted
  *   blank, unusable, refused (a byte >= 0x80)  untouched — an ISP credential that lives only in the env stays where it is
  * It is read back only into a BLANK configuration (id_anchor below; the readers' fallback, co_pure.h). Never logs a value. */
-/* W1036 (W1042's spare test, step 4a): the factory serial `sfp_i2c -g` prints (the stored A2's, else the A0 vendor serial — which a
+/* the factory serial `sfp_i2c -g` prints (the stored A2's, else the A0 vendor serial — which a
  * unit may hold in the 16-hex-digit notation) in THE env form: co_sn_config's "VVVVXXXXXXXX" (4 characters + 8 upper-case hex
  * digits) — what anchors_persist writes for a configured serial, what the next init rewrote it to, and what the factory envs hold
  * (DATA: both units' original mtd1, nSerial 12 characters). One spelling of one serial; a printed serial the boot could not
- * register is no anchor (out ""). */
+ * register is no anchor (out ""). */ /*@ W1036 (W1042's spare test, step 4a) */
 static void factory_serial(char out[CO_SN_TEXT_LEN])
 {
 	static char gout[256], fac[64];
@@ -1588,7 +1588,7 @@ static void anchors_persist(bool may_clear)
 	if (r == CO_ID_SET) {
 		anchor_add(n, v, &k, "nSerial", sn);
 	} else if (r == CO_ID_BLANK && may_clear && cred_removed("gpon.onu.nSerial") && clear_allowed("GPON SN anchor")) {
-		factory_serial(fac);                       /* W1036: THE env form */
+		factory_serial(fac);                       /* THE env form */ /*@ W1036 */
 		if (fac[0]) anchor_add(n, v, &k, "nSerial", fac);
 	}
 	/* the PLOAM password */
@@ -1599,7 +1599,7 @@ static void anchors_persist(bool may_clear)
 	if (r == CO_ID_SET) {
 		anchor_add(n, v, &k, "nPassword", pw);
 	} else if (r == CO_ID_BLANK && may_clear && cred_removed("gpon.onu.ploam_password") && clear_allowed("PLOAM password anchor")) {
-		anchor_add(n, v, &k, "nPassword", "");        /* W1036: deleted — "no PLOAM password" has ONE form (co_sys.h) */
+		anchor_add(n, v, &k, "nPassword", "");        /* deleted — "no PLOAM password" has ONE form (co_sys.h) */ /*@ W1036 */
 		pw_clear = true;
 	}
 	/* the LOID pair: omcid's own reading of the options (omng_loid.h) */
@@ -1628,7 +1628,7 @@ static void anchors_persist(bool may_clear)
 	explicit_bzero(pw, sizeof pw);
 }
 
-/* ========================================================================== the D17 identity rules
+/*@ ========================================================================== the D17 identity rules
  * DECISIONS.md D17 (user, 2026-09-25): in OUR image the three LuCI identity values ARE what the OLT receives — no
  * mib_customized switch, no nSerial gate, "\0" decoded to 0x00 padding — and the defaults are what omcid has been
  * sending: SPGA / SPGMAC / CC4.A. ONE MECHANISM since TASKS #621 (DESIGN_NATIVE_CONFIG §5 Step 3): omcid reads every
@@ -1708,7 +1708,7 @@ static int id_desired(const struct idfield *f, u8 *out, char *text, size_t cap, 
 	return 0;
 }
 
-/* 1 = a write is due (omcid would present something other than the configured value; want = the bytes), 0 = omcid
+/*@ 1 = a write is due (omcid would present something other than the configured value; want = the bytes), 0 = omcid
  * already presents it, -1 = not applied (logged unless quiet). Used by the write (id_apply_field); omcid's reload checks
  * the same field itself (TASKS #620: what an ONU-G / ONU2-G init would present now vs its MIB). */
 static int id_field_plan(const struct idfield *f, u8 *want, char *text, size_t cap, bool quiet)
@@ -1739,9 +1739,9 @@ static int id_apply_field(const struct idfield *f)
 	return co_sfp_i2c_set(f->idx, arg) == 0 ? 1 : -1;
 }
 
-/* TASKS #493 (W722): config_onu writes the EEPROM identity ONLY from a /etc/config/gpon it could read, and only after
+/* config_onu writes the EEPROM identity ONLY from a /etc/config/gpon it could read, and only after
  * every change it made to that file was saved. g_id_hold = an identity step (id_anchor) could not save; g_rc = the
- * exit code of `init` / `reload` (1 = the identity was refused; everything else in the verb still ran). */
+ * exit code of `init` / `reload` (1 = the identity was refused; everything else in the verb still ran). */ /*@ TASKS #493 (W722) */
 static bool g_id_hold;
 static int g_rc;
 
@@ -1756,7 +1756,7 @@ static bool id_gpon_readable(void)
 	return false;
 }
 
-/* (W908, #658 D2: the upgrade migration of a pre-D17 "old format" file — `mib_customized` present, or stock's default triple —
+/*@ (W908, #658 D2: the upgrade migration of a pre-D17 "old format" file — `mib_customized` present, or stock's default triple —
  * id_migrate, the verb `identity_migrate` and /etc/uci-defaults/96_gpon_identity that ran it, is gone: keep-settings upgrades
  * are supported from r604, whose configs are in this format already. A file is applied as it is.) */
 
@@ -1800,7 +1800,7 @@ static int omcid_pid_other(int not)
  * written). */
 static bool id_apply(void)
 {
-	if (g_id_hold) {                                /* #493: id_anchor could not save what it read; nothing is applied */
+	if (g_id_hold) {                                /* id_anchor could not save what it read; nothing is applied */ /*@ #493 */
 		g_rc = 1;
 		return false;
 	}
@@ -1811,7 +1811,7 @@ static bool id_apply(void)
 	return changed;
 }
 
-/* ========================================================================== TASKS #559 — the identity ANCHOR
+/*@ ========================================================================== TASKS #559 — the identity ANCHOR
  * The flash-surviving identity lives in the U-Boot env / stored EEPROM (mtd1), not in /etc/config/gpon — which ships
  * with NO identity, so on a FRESH flash the config is blank and LuCI would show nothing while omcid presents its own
  * built-in identity. The anchor is #418's pattern (apply_lct_net / lct.sh) applied to identity, env -> config here:
@@ -1840,11 +1840,11 @@ static void id_anchor(void)
 {
 	char cfg[CO_V], envv[CO_V];
 	bool dirty = false;
-	/* #493: every "absent" below must be a real absence — an unreadable file reads as all-absent, and the commit
-	 * (which re-reads the file itself) would then overwrite what the user configured with the flash identity */
+	/* every "absent" below must be a real absence — an unreadable file reads as all-absent, and the commit
+	 * (which re-reads the file itself) would then overwrite what the user configured with the flash identity */ /*@ #493 */
 	if (!id_gpon_readable()) { g_id_hold = true; return; }
 
-	/* W922 (TASKS #657 D2 step 2): only a serial the boot can register (co_sn_config) is read back into the blank configuration —
+	/*@ W922 (TASKS #657 D2 step 2): only a serial the boot can register (co_sn_config) is read back into the blank configuration —
 	 * an unusable env value was copied as it was until W922 (LuCI showed it while the boot registered the EEPROM's). With no
 	 * anchor the configuration stays blank: the boot registers the serial the stored EEPROM image holds (factory data, its
 	 * own store), and LuCI shows that one as the GPON SN field's placeholder */
@@ -1880,14 +1880,14 @@ static void id_anchor(void)
 			dirty = true;
 		}
 	}
-	/* #493: not saved = the config still lacks what was read, and id_apply would write the EEPROM from that gap */
+	/* not saved = the config still lacks what was read, and id_apply would write the EEPROM from that gap */ /*@ #493 */
 	if (dirty && co_uci_commit("gpon.onu") < 0) {
 		co_log("Identity anchor not saved: /etc/config/gpon could not be written; the EEPROM identity is left as it is.");
 		g_id_hold = true;
 	}
 }
 
-/* TASKS #559 — a LuCI change of ont_version / omcid_version is mirrored into the U-Boot env (nOntVersion /
+/*@ TASKS #559 — a LuCI change of ont_version / omcid_version is mirrored into the U-Boot env (nOntVersion /
  * nOmcidVersion), so the boot anchor keeps the user's value on the next FRESH flash instead of reverting to blank.
  * vendor_id / equipment_id reach the env through the EEPROM (co_sfp_i2c_set writes sfp_a2_info) and the serial through
  * its own anchor (anchors_persist, W922); these two have no EEPROM home (omcid reads them from the config, TASKS #621), so
@@ -1901,7 +1901,7 @@ static void id_sync_ver_env(bool ont_ch, bool omcid_ch)
 	u32 k = 0;
 	if (ont_ch) {
 		co_uci_get("gpon.onu.ont_version", ov, sizeof ov);
-		if (!ov[0] && !clear_allowed("ONT version anchor")) ont_ch = false;       /* #574 */
+		if (!ov[0] && !clear_allowed("ONT version anchor")) ont_ch = false;       /*@ #574 */
 	}
 	if (ont_ch) {
 		co_log("Anchoring ONT version in the U-Boot environment: %s.", ov[0] ? ov : "(cleared)");
@@ -1909,7 +1909,7 @@ static void id_sync_ver_env(bool ont_ch, bool omcid_ch)
 	}
 	if (omcid_ch) {
 		co_uci_get("gpon.onu.omcid_version", mv, sizeof mv);
-		if (!mv[0] && !clear_allowed("OMCI version anchor")) omcid_ch = false;   /* #574 */
+		if (!mv[0] && !clear_allowed("OMCI version anchor")) omcid_ch = false;   /*@ #574 */
 	}
 	if (omcid_ch) {
 		co_log("Anchoring OMCI version in the U-Boot environment: %s.", mv[0] ? mv : "(cleared)");
@@ -1918,7 +1918,7 @@ static void id_sync_ver_env(bool ont_ch, bool omcid_ch)
 	if (k) co_env_set(n, v, k);
 }
 
-/* ================================================================ what a Save & Apply does (TASKS #465, #620, #621)
+/*@ ================================================================ what a Save & Apply does (TASKS #465, #620, #621)
  * REBOOT_ON_CONFIG_REPORT.md §6 (W517), the user's decisions Q1-Q7 (2026-09-25), W518; TASKS #620 (DECISIONS D34): omcid is
  * never restarted for a setting; TASKS #621 Step 4 (DESIGN_NATIVE_CONFIG §5, W798): a Save & Apply is ONE transaction. The
  * init script /etc/init.d/config_onu is a procd service carrying its own triggers (config.change of gpon, network and
@@ -1985,7 +1985,7 @@ static int omcid_call(const char *method, const char *json, char *out, size_t ca
 	return co_run_capture(argv, out, cap, 75000);
 }
 
-/* a PROCESS restart (the monitor's): `omcid.sh restart` (procd's
+/*@ a PROCESS restart (the monitor's): `omcid.sh restart` (procd's
  * stop + start), then a NEW omcid within 15 s — it re-registers by itself (omcid_main.c's start-time line cycle) and the
  * old one's exit left the host link's LAN port on (OMCID-FIX(host link at exit)), so no rescue is needed here any more.
  * capture: save what the old omcid was doing first (co_stall.h, TASKS #583). rc 0 restarted, 1 not running, 2 failed. */
@@ -2031,7 +2031,7 @@ static bool label_ok(const char *by)
 	return ok;
 }
 
-/* `omcid_restart_process [by]`: the monitor's process restart; its two stall labels capture first (TASKS #583) */
+/* `omcid_restart_process [by]`: the monitor's process restart; its two stall labels capture first */ /*@ TASKS #583 */
 static int cmd_omcid_restart_process(const char *by)
 {
 	char why[96];
@@ -2041,9 +2041,9 @@ static int cmd_omcid_restart_process(const char *by)
 	return omcid_process_restart(why, stall);
 }
 
-/* `omcid_capture [by]` (TASKS #583): save what the running omcid is doing (co_stall.h), nothing else; `by` names the header
+/* `omcid_capture [by]`: save what the running omcid is doing (co_stall.h), nothing else; `by` names the header
  * (the monitor passes its stall label before its process restart). Prints the file's path. rc 0 saved, 1 omcid not running,
- * 2 the file could not be written. */
+ * 2 the file could not be written. */ /*@ TASKS #583 */
 static int cmd_omcid_capture(const char *by)
 {
 	char why[96];
@@ -2064,7 +2064,7 @@ static int cmd_omcid_capture(const char *by)
 	return 0;
 }
 
-/* `apply_rules` (I1): LuCI's declaration — gpon_keys.h's GK_DECL rows in the table's order, in the line format luci.gpon's
+/*@ `apply_rules` (I1): LuCI's declaration — gpon_keys.h's GK_DECL rows in the table's order, in the line format luci.gpon's
  * parse_apply_rules reads (unchanged since TASKS #620). Static: no UCI / env / file write (LuCI runs it at every page load). */
 static int cmd_apply_rules(void)
 {
@@ -2081,7 +2081,7 @@ static int cmd_apply_rules(void)
 	return io_write_all(1, out, sb.len) == (long)sb.len ? 0 : 1;
 }
 
-/* W1153 / W1189 (§2 G9): the names gpon.onu.persona and a custom profile's base may take (gpon_keys.h GKF_PERSONA) — THE
+/*@ W1153 / W1189 (§2 G9): the names gpon.onu.persona and a custom profile's base may take (gpon_keys.h GKF_PERSONA) — THE
  * loader's: `omcid --library-names` ("d DEVICE" lines), the library a start of omcid would load now (the shipped library + the
  * local profiles), asked once per run and only when a value needs it. No omcid, no library, an answer too long or not names:
  * none known — the validator then takes only auto / generic */
@@ -2101,7 +2101,7 @@ static void library_names_load(void)
 	(void)gk_library_names_set(out);
 }
 
-/* `keys` (TASKS #621 Step 4): the whole option table, one row per line, tab-separated — gpon_keys.h THE KEY TABLE AS TEXT
+/*@ `keys` (TASKS #621 Step 4): the whole option table, one row per line, tab-separated — gpon_keys.h THE KEY TABLE AS TEXT
  * (gpon_keys_tsv.c gk_keys_tsv, W1280: the one printer, which the agent reference's generator also runs through its host build).
  * For port_scoping/scripts/gpon_keys_check.py, key_guide.py, rpcd luci.gpon key_forms and a human. Static — except the form of
  * gpon.onu.persona, which names the installed library's devices (W1153: library_names_load) */
@@ -2115,11 +2115,11 @@ static int cmd_keys(void)
 	return io_write_all(1, out, n) == (long)n ? 0 : 1;
 }
 
-/* W1334 part R4: `key_facts KEY…` — each named option's facts as one JSON object {KEY: facts, …}: gpon_keys_facts.c, THE printer
+/* `key_facts KEY…` — each named option's facts as one JSON object {KEY: facts, …}: gpon_keys_facts.c, THE printer
  * `omng agent get key:` answers with, so the agent API's journal (agent.uc key_facts: the option's effect, owner, judge class and
  * credential flag its plan and its rails read) reads the option table here, never through the API's own door — which the API's
  * switch closes. The facts of the table alone (no library is loaded: `get key:`'s bytes); an option without a row gets the
- * registry's answer. rc 0 printed · 1 the answer does not fit · 2 a usage error (no KEY, over KF_MAX, a KEY over 200 bytes) */
+ * registry's answer. rc 0 printed · 1 the answer does not fit · 2 a usage error (no KEY, over KF_MAX, a KEY over 200 bytes) */ /*@ W1334 part R4 */
 #define KF_MAX 64
 static int cmd_key_facts(int argc, char **argv)
 {
@@ -2149,11 +2149,11 @@ static int cmd_key_facts(int argc, char **argv)
 	return io_write_all(1, sb.buf, sb.len) == (long)sb.len ? 0 : 1;
 }
 
-/* W1334 part R4b: `service_state NAME` — one service as procd sees it, {"name":NAME,"ok":…,"value":{…}|"error":…}:
+/* `service_state NAME` — one service as procd sees it, {"name":NAME,"ok":…,"value":{…}|"error":…}:
  * src/common/omng_service.c, THE reader `omng agent get service:` answers with, so the agent API's journal (agent.uc service_of:
  * a service change's plan and the state its revert is decided on) reads procd here, never through the API's door. The root of
  * /bin/ubus and /etc/init.d is OMNG_AGENT_ROOT's (the journal passes its own: a test's sandbox; unset on the unit).
- * rc 0 read · 1 not read (procd did not answer and no init script, or no such service: the error says which) · 2 usage */
+ * rc 0 read · 1 not read (procd did not answer and no init script, or no such service: the error says which) · 2 usage */ /*@ W1334 part R4b */
 static int cmd_service_state(int argc, char **argv)
 {
 	static char out[96 * 1024];
@@ -2179,7 +2179,7 @@ static int cmd_service_state(int argc, char **argv)
 	return r == OMNG_SVC_OK ? 0 : 1;
 }
 
-/* W1023: `config_onu key_check` (the doc above). The related values: the batch's own, else the stored configuration's.
+/*@ W1023: `config_onu key_check` (the doc above). The related values: the batch's own, else the stored configuration's.
  * W1036 (R2 #1): it never answers for what it did not check — until W1036 it stopped at the 64th line and at 32 KiB SILENTLY
  * and still exited 0 ("every value accepted"), so a 65-change agent call passed its tail unvalidated. A batch is checked
  * WHOLE or refused, rc 2: at most KC_MAX lines and KC_IN_MAX bytes (room for the largest value the registry takes —
@@ -2190,7 +2190,7 @@ static struct { char *k, *v; } g_kc[KC_MAX];
 static u32 g_kcn;
 static char g_kc_cfg[1024];
 static const char *kc_get(void *u, const char *key);
-/* one line: an option by THE validator; a cell row's home cell:COORD (W1334 §5.5: the cells no option sets) by its row's form
+/*@ one line: an option by THE validator; a cell row's home cell:COORD (W1334 §5.5: the cells no option sets) by its row's form
  * (gk_form_check — its own form, else its option's) */
 static int kc_check(const char *k, const char *v, char *why, size_t cap)
 {
@@ -2279,7 +2279,7 @@ static int cmd_key_check(void)
 		if (!nl) break;
 		l = nl + 1;
 	}
-	/* W1153: a device name is checked against the installed library's. W1419 S4 (part O5b): for every line whose row is of the
+	/*@ W1153: a device name is checked against the installed library's. W1419 S4 (part O5b): for every line whose row is of the
 	 * persona kind — gpon.onu.persona and a custom profile's base, gpon.u_NAME.base (gpon_keys.h gk_needs_library) —, never by
 	 * the key's name (a profile on a shipped model was refused here) */
 	for (u32 i = 0; i < g_kcn; i++)
@@ -2294,8 +2294,8 @@ static int cmd_key_check(void)
 		dprintf(1, "%s\t%s\t%s\n", r == GK_REFUSED ? "refused" : "unknown", g_kc[i].k, why);
 		if (r == GK_REFUSED) rc = 1;
 	}
-	/* W1334 §5.6: a custom profile's cells, policy items and switches name a COORD / NAME / LAYER.KIND once (gpon_keys.h
-	 * gk_list_item_id) — over every line of its key too (each line's own items gk_check judged); the later line reports */
+	/* a custom profile's cells, policy items and switches name a COORD / NAME / LAYER.KIND once (gpon_keys.h
+	 * gk_list_item_id) — over every line of its key too (each line's own items gk_check judged); the later line reports */ /*@ W1334 §5.6 */
 	for (u32 i = 0; i < g_kcn; i++) {
 		const struct gpon_key *f = gk_row(g_kc[i].k);
 		char dup[24] = "";
@@ -2310,8 +2310,8 @@ static int cmd_key_check(void)
 		refused[i] = true;
 		rc = 1;
 	}
-	/* W1189: a row list (gpon_keys.h GKF_PROW) may come as one line per item — its items are counted over every line of its key
-	 * (the first of them reports), unless a line of that key was refused already */
+	/* a row list (gpon_keys.h GKF_PROW) may come as one line per item — its items are counted over every line of its key
+	 * (the first of them reports), unless a line of that key was refused already */ /*@ W1189 */
 	for (u32 i = 0; i < g_kcn; i++) {
 		unsigned max = gk_list_max(gk_row(g_kc[i].k)), items = 0;
 		bool first = true, bad = false;
@@ -2333,7 +2333,7 @@ static int cmd_key_check(void)
 	return rc;
 }
 
-/* Phase 3 (TASKS #620; #621 Step 4): the Save & Apply's hand-over to omcid — ONE `ubus call omcid reload` (credentials: the
+/*@ Phase 3 (TASKS #620; #621 Step 4): the Save & Apply's hand-over to omcid — ONE `ubus call omcid reload` (credentials: the
  * GPON serial / PLOAM password this reload wrote, applied by omcid inside its re-registration when the driver differs from the
  * next boot's values). omcid compares every option it reads with what it APPLIED and re-registers only for its reregister keys
  * (omcid_reload.h): config_onu no longer decides that.
@@ -2359,13 +2359,13 @@ static void omcid_handover(bool cred)
 	       cred ? "; the GPON serial / PLOAM password are applied at the next boot." : ".");
 }
 
-/* TASKS #574 (W727): may `reload` act on /etc/config/gpon? An unreadable file (a parse error, a file past what the UCI
+/* may `reload` act on /etc/config/gpon? An unreadable file (a parse error, a file past what the UCI
  * buffers accept, a missing file, a lock that never came) reads as "every option absent", while /tmp/config.orig (the
  * config before this Save) still holds the real values — so every gpon "changed?" test answered yes and the reload, as
  * stock2's does when its `uci get` fails, wrote "" over the GPON SN, the LOID, the LOID password and the PLOAM password
  * (sfp_i2c -i8/-i9/-i10/-i11 ''), cleared the env version anchors and restarted omcid on an empty configuration (DATA:
  * ident_test reload_unreadable_creds on the r627 C1 binary). A credential is never cleared because a read failed:
- * every gpon step is skipped, the verb exits 1, one line says why. The network steps (their own package) still run. */
+ * every gpon step is skipped, the verb exits 1, one line says why. The network steps (their own package) still run. */ /*@ TASKS #574 (W727) */
 static bool reload_gpon_readable(void)
 {
 	int e = co_uci_pkg_err("gpon");
@@ -2376,7 +2376,7 @@ static bool reload_gpon_readable(void)
 	return false;
 }
 
-/* #574: the CLEAR branches of the reload's credential / serial steps check again just before they write "": a file
+/*@ #574: the CLEAR branches of the reload's credential / serial steps check again just before they write "": a file
  * that became unreadable after reload_gpon_readable() must not clear a credential either (2 stat()s: the D2 cache) */
 static bool clear_allowed(const char *name)
 {
@@ -2387,11 +2387,11 @@ static bool clear_allowed(const char *name)
 	return false;
 }
 
-/* the GPON serial probe (W762): does the driver answer FIO_GTC_SERIAL_NUMBER_GET (gtc_func_tbl nr 20, 8 B)? Off the unit
- * (no /dev/onu0) nothing is applied live */
+/* the GPON serial probe: does the driver answer FIO_GTC_SERIAL_NUMBER_GET (gtc_func_tbl nr 20, 8 B)? Off the unit
+ * (no /dev/onu0) nothing is applied live */ /*@ W762 */
 #define FIO_GTC_SN_GET 0x40080314u
 
-/* `key` (a version anchor's option, TASKS #559, or an LCT address / host MAC key, #418) was changed by the user since the last
+/*@ `key` (a version anchor's option, TASKS #559, or an LCT address / host MAC key, #418) was changed by the user since the last
  * init / reload: the intent record (its header). A removed option reads "" (the anchor / gateway is then cleared from the env);
  * no record = no evidence of a change. */
 static bool user_changed(const char *key)
@@ -2403,7 +2403,7 @@ static bool user_changed(const char *key)
 	return !str_eq(now, was);
 }
 
-/* ---------------------------------------------------------------- the credentials: reconcile against the stored A2 image
+/*@ ---------------------------------------------------------------- the credentials: reconcile against the stored A2 image
  * TASKS #621 Step 4: the LOID, the LOID password and the PLOAM password share A2[191..226] and the auth-mode byte A2[232]
  * (sfp_img.h): the image holds ONE of them at a time (a unit with a LOID AND a PLOAM password stores the password's mode;
  * W922: the env anchors hold both, anchors_persist) — so "must it be written?" is a question about the STORED IMAGE
@@ -2451,12 +2451,12 @@ static void cr_sim(u8 *img, const struct crstep *c, bool env_known, const u8 *en
 static void cr_run(struct crstep *c)
 {
 	if (c->kind == CR_CLEAR) {
-		if (!clear_allowed(c->name)) return;     /* #574 */
+		if (!clear_allowed(c->name)) return;     /*@ #574 */
 		co_log("Clearing %s.", c->name);
 		co_sfp_i2c_set(c->idx, "");
 		return;
 	}
-	{                                             /* D38: the value, in cred_shown's form (was `<set>`: FIX F7 / D22) */
+	{                                             /*@ D38: the value, in cred_shown's form (was `<set>`: FIX F7 / D22) */
 		static char sh[2 * CO_V + 8];
 		bool pw = c->idx == 11;
 		co_log("Setting %s: %s.", c->name, pw ? cred_shown(c->field, c->tail ? CO_PLOAM_LEN : (u32)strlen(c->text), c->tail, sh, sizeof sh)
@@ -2517,15 +2517,15 @@ static void creds_reconcile(bool *loid, bool *pw)
 	memset(img, 0, sizeof img);
 	img[0] = 0xff;
 	bool have_img = s && sfp_decode(s, img, NULL) == 0;
-	/* W1036 (W1044 O1): the auth-mode byte follows the field — a stored image saying "PLOAM password" over an EMPTY field (a host
+	/* the auth-mode byte follows the field — a stored image saying "PLOAM password" over an EMPTY field (a host
 	 * write, or an older image's clear) while the configuration names none is put right by the same clear (nothing of a credential
-	 * is lost: the field is already empty) */
+	 * is lost: the field is already empty) */ /*@ W1036 (W1044 O1) */
 	if (have_img && r == CO_PW_EMPTY && st[2].kind == CR_NONE && img[232] == 2 && !sfp_pw_has_value(img + 191)) {
 		st[2].kind = CR_CLEAR;
 		memset(st[2].field, 0, sizeof st[2].field);
 	}
 	if (have_img) {
-		/* sfp_i2c's own view of env nPassword for the #586 rule: known = the env could be read, the bytes in -g's form */
+		/*@ sfp_i2c's own view of env nPassword for the #586 rule: known = the env could be read, the bytes in -g's form */
 		const char *np = co_env_peek("nPassword");
 		bool have_pw = np && sfp_npw_canon(np, envb);
 		memcpy(fin, img, sizeof fin);
@@ -2572,7 +2572,7 @@ static void creds_reconcile(bool *loid, bool *pw)
 	explicit_bzero(t, sizeof t);
 }
 
-/* TASKS #666 / #672 (W975, W970 §1.2): the identity's coherence at selection — gpon.onu.omcc_version must be a version omcid
+/*@ TASKS #666 / #672 (W975, W970 §1.2): the identity's coherence at selection — gpon.onu.omcc_version must be a version omcid
  * presents as configured (co_pure.h co_omcc_check: the ONE list omcid's omcid_omcc_known reads). Every known version builds
  * with every shipped template since TASKS #666 (A); a value outside the list is what omcid cannot present (stock2's default
  * arm told the OLT 0x82; ours ignores it, as if the option were empty: omcid_config.c omcc_bad): the Save & Apply says so,
@@ -2589,7 +2589,7 @@ static void omcc_coherence(void)
 	g_rc = 1;
 }
 
-/* `factoryreset` — the GPON identity and the LCT address back to the module's own, in EVERY store that holds them (W1036, R2 #4:
+/*@ `factoryreset` — the GPON identity and the LCT address back to the module's own, in EVERY store that holds them (W1036, R2 #4:
  * TASKS #657 D2 "one store per identity value"). Until W1036 it cleared the EEPROM fields and the env anchors only and left
  * /etc/config/gpon — the CANONICAL store — as it was, so the next stop (K15: `config_onu init`) or boot wrote every value back
  * from the configuration before the reboot. What it changes now, in this order:
@@ -2640,29 +2640,29 @@ static void cmd_factory_reset(void)
 	}
 	for (int i = 6; i <= 11; i++) co_sfp_i2c_set(i, "");
 	const char *n[4] = { "ipaddr", "netmask", "gatewayip", "ethaddr" };
-	/* W861 (DEVIATIONS §G "LCT gateway"): the LCT address of every reset to defaults (src/common/omng_lct.h, the user's Q2) and
+	/* the LCT address of every reset to defaults (src/common/omng_lct.h, the user's Q2) and
 	 * NO gateway — stock wrote 192.168.1.10 and Huawei's 192.168.2.0, the network address of another subnet, which lct.sh
-	 * copied into network.lct.gateway at every boot */
+	 * copied into network.lct.gateway at every boot */ /*@ W861 (DEVIATIONS §G "LCT gateway") */
 	const char *v[4] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, "", "ac:9a:96:00:00:00" };
-	/* W922 (TASKS #657 D2 step 2): the credentials' env anchors, as a configuration without any leaves them — the factory
-	 * serial of the cleared image, no PLOAM password (deleted: R2 #5), no LOID pair, no version anchors */
+	/* the credentials' env anchors, as a configuration without any leaves them — the factory
+	 * serial of the cleared image, no PLOAM password (deleted: R2 #5), no LOID pair, no version anchors */ /*@ W922 (TASKS #657 D2 step 2) */
 	static char fac[64];
 	const char *nn[10], *vv[10];
 	u32 k = 0, keep = 0;
 	for (u32 i = 0; i < 4; i++) {
 		/* F13 below: the keep-this-MAC bit is the ethaddr ROW's, taken from its name where the batch is built — a
-		 * reordered batch moves the bit with the row (W1373) */
+		 * reordered batch moves the bit with the row */ /*@ W1373 */
 		if (strcmp(n[i], "ethaddr") == 0) keep |= 1u << k;
 		nn[k] = n[i], vv[k++] = v[i];
 	}
-	factory_serial(fac);                             /* W1036: THE env form (co_sn_config), never -g's notation */
+	factory_serial(fac);                             /* THE env form (co_sn_config), never -g's notation */ /*@ W1036 */
 	if (fac[0]) nn[k] = "nSerial", vv[k++] = fac;
 	nn[k] = "nPassword", vv[k++] = "";
 	nn[k] = "omci_loid", vv[k++] = "";
 	nn[k] = "omci_lpwd", vv[k++] = "";
 	nn[k] = ANCHOR_ONT_ENV, vv[k++] = "";
 	nn[k] = ANCHOR_OMCID_ENV, vv[k++] = "";
-	/* FIX F13 (orchestrator 2026-09-25, same principle as D8: per-unit factory data is never destroyed): stock overwrote the
+	/*@ FIX F13 (orchestrator 2026-09-25, same principle as D8: per-unit factory data is never destroyed): stock overwrote the
 	 * unit's own MAC with ac:9a:96:00:00:00. A current ethaddr that parses as a MAC is kept; an absent or unparsable one still
 	 * gets stock's value. W1368: the WRITE decides it (keep_mac = the ethaddr row's bit, above), on its own read under its
 	 * lock — never a read of ours before it, which another writer could change, or which could fail and pass for "no MAC" */
@@ -2684,43 +2684,43 @@ static void cmd_reload(void)
 	bool gpon_ok = reload_gpon_readable(), loid = false, pw = false;
 	/* ---- 1 persist ---- */
 	if (gpon_ok) {
-		/* TASKS #559: the version anchors follow a user change (the intent record) */
+		/* the version anchors follow a user change (the intent record) */ /*@ TASKS #559 */
 		bool ont_ch = user_changed("gpon.onu.ont_version");
 		bool omcid_ch = user_changed("gpon.onu.omcid_version");
 		(void)apply_gpon_sn(false, cred_removed("gpon.onu.nSerial"));
-		/* D17: the EEPROM fields follow the configured values on EVERY reload — the #559 anchor and the host's A2 view
+		/*@ D17: the EEPROM fields follow the configured values on EVERY reload — the #559 anchor and the host's A2 view
 		 * (omcid reads the identity from the config itself, TASKS #621 Step 3; its reload re-registers when what it
 		 * would present changed, TASKS #620) */
 		id_apply();
-		omcc_coherence();                      /* TASKS #666: an OMCC version omcid would not present as configured */
-		id_sync_ver_env(ont_ch, omcid_ch);     /* TASKS #559: ont_version / omcid_version -> the env anchors */
+		omcc_coherence();                      /* an OMCC version omcid would not present as configured */ /*@ TASKS #666 */
+		id_sync_ver_env(ont_ch, omcid_ch);     /* ont_version / omcid_version -> the env anchors */ /*@ TASKS #559 */
 		creds_reconcile(&loid, &pw);
-		anchors_persist(true);                 /* W922: the credentials' env anchors, from the configuration */
-		if (user_changed("gpon.onu.asc")) cmd_switch_asc();     /* the owner's switch, only when he changed it (W1410 UART) */
+		anchors_persist(true);                 /* the credentials' env anchors, from the configuration */ /*@ W922 */
+		if (user_changed("gpon.onu.asc")) cmd_switch_asc();     /*@ the owner's switch, only when he changed it (W1410 UART) */
 		if (act_changed()) cmd_reboot_delay(); /* Reboot Once: an action, once per change (the intent record) */
-		/* #604: reconcile network.mgmt against gpon.onu.mgmt_vlan (it also self-heals a user edit/delete). Inside gpon_ok: a
-		 * GPON read failure must not tear it down (apply_mgmt_vlan re-checks too). */
+		/* reconcile network.mgmt against gpon.onu.mgmt_vlan (it also self-heals a user edit/delete). Inside gpon_ok: a
+		 * GPON read failure must not tear it down (apply_mgmt_vlan re-checks too). */ /*@ #604 */
 		apply_mgmt_vlan();
 		apply_lct_vlan(true);
 		apply_mgmt_mac(true);
 		apply_host_vlans(true);
-		if (goi_import_pending()) cmd_update_goi();     /* D39: the calibration import, at the Save & Apply that committed it */
+		if (goi_import_pending()) cmd_update_goi();     /* the calibration import, at the Save & Apply that committed it */ /*@ D39 */
 	}
-	/* #418 / W1036: the LCT address / netmask / gateway -> the env, always (network.lct is the ONE source: apply_lct_net); the
+	/* the LCT address / netmask / gateway -> the env, always (network.lct is the ONE source: apply_lct_net); the
 	 * host MAC when the user CHANGED it since the last init / reload (the intent record: ethaddr is the unit's own MAC, which a
-	 * configuration that names none must not overwrite — the section header). Each writes only what differs from the env. */
+	 * configuration that names none must not overwrite — the section header). Each writes only what differs from the env. */ /*@ #418 / W1036 */
 	apply_lct_net();
 	if (user_changed(INTENT_HOST_MAC)) apply_host_mac();
 	/* ---- 2 driver knobs (co_knobs.h). An unreadable gpon file reads as "every option absent": the knobs that read it would
-	 * switch things off (#574) — only the two LCT steps, which read network, run then. */
+	 * switch things off — only the two LCT steps, which read network, run then. */ /*@ #574 */
 	if (gpon_ok) {
 		co_knobs_apply();
 	} else {
 		co_knob_lct_mac();
 		co_knob_lct_vlan();
-		return;                                /* #574: omcid would resolve an unreadable file as every option absent */
+		return;                                /* omcid would resolve an unreadable file as every option absent */ /*@ #574 */
 	}
-	/* ---- 3 omcid. TASKS #465 Phase 2 (W762) / #620: a serial / PLOAM password is applied live by omcid INSIDE its
+	/*@ ---- 3 omcid. TASKS #465 Phase 2 (W762) / #620: a serial / PLOAM password is applied live by omcid INSIDE its
 	 * re-registration (`credentials`) when the driver answers — off the unit (no /dev/onu0) not. TASKS #621 Step 4
 	 * (reconcile): `credentials` is handed over whenever the driver answers, not only after a write here — omcid compares the
 	 * driver's serial / password with the next boot's and sets them only when they differ (omcid_test t_rereg_cred), so a
@@ -2737,7 +2737,7 @@ static void cmd_reload(void)
 	intent_save();
 }
 
-/* W922 (TASKS #657 D2 step 3; DEVIATIONS §G "one store per identity value") — `config_onu host_identity <fields>`. The HOST (the
+/*@ W922 (TASKS #657 D2 step 3; DEVIATIONS §G "one store per identity value") — `config_onu host_identity <fields>`. The HOST (the
  * router, through the emulated EEPROM) wrote identity bytes, and sfp_i2c's daemon, once it has STORED that image (its D7 save),
  * names the fields that changed (sfp_img.h sfp_ident_changed / sfp_ident_names: nSerial, ploam_password, omci_loid, omci_lpwd,
  * equipment_id, vendor_id). The A2 identity bytes are a VIEW of /etc/config/gpon, and a host write is a USER change, like a LuCI
@@ -2879,12 +2879,12 @@ static int cmd_host_identity(const char *fields)
 	return sr.len ? 1 : 0;
 }
 
-/* TASKS #495: would `init`'s three credential writes (LOID -> A2[232] := 1, LOID password -> 1, PLOAM password -> 2, in
+/* would `init`'s three credential writes (LOID -> A2[232]:= 1, LOID password -> 1, PLOAM password -> 2, in
  * that order; the LOID and the password SHARE A2[191..200]) leave the STORED A2 image exactly as it is? Then they are
  * skipped: each `sfp_i2c -s` saves the image it leaves, and the LOID step's image (mode 1, the LOID over the password) differs
  * from the stored one even when the three steps end where they began, so a unit with a LOID and a PLOAM password rewrote the
  * U-Boot env twice at every boot, restoring what was already there. The device EEPROM was loaded from that
- * same stored image at boot, so it presents the configured values already. Stock writes on every -s (4 per boot). */
+ * same stored image at boot, so it presents the configured values already. Stock writes on every -s (4 per boot). */ /*@ TASKS #495 */
 static bool init_creds_stored(void)
 {
 	static u8 img[SFP_IMG], want[SFP_IMG];
@@ -2925,7 +2925,7 @@ static bool init_creds_stored(void)
 	return same;
 }
 
-/* W1457 UC: A RETIRED OPTION THAT IS SET IS SAID AT EVERY START — the migration table removes a retired option once, at the first
+/*@ W1457 UC: A RETIRED OPTION THAT IS SET IS SAID AT EVERY START — the migration table removes a retired option once, at the first
  * boot of an upgrade or after a restore; one set by hand later (old advice, a forum post: the Huawei-line testers' omci_iop_mask
  * of 2026-12-06) stayed in /etc/config/gpon and was ignored without a word. The table's own read-only mode says each one, with
  * the place its job lives now (files/gpon_config_migrate --report-retired: ONE table, nothing changed). Started detached: the
@@ -2943,13 +2943,13 @@ static void report_retired(void)
 
 static void cmd_init(void)
 {
-	/* 2026-10-17 (omng_envsafe.h): FIRST, before any env writer of the boot (step I; step N's nDyingGaspEnable write follows) — publish
+	/*@ 2026-10-17 (omng_envsafe.h): FIRST, before any env writer of the boot (step I; step N's nDyingGaspEnable write follows) — publish
 	 * whether the U-Boot env is the copy U-Boot boots, at the place /etc/fw_env.config says; not OK = the flag file
 	 * /var/run/omci-ng/uboot_env_unsafe + one err line, and every writer of ours refuses to write */
 	(void)omng_env_boot_check(NULL, "config_onu");
 	apply_gpon_sn(true, false);
-	id_anchor();                                    /* TASKS #559: env/EEPROM -> config (a fresh flash is never blank) */
-	id_apply();                                     /* the #559 anchor + the host's A2 view (omcid reads the config) */
+	id_anchor();                                    /* env/EEPROM -> config (a fresh flash is never blank) */ /*@ TASKS #559 */
+	id_apply();                                     /*@ the #559 anchor + the host's A2 view (omcid reads the config) */
 	if (init_creds_stored()) {
 		co_log("LOID and passwords: the stored EEPROM image already holds them as configured; not written again.");
 	} else {
@@ -2957,22 +2957,22 @@ static void cmd_init(void)
 		apply_loid_password(true);
 		apply_ploam_password(true);
 	}
-	if (!g_id_hold) anchors_persist(false);     /* W922: the credentials' env anchors, from the configuration */
+	if (!g_id_hold) anchors_persist(false);     /* the credentials' env anchors, from the configuration */ /*@ W922 */
 	co_uci_delete("gpon.onu.rebootdirect");
 	co_uci_commit("gpon.onu");
 	cmd_reboot_cause();
 	cmd_reboot_num();
 	co_pins(CO_PINS_LOS, NULL);                     /* the LOS half (co_knobs.c, F9: by name), as at every boot */
 	cmd_init_asc();
-	apply_mgmt_vlan();      /* #604: reconcile network.mgmt at boot so a preset mgmt_vlan (or a lost interface) is restored */
+	apply_mgmt_vlan();      /* reconcile network.mgmt at boot so a preset mgmt_vlan (or a lost interface) is restored */ /*@ #604 */
 	apply_lct_vlan(false);  /* reconcile network.lct_vlan / lct_vlan_dev at boot before netifd brings up interfaces */
 	apply_mgmt_mac(false);
 	apply_host_vlans(false);
-	intent_save();          /* TASKS #621 Step 4: the starting point of this boot's Save & Applies (credential clears, Reboot Once) */
-	report_retired();       /* W1457 UC: a retired option still set is said, never ignored silently */
+	intent_save();          /*@ TASKS #621 Step 4: the starting point of this boot's Save & Applies (credential clears, Reboot Once) */
+	report_retired();       /*@ W1457 UC: a retired option still set is said, never ignored silently */
 }
 
-/* TASKS #657 step B (W888): `config_onu boot` runs `init` in process, where the init scripts ran it (W1036: `update`'s in-process
+/*@ TASKS #657 step B (W888): `config_onu boot` runs `init` in process, where the init scripts ran it (W1036: `update`'s in-process
  * entry went with step K — /etc/init.d/config_onu's stop runs `config_onu update` itself) */
 int co_cmd_init(void)
 {
@@ -2980,7 +2980,7 @@ int co_cmd_init(void)
 	return g_rc;
 }
 
-/* W855: the command line has a usage (stock had none: no argument exited 1 and any unknown verb exited 0 SILENTLY, so a
+/*@ W855: the command line has a usage (stock had none: no argument exited 1 and any unknown verb exited 0 SILENTLY, so a
  * typo in a script or by hand read as success).
  * W908 (#658, the one-way rule, user 2026-10-25: "we don't want two ways of doing one thing"): every verb here is the ONE way
  * to its feature. Gone from the product: stock2's `ignore` `disable` `switchasc` `initasc` `rebootcause` `rebootnum` `reboot`
@@ -3029,8 +3029,8 @@ static const char co_usage[] =
 	"  -h, --help          show this text\n";
 
 #ifdef CONFIG_ONU_SANDBOX
-/* the SANDBOX build's test entry points (W908): the functions a removed verb ran, each reachable alone so sandbox/diffrun.sh
- * compares it with stock2's verb of that name and test/ident_test.py drives one boot step's knob. -1 = not one of them. */
+/* the SANDBOX build's test entry points: the functions a removed verb ran, each reachable alone so sandbox/diffrun.sh
+ * compares it with stock2's verb of that name and test/ident_test.py drives one boot step's knob. -1 = not one of them. */ /*@ W908 */
 static int co_sbx_verb(const char *c, int argc, char **argv)
 {
 	if (str_eq(c, "ignore")) co_knob_ignore_rx_loss();
@@ -3054,7 +3054,7 @@ int main(int argc, char **argv, char **envp);
 int main(int argc, char **argv, char **envp)
 {
 	(void)envp;
-	if (argc < 2) {                                  /* stock: exit 1, silently; W855: the usage, rc 2 */
+	if (argc < 2) {                                  /*@ stock: exit 1, silently; W855: the usage, rc 2 */
 		dprintf(2, "config_onu: a command is needed\n%s", co_usage);
 		return 2;
 	}
@@ -3062,7 +3062,7 @@ int main(int argc, char **argv, char **envp)
 		dprintf(1, "%s", co_usage);
 		return 0;
 	}
-	if (str_eq(argv[1], "notice"))                  /* W1334 §5.5.1: the record alone — before the log and the UCI read */
+	if (str_eq(argv[1], "notice"))                  /* the record alone — before the log and the UCI read */ /*@ W1334 §5.5.1 */
 		return cmd_notice(argc, argv);
 	co_log_init();
 	char vd[CO_V];
@@ -3074,34 +3074,34 @@ int main(int argc, char **argv, char **envp)
 	if (sr >= 0) return sr;
 #endif
 	if (str_eq(c, "load")) apply_env_to_uci();                    /* by hand: the env's credentials into the config */
-	else if (str_eq(c, "init")) { cmd_init(); return g_rc; }      /* #493: 1 = the identity was refused */
+	else if (str_eq(c, "init")) { cmd_init(); return g_rc; }      /* 1 = the identity was refused */ /*@ #493 */
 	else if (str_eq(c, "reload")) { cmd_reload(); return g_rc; }
 	else if (str_eq(c, "update")) cmd_update_goi();
-	else if (str_eq(c, "switch")) return cmd_switch_image();       /* W1039: 1 = a flash job holds the slots */
-	else if (str_eq(c, "factoryreset")) { cmd_factory_reset(); return g_rc; }   /* W1036: 1 = nothing changed */
-	else if (str_eq(c, "mac")) return cmd_mac(argc > 2 ? argv[2] : NULL);   /* W908: the unit's MAC for the shell */
+	else if (str_eq(c, "switch")) return cmd_switch_image();       /* 1 = a flash job holds the slots */ /*@ W1039 */
+	else if (str_eq(c, "factoryreset")) { cmd_factory_reset(); return g_rc; }   /* 1 = nothing changed */ /*@ W1036 */
+	else if (str_eq(c, "mac")) return cmd_mac(argc > 2 ? argv[2] : NULL);   /* the unit's MAC for the shell */ /*@ W908 */
 	else if (str_eq(c, "fw_zones")) return argc == 2 ? co_fw_zones(NULL, false) : (dprintf(2, "usage: config_onu fw_zones\n"), 2);
-	else if (str_eq(c, "fw_reach")) return cmd_fw_reach(argc, argv);   /* W1005: where ssh / the web are reachable from */
+	else if (str_eq(c, "fw_reach")) return cmd_fw_reach(argc, argv);   /* where ssh / the web are reachable from */ /*@ W1005 */
 	else if (str_eq(c, "mac_home"))                                /* N3: the MACs' one home (the migration table's row 10) */
 		return argc == 2 ? cmd_mac_home() : (dprintf(2, "usage: config_onu mac_home\n"), 2);
-	else if (str_eq(c, "apply_rules")) return cmd_apply_rules();   /* TASKS #465: I1, the declaration for LuCI */
-	else if (str_eq(c, "keys")) return cmd_keys();                 /* TASKS #621 Step 4: the whole key table (the gate) */
-	else if (str_eq(c, "key_check")) return cmd_key_check();       /* W1023: THE validator for a writer that is not C */
-	else if (str_eq(c, "key_facts")) return cmd_key_facts(argc, argv);   /* W1334 R4: an option's facts, for the agent API's journal */
-	else if (str_eq(c, "service_state")) return cmd_service_state(argc, argv);   /* W1334 R4b: procd's view, for the journal */
-	else if (str_eq(c, "omcid_restart_process"))                   /* TASKS #620: the monitor's process restart */
+	else if (str_eq(c, "apply_rules")) return cmd_apply_rules();   /* I1, the declaration for LuCI */ /*@ TASKS #465 */
+	else if (str_eq(c, "keys")) return cmd_keys();                 /*@ TASKS #621 Step 4: the whole key table (the gate) */
+	else if (str_eq(c, "key_check")) return cmd_key_check();       /* THE validator for a writer that is not C */ /*@ W1023 */
+	else if (str_eq(c, "key_facts")) return cmd_key_facts(argc, argv);   /*@ W1334 R4: an option's facts, for the agent API's journal */
+	else if (str_eq(c, "service_state")) return cmd_service_state(argc, argv);   /*@ W1334 R4b: procd's view, for the journal */
+	else if (str_eq(c, "omcid_restart_process"))                   /* the monitor's process restart */ /*@ TASKS #620 */
 		return cmd_omcid_restart_process(argc > 2 ? argv[2] : NULL);
-	else if (str_eq(c, "omcid_capture")) return cmd_omcid_capture(argc > 2 ? argv[2] : NULL);   /* TASKS #583 */
-	else if (str_eq(c, "cred_check")) return co_cred_boot_check();  /* TASKS #572: once per boot; omcid.sh at omcid's start */
-	else if (str_eq(c, "host_identity")) return cmd_host_identity(argc > 2 ? argv[2] : NULL);   /* W922: sfp_i2c's daemon */
-	else if (str_eq(c, "uboot_state")) return co_uboot_state();    /* TASKS #497: the LuCI U-Boot page (co_uboot_cmd.c) */
+	else if (str_eq(c, "omcid_capture")) return cmd_omcid_capture(argc > 2 ? argv[2] : NULL);   /*@ TASKS #583 */
+	else if (str_eq(c, "cred_check")) return co_cred_boot_check();  /* once per boot; omcid.sh at omcid's start */ /*@ TASKS #572 */
+	else if (str_eq(c, "host_identity")) return cmd_host_identity(argc > 2 ? argv[2] : NULL);   /* sfp_i2c's daemon */ /*@ W922 */
+	else if (str_eq(c, "uboot_state")) return co_uboot_state();    /* the LuCI U-Boot page (co_uboot_cmd.c) */ /*@ TASKS #497 */
 	else if (str_eq(c, "uboot_set")) return co_uboot_set(argc > 2 ? argv[2] : NULL, argc > 3 ? argv[3] : NULL);
 	else if (str_eq(c, "uboot_undo")) return co_uboot_undo();
-	else if (str_eq(c, "uboot_check")) return co_uboot_check(argc > 2 ? argv[2] : NULL);   /* TASKS #669: the agent API */
-	else if (str_eq(c, "uboot_sf")) return co_uboot_sf(argc > 2 ? argv[2] : "");   /* W735: U-Boot's 100 MHz kernel read */
-	else if (str_eq(c, "uboot_defaults")) return co_uboot_defaults(argc > 2 ? argv[2] : "");   /* W1453 BD: W735's batch + the 1 s key wait, one write */
-	else if (str_eq(c, "boot")) return co_boot_verb(argc, argv);   /* TASKS #657 step B: the native bring-up (boot/) */
-	else {                                          /* stock: any verb exited 0 silently (W855) */
+	else if (str_eq(c, "uboot_check")) return co_uboot_check(argc > 2 ? argv[2] : NULL);   /* the agent API */ /*@ TASKS #669 */
+	else if (str_eq(c, "uboot_sf")) return co_uboot_sf(argc > 2 ? argv[2] : "");   /* U-Boot's 100 MHz kernel read */ /*@ W735 */
+	else if (str_eq(c, "uboot_defaults")) return co_uboot_defaults(argc > 2 ? argv[2] : "");   /*@ W1453 BD: W735's batch + the 1 s key wait, one write */
+	else if (str_eq(c, "boot")) return co_boot_verb(argc, argv);   /*@ TASKS #657 step B: the native bring-up (boot/) */
+	else {                                          /* stock: any verb exited 0 silently */ /*@ W855 */
 		dprintf(2, "config_onu: unknown command '%s'\n%s", c, co_usage);
 		return 2;
 	}

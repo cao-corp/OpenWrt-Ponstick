@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ocal_usage.h — GENERATED (W793 finish): byte-exact vendor -h usage strings for the remaining verbs.
+/*@ ocal_usage.h — GENERATED (W793 finish): byte-exact vendor -h usage strings for the remaining verbs.
  * Captured from unpacked/stock2/rootfs/opt/lantiq/bin/ocal under qemu+fakedev (the -h ack = the usage string).
  * DO NOT hand-edit; regenerate from the vendor if a string is wrong. Shared by ocal_cli.c + ocal_cal.c. */
 #ifndef OCAL_USAGE_H

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* vlan_hw.c — `omng vlan_hw`: what the packet engine does to VLAN tags, as its tables hold it — one JSON document on stdout
+/*@ vlan_hw.c — `omng vlan_hw`: what the packet engine does to VLAN tags, as its tables hold it — one JSON document on stdout
  * (TASKS #542; the walk and its verbs: vh.h; oracle evidence: port_scoping/a4_specs/W642_gpe_vlan_tables.md; notes:
  * port_scoping/omci_utils/STATUS_SCHEMA.md §15).
  *
@@ -18,7 +18,7 @@
 _Static_assert(VH_GEM_IDS == QH_GEM_IDS, "qh_main.c bounds --gem-ids / --gem-max by QH_GEM_IDS");
 
 static char out[1024 * 1024];             /* 64 rules of 128 sets would not fit, and cannot exist: 16 sets x 64 rows fill the
-                                             1024-row rule table (W642 §3); a real answer is a few KB */
+                                             1024-row rule table; a real answer is a few KB */ /*@ W642 §3 */
 
 static const struct qh_tool VLAN_HW = {
 	"vlan_hw", "omci-utils-ng vlan_hw " VH_VERSION,

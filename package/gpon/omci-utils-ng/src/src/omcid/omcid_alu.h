@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_alu.h — THE NOKIA ISAM'S MULTICAST TAG AS THE G-010G-R FOLLOWS IT (W1462 part A1, TASKS #862). PURE tier.
+/*@ omcid_alu.h — THE NOKIA ISAM'S MULTICAST TAG AS THE G-010G-R FOLLOWS IT (W1462 part A1, TASKS #862). PURE tier.
  *
  * WHAT THE ORIGINAL DOES (DATA: CIG's MecMgr 3FE49717AOCK38, the G-010G-R's OMCI daemon, read with cig_mecmgr.py; the decode:
  * port_scoping/a4_specs/W1451_parts/SD.md §1, completed in port_scoping/a4_specs/W1462_parts/A1.md):

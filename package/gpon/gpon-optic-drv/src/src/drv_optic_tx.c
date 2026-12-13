@@ -41,7 +41,7 @@ enum optic_errorcode optic_tx_init ( const enum optic_manage_mode mode,
 	/* PI CTRL set */
 	optic_ll_tx_pi_set (pi_control);
 
-	/* #FAITHFUL-PORT(473 tx fifo) — 999zzzzzzzzzzl3, W553: 7.5.1's optic_tx_init @0xe474 takes no disable
+	/*@ #FAITHFUL-PORT(473 tx fifo) — 999zzzzzzzzzzl3, W553: 7.5.1's optic_tx_init @0xe474 takes no disable
 	   delay and no FIFO size; it programs CONSTANTS — optic_ll_tx_fifo_set(delay_enable, 0x10, 0x800) in
 	   OMU mode (@0xe4c0-0xe4c8), (delay_enable, 0, 0x800) otherwise (@0xe4d4-0xe4dc). The 4.5.0
 	   GPONSW-924 workaround (16 only on an A2x OMU with enable < 16, else the configured delay) and the
@@ -49,9 +49,9 @@ enum optic_errorcode optic_tx_init ( const enum optic_manage_mode mode,
 	   is (mode, pi_control, delay_enable, bias_polarity, mod_polarity) — ko_audit's arity axis reads 4 argument
 	   registers + the stack there — and it makes TWO calls with constant arguments, as here. */
 	if (mode == OPTIC_OMU)
-		optic_ll_tx_fifo_set (delay_tx_enable, 0x10, 0x800);	/* @0xe4c0-0xe4c8 */
+		optic_ll_tx_fifo_set (delay_tx_enable, 0x10, 0x800);	/*@ @0xe4c0-0xe4c8 */
 	else
-		optic_ll_tx_fifo_set (delay_tx_enable, 0, 0x800);	/* @0xe4d4-0xe4dc */
+		optic_ll_tx_fifo_set (delay_tx_enable, 0, 0x800);	/*@ @0xe4d4-0xe4dc */
 	optic_ll_tx_delay_set (OPTIC_TX_DATA_DELAY, OPTIC_TX_INTRINSIC_DELAY);
 	optic_ll_tx_powersave_set (OPTIC_DISABLE);
 
@@ -63,7 +63,7 @@ enum optic_errorcode optic_tx_init ( const enum optic_manage_mode mode,
 }
 
 
-/**
+/*@*
    Read one byte of BOSA transmitter status.
    #FAITHFUL-PORT 7.5.1 optic_tx_status_get @0xe428 (76 B).  Structural TWIN of
    optic_rx_status_get @0xe53c (drv_optic_rx.c) — the oracle emits the two adjacently and
@@ -103,7 +103,7 @@ enum optic_errorcode optic_tx_status_get ( uint8_t *p_status )
 	if (p_status == NULL)
 		return OPTIC_STATUS_ERR_NULL;
 
-	/* #FAITHFUL-DEVIATION(optic export no device), W405 OR-02 / W418: the oracle passes
+	/*@ #FAITHFUL-DEVIATION(optic export no device), W405 OR-02 / W418: the oracle passes
 	   ctrl->p_dev_head (`lw $4,0x10(optic_ctrl)' @0xe440) unchecked to bosa_tx_status_get,
 	   whose first load is p_dev->p_ctrl (`lw $17,0x1460($4)' @0x10488): with no /dev/optic0
 	   open, mod_onu's PSM thread (state-10 poll) dereferences NULL. We return the oracle's

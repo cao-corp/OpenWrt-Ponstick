@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* slog_drop_test.c — lib/slog/slog.c on a FULL /dev/log queue (TASKS #812 follow-up): a line that finds logd's queue full is
+/*@ slog_drop_test.c — lib/slog/slog.c on a FULL /dev/log queue (TASKS #812 follow-up): a line that finds logd's queue full is
  * dropped without waiting, COUNTED, and the count said once in front of the next line taken; the kernel-log fallback is not a
  * drop; a forked child does not report its parent's count.
  *
@@ -696,7 +696,7 @@ static void sc_fork(void)
 	unlink(sock);
 }
 
-/* (7) a supervisor's module thread (ngd_mod.c, as omci_ngd restarts the EEPROM monitor) ended and started again on the SAME
+/*@ (7) a supervisor's module thread (ngd_mod.c, as omci_ngd restarts the EEPROM monitor) ended and started again on the SAME
  * structure, RESTARTS times: the process's open descriptors stay flat (each run's own log socket is closed), and every line a
  * run dropped is said once — at its end, by the next run, or (the last run's) by the process's last report at exit. Run 0
  * finds the daemon frozen and syncs before it ends (its end report then fits: said at its end); runs 1..RESTARTS run against a

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_alarm.c — the alarm group's tests (TASKS #375): alarms, AVCs, ARC, Get-all-alarms, the driver-event map.
+/* omcid_test_alarm.c — the alarm group's tests: alarms, AVCs, ARC, Get-all-alarms, the driver-event map.
  * Every expectation is stock2's behaviour as decoded in omcid_alarm.c (the VA is cited there). Each test builds its own
  * ctx + MIB (env()); the classes the alarm module acts on but that this worktree does not register (ANI-G 263, PPTP
  * Ethernet UNI 11, Ethernet PMHD 24) are inserted into that MIB from model-derived test tables — or the registered
- * class is used when another group provides it (same model offsets). The outbound seam is captured (ncap). */
+ * class is used when another group provides it (same model offsets). The outbound seam is captured (ncap). */ /*@ TASKS #375 */
 #include "omcid_test.h"
 #include "omng_mem.h"      /* OMNG_MEM_FLOOR_KB (t_w874_mib) */
 #include "omcid_rows.h"    /* omcid_rows_mem_set (t_w874_mib) */
@@ -154,8 +154,8 @@ static u32 run_action(me_action_fn fn, struct me *me, const u8 *req, u32 len, st
 /* an OLT Set of the attributes in mask, carrying vals[0..n) in attribute order, through the daemon's own path (msg_handle: the
  * class's validate, the store, its update — each ARC class's update re-runs arc_interval_set itself). Like the OLT's, a Set
  * that changes nothing runs no update (stock2's is_data_updated, dp_set). Returns the answer's result (0xff: no answer).
- * W906 (W901 F5): until then the tests drove a test-only "ARC Set action" no class table used, after storing the values by
- * hand. */
+ * until then the tests drove a test-only "ARC Set action" no class table used, after storing the values by
+ * hand. */ /*@ W906 (W901 F5) */
 static u8 olt_set(struct me *me, u16 mask, const u8 *vals, u32 n)
 {
 	static u16 tci = 0x0400;
@@ -296,7 +296,7 @@ static void t_alarm_extended(void)
 	       "ext: the Alarm is extended, content length 29");
 	expect(f && f[10] == 0x20 && f[38] == 1, "ext: bitmap from byte 10, seq at byte 38");
 	expect(f && omci_parse(f, last_len(), &m) == 0 && m.extended, "ext: its MIC validates");
-	/* MIB-Reset through the dispatcher: the format latch goes back to baseline at EVERY reset (stock2 @0x40c6f8); the
+	/*@ MIB-Reset through the dispatcher: the format latch goes back to baseline at EVERY reset (stock2 @0x40c6f8); the
 	 * MIB is rebuilt — the reset hooks run, the MEs re-made — only when it changed (data sync != 0, @0x40c72c) */
 	mib_data_sync_set(&g_mib, 1);
 	(void)mk_req(q, 0x0005, OMCI_ACT_MIB_RESET, 2, 0, NULL, 0);
@@ -354,7 +354,7 @@ static void t_avc(void)
 	/* ONU-G (base class) op state = attr 8 -> mask 0x0100 */
 	onug = mib_me_find(&g_mib, 256, 0);
 	v = (u8)(onug ? onug->data[30] ^ 1u : 0u);   /* a change from whatever the base init stored */
-	/* the AVC's mask only: an INACTIVE ME, so the write runs omci_hook "update" instead of ONU-G's update (no product path
+	/*@ the AVC's mask only: an INACTIVE ME, so the write runs omci_hook "update" instead of ONU-G's update (no product path
 	 * writes ONU-G's op state internally; W923 made the internal write run the class's update as stock2's me_data_write) */
 	if (onug)
 		onug->flags |= OMCI_ME_F_INACTIVE;
@@ -643,7 +643,7 @@ static int fail_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 	return -EIO;
 }
 
-/* the LAN port's configured mode FIO_LAN_PORT_CFG_GET answers (0 OFF, 15 TBI_PHY): the PPTP UNI's attribute-6 getter derives the
+/*@ the LAN port's configured mode FIO_LAN_PORT_CFG_GET answers (0 OFF, 15 TBI_PHY): the PPTP UNI's attribute-6 getter derives the
  * Operational state from it (omci_api_pptp_ethernet_uni_oper_state_get, stock2 @0x43f6b4: OFF -> 1, else 0), and an AVC reads its
  * value through the ME's getters (omcid_avc_send, stock2 me_attr_get @0x40ad70) */
 static u32 g_lan_mode;
@@ -671,7 +671,7 @@ static void t_events_link(void)
 	u = mk(11, 0x0101);
 	expect(omci_map_explicit(&g_ctx, OMCI_MAP_PPTPETHUNI, 0x0101, 0) == OMCI_API_SUCCESS, "link: UNI 0 -> ME 0x0101");
 	link_ev(0, 1, 4, 1);
-	/* the gate's read, then the Configuration-ind write's whole-ME read (stock2 me_attr_write @0x40b1d8 -> me_data_read
+	/*@ the gate's read, then the Configuration-ind write's whole-ME read (stock2 me_attr_write @0x40b1d8 -> me_data_read
 	 * 0x40ab28: the Sensed-type getter @0x421df0, Expected type 0, and the Operational-state getter @0x421d94 — one
 	 * FIO_LAN_PORT_CFG_GET each, W923); the alarm is already clear, so no ARC read follows */
 	expect(g_cap.n == 3 && g_cap.ev[0].cmd == OMCID_IOC_LAN_PORT_CFG_GET && g_cap.ev[0].size == 52 &&
@@ -692,7 +692,7 @@ static void t_events_link(void)
 	link_ev(0, 1, 5, 1);
 	expect(u->data[6] == 0x03, "link: 2.5G -> 3 (stock reports GbE)");
 	link_ev(0, 1, 0, 2);
-	/* 0x10 is not among Configuration ind's code points (0 1 2 3 17 18 19): stock2's me_data_write runs the class validate
+	/*@ 0x10 is not among Configuration ind's code points (0 1 2 3 17 18 19): stock2's me_data_write runs the class validate
 	 * (@0x40b06a, default_me_validate 0x42a980) and refuses the write (-7 @0x40b092), so nothing is stored and the event's
 	 * alarm step is skipped (event_cb @0x408a34: alarm only after a successful write) — W923 */
 	expect(u->data[6] == 0x03 && !alarm_on(u, 0), "link: unknown speed, half -> 0x10 refused by the validate (0x03 kept)");
@@ -711,7 +711,7 @@ static void t_events_link(void)
 		expect(u->data[6] == 0x00 && alarm_on(u, 0), "link: UNI 0 now on LAN 2 -> port 0 no longer matches");
 		link_ev(2, 1, 4, 1);
 		expect(u->data[6] == 0x03 && !alarm_on(u, 0), "link: ... port 2 does");
-		/* TASKS #634: the map is omci_api_init's (set before every MIB build): the MIB build's group reset (ctx NULL) and the
+		/*@ TASKS #634: the map is omci_api_init's (set before every MIB build): the MIB build's group reset (ctx NULL) and the
 		 * teardown's (ctx given, omcid_mib.c) keep it — W906: it is the driver's, ctx->portmap */
 		omcid_groups_reset(NULL);
 		omcid_groups_reset(&g_ctx);
@@ -755,7 +755,7 @@ static void t_events_link_init(void)
 	w[1] = 7; ev_words(b, 2, w);
 	(void)omcid_alarm_onu_event(&g_ctx, OMCID_ONU_EV_LAN_PORT_INIT, b, 8);
 	expect(u->data[5] == 0 && ncap.n == 2 && last()[10] == 0, "init: any non-zero flag = initialised -> 0, AVC");
-	/* W906 (W901 F6): the AVC's value is the getter's, i.e. the driver's configured mode, not the flag — an "uninitialised"
+	/*@ W906 (W901 F6): the AVC's value is the getter's, i.e. the driver's configured mode, not the flag — an "uninitialised"
 	 * event on a port the driver still reports configured stores 1, and the AVC (read through the getters, stock2's
 	 * me_attr_get) reports 0 and leaves 0 stored. Until W906 this test ran with no driver port map: the getter could not
 	 * reach the port and the stored flag value went out — a state the daemon (whose map omci_api_init_seq always reads)
@@ -767,7 +767,7 @@ static void t_events_link_init(void)
 	g_ctx.dev_issue = cap_issue;
 }
 
-/* ============================================================================================ W923: me_alarm_set's ARC reads */
+/*@ ============================================================================================ W923: me_alarm_set's ARC reads */
 /* how many of the captured driver calls since `from` were `cmd` */
 static u32 cap_count(u32 from, u32 cmd)
 {
@@ -777,7 +777,7 @@ static u32 cap_count(u32 from, u32 cmd)
 	return k;
 }
 
-/* stock2 me_alarm_set @0x40b2bc: a RAISE on an ME with an ARC context reads ARC (@0x40b336) then ARC interval (@0x40b34e)
+/*@ stock2 me_alarm_set @0x40b2bc: a RAISE on an ME with an ARC context reads ARC (@0x40b336) then ARC interval (@0x40b34e)
  * through me_attr_get 0x40ad70 — two whole-ME reads, every getter (a PPTP UNI: the Sensed-type @0x421df0 and Operational-state
  * @0x421d94 getters, one FIO_LAN_PORT_CFG_GET each); a clear reads nothing (@0x40b318). ARC on with interval 0: ARC := 0
  * through me_attr_write 0x40b1d8 (@0x40b382) = me_data_write with the class's update (the PPTP update acts on ARC, 0x421bbc:
@@ -881,7 +881,7 @@ OMCID_UTEST(t_w923_arc_reads);
 OMCID_UTEST(t_tca);
 OMCID_UTEST(t_lifecycle);
 
-/* ===================================================== W874: the MIB past OMCID_MIB_POOL MEs (and its upload, alarms, ARC)
+/*@ ===================================================== W874: the MIB past OMCID_MIB_POOL MEs (and its upload, alarms, ARC)
  * stock2's mib_me_create mallocs every ME (64 B @0x40bf00 + data @0x40bf86) with no count limit; ours held 512 nodes, 1,024
  * upload entries and 512 alarm records / Get-all-alarms entries. Every check here is named "w874 mib" (the mutants' group). */
 static long w874_kb = -1;
@@ -927,7 +927,7 @@ static void t_w874_mib(void)
 	omcid_alarm_tick(&g_ctx, T0 + 70000u);   /* past the Get-all-alarms snapshot's 60-s timer: no other deadline left */
 	expect(omcid_alarm_next_deadline() == 0, "w874 mib: no timer pending before the ARC");
 	u = mib_me_find(&g_mib, 11, 0x1000 + 1098);
-	/* the expiry's ARC write runs the PPTP update (W923: stock2 me_data_write), which needs the UNI's map-27 entry, as every
+	/*@ the expiry's ARC write runs the PPTP update (W923: stock2 me_data_write), which needs the UNI's map-27 entry, as every
 	 * real PPTP UNI has from its init */
 	(void)omci_map_explicit(&g_ctx, OMCI_MAP_PPTPETHUNI, 0x1000 + 1098, 0);
 	u->data[13] = 1;                    /* ARC on, interval 1 min: what the PPTP update does after the OLT's Set (t_arc) */

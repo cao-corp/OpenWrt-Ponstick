@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sid.h — `omng stick_id`: which FALC ON SFP stick is this? (TASKS #640, W847; design port_scoping/STICK_IDENTIFICATION.md §5;
+/*@ sid.h — `omng stick_id`: which FALC ON SFP stick is this? (TASKS #640, W847; design port_scoping/STICK_IDENTIFICATION.md §5;
  * the document: STATUS_SCHEMA.md §33; reference rows: sticks.json, compiled into sticks_gen.h by gen_sticks.py).
  *
  * THREE separate verdicts, never merged into one label, plus one safety line:
@@ -38,7 +38,7 @@
 #include "mtd/mtd.h"
 
 #define SID_TOOL    "stick_id"
-#define SID_VERSION "omci-utils-ng stick_id 1.0"
+#define SID_VERSION "omci-utils-ng stick_id 1.1"   /*@ 1.1: eeprom.chip_valid by the identifier alone + eeprom.chip_cc_ok (TASKS #893 b) */
 
 #define SID_MAX_MODELS 4
 #define SID_MAX_SHA    4
@@ -54,15 +54,15 @@ struct sid_board_row {
 	const char *id, *name, *release;
 	const char *models[SID_MAX_MODELS];
 	const char *model_eeprom[SID_MAX_MODELS];   /* chip | emulated | unknown (consistent with either) */
-	const char *model_vendor[SID_MAX_MODELS];   /* W1169: the maker's vendor id (kb.json), NULL = none known */
+	const char *model_vendor[SID_MAX_MODELS];   /* the maker's vendor id (kb.json), NULL = none known */ /*@ W1169 */
 	u32 nmodels;
 	const char *sha[SID_MAX_SHA];
 	u32 nsha;
 	u16 maps[SID_MAX_MAPS][SID_MAX_PARTS];   /* partition sizes in KiB, U-Boot's mtdparts order */
 	u8 nparts[SID_MAX_MAPS];
 	u32 nmaps;
-	/* W1183: the layout a conversion of this board writes (sticks.json boards[].converted; nconv_parts 0 = none): its flash
-	 * map, and the env values (exact) that are that conversion's — read only on a unit whose U-Boot is this row's (S1) */
+	/* the layout a conversion of this board writes (sticks.json boards[].converted; nconv_parts 0 = none): its flash
+	 * map, and the env values (exact) that are that conversion's — read only on a unit whose U-Boot is this row's */ /*@ W1183; S1 */
 	u16 conv_map[SID_MAX_PARTS];
 	u8 nconv_parts;
 	const char *conv_key[SID_MAX_KEYS], *conv_val[SID_MAX_KEYS];
@@ -75,7 +75,7 @@ struct sid_mark_row {
 	int kind;
 	const char *key;                       /* KEY_VENDOR: the key · KEY_PREFIX_VERSION: the key prefix (+ digits) */
 	const char *marker;                    /* KEY_PREFIX_VERSION: the text before V<digits>R<digits> in the value ·
-						* KEY_VALUE_PREFIX (W1169): what the key's value starts with */
+						* KEY_VALUE_PREFIX: what the key's value starts with */ /*@ W1169 */
 	const char *keys[SID_MAX_KEYS];        /* ANY_KEY */
 	u32 nkeys;
 	const char *without;                   /* the mark counts only when this key is ABSENT (NULL = no condition) */
@@ -105,7 +105,7 @@ struct sid_in {
 	const struct sid_kv *env;
 	u32 nenv;
 	bool env_cut;                      /* more than SID_MAX_ENV entries */
-	/* S3: mod_sfp_i2c's view (W1291) */
+	/* mod_sfp_i2c's view */ /*@ S3; W1291 */
 	const char *sfp_stats;             /* /proc/driver/sfp_i2c/stats (may be NULL) */
 	u32 sfp_stats_len;
 	const u8 *chip_a0;                 /* /proc/driver/sfp_i2c/chip_a0: the A0h bytes the census read at 0x50 (may be NULL) */
@@ -118,25 +118,28 @@ struct sid_in {
 struct sid_mtdpart { u32 size_k; bool rest; };
 struct sid_out {
 	/* board */
-	const char *board_verdict;         /* certain | likely | unknown | conflicting */
+	const char *board_verdict;         /* certain | converted_layout | likely | unknown | conflicting */
 	int board_row;                     /* the row the verdict names, -1 none */
 	int uboot_row, map_row;            /* the row S1 / S2 matched, -1 none */
-	bool converted;                    /* W1183: S1's row, with the flash map and the env values of that row's conversion
-					    * (map_row is then S1's row: the map is its converted layout, never another board's) */
+	bool converted;                    /* S1's row, with the flash map and the env values of that row's conversion
+					    * (map_row is then S1's row: the map is its converted layout, never another board's) */ /*@ W1183 */
+	bool conv_map;                     /* S2's map is exactly S1's row's converted map (env values or not) */ /*@ TASKS #890 */
 	bool uboot_known;                  /* S1 measured (the partition was read) */
 	const char *map_source;            /* "uboot" (mtdparts= on the cmdline) | "none" */
 	struct sid_mtdpart parts[SID_MAX_PARTS];
 	u32 nparts;
 	const char *mtdparts;              /* the mtdparts= value (points into cmdline) */
 	u32 mtdparts_len;
-	const char *model;                 /* W1169: the model to call this unit by (a row's models[] entry), NULL none */
+	const char *model;                 /* the model to call this unit by (a row's models[] entry), NULL none */ /*@ W1169 */
 	const char *model_basis;           /* maker (it fits, and its vendor is the maker's) | eeprom (the only fit) | NULL */
 	/* eeprom */
 	const char *eeprom_verdict;        /* chip | emulated | undecided | not_measured */
 	const char *eeprom_basis;          /* census | none */
 	const char *census[2];             /* free | occupied | unknown, NULL = no census (0x50, 0x51) */
-	s32 chip_valid;                    /* the census's A0h bytes: 1 = an SFF-8472 A0h with a right CC_BASE, 0 = not, -1 none read */
-	/* W1451 EE: what that chip STATES to the router, raw (-1 none read): A0h byte 12 the nominal bit rate (100 MBd units), byte 92
+	s32 chip_valid;                    /* the census's A0h bytes: 1 = module data (the SFF-8472 identifier 03h 04h), 0 = not, -1 none read */
+	s32 chip_cc_ok;                    /* the same bytes: 1 = both checksums right (CC_BASE, CC_EXT), 0 = not, -1 none read — its own fact:
+	                                    * a chip with module data and a wrong checksum (a write cut short) is still the chip */
+	/*@ W1451 EE: what that chip STATES to the router, raw (-1 none read): A0h byte 12 the nominal bit rate (100 MBd units), byte 92
 	 * the diagnostic monitoring type (bit 6 = digital diagnostics implemented: an SFF-8472 router reads A2h only then), byte 94
 	 * the SFF-8472 compliance (0 = no A2h) — model bytes, no personal one */
 	s32 chip_br, chip_diag, chip_compl;
@@ -159,9 +162,11 @@ struct sid_out {
 	/* the EEPROM text from the env's stored A0h image (sfp_a0_low_128; NULL = absent / undecodable) */
 	char eeprom_vendor[17], eeprom_pn[17];
 	bool eeprom_text;
-	/* TASKS #783 (W1312 T3): the chip's own vendor name and part number (A0h bytes 20-35 / 40-55 of the census's read at 0x50),
-	 * on a chip board only (eeprom verdict chip); USER-class like the env's text: shown, never weighed. Never its serial (68-83) */
-	char chip_vendor[17], chip_pn[17], chip_rev[5], chip_sn[17], chip_date[9], chip_oui[10];
+	/* the six vendor fields the chip presents to the router (A0h of the census's read at 0x50:
+	 * vendor 20-35, OUI 37-39, part number 40-55, revision 56-59, serial 68-83, date code 84-91), on a chip board only (eeprom
+	 * verdict chip); USER-class like the env's text: shown, never weighed. The serial is personal like the emulated one
+	 * (sfp_i2c identity.vendor_sn): the schema classes it so, and the stripper drops it from every report made without consent */ /*@ TASKS #783 (W1312 T3) + #886 */
+	char chip_vendor[17], chip_pn[17], chip_oui[17], chip_rev[17], chip_sn[17], chip_date[17];
 	bool chip_text;
 	const char *errs[SID_MAX_ERRS];
 	u32 nerrs;

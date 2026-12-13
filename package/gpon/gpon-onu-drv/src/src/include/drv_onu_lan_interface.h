@@ -170,7 +170,7 @@ struct lan_cfg {
 	uint32_t mdio_en;
 } __PACKED__;
 
-/** #FAITHFUL-999zzzzu2 (W326 §3.1, TASKS #407): the 7.5.1 FIO_LAN_CFG_SET / FIO_LAN_CFG_GET wire -- 16 B, every
+/*@* #FAITHFUL-999zzzzu2 (W326 §3.1, TASKS #407): the 7.5.1 FIO_LAN_CFG_SET / FIO_LAN_CFG_GET wire -- 16 B, every
     access in the oracle handlers is lwl/lwr or swl/swr (lan_cfg_set @0x42b18, lan_cfg_get @0x42de0).
     7.5.1 dropped mux_mode and the int8_t mdio_dev_addr[4] (per-port MDIO moved to lan_port_cfg) and put
     fw_mode -- the GPHY firmware selector -- in word 0. Field names are the oracle's own CLI help text. */
@@ -239,7 +239,7 @@ struct lan_port_cfg {
 	uint32_t lpi_enable;
 	/** SGMII autonegotiation selection */
 	enum sgmii_autoneg_mode autoneg_mode;
-	/** #FAITHFUL-490: GMAC mux source for this port (enum gmac_mux_mode,
+	/*@* #FAITHFUL-490: GMAC mux source for this port (enum gmac_mux_mode,
 	    0-6; 4 = SGMII). 7.5.1 carries this in its lan_port_cfg (input word
 	    @+0xc, oracle lan_port_cfg_set @0x44850) and programs
 	    GMAC(3-index) <- gmux_mode per port; the stock lanpcs CLI passes it
@@ -249,7 +249,7 @@ struct lan_port_cfg {
 	uint32_t gmux_mode;
 } __PACKED__;
 
-/** #FAITHFUL-500 (task #43/#89): the 7.5.1 WIRE layout of
+/*@* #FAITHFUL-500 (task #43/#89): the 7.5.1 WIRE layout of
     FIO_LAN_PORT_CFG_SET / FIO_LAN_PORT_CFG_GET (magic 7, nr 3/4) — 52 bytes.
     struct lan_port_cfg above is the 4.5.0-ordered INTERNAL/CLI representation
     only; raw-memcpy of it onto the wire (pre-500) shifted every field >= +8.
@@ -275,7 +275,7 @@ struct lan_port_cfg_751 {
 	    SGMII-only host lane; stored so omcid's read-modify-write cycles
 	    round-trip it unchanged. */
 	int32_t mdio_dev_addr;
-	/** GMAC mux source for this port (enum gmac_mux_mode, 4 = SGMII);
+	/*@* GMAC mux source for this port (enum gmac_mux_mode, 4 = SGMII);
 	    the 7.5.1 per-port mux authority, see #FAITHFUL-490. */
 	uint32_t gmux_mode;
 	/** Interface mode (enum lan_mode_interface, 15 = TBI_AUTODETECT).
@@ -309,7 +309,7 @@ struct lan_port_cfg_751 {
 union lan_port_cfg_get_u {
 	/** Specified LAN port index.*/
 	struct lan_port_index in;
-	/** Retrieved LAN port configuration data (7.5.1 wire layout,
+	/*@* Retrieved LAN port configuration data (7.5.1 wire layout,
 	    #FAITHFUL-500).*/
 	struct lan_port_cfg_751 out;
 } __PACKED__;
@@ -389,7 +389,7 @@ struct lan_tca {
 	struct lan_cnt_val tca;
 } __PACKED__;
 
-/** LAN per-port TOTAL counters.
+/*@* LAN per-port TOTAL counters.
     Used by \ref FIO_LAN_TOTAL_COUNTER_GET.
 
     The third member of the 372-byte "4-byte port echo + struct lan_cnt_val" family
@@ -454,7 +454,7 @@ struct lan_loop_cfg {
 	uint32_t phy_ingress_loop_en;
 	/** PHY egress loop.*/
 	uint32_t phy_egress_loop_en;
-	/** 7.5.1 ABI additions (D63, ABI_DRIFT_COMPLETION.md), widening to the
+	/*@* 7.5.1 ABI additions (D63, ABI_DRIFT_COMPLETION.md), widening to the
 	    oracle's 32B. lan_loop_cfg_set/get round-trip these automatically via
 	    their existing sizeof()-based memcpy through ctrl->lan_loop_cfg[], so
 	    the ABI is fully correct on widening; driving hardware from them is an
@@ -500,7 +500,7 @@ union lan_port_status_get_u {
 	struct lan_port_status out;
 } __PACKED__;
 
-/** Wake-on-LAN configuration data.
+/*@* Wake-on-LAN configuration data.
     Used by \ref FIO_WOL_CFG_SET and \ref wol_cfg_get_u.
 */
 struct wol_cfg {
@@ -527,7 +527,7 @@ union wol_cfg_get_u {
 	struct wol_cfg out;
 };
 
-/** Wake-on-LAN status.
+/*@* Wake-on-LAN status.
     Used by \ref wol_status_get_u.
 */
 struct wol_status {
@@ -661,7 +661,7 @@ struct lan_cnt_reset {
 struct lan_port_capability_cfg {
 	/** LAN port index, starting with 0. */
 	uint32_t index;
-	/* D14/D34 (ABI_DRIFT_COMPLETION.md): the 8 capability flags are uint32_t
+	/*@ D14/D34 (ABI_DRIFT_COMPLETION.md): the 8 capability flags are uint32_t
 	   in the 7.5.1 oracle (not bool) — widens this struct 12B->36B to match
 	   the oracle's FIO_LAN_PORT_CAPABILITY_CFG_SET/GET size. Companion CLI
 	   %bu->%lu at drv_onu_cli.c (cli_lan_port_capability_cfg_set). */
@@ -730,7 +730,7 @@ union lan_port_capability_cfg_get_u {
   - An error code in case of error.
 
 */
-/* #FAITHFUL-999zzzzu2: wire type = the 16-B 7.5.1 layout (cmd 0x80100701 / 0x40100702), see struct lan_cfg_751. */
+/*@ #FAITHFUL-999zzzzu2: wire type = the 16-B 7.5.1 layout (cmd 0x80100701 / 0x40100702), see struct lan_cfg_751. */
 #define FIO_LAN_CFG_SET _IOW(LAN_MAGIC, 0x01, struct lan_cfg_751)
 
 /**
@@ -763,7 +763,7 @@ union lan_port_capability_cfg_get_u {
   - An error code in case of error.
 
 */
-/* #FAITHFUL-500: wire type = the 52-B 7.5.1 layout (cmd 0x80340703, byte-
+/*@ #FAITHFUL-500: wire type = the 52-B 7.5.1 layout (cmd 0x80340703, byte-
    identical to stock omcid's request). */
 #define FIO_LAN_PORT_CFG_SET _IOW(LAN_MAGIC, 0x03, struct lan_port_cfg_751)
 
@@ -946,7 +946,7 @@ union lan_port_capability_cfg_get_u {
    both use 0xc174070e. */
 #define FIO_LAN_TCA_GET _IOWR(LAN_MAGIC, 0x0E, struct lan_tca)
 
-/**
+/*@*
   Configure the Wake-on-LAN function.
 
   \param wol_cfg Pointer to \ref wol_cfg.
@@ -961,7 +961,7 @@ union lan_port_capability_cfg_get_u {
 */
 #define FIO_WOL_CFG_SET _IOW(LAN_MAGIC, 0x0F, struct wol_cfg)
 
-/**
+/*@*
   Read the Wake-on-LAN configuration.
 
   \param wol_cfg Pointer to \ref wol_cfg_get_u.
@@ -976,7 +976,7 @@ union lan_port_capability_cfg_get_u {
 */
 #define FIO_WOL_CFG_GET _IOWR(LAN_MAGIC, 0x10, union wol_cfg_get_u)
 
-/**
+/*@*
   Wake-on-LAN status readout.
 
   \param wol_status Pointer to \ref wol_status_get_u.

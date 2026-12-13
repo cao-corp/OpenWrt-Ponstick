@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_library.h — THE PERSONA LIBRARY at run time (TASKS #694 / #695, W1091; library FORMAT 4: W1334 §5.5 (format 3:
+/*@ omcid_library.h — THE PERSONA LIBRARY at run time (TASKS #694 / #695, W1091; library FORMAT 4: W1334 §5.5 (format 3:
  * TASKS #734, port_scoping/a4_specs/W1189_identity_build_spec.md §1.2); the rules it feeds: omcid_persona.h). PURE tier (the file reads
  * go through the caller's reader and lister: the daemon's io_read_file, the tests' stdio).
  *
@@ -275,6 +275,15 @@
  *     attribute its class PRESENTS under the model — defined in a record of the class in the table document, omcid's own
  *     where the tables hold none —, and no value is at a table attribute; one row gives an id in a mode; one evidence word a
  *     class. Sizes on the decodes that compile (W1334 parts M1a, M1b): the largest document 27 KB, its largest text 16 KB.
+ *     A PROFILE DOCUMENT'S rows (mib_rows_text) were compiled once and may have been edited since, by hand or by the editor: the
+ *     loader judges them itself, at the document's check (omcid_library_check_profile: the import, its plan, `omcid
+ *     --check-profile` — its OEM table merged into a scratch copy) and at its attach, each refusal one sentence naming the class,
+ *     the instance and the attribute (omcid_library.c rows_owned: what the loader can see of the compile's rules — for a class
+ *     the original's OEM table lacks, a layout, and a value at an attribute the class has, at its width,
+ *     never a table; never a value at an identity cell; no value of a class the module makes itself; one row an id in a mode;
+ *     a class the original lacks listed by its ids alone or given a line). Every shipped model's rows pass the same judgement
+ *     (an export of one is never refused at its import), and a class the original's table has stays the table's to lay out: a
+ *     library whose transcription of that binary was corrected keeps loading the owner's copy (the round-trip gate's case).
  *   THE BUILD (W1334 §5.3 THE MECHANISM, §5.8 part M2; omcid_mibfile.c omcid_mibfile_load_x, omcid_persona.c THE MODEL'S OWN
  *     INSTANCES): the model GIVES every class it states — its own text whole where it is the shape, its texts of the evidence
  *     classes in force (sections in the model's mode, an engine-owned row's lines skipped: its ids kept for the closure) — and
@@ -311,7 +320,13 @@
  * never `mib_rows`, and beside it model.rows_in_force (the evidence classes of its rows in force; W1431 §4: the two together
  * or neither — the document without the member does not load, by name); the rows are read from the file again for the persona in force alone (omcid_library_attach: checked to be
  * the text the library read), as a shipped model's are. Its evidence is forced provisional (never automatic), it names a
- * shipped family or none, it is listed after the shipped devices. A file that does
+ * shipped family or none, it is listed after the shipped devices. AN ENTITY THE ORIGINAL DOES NOT HAVE: a profile document's list
+ * row of a class it lists in ids_alone SHOWS the instance at each id the module does not hold (omcid_present.h: uploaded, a Get
+ * answered from its image, an OLT Set kept in it, nothing driven); and a CLASS SUCH A ROW SHOWS IS PRESENT — its row in force and
+ * uploaded in some mode puts its class in the model's class set where one is stated (the document's own known_classes, or its
+ * OEM table's) and takes it out of absent_classes, at the attach (omcid_library.c shown_present): the OLT is answered for the
+ * instance it is shown, one statement, never two to keep in step. A shipped model is never changed so (its rows are the
+ * original's, which may show an instance withheld from the upload and answer its class unknown). A file that does
  * not load disables ONLY itself: the library loads without it and names it (struct omcid_library.local[]: file, error).
  * omcid_library_check_profile checks ONE such document — or an export document (W1189 §1.7: "kind": "export", its own
  * members beside) — by the same rules, nothing installed.
@@ -332,33 +347,33 @@
 #define OMCID_LIB_SHIPPED   "/usr/share/omci-ng/personas.json"
 #define OMCID_LIB_TEMPLATES "/usr/share/omci-ng/persona/"
 #define OMCID_LIB_LOCAL_DIR "/etc/omci-ng/models/"
-#define OMCID_LIB_DOC       "/var/run/omci-ng/library.json"   /* W1189 §1.5: the picker's list (omcid_profile_library_render) */
-#define OMCID_LIB_TEXT_MAX  (192u * 1024u)    /* the shipped library's text — its index (build/personas.json: 60 KB in
+#define OMCID_LIB_DOC       "/var/run/omci-ng/library.json"   /* the picker's list (omcid_profile_library_render) */ /*@ W1189 §1.5 */
+#define OMCID_LIB_TEXT_MAX  (192u * 1024u)    /*@ the shipped library's text — its index (build/personas.json: 60 KB in
                                                  2026-11; W1303: an OEM table is never in it, so it grows with devices,
                                                  not with OEMs) */
-#define OMCID_LIB_TABLES    "/usr/share/omci-ng/oem_tables/"   /* W1303: one document per OEM table, <sha256>.json — the
-                                                 shipped file's directory + oem_tables/ */
-#define OMCID_LIB_TABLE_TEXT_MAX (128u * 1024u)   /* ONE table document's text (W1303: CIG's 3FE49717AOCK38 77 KB, Nokia's
+#define OMCID_LIB_TABLES    "/usr/share/omci-ng/oem_tables/"   /* one document per OEM table, <sha256>.json — the
+                                                 shipped file's directory + oem_tables/ */ /*@ W1303 */
+#define OMCID_LIB_TABLE_TEXT_MAX (128u * 1024u)   /*@ ONE table document's text (W1303: CIG's 3FE49717AOCK38 77 KB, Nokia's
                                                  3TN00816JJLJ25 71 KB), read only for the persona in force; the cost
                                                  measured on the MIPS unit test under qemu (max RSS): W1303 §9c */
 #define OMCID_LIB_TABLES_MAX 64u              /* the index's tables */
-#define OMCID_LIB_ROWS      "/usr/share/omci-ng/mib_rows/"   /* W1334 §5.3 3b: a model's compiled rows, <model id>.json — the
+#define OMCID_LIB_ROWS      "/usr/share/omci-ng/mib_rows/"   /*@ W1334 §5.3 3b: a model's compiled rows, <model id>.json — the
                                                  shipped file's directory + mib_rows/ (THE COMPILED ROWS, above) */
-#define OMCID_LIB_ROWS_TEXT_MAX (64u * 1024u) /* ONE rows document's text: the decodes that compile measure 4.5-28 KB (the
+#define OMCID_LIB_ROWS_TEXT_MAX (64u * 1024u) /*@ ONE rows document's text: the decodes that compile measure 4.5-28 KB (the
                                                  Skyworth GN630V 27,995 B, W1334 part M1b), read for the persona in force alone */
 #define OMCID_INST_ROWS_MAX 256u              /* rows of one document, and its not_created / not_decoded classes (largest: 75) */
 #define OMCID_INST_IDS_MAX  4096u             /* ids of one list row, except ids of one parent (largest: 984) */
 #define OMCID_INST_WORDS_MAX 1024u            /* values_not_decoded's words (largest: 418 characters) */
 #define OMCID_LIB_TMPL_MAX  (32u * 1024u)     /* one template's text (fgw6.ini: 9 KB) */
-#define OMCID_LIB_DEV_MAX   516u              /* devices, the local ones included: 512 shipped (87 in 2026-11; W1229 raised it
+#define OMCID_LIB_DEV_MAX   516u              /*@ devices, the local ones included: 512 shipped (87 in 2026-11; W1229 raised it
                                                  from 188 so the chooser's "hundreds" is not refused here first) */
 #define OMCID_LIB_STK_MAX   64u
 #define OMCID_LIB_LOCAL_MAX 4u                /* local profiles loaded */
-#define OMCID_LIB_LOCAL_MODEL_MAX (64u * 1024u)  /* a local profile's entry and model, its rows document apart (W1299: a
+#define OMCID_LIB_LOCAL_MODEL_MAX (64u * 1024u)  /*@ a local profile's entry and model, its rows document apart (W1299: a
                                                     device built on an OEM table names it, never carries it — the G-010G-R
                                                     0.6 KB) */
 #define OMCID_LIB_LOCAL_TEXT_MAX (OMCID_LIB_LOCAL_MODEL_MAX + 3u * OMCID_LIB_ROWS_TEXT_MAX + 6u * OMCID_LIB_TMPL_MAX)
-                                              /* one local profile's text (= PF_DEVICE_MAX, W1334 part O6b): the model + its
+                                              /*@ one local profile's text (= PF_DEVICE_MAX, W1334 part O6b): the model + its
                                                  rows document and its template as JSON strings the way omcid writes one
                                                  (omng_json_strn: printable ASCII; a control byte is a \u00XX, six bytes) —
                                                  a byte of a compiled rows document escapes to two at most (a quote, a
@@ -370,7 +385,7 @@
                                               /* an export document (= PF_FILE_MAX: the installed text + based_on, changes,
                                                  line, verdict): omcid --profile-export's buffer */
 #define OMCID_LIB_LOCAL_SHOWN 8u              /* local files the library names (the loaded ones and the first refused) */
-/* THE LISTS A DOCUMENT MAY HOLD (W1334 part O6b (0), §5.6 THE STATUS DOCUMENTS (4)): persona.json renders a model's class
+/*@ THE LISTS A DOCUMENT MAY HOLD (W1334 part O6b (0), §5.6 THE STATUS DOCUMENTS (4)): persona.json renders a model's class
  * entries (facts[].items, not_delivered[] one row a class with its name) and its class-id lists (facts[].items) whole, so each
  * has a bound here, proven at the worst an installed model document can reach (omcid_test_profile.c
  * t_persona_docs_size_installed; its table: port_scoping/a4_specs/W1334_parts/O6b.md) */
@@ -378,18 +393,18 @@
 #define OMCID_LIB_TABLE_CLASSES_MAX 512u      /* an OEM table document's class entries (shipped, exact: the largest 205) */
 #define OMCID_LIB_CLASS_IDS_MAX 256u           /* a list of class ids (known / success / absent classes, sinks, ME types,
                                                  a rows document's class lists): within what the MIB registers */
-#define OMCID_LIB_DOC_MAX   131072u           /* library.json's bound, the writer's buffer (a document at most 131,071 bytes): what
+#define OMCID_LIB_DOC_MAX   131072u           /*@ library.json's bound, the writer's buffer (a document at most 131,071 bytes): what
                                                  can EXIST — the shipped library exact (compiled into the image) + the
                                                  OMCID_LIB_LOCAL_MAX installed documents at the loader's caps — with room for
                                                  the landings to come (W1334 §5.6 THE STATUS DOCUMENTS (4), part O6a); PROVEN
                                                  by omcid_test_profile.c t_persona_docs_size_library, a CAPACITY test that
                                                  prints the room left */
 
-/* THE LOADER'S REASONS ARE NEVER CUT (W1334 part M17). A reason the loader gives — a document that does not load, a refusal —
+/* THE LOADER'S REASONS ARE NEVER CUT. A reason the loader gives — a document that does not load, a refusal —
  * names a label, an id or a path; every buffer one is written into is sized here from the bounds of what is formatted into it,
  * and each form is checked against them at compile time beside its snprintf (omcid_library.c WHY_FITS). The bounds are the
  * loader's own (each is the number its parser takes; lib_dist.py loader_texts_check reads them from here for every shipped
- * document): */
+ * document): */ /*@ W1334 part M17 */
 #define OMCID_LIB_PATH_MAX   128u   /* the shipped library's path, the templates' and the local profiles' directories (the daemon's
                                        are the constants above): a longer one is refused whole, never cut */
 #define OMCID_LIB_LABEL_MAX  80u    /* a label (bytes): a device's, a family's, an OEM table's */
@@ -418,7 +433,7 @@ typedef long (*omcid_lib_list_fn)(void *user, const char *dir, char *names, u32 
 
 /* one file of the local directory the library read (or refused to) */
 struct omcid_lib_local {
-	char file[OMCID_LIB_NAME_MAX + sizeof ".json"];   /* its name ("x_myont.json"): only a local document's name, which the
+	char file[OMCID_LIB_NAME_MAX + sizeof ".json"];   /*@ its name ("x_myont.json"): only a local document's name, which the
 					 * loader takes (x_<name>.json); every other file of the directory is counted (local_more),
 					 * never quoted (§5.6 THE STATUS DOCUMENTS (4): a text the loader did not take is in no
 					 * status document) */
@@ -437,31 +452,31 @@ struct omcid_library {
 	u32 local_more;                 /* files of the local directory local[] does not name (never read): past its rows, or
 					 * with a name that is no local document's */
 	u8 key[32];                     /* the content key: SHA-256 over what the library was read from */
-	const struct omcid_fid_ask *fasks;   /* W1446 FL: the shipped library's `fidelity_asks` (nfasks of them; none = NULL) */
+	const struct omcid_fid_ask *fasks;   /*@ W1446 FL: the shipped library's `fidelity_asks` (nfasks of them; none = NULL) */
 	u32 nfasks;
 };
 
-/* THE loader (the daemon, its check mode and the tests — the only one, W1218): the shipped library at shipped_path and the
+/*@ THE loader (the daemon, its check mode and the tests — the only one, W1218): the shipped library at shipped_path and the
  * templates from tmpl_dir, read through rd; the local profiles of local_dir through ls and rd (ls or local_dir NULL = none).
  * Each text is parsed once per content (the cache), the library is reused when nothing changed, and it is made current;
  * returns the current library (the previous one when an allocation failed) */
 const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
 						  omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user);
 const struct omcid_library *omcid_library_current(void);
-/* W1462 FV2: the version an OLT's pushed image revealed as planned — its pretence record's active image, read at the last refresh
+/*@ W1462 FV2: the version an OLT's pushed image revealed as planned — its pretence record's active image, read at the last refresh
  * through the reader ("" = none): omcid_profile.c THE BUILD RULE */
 const char *omcid_library_planned(void);
-/* THE CACHE's sweep (the daemon, after each refresh and after a draft's resolve): live[0..n) = the libraries its live
+/*@ THE CACHE's sweep (the daemon, after each refresh and after a draft's resolve): live[0..n) = the libraries its live
  * configurations hold (struct omcid_cfg.lib of each), bases[0..nb) = their bases (struct omcid_profile.base; NULL entries
  * skipped in both). THE LIFETIME RULE (W1303, W1310 — omcid_library.c att_sweep): a library view lives while it is current,
  * one of live[] or an entry of its own array is HELD; an OEM table's merged copy (omcid_library_attach) while it is held or
  * one of bases[]; a parsed text while a live view, a live copy or a held entry needs it; a table document while a live copy
  * uses it. Everything else is freed. */
 void omcid_library_keep(const struct omcid_library *const *live, u32 n, const struct omcid_persona *const *bases, u32 nb);
-/* W1310: a HOLDER of a persona — the memory p lives in (a merged copy, or the view / parsed text whose array holds the entry,
+/* a HOLDER of a persona — the memory p lives in (a merged copy, or the view / parsed text whose array holds the entry,
  * with everything it points into) is never freed by a sweep while held. The running profile holds its base, family and
  * matched device (omcid_profile_set); the MIB holds the base its persona classes were registered from until the next build
- * (omcid_persona_mib_bind). Every hold is released once, by the same holder */
+ * (omcid_persona_mib_bind). Every hold is released once, by the same holder */ /*@ W1310 */
 void omcid_library_hold(const struct omcid_persona *p);
 void omcid_library_release(const struct omcid_persona *p);
 /* the holds on the memory p lives in (the tests' view: a reload that changes nothing adds none) */
@@ -469,7 +484,7 @@ u32 omcid_library_holds(const struct omcid_persona *p);
 /* what the cache holds now: the libraries; *texts (may be NULL) = the parsed texts (the shipped library's and each local
  * profile's) — the tests' and the daemon's view of the sweep */
 u32 omcid_library_cached(u32 *texts);
-/* ONE profile document checked by the loader's rules against lib's shipped entries, nothing kept or installed: a local
+/*@ ONE profile document checked by the loader's rules against lib's shipped entries, nothing kept or installed: a local
  * profile ({"format": 4, "device": ENTRY, "model": MODEL}: its template and rows inline), or an export document ("kind":
  * "export": its own members beside). true = a local profile of
  * that device would load (W1303: the OEM table document it names read too); res (may be NULL): name = the device's, error = why not. file = the name it would be installed
@@ -479,7 +494,7 @@ bool omcid_library_check_profile(const struct omcid_library *lib, const char *fi
 /* the persona of that name in the current library (a device or a family; a device with its OEM table merged:
  * omcid_library_attach), else NULL (also: its table does not load) */
 const struct omcid_persona *omcid_library_find(const char *name);
-/* W1303: THE OEM TABLE IN FORCE. A library entry naming an OEM table (`oem_tables`) only names it; this gives the entry with
+/*@ W1303: THE OEM TABLE IN FORCE. A library entry naming an OEM table (`oem_tables`) only names it; this gives the entry with
  * its table merged (struct omcid_persona.oem_merged: the class set and class entries), the table document read once from
  * the library's directory (OMCID_LIB_TABLES, by the OEM binary's hash) and shared by every entry naming it. d itself when it
  * names none (or is merged already); the SAME copy for the same entry of the same parsed text, whichever library view it was
@@ -490,23 +505,27 @@ const struct omcid_persona *omcid_library_find(const char *name);
  * (struct omcid_persona.inst), whether or not it names an OEM table, and freed with it; a document that does not load is a
  * NULL as a table that does not. A buffer of OMCID_LIB_WHY_MAX holds every reason whole (W1334 part M17) */
 const struct omcid_persona *omcid_library_attach(const struct omcid_persona *d, char *why, size_t cap);
-/* W1334 §5.6 (W1410, part O6b): THE TEXT of the compiled rows document of d's model — d a copy omcid_library_attach returned, its
+/* THE TEXT of the compiled rows document of d's model — d a copy omcid_library_attach returned, its
  * rows attached — into buf (cap bytes, at least OMCID_LIB_ROWS_TEXT_MAX + 1), NUL-ended: the shipped file's bytes, or a local
  * profile's mib_rows_text decoded (its file read again and checked to be the text the library read). The export carries it
  * inline, byte for byte (the key hashes its SHA-256). Its length, or -1 and why (wcap bytes; OMCID_LIB_WHY_MAX holds every
- * reason whole) */
+ * reason whole) */ /*@ W1334 §5.6 (W1410, part O6b) */
 long omcid_library_rows_text(const struct omcid_persona *d, char *buf, u32 cap, char *why, size_t wcap);
 /* the merged copies held now; *docs (may be NULL) = the table documents read, *bytes (may be NULL) = the memory both hold —
  * the tests' view of the sweep and of the cost */
 u32 omcid_library_tables_held(u32 *docs, u32 *bytes);
-/* W1334 §5.3 3b (part M1b): the attached copies holding a model's compiled rows (struct omcid_persona.inst) now; *bytes (may be
+/*@ W1334 §5.3 3b (part M1b): the attached copies holding a model's compiled rows (struct omcid_persona.inst) now; *bytes (may be
  * NULL) = the memory those rows hold — the tests' view of the cost and of the sweep (a copy not held goes with its rows) */
 u32 omcid_library_rows_held(u32 *bytes);
 /* every device of lib naming an OEM table or stating its own instances as rows, attached (the build's validator and `omcid
  * --check-profile`: each shipped table and rows document loads); false = the first that does not, named in why (whole in
  * OMCID_LIB_CHECK_WHY_MAX) */
 bool omcid_library_check_tables(const struct omcid_library *lib, char *why, size_t cap);
-/* W1334 §5.5 THE POLICY VOCABULARY, read from its one home (../common/profile_fields.h PROFILE_POLICY): a slot's name
+/* WHAT AN OWNER'S ROWS MAY STATE (omcid_library.c, the rule above rows_owned), judged on an attached device a (its rows read,
+ * its OEM table merged): true, or false and the one sentence that refuses it in why. A profile document is judged so at its check
+ * and at its attach; the tests judge every shipped model so (an export of one must never be refused at its import) */
+bool omcid_library_rows_owned(const struct omcid_persona *a, char *why, size_t cap);
+/*@ W1334 §5.5 THE POLICY VOCABULARY, read from its one home (../common/profile_fields.h PROFILE_POLICY): a slot's name
  * (OMCID_POL_*), the word of value v of a slot (NULL past its last; a static buffer, the next call's), the i-th behaviour and
  * its OMCID_PQ_* bit (NULL past the last), the word of an OMCID_UNSUP_* (an export's `unsupported`; a static buffer), and a
  * family's shown `answers` word (OMCID_ANS_*: strict, promiscuous — NULL past the last) */
@@ -516,34 +535,34 @@ const char *omcid_library_behaviour_word(u32 i, u32 *bit);
 const char *omcid_library_unsup_word(u8 unsup);
 u8 omcid_library_unsup_of(u32 word);   /* the OMCID_UNSUP_* of `unsupported`'s word i (an owner's item `unsupported=WORD`) */
 const char *omcid_library_answers_word(u32 ans);
-/* THE POLICY'S ITEMS, in the vocabulary's order (W1334 §5.5, part O3: the policy fact's `items`, its count and its digest):
+/*@ THE POLICY'S ITEMS, in the vocabulary's order (W1334 §5.5, part O3: the policy fact's `items`, its count and its digest):
  * item i of pol — the slots, then the behaviours — as the status says it: "NAME=WORD" for a slot that does not hold the module's
  * own answer, a behaviour's name while it is on, "" otherwise; false past the last item */
 bool omcid_library_policy_item(const struct omcid_policy *pol, u32 i, char *out, size_t cap);
-/* W1208: the i-th word of a device's `evidence_from` (firmware, recording) and its OMCID_PEF_* bit; NULL past the last */
+/* the i-th word of a device's `evidence_from` (firmware, recording) and its OMCID_PEF_* bit; NULL past the last */ /*@ W1208 */
 const char *omcid_library_evfrom_word(u32 i, u32 *bit);
-/* W1334 part O6d (W1431 §2.1, §2.5) — THE CLASS PARSER'S SETTERS of ONE attribute n (1-16) of a class fact: what one_class lays
+/* THE CLASS PARSER'S SETTERS of ONE attribute n (1-16) of a class fact: what one_class lays
  * for an item of a `classes` entry, and the ONLY way an owner's attribute row is laid (omcid_persona.c omcid_prof_attr_lay). A
  * setter states its attribute WHOLE, as an entry of that form would:
- *   omcid_library_attr_absent    `absent` [n]: the class lacks it — in absent, and the writability a bare entry's `access`
- *                                item laid before it leaves (a model's statement: never an owner's row; its one caller,
- *                                the bare entry's `absent` list, runs before anything else of the attribute is read)
- *   omcid_library_attr_unsupported  `unsupported` [n] (W1334 part M31, W1434 §1.3): the stock ONT's record HOLDS it and answers no
- *                                Get or Set of it — absent FOR THE OLT (in absent, out of the set and of not_uploaded) and HELD
- *                                for the module: its access masks and its default stay, and a Create's content carries it where
- *                                its word (or omcid's) says set by create (omcid_mib.c omcid_attr_shown) — and (part O6i) what
- *                                an owner's `=absent` row lays: it hides the attribute from the OLT, it never unmakes it
- *   omcid_library_attr_present   `present` [n], a restatement's item without a word: in the set, out of absent and of
- *                                unsupported; its masks as
- *                                they are (the word the entry states, else omcid's)
- *   omcid_library_attr_word      a restatement's item with access word `word` (an index of the access table): in the set, out of
- *                                absent, the word's three properties into the masks (model_rd: omcid's model lets the OLT read it)
- *   omcid_library_attr_writable  a bare entry's `access` item: the writability alone (part O6h: an owner's `r` / `rw` lays
- *                                omcid_library_attr_present first — the loader reads `access` before `absent`, so nothing of
- *                                the set is this setter's)
+ * omcid_library_attr_absent `absent` [n]: the class lacks it — in absent, and the writability a bare entry's `access`
+ * item laid before it leaves (a model's statement: never an owner's row; its one caller,
+ * the bare entry's `absent` list, runs before anything else of the attribute is read)
+ * omcid_library_attr_unsupported `unsupported` [n]: the stock ONT's record HOLDS it and answers no
+ * Get or Set of it — absent FOR THE OLT (in absent, out of the set and of not_uploaded) and HELD
+ * for the module: its access masks and its default stay, and a Create's content carries it where
+ * its word (or omcid's) says set by create (omcid_mib.c omcid_attr_shown) — and (part O6i) what
+ * an owner's `=absent` row lays: it hides the attribute from the OLT, it never unmakes it
+ * omcid_library_attr_present `present` [n], a restatement's item without a word: in the set, out of absent and of
+ * unsupported; its masks as
+ * they are (the word the entry states, else omcid's)
+ * omcid_library_attr_word a restatement's item with access word `word` (an index of the access table): in the set, out of
+ * absent, the word's three properties into the masks (model_rd: omcid's model lets the OLT read it)
+ * omcid_library_attr_writable a bare entry's `access` item: the writability alone (part O6h: an owner's `r` / `rw` lays
+ * omcid_library_attr_present first — the loader reads `access` before `absent`, so nothing of
+ * the set is this setter's)
  * and THE ACCESS TABLE, the one vocabulary of an attribute's three properties (R RW RWS RS W - WS; `S` alone has no word):
- *   omcid_library_access_index   the word of (readable, writable, set by create) -> its index; -1 = no word says them
- *   omcid_library_access_word    an index -> its word; NULL past the table */
+ * omcid_library_access_index the word of (readable, writable, set by create) -> its index; -1 = no word says them
+ * omcid_library_access_word an index -> its word; NULL past the table */ /*@ W1334 part O6d (W1431 §2.1, §2.5); W1334 part M31, W1434 §1.3 */
 void omcid_library_attr_absent(struct omcid_lib_class *lc, u8 n);
 void omcid_library_attr_unsupported(struct omcid_lib_class *lc, u8 n);
 void omcid_library_attr_present(struct omcid_lib_class *lc, u8 n);
@@ -553,7 +572,7 @@ int omcid_library_access_index(bool readable, bool writable, bool set_by_create)
 const char *omcid_library_access_word(int word);
 
 #ifdef OMCID_LIB_TEXT_REPORT
-/* THE TEXTS CHECK (the test build alone, W1334 part O6b (8)): the loader's one text taker (omcid_library.c vstr) reports, per
+/*@ THE TEXTS CHECK (the test build alone, W1334 part O6b (8)): the loader's one text taker (omcid_library.c vstr) reports, per
  * taker — its `what` with digits read as N, at its bound —, the longest text any document of the run handed it and the longest
  * a profile document (an installed model, an export) handed it since omcid_lib_texts_reset; over = more takers than the table */
 #define OMCID_LIB_TEXTS_N 64u

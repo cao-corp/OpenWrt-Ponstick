@@ -35,7 +35,7 @@ enum eim_gmii_mode {
 	/**
 	GMII/RGMII interface mode at 1000 Mbit/s*/
 	EIM_GMII_MODE_GMII = 2,
-	/**
+	/*@*
 	#FAITHFUL-520: 2.5G lane mode. Undocumented in 4.5.0, but oracle
 	sub_48D64 @0x48f50 writes eim_gmii_mode_set(3-pport, 3) whenever the
 	configured speed_mode is 2500 (and 0 otherwise); the register field is
@@ -99,11 +99,11 @@ int eim_mdio_data_write(const uint8_t addr_dev, const uint8_t addr_reg,
 /**
    Set address for internal PHY
 */
-/** Read the MDIO master clocking rate (A2x EIM block).
+/*@* Read the MDIO master clocking rate (A2x EIM block).
     #FAITHFUL-PORT (#178, patch 999zv): oracle eim_mdio_clock_rate_get @0x52e04, 112 B. */
 enum mdio_mode_speed eim_mdio_clock_rate_get(void);
 
-/** Set the MDIO master clocking rate (A2x EIM block). Returns 0, or -1 if out of range.
+/*@* Set the MDIO master clocking rate (A2x EIM block). Returns 0, or -1 if out of range.
     #FAITHFUL-PORT (#178, patch 999zv): oracle eim_mdio_clock_rate_set @0x52d70, 148 B. */
 int eim_mdio_clock_rate_set(const enum mdio_mode_speed val);
 
@@ -267,7 +267,7 @@ uint8_t eim_pfsa_mode_get(void);
    \param xmii_idx xMII index (0 or 1)
    \param enable enable/disable
 */
-/* #FAITHFUL-PORT eim_mac_lpi_status_get (W107 §3). out[4] = {rx, tx, on, off} as 1-bit values.
+/*@ #FAITHFUL-PORT eim_mac_lpi_status_get (W107 §3). out[4] = {rx, tx, on, off} as 1-bit values.
    ⛔ The caller passes (3 - pport), not pport. No range check by design; idx is masked to & 3. */
 void eim_mac_lpi_status_get(const uint8_t idx, uint8_t *out);
 
@@ -396,12 +396,12 @@ void eim_dump(struct seq_file *s);
 
 #endif
 
-/* ===== #FAITHFUL-PORT (task #68, patch 930): SGMII TX-amplitude / SyncE squelch =====
+/*@ ===== #FAITHFUL-PORT (task #68, patch 930): SGMII TX-amplitude / SyncE squelch =====
    All three live in drv_onu_lan.c because they need its glp_r32/glp_w32 accessors on
    ONU_GLP_SERDES (= the oracle's `sgmii` base). Full decode:
    port_scoping/SYNCE_CFG_SET_ORACLE_SPEC.md §3-§5. */
 
-/** Read the SGMII TX amplitude enable state.
+/*@* Read the SGMII TX amplitude enable state.
 
     #FAITHFUL-PORT: oracle eim_sgmii_tx_amplitude_get@0x52d40 (48 B).
     Returns 1 iff (reg(sgmii+0x74) & 0x7ff0) == 0x700, else 0 (andi/xori/sltiu @0x52d5c-0x52d64).
@@ -410,7 +410,7 @@ void eim_dump(struct seq_file *s);
     is dead there too, and that is reproduced rather than tidied away. */
 uint32_t eim_sgmii_tx_amplitude_get(void);
 
-/** Set the SGMII TX amplitude enable state.
+/*@* Set the SGMII TX amplitude enable state.
 
     #FAITHFUL-PORT: oracle eim_sgmii_tx_amplitude_set@0x52cd4 (108 B). Read-modify-write on
     sgmii+0x74 with mask 0xFFFF800F, ORing 0x700 only when enabling (@0x52d00-0x52d14 vs
@@ -420,7 +420,7 @@ uint32_t eim_sgmii_tx_amplitude_get(void);
     Area-A GLP transplant long before this function was decoded. */
 void eim_sgmii_tx_amplitude_set(const uint8_t enable);
 
-/** Force the SGMII interface out of (or into) squelch.
+/*@* Force the SGMII interface out of (or into) squelch.
 
     #FAITHFUL-PORT: oracle lan_sgmii_intf_squelch_force@0x4a2e8 (76 B).
     POSTCONDITION: tx_amplitude == !squelch. Implemented as read-compare-conditional-write, so no
@@ -428,18 +428,18 @@ void eim_sgmii_tx_amplitude_set(const uint8_t enable);
     (bne @0x4a2fc -> the bare return at 0x4a328).
     ⚠ Every call site in lan_synce_cfg_set passes 0 (= un-squelch). The oracle never calls it with
     1 from there — do not invent a squelch path. */
-/** SGMII carrier extension: TBICTL bit 4 and TBICTLT bit 0 := (en & 0xff) != 0
+/*@* SGMII carrier extension: TBICTL bit 4 and TBICTLT bit 0 := (en & 0xff) != 0
     (oracle eim_sgmii_carrier_ext_set @0x52ac4). */
 void eim_sgmii_carrier_ext_set(const uint32_t en);
 
-/** SGMII auto-negotiation advertisement + control (oracle @0x52b78).
+/*@* SGMII auto-negotiation advertisement + control (oracle @0x52b78).
     ⚠ mode 1 and 2 advertise differently; ANY OTHER mode advertises nothing at all. */
 int eim_sgmii_autonegotiation_setup(const uint32_t mode);
 
-/** #FAITHFUL-999zzzzzzzzz7 (#475, W558 §2): oracle eim_sgmii_tbisync_get @0x5251c (0 = TBI sync, -1 = none),
+/*@* #FAITHFUL-999zzzzzzzzz7 (#475, W558 §2): oracle eim_sgmii_tbisync_get @0x5251c (0 = TBI sync, -1 = none),
     eim_sgmii_autoneg_restart @0x52460, eim_sgmii_autoneg_enable @0x524c8, eim_serdes_autonegotiation_setup @0x52c08. */
 int eim_sgmii_tbisync_get(void);
-/** #FAITHFUL-DEVIATION(host lane rx errors) — B63: the 8b/10b receive-error counter, switched on, and read (clears on read) */
+/*@* #FAITHFUL-DEVIATION(host lane rx errors) — B63: the 8b/10b receive-error counter, switched on, and read (clears on read) */
 void eim_sgmii_rxerr_count_enable(void);
 uint32_t eim_sgmii_rxerr_get(void);
 void eim_sgmii_autoneg_restart(void);
@@ -448,15 +448,15 @@ int eim_serdes_autonegotiation_setup(const uint32_t duplex, const uint32_t flow)
 
 void lan_sgmii_intf_squelch_force(const uint8_t squelch);
 
-/** The SyncE-gated squelch (oracle lan_sgmii_intf_squelch @0x4a4b0). ⛔ NOT the same
+/*@* The SyncE-gated squelch (oracle lan_sgmii_intf_squelch @0x4a4b0). ⛔ NOT the same
     function as _force above — the oracle's squelch CALLS _force. */
 void lan_sgmii_intf_squelch(struct onu_control *ctrl, const uint8_t squelch);
 
-/** One SyncE tick, called from onu_timer_exec's ONU_TIMER_COUNTER arm.
+/*@* One SyncE tick, called from onu_timer_exec's ONU_TIMER_COUNTER arm.
     #FAITHFUL-PORT of onu_timer_exec_COUNTER's 0x21b8c..0x21d98 slice (W114). */
 void lan_synce_timer_tick(struct onu_control *ctrl);
 
-/** #FAITHFUL-999zzzzv6: the "GTC stuck in O1" watchdog, the tail of onu_timer_exec_COUNTER (oracle
+/*@* #FAITHFUL-999zzzzv6: the "GTC stuck in O1" watchdog, the tail of onu_timer_exec_COUNTER (oracle
     0x21e18..0x21ee0, W373 D6). Called last in the ONU_TIMER_COUNTER arm, right before the re-arm. May not
     return (the oracle's `j .` at 0x21ec0), by design. */
 void gtc_o1_watchdog_tick(struct onu_control *ctrl);

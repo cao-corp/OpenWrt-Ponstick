@@ -29,12 +29,14 @@
 #include <linux/leds.h>
 #include <linux/version.h>
 #include <net/net_namespace.h>
-#include <gpon_island.h>	/* #FAITHFUL-DEVIATION(gpon cpu0 island): the GPON drivers' CPU on SMP (TASKS #535, W707) */
+#include <gpon_island.h>	/* the one CPU the GPON drivers run on */ /*@ #FAITHFUL-DEVIATION(gpon cpu0 island): the GPON drivers' CPU on SMP (TASKS #535, W707) */
 
 #include "drv_onu_notifier.h"
 #include "drv_onu_led_trigger.h"
 
-/* Linux 6.16 renamed from_timer() to timer_container_of(); define the new
+/* Linux 6.16 renamed from_timer() to timer_container_of(): define the new name on older kernels, so the call
+   site needs no version check. */
+/*@ Linux 6.16 renamed from_timer() to timer_container_of(); define the new
    spelling on older kernels so the call site stays version-agnostic. (#581) */
 #if !defined(timer_container_of)
 #define timer_container_of(var, callback_timer, timer_fieldname) \
@@ -75,7 +77,12 @@
  *
  */
 
-/** #FAITHFUL-PORT(999zzzzb6): CALL THE KERNEL LED CORE, as the oracle does.
+/* Set the LED through the kernel's LED core, as the vendor's 7.5.1 trigger does (it passes only 0 and 255).
+   The core handles what an open-coded copy would miss: an LED that has only the blocking setter (a sleeping GPIO, a
+   PHY LED), and LED_BLINK_SW — while a software blink owns the LED the core leaves led_cdev->brightness alone, and
+   the timer below reads that field back to decide whether a call is needed. led_set_brightness() is safe from the
+   timer softirq on this kernel: it sleeps nowhere. */
+/*@* #FAITHFUL-PORT(999zzzzb6): CALL THE KERNEL LED CORE, as the oracle does.
 
     This wrapper open-coded a 4.5.0-era copy of `led_set_brightness()`; patch 200 only RENAMED
     it for the 6.x API. The ORACLE does not have it at all — `mod_onu_led_trigger.ko` makes
@@ -120,7 +127,11 @@ static inline void onu_led_set_brightness(struct led_classdev *led_cdev,
 #define MODE_TX   2
 #define MODE_RX   4
 
-/* #FAITHFUL-DEVIATION(gpon smp real locks) — DEVIATIONS §F F-ISLAND sub-row (W1433 part AU7). 7.5.1's trigger imports no
+/* The lock is real on an SMP kernel. The timer takes it in softirq context on the GPON CPU, so every process-context
+   holder (the shows, the stores, deactivate) takes it with bottom halves off; else the timer, run at that CPU's next
+   interrupt exit, would spin on a lock its own CPU holds. The vendor's trigger was built for a uniprocessor kernel,
+   where this lock is nothing. */
+/*@ #FAITHFUL-DEVIATION(gpon smp real locks) — DEVIATIONS §F F-ISLAND sub-row (W1433 part AU7). 7.5.1's trigger imports no
    lock symbol: on its UP kernel this rwlock is nothing and the timer below never interleaves a process context. On our SMP
    kernel it is a real lock taken by the timer softirq on CPU0, so every process-context holder (the shows, the stores —
    which run on CPU0 through gpon_island_call — and deactivate) takes it with BHs off: else the timer, run on CPU0's next
@@ -158,7 +169,9 @@ static ssize_t led_device_name_show(struct device *dev,
 	sprintf(buf, "%s\n", trigger_data->device_name);
 	read_unlock_bh(&trigger_data->lock);
 
-	/* #FAITHFUL-FIX(led trigger show length) — DEVIATIONS §C (W1436 part DF item 3, found by the outside review):
+	/* The length of the text, as sysfs expects. The vendor's 7.5.1 trigger returns one more (the terminating NUL), here
+	   and in the other two shows. */
+	/*@ #FAITHFUL-FIX(led trigger show length) — DEVIATIONS §C (W1436 part DF item 3, found by the outside review):
 	   7.5.1 returns strlen + 1 here and in the other two shows (.text+0x1fc / +0x1b4 / +0x4b8 `addiu $2,$2,0x1`), so
 	   every read of the attribute carries the terminating NUL after the newline. The text's length, as sysfs expects. */
 	return strlen(buf);
@@ -179,7 +192,10 @@ static ssize_t led_device_name_store(struct device *dev,
 	if (size > 0 && trigger_data->device_name[size-1] == '\n')
 		trigger_data->device_name[size-1] = 0;
 
-	/* #FAITHFUL-FIX(led trigger release) — DEVIATIONS §C (W1436 part DF item 3, found by the outside review). 7.5.1
+	/* An empty name, or one no device has, lets go of everything: no device, no link, the LED off, and the timer's next
+	   pass ends. (The vendor's 7.5.1 trigger keeps the old device on an empty name and the old link state on an unknown
+	   one, so the LED goes on showing a device the attribute no longer names.) The look-up is never asked for "". */
+	/*@ #FAITHFUL-FIX(led trigger release) — DEVIATIONS §C (W1436 part DF item 3, found by the outside review). 7.5.1
 	   (.text+0x4c4) skips everything on an EMPTY name (0x530 `beqz` to the return): the device bound before stays in
 	   +0x20 and the timer keeps driving the LED from it, though the name now reads empty; on a name no device has it
 	   drops the device (0x548 stores the NULL) but keeps the old link state, and the LED stays as that device left it.
@@ -196,7 +212,10 @@ static ssize_t led_device_name_store(struct device *dev,
 	return size;
 }
 
-/* #FAITHFUL-DEVIATION(gpon cpu0 island) — DEVIATIONS §F, TASKS #535, W707. The three stores reach mod_onu (onu_get_by_name,
+/* A sysfs write runs on any CPU; the three stores reach mod_onu and arm the poll timer, and mod_timer() homes a timer
+   on the CPU that arms it. So each store runs on the GPON CPU through gpon_island_call(): the timer then lives there
+   and its callback runs there too. The buffer is the kernel's copy, not user memory. */
+/*@ #FAITHFUL-DEVIATION(gpon cpu0 island) — DEVIATIONS §F, TASKS #535, W707. The three stores reach mod_onu (onu_get_by_name,
    onu_get_flags) and arm the poll timer (set_baseline_state: mod_timer, which re-homes the timer on the CPU that arms it);
    a sysfs write runs on any CPU, so each store runs on GPON_ISLAND_CPU through gpon_island_call — the timer then lives
    there and its callback (onu_get_flags / onu_get_stats) runs there too. The buffer is the kernel's copy, not user memory. */
@@ -252,7 +271,7 @@ static ssize_t led_mode_show(struct device *dev,
 
 	read_unlock_bh(&trigger_data->lock);
 
-	return strlen(buf);	/* #FAITHFUL-FIX(led trigger show length): 7.5.1 adds 1 (the NUL) */
+	return strlen(buf);	/*@ #FAITHFUL-FIX(led trigger show length): 7.5.1 adds 1 (the NUL) */
 }
 
 static ssize_t led_mode_store(struct device *dev,
@@ -316,7 +335,7 @@ static ssize_t led_interval_show(struct device *dev,
 	sprintf(buf, "%u\n", jiffies_to_msecs(trigger_data->interval));
 	read_unlock_bh(&trigger_data->lock);
 
-	return strlen(buf);	/* #FAITHFUL-FIX(led trigger show length): 7.5.1 adds 1 (the NUL) */
+	return strlen(buf);	/*@ #FAITHFUL-FIX(led trigger show length): 7.5.1 adds 1 (the NUL) */
 }
 
 static ssize_t led_interval_store(struct device *dev,
@@ -324,7 +343,9 @@ static ssize_t led_interval_store(struct device *dev,
 {
 	struct led_classdev *led_cdev = dev_get_drvdata(dev);
 	struct led_onu_data *trigger_data = led_cdev->trigger_data;
-	/* 🔴 #FAITHFUL-PORT(999zzzzj3): simple_strtoul() CANNOT DISTINGUISH "not a number" FROM
+	/* Three outcomes, as in the vendor's 7.5.1 trigger: text that is not a number returns kstrtoul()'s own error; a
+	   number outside 5..10000 returns 0 (not -EINVAL); a good value returns the size written. */
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzj3): simple_strtoul() CANNOT DISTINGUISH "not a number" FROM
 	   "a number that parsed cleanly", so 999zzzzb8's `int ret = 0;` default (below, kept)
 	   quietly started answering BOTH failure classes the oracle keeps separate. Verified
 	   against mod_onu_led_trigger.ko .text+0xfc (a4_specs/W163 §7.6), re-disassembled here:
@@ -343,7 +364,8 @@ static ssize_t led_interval_store(struct device *dev,
 	if (ret)
 		return ret;
 
-	/* #FAITHFUL-PORT(999zzzzb8), preserved unchanged: STOCK RETURNS 0 HERE, NOT -EINVAL --
+	/* out of range: 0, as said above */
+	/*@ #FAITHFUL-PORT(999zzzzb8), preserved unchanged: STOCK RETURNS 0 HERE, NOT -EINVAL --
 	   full citation in that patch's header (mod_onu_led_trigger.ko .text+0x13c/0x160). */
 	if (value < 5 || value > 10000)
 		return 0;
@@ -374,7 +396,7 @@ static void onudev_trig_timer(struct timer_list *t)
 
 	write_lock(&trigger_data->lock);	/* softirq: BHs are off already */
 
-	if (trigger_data->onu_dev == NULL) {	/* under the lock: #FAITHFUL-DEVIATION(gpon smp real locks) */
+	if (trigger_data->onu_dev == NULL) {	/* tested under the lock: deactivate may clear it from another CPU */ /*@ under the lock: #FAITHFUL-DEVIATION(gpon smp real locks) */
 		write_unlock(&trigger_data->lock);
 		return;
 	}
@@ -510,7 +532,9 @@ static __attribute__((__noipa__)) void __exit onudev_trig_exit(void)	/* noipa: g
 	led_trigger_unregister(&onudev_led_trigger);
 }
 
-/* #FAITHFUL-DEVIATION(gpon cpu0 island): registration runs on the island too, like every GPON module's init/exit — an LED
+/* Registration runs on the GPON CPU too: an LED whose default trigger is "onu" is activated inside
+   led_trigger_register(). */
+/*@ #FAITHFUL-DEVIATION(gpon cpu0 island): registration runs on the island too, like every GPON module's init/exit — an LED
    whose default trigger is "onu" is activated inside led_trigger_register() */
 static long __init onudev_trig_init_on_island(void *arg)
 {

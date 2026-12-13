@@ -1,4 +1,4 @@
-/******************************************************************************
+/*@*****************************************************************************
 
   The shared-fibre load engine of mod_onu — ours, no 7.5.1 counterpart.
 
@@ -37,7 +37,7 @@ void onu_pon_load_exit(void);
 /** /proc/driver/onu/pon_load */
 void onu_pon_load_dump(struct seq_file *s);
 
-/* ---- the sweep's hooks (#FAITHFUL-DEVIATION(pon shared load sweep) / (pon shared load compensation)) ---- */
+/*@ ---- the sweep's hooks (#FAITHFUL-DEVIATION(pon shared load sweep) / (pon shared load compensation)) ---- */
 
 /** what the sweep let in from other homes' Port-IDs, per counter, since that counter was last zeroed (modulo 2^32) */
 struct onu_pon_load_bias {
@@ -47,7 +47,7 @@ struct onu_pon_load_bias {
 };
 extern struct onu_pon_load_bias onu_pon_load_bias;
 /** the three counters as they were when the open slice started (before its first row write): what a reader is answered
-    while rows are open (W1437 part PL2) */
+    while rows are open */ /*@ W1437 part PL2 */
 extern struct onu_pon_load_bias onu_pon_load_open_snap;
 
 /** true while a slice holds rows of the Port-ID filter open */
@@ -73,7 +73,7 @@ static inline uint32_t onu_pon_load_pid_read(const uint32_t group, const uint32_
 	return unlikely(READ_ONCE(onu_pon_load_rows_open)) ? onu_pon_load_rxpid_unmask(group, rd) : rd;
 }
 
-/** GEM_RXFCNT / GEM_RXBCNT / REASSERR as a caller sees them, in any context (task, thread, interrupt): the register minus
+/*@* GEM_RXFCNT / GEM_RXBCNT / REASSERR as a caller sees them, in any context (task, thread, interrupt): the register minus
     what the sweep let in (committed when a slice closes); while rows are open, the value the counter had when the slice
     started — nothing of the open slice in it, a little of our own traffic late (W1437 part PL2: a read no longer closes
     the slice). Monotonic: a close commits at most what the counter rose over the slice's bracket. */

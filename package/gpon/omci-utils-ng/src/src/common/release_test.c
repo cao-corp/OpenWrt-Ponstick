@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* release_test.c — omng_release.c, the release files' one reader (host ASan/UBSan + MIPS under qemu: make test-common-release).
+/*@ release_test.c — omng_release.c, the release files' one reader (host ASan/UBSan + MIPS under qemu: make test-common-release).
  *   release_test                 the parser's cases below, then the three files as the image ships them (fixtures/)
  *   release_test --get FILE KEY  (MIPS) print KEY's value from FILE (rc 0), or nothing and rc 1 when it is absent — the reader the
  *                                writer's round trip (port_scoping/scripts/release_syntax_check.py) reads back through

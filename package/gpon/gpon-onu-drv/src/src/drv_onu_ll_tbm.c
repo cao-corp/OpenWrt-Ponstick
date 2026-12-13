@@ -55,7 +55,7 @@ STATIC void tbm_mrm_conversion(uint32_t tsprescale,
 	uint64_t mrm_temp;
 
 
-	/* #FAITHFUL task #69 (M1): rate == 0 is the "UNLIMITED" SENTINEL, not "compute with zero".
+	/*@ #FAITHFUL task #69 (M1): rate == 0 is the "UNLIMITED" SENTINEL, not "compute with zero".
 	   The oracle tbm_meter_cfg_set@0x618e4 branches on it BEFORE converting:
 	       61934: bnez  $2, 0x61950      ; rate != 0 -> normal conversion
 	       6193c: addiu $2, $zero, 0xfff ;   rate == 0 -> MRM = 4095 (TBM_MRM_MAX)
@@ -78,7 +78,7 @@ STATIC void tbm_mrm_conversion(uint32_t tsprescale,
 		return;
 	}
 
-	/* #FAITHFUL-PORT(473 tbm rate) — 999zzzzzzzzz6, W549 §6.1. 7.5.1 tbm_meter_cfg_set @0x61950-0x619bc:
+	/*@ #FAITHFUL-PORT(473 tbm rate) — 999zzzzzzzzz6, W549 §6.1. 7.5.1 tbm_meter_cfg_set @0x61950-0x619bc:
 	   N = rate << 26 (`srl $3,$2,6` / `sll $2,$2,0x1a`), divided by 19531250 (0x12a05f2, __div64_32 @0x6198c, or the
 	   multiply-high fast path when N < 2^32), only the LOW word of the quotient kept (@0x61994), MRE seeded 22
 	   (@0x61954), then halved while >= 4096. Ours was rate << (tsprescale+TS_SCALING+26) = << 35 over 625000000 seeded

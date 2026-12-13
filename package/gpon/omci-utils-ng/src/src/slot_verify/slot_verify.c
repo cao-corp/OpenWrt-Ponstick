@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* slot_verify.c — `omng slot_verify`: a READ-ONLY verification of either flash slot, the running one included (W840, TASKS #638
+/*@ slot_verify.c — `omng slot_verify`: a READ-ONLY verification of either flash slot, the running one included (W840, TASKS #638
  * step 6). What it proves and what it cannot: sv.h; document: STATUS_SCHEMA.md §32.
  *
  *   slot_verify [--slot running|free|0|1] [--compare FILE] [--no-ecc] [--timeout-ms MS] [--json]
@@ -52,7 +52,7 @@ static u8 cmp_a[65536], cmp_b[65536];
 
 static int usage_fd(int fd);
 static int usage(void) { return usage_fd(2); }
-/* W855: a usage error names what was wrong (it printed only the usage) */
+/*@ W855: a usage error names what was wrong (it printed only the usage) */
 static int bad(const char *what, const char *arg)
 {
 	dprintf(2, "slot_verify: %s '%s'\n", what, arg);
@@ -113,8 +113,8 @@ static int resolve(const char *want)
 	else if (str_eq(want, "0")) slot = 0;
 	else if (str_eq(want, "1")) slot = 1;
 	if (slot < 0) return -1;
-	/* W950: the slots where U-Boot's table on the command line puts them (`omng flash_map layout` moves the boundary; the
-	 * single-slot layout has image0 only, to the end of the flash) */
+	/* the slots where U-Boot's table on the command line puts them (`omng flash_map layout` moves the boundary; the
+	 * single-slot layout has image0 only, to the end of the flash) */ /*@ W950 */
 	u64 b = F.mtdparts[0] ? ft_boundary(F.mtdparts) : FT_SLOT1_OFF;
 	if (slot == 1 && b >= FT_FLASH_END) return -1;
 	u64 off = slot ? b : FT_SLOT0_OFF, size = slot ? FT_FLASH_END - b : b - FT_SLOT0_OFF;
@@ -254,7 +254,7 @@ int main(int argc, char **argv, char **envp)
 		else if (str_eq(argv[i], "--timeout-ms") && i + 1 < argc) {
 			if (parse_u32_full(argv[++i], 10, &timeout_ms) || !timeout_ms)
 				return bad("--timeout-ms takes milliseconds 1 or more, not", argv[i]);
-		} else if (str_eq(argv[i], "--help") || str_eq(argv[i], "-h")) {                    /* W855 */
+		} else if (str_eq(argv[i], "--help") || str_eq(argv[i], "-h")) {                    /*@ W855 */
 			usage_fd(1);
 			return 0;
 		} else return bad(argv[i][0] == '-' ? "unknown option (or it needs a value)" : "unexpected argument", argv[i]);

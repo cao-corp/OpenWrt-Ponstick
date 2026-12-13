@@ -12,7 +12,7 @@
 #include "drv_onu_register.h"
 #include "drv_onu_ll_sys.h"
 #include "drv_onu_ll_ictrlg.h"
-#include "drv_onu_pon_load.h"	/* #FAITHFUL-DEVIATION(pon shared load compensation): reasserr's bias, the reset hook */
+#include "drv_onu_pon_load.h"	/*@ #FAITHFUL-DEVIATION(pon shared load compensation): reasserr's bias, the reset hook */
 //#include "drv_onu_ll_octrlg.h"
 #include "drv_onu_resource_gpe.h"
 #include "drv_onu_types.h"
@@ -20,7 +20,7 @@
 static void ictrlg_basic_init(void);
 static void ictrlg_gpt_init(void);
 
-/** The oracle's gpix allocation table — .bss+0x2c8b0, a PACKED uint16 per gpix (#222).
+/*@* The oracle's gpix allocation table — .bss+0x2c8b0, a PACKED uint16 per gpix (#222).
 
     LAYOUT, proven at three independent sites in the oracle and they agree:
         bits[1:0]   data direction   `andi $2,$2,0x3`  in ictrlg_gem_port_get   @0x58868
@@ -42,7 +42,7 @@ static void ictrlg_gpt_init(void);
 
 static uint16_t free_gpix[ONU_GPE_MAX_GPIX];
 
-/* #FAITHFUL-DEVIATION(pon shared load) — DEVIATIONS §B: moves whenever free_gpix or a GPIX's ingress configuration may have
+/*@ #FAITHFUL-DEVIATION(pon shared load) — DEVIATIONS §B: moves whenever free_gpix or a GPIX's ingress configuration may have
    changed (init, ictrlg_gem_port_set, ictrlg_gem_port_delete — the only writers of either), so a reader of the per-GPIX sums
    knows the set it summed is not the one it summed last time. Memory only; writers and reader on the CPU0 island. */
 static uint32_t gpix_set_gen;
@@ -51,7 +51,7 @@ void ictrlg_init(void)
 {
 	uint32_t i;
 
-	/* #FAITHFUL-DEVIATION(pon shared load compensation): the shared-fibre sweep's open rows closed before the block is
+	/*@ #FAITHFUL-DEVIATION(pon shared load compensation): the shared-fibre sweep's open rows closed before the block is
 	   reset (REASSERR is zeroed below), and REASSERR's bias zeroed with it; the GPIX set changes (the generation) */
 	onu_pon_load_before_counter_zero(PON_LOAD_CNT_REASSERR);
 	gpix_set_gen++;
@@ -73,7 +73,7 @@ void ictrlg_init(void)
 		/* Received good bytes counter (lower half) = 0 */
 		ictrlg_w32(0, gpix_rxbcntl[i]);
 	}
-	/* reserved for OMCI.
+	/*@ reserved for OMCI.
 	   #FAITHFUL-PORT (#222): the oracle reserves TWO gpix entries, not one —
 	       @0x58374 `addiu $2,$zero,0x3`
 	       @0x58378 `sh $2,0x1fe($20)`   -> free_gpix[255]
@@ -112,7 +112,7 @@ int ictrlg_gpix_config_set(const uint32_t gpix, const uint32_t iqn,
 	return 0;
 }
 
-/* #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
+/*@ #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
    had no prototype anywhere (GCC 15 -Wmissing-prototypes). The ORACLE binds them
    LOCAL (or has no symbol at all), so `static` moves our symbol table TOWARD 7.5.1,
    it does not diverge from it. Each was measured to be referenced from exactly ONE
@@ -182,7 +182,7 @@ int ictrlg_gem_counter_get(const uint32_t gpix,
 	return 0;
 }
 
-/* #FAITHFUL-DEVIATION(pon shared load compensation) — DEVIATIONS §B: `drop` adds REASSERR minus the reassembly errors the
+/*@ #FAITHFUL-DEVIATION(pon shared load compensation) — DEVIATIONS §B: `drop` adds REASSERR minus the reassembly errors the
    shared-fibre sweep caused (another home's frame let through the Port-ID filter meets an invalid GPT entry: INVGPIX); while
    rows are open, REASSERR as the slice started (PL2: in any context, the slice is not closed). */
 int ictrlg_counter_get(struct gpe_cnt_ictrlg_val *counter)
@@ -204,7 +204,7 @@ int ictrlg_counter_get(struct gpe_cnt_ictrlg_val *counter)
 	return 0;
 }
 
-/**
+/*@*
    Is this GEM port id marked VALID in the ICTRLG GEM-port table?
 
    #FAITHFUL-PORT of the 7.5.1 oracle `ictrlg_gem_port_is_valid` @0x58794 (68 B), decoded
@@ -242,7 +242,7 @@ int ictrlg_counter_get(struct gpe_cnt_ictrlg_val *counter)
    this reads real MMIO while `ictrlg_gem_port_id_get` reads a .bss software shadow — they are
    not two halves of one accessor.
 */
-/** The REVERSE map: gpix -> the 12-bit gem_port_id, out of the software shadow.
+/*@* The REVERSE map: gpix -> the 12-bit gem_port_id, out of the software shadow.
 
     #FAITHFUL-PORT of the oracle's `ictrlg_gem_port_id_get` @0x58754 (64 B), whole body decoded
     personally 2026-08-27:
@@ -283,18 +283,18 @@ int ictrlg_counter_get(struct gpe_cnt_ictrlg_val *counter)
     both; do not merge them. */
 int ictrlg_gem_port_id_get(const uint32_t gpix, uint16_t *gem_port_id)
 {
-	const uint32_t idx = gpix & 0xffff;	/* @0x58754, BEFORE the bound */
+	const uint32_t idx = gpix & 0xffff;	/*@ @0x58754, BEFORE the bound */
 	uint16_t entry;
 
-	if (idx >= ONU_GPE_MAX_GPIX)		/* @0x58758 sltiu 0x100 */
+	if (idx >= ONU_GPE_MAX_GPIX)		/*@ @0x58758 sltiu 0x100 */
 		return -1;
 
-	entry = free_gpix[idx];			/* @0x58770 lhu */
-	if (entry == 0)				/* @0x58774 — 0 means the slot is free */
+	entry = free_gpix[idx];			/*@ @0x58770 lhu */
+	if (entry == 0)				/*@ @0x58774 — 0 means the slot is free */
 		return -1;
 
 	*gem_port_id = (uint16_t)((entry >> ICTRLG_GPIX_GEM_ID_SHIFT)
-				  & ICTRLG_GPIX_GEM_ID_MASK);	/* @0x5877c ext 2,12 */
+				  & ICTRLG_GPIX_GEM_ID_MASK);	/*@ @0x5877c ext 2,12 */
 	return 0;
 }
 
@@ -359,7 +359,7 @@ int ictrlg_gem_port_get(const uint32_t gem_port_id,
 
 	*gem_port_enable = true;
 	*gem_port_index = gpix;
-	/* #FAITHFUL-PORT (#222): MUST be masked — the oracle does `andi $2,$2,0x3` at
+	/*@ #FAITHFUL-PORT (#222): MUST be masked — the oracle does `andi $2,$2,0x3` at
 	   ictrlg_gem_port_get @0x58868. Unmasked this returns (gem_port_id << 2 | direction)
 	   the moment the packing above lands, and every direction comparison starts matching
 	   garbage. THE MASK AND THE PACKING ARE ONE CHANGE; neither is correct alone. */
@@ -382,17 +382,17 @@ int ictrlg_gem_port_set(const uint32_t gem_port_id,
 			const uint32_t gem_port_index,
 			const enum gpe_direction data_direction)
 {
-	/* #FAITHFUL-PORT (#222): the oracle packs BOTH fields into the one u16 —
+	/*@ #FAITHFUL-PORT (#222): the oracle packs BOTH fields into the one u16 —
 	   ictrlg_gem_port_set @0x588fc `andi $3,$4,0xfff` / @0x58914 `sll $3,$3,0x2` /
 	   @0x58918 `andi $7,$17,0x3` / @0x5892c `or $3,$3,$7` / @0x58950 `sh $3,0x0($2)`.
 	   gem_port_id was ALREADY a parameter here and we were discarding it. */
-	gpix_set_gen++;		/* #FAITHFUL-DEVIATION(pon shared load) */
+	gpix_set_gen++;		/*@ #FAITHFUL-DEVIATION(pon shared load) */
 	free_gpix[gem_port_index] =
 		(uint16_t)(((gem_port_id & ICTRLG_GPIX_GEM_ID_MASK)
 			    << ICTRLG_GPIX_GEM_ID_SHIFT)
 			   | ((uint32_t)data_direction & ICTRLG_GPIX_DIR_MASK));
 
-	/* #FAITHFUL-PORT(473 gpt write) — 999zzzzzzzzz6, W557. 7.5.1 @0x5894c writes the GEM-port-table entry
+	/*@ #FAITHFUL-PORT(473 gpt write) — 999zzzzzzzzz6, W557. 7.5.1 @0x5894c writes the GEM-port-table entry
 	   (gpix | VALID) for EVERY direction — the store above sits in that jal's delay slot — and only then tests the
 	   downstream bit (`beqz` @0x58954) to configure the ingress GPIX. Ours wrote the entry only for downstream ports,
 	   so an upstream-only port (direction 1, from userland) failed FIO_GPE_GEM_PORT_ADD (-3011 at gem_port_add's
@@ -402,7 +402,7 @@ int ictrlg_gem_port_set(const uint32_t gem_port_id,
 
 	if ((uint8_t)data_direction & (uint8_t)GPE_DIRECTION_DOWNSTREAM) {
 		if (gem_port_is_omci == true) {
-			/* @0x58964-0x58970: (gpix, 7, 3) — PDU type OMCI, no chip-version test */
+			/*@ @0x58964-0x58970: (gpix, 7, 3) — PDU type OMCI, no chip-version test */
 			ictrlg_gpix_config_set(gem_port_index,
 					       ONU_GPE_INGRESS_QUEUE_OMCI,
 					       GPE_PDU_TYPE_OMCI);
@@ -432,7 +432,7 @@ int ictrlg_gem_port_delete(const uint32_t gem_port_id)
 	if (gpix >= ONU_GPE_MAX_GPIX)
 		return -1;
 
-	gpix_set_gen++;		/* #FAITHFUL-DEVIATION(pon shared load) */
+	gpix_set_gen++;		/*@ #FAITHFUL-DEVIATION(pon shared load) */
 	ictrlg_w32_mask(ICTRLG_GPT_VALID, 0, gpt[gem_port_id]);
 	/** \todo the OCTRLG should be deleted at correct place not here */
 	free_gpix[gpix] = 0;
@@ -440,7 +440,7 @@ int ictrlg_gem_port_delete(const uint32_t gem_port_id)
 	return 0;
 }
 
-/*
+/*@
    #FAITHFUL-999zzzzt4: the oracle's ictrlg_init @0x581c0 writes MAXSIZE0 = 0x2706 (9990) -- `addiu
    $3,$zero,0x2706' @0x581f4 into pdu_size_max[0], written by ictrlg_pdu_size_set @0x58158 to
    base+0x30 -- so the macro below is 9990 (drv_onu_resource.h). The other seven words match.
@@ -550,7 +550,7 @@ uint32_t ictrlg_is_enabled(void)
 	return (ictrlg_r32(ctrl) & ICTRLG_CTRL_ACT_EN) ? true : false;
 }
 
-/* #FAITHFUL-DEVIATION(pon shared load) — DEVIATIONS §B. Every downstream GPIX's 64-bit byte counter summed (own: what
+/*@ #FAITHFUL-DEVIATION(pon shared load) — DEVIATIONS §B. Every downstream GPIX's 64-bit byte counter summed (own: what
    ICTRLG delivered on this module's Port-IDs; another home's frame has no valid GPIX and is never counted there), and those
    of the multicast GPIXes apart — a multicast GPIX is a downstream one whose ingress queue is the GEM multicast queue and
    whose PDU type is neither IP nor OMCI: ictrlg_gem_port_get's own rule; its counters count everything the GTC accepted on
@@ -708,7 +708,7 @@ void ictrlg_table_dump(struct seq_file *s)
 
 	seq_printf(s, "free_gpix table\n");
 	for (i = 0; i < ONU_GPE_MAX_GPIX;) {
-		/* #FAITHFUL-999zzzzhc: the oracle's ictrlg_table_dump @0x58d14 (936 B) references
+		/*@ #FAITHFUL-999zzzzhc: the oracle's ictrlg_table_dump @0x58d14 (936 B) references
 		   TEN strings and the free_gpix column is $LC22 = '%04x ', not '%01x '. Every other
 		   column in this dump already matched ($LC15 '%08x:  ', $LC16 '%08x ', and the five
 		   '<name> table\n' banners); this one field was a column narrower than stock. */

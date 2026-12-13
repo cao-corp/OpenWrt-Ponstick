@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gpon_keys_tsv.c — THE option table as text (W1280, TASKS #777 R3): `config_onu keys` prints what gk_keys_tsv() makes, and the
+/*@ gpon_keys_tsv.c — THE option table as text (W1280, TASKS #777 R3): `config_onu keys` prints what gk_keys_tsv() makes, and the
  * agent reference's generator (src/agent/ref/gen_ref.py) reads the same function's output through its host build
  * (src/agent/ref/keys_tsv.c) — so the reference is made from the program's own serialisation, never from a parse of the C source.
  * The format: gpon_keys.h THE KEY TABLE AS TEXT. It references gk_texts_compiled: a table built without its texts
  * (-DGK_NO_TEXTS) cannot be linked under this printer. PURE. */
 #include "gpon_keys.h"
-#include "profile_fields.h"   /* W1334 §5.5 THE TABLES: the rows after the options */
+#include "profile_fields.h"   /*@ W1334 §5.5 THE TABLES: the rows after the options */
 #include "base/base.h"
 #include "str/str.h"
 #include <stdio.h>
@@ -21,7 +21,7 @@ static bool text(strbuf *sb, const char *t)
 	return true;
 }
 
-/* W1334 §5.5 THE TABLES (profile_fields.h): the group, cell, word and fact rows after the option and bit rows */
+/*@ W1334 §5.5 THE TABLES (profile_fields.h): the group, cell, word and fact rows after the option and bit rows */
 static bool profile_rows(strbuf *sb)
 {
 	static char sp[GK_PERSONA_LIST_MAX + 64];
@@ -47,8 +47,8 @@ static bool profile_rows(strbuf *sb)
 				gk_form_spec(gk_row(f->uci), sp, sizeof sp);
 			sb_printf(sb, "cell\t%s\t%s\t%s", f->id, shape ? "shape" : "attribute", f->cell ? f->cell : "-");
 			ok = ok && text(sb, f->name);
-			/* W1334 §5.6 (step 6): the store's home — a unit row's option, a profile row's item of the custom profile's
-			 * `list cell` (cell:COORD): a profile row has no option (PROFILE_FIELDS, part O2) */
+			/* the store's home — a unit row's option, a profile row's item of the custom profile's
+			 * `list cell` (cell:COORD): a profile row has no option (PROFILE_FIELDS, part O2) */ /*@ W1334 §5.6 (step 6) */
 			bool unit = f->common || shape || !f->exported;   /* (a row never in a profile: this unit's value) */
 			sb_printf(sb, "\t%s\t%s\t%u\t%s\t", f->group ? f->group : "-", sp[0] ? sp : "-", f->common ? 1u : 0u,
 				  unit ? "unit" : "profile");
@@ -66,8 +66,8 @@ static bool profile_rows(strbuf *sb)
 			snprintf(sp, sizeof sp, "enum:%s", r->words);
 		else
 			snprintf(sp, sizeof sp, "%s", r->form ? r->form : "-");
-		/* W1334 §5.6 (step 6): the row's home is its item of the custom profile's `list policy` (policy:NAME) — every row's,
-		 * iop_mask's too since part O3 (its bits are the bit rows keyed by its id, GK_IOP_BITS: a reader attaches them by it) */
+		/* the row's home is its item of the custom profile's `list policy` (policy:NAME) — every row's,
+		 * iop_mask's too since part O3 (its bits are the bit rows keyed by its id, GK_IOP_BITS: a reader attaches them by it) */ /*@ W1334 §5.6 (step 6) */
 		sb_printf(sb, "cell\t%s\tpolicy\t-", r->name);
 		ok = ok && text(sb, r->title);
 		sb_printf(sb, "\t%s\t%s\t0\tprofile\tpolicy:%s", r->group, sp, r->name);
@@ -114,19 +114,19 @@ bool gk_keys_tsv(char *out, size_t cap, size_t *len)
 			  fl[0] ? fl : "-", sp[0] ? sp : "-", fm[0] ? fm : "-", k->meaning ? k->meaning : "-", gk_side_name(k->side));
 		ok = ok && text(&sb, k->detail) && text(&sb, k->when) && text(&sb, k->verify) && text(&sb, k->risk);
 		sb_printf(&sb, "\t%s\t%s\t%s", gk_kind_name(k->kind), k->def ? k->def : "-", gk_judge_name(k->judge));
-		ok = ok && text(&sb, k->also) && text(&sb, k->label);         /* (W1334 K2c: label) */
-		/* W1461 LR1: the last-resort list's members, the last columns (rescue, stage, helps, tech, untested, suggest) */
+		ok = ok && text(&sb, k->also) && text(&sb, k->label);         /*@ (W1334 K2c: label) */
+		/*@ W1461 LR1: the last-resort list's members, the last columns (rescue, stage, helps, tech, untested, suggest) */
 		sb_printf(&sb, "\t%u\t%s", k->rescue ? 1u : 0u, k->stage ? k->stage : "-");
 		ok = ok && text(&sb, k->helps) && text(&sb, k->tech);
 		sb_printf(&sb, "\t%u\t%s\n", k->untested ? 1u : 0u, k->suggest ? k->suggest : "-");
 	}
-	/* the bit rows (W1334 §5.5 `omng-keys 5`: keyed by the cell row whose bits they are — the policy row iop_mask) */
+	/*@ the bit rows (W1334 §5.5 `omng-keys 5`: keyed by the cell row whose bits they are — the policy row iop_mask) */
 	for (const struct gpon_key_bit *b = GK_IOP_BITS; b->bit; b++) {
 		sb_printf(&sb, "bit\t%s\t0x%02x\t%s\t%u\t%s", PROFILE_POLICY[PP_IOP_MASK].name, b->bit, b->word, b->known ? 1u : 0u,
 			  b->src);
 		ok = ok && text(&sb, b->label) && text(&sb, b->detail) && text(&sb, b->when) && text(&sb, b->verify) &&
 		     text(&sb, b->risk);
-		/* W1461 LR1: the last-resort list's members (every bit is one): stage, helps, tech, untested, suggest */
+		/*@ W1461 LR1: the last-resort list's members (every bit is one): stage, helps, tech, untested, suggest */
 		sb_printf(&sb, "\t%s", b->stage ? b->stage : "-");
 		ok = ok && text(&sb, b->helps) && text(&sb, b->tech);
 		sb_printf(&sb, "\t%u\t%s\n", b->untested ? 1u : 0u, b->suggest ? b->suggest : "-");

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_strip.c — the omci-ng/1 personal-data stripper in C (D12; TASKS #466 item 1, W529, 2026-09-26).
+/*@ omng_strip.c — the omci-ng/1 personal-data stripper in C (D12; TASKS #466 item 1, W529, 2026-09-26).
  *
  *   omng_strip [--keep-personal] <status_schema_v1.json> <tool> <doc.json>
  *
@@ -310,7 +310,7 @@ struct spec;
 struct skey { const char *name, *tok; u32 nlen, toklen; struct spec *sp; };
 struct spec {
 	u8 kind, base, nullable, diag, state;   /* diag: a leaf KEPT in this run's mode; state: 0 new, 1 compiling, 2 done */
-	u8 cls;                                 /* a leaf's class (C_*); C_OWN: its object's own class decides; C_AUTH (W1334
+	u8 cls;                                 /*@ a leaf's class (C_*); C_OWN: its object's own class decides; C_AUTH (W1334
 	                                           part G1b): a model document's text, its object's verdict decides (auth_ok) */
 	const char *inst;                       /* SP_OBJ: its "__installed__" member path (NULL: none), inst_len bytes */
 	u32 inst_len;
@@ -323,7 +323,7 @@ struct ctx {
 	struct arena a;
 	struct jdoc sch, doc;
 	struct spec **memo;                     /* per schema node */
-	struct arena *ka;                       /* where the compiled specs and keys go: &a here, the library's own (W891) */
+	struct arena *ka;                       /* where the compiled specs and keys go: &a here, the library's own */ /*@ W891 */
 	struct spec *leaves[64];                /* the library's shared leaves (leaf_keep) */
 	u32 nleaf;
 	u32 defs;                               /* the schema's defs object (0 = none) */
@@ -375,9 +375,9 @@ static int leaf(struct ctx *c, struct spec *sp, const char *v, u32 vl)
 
 static struct spec *compile_node(struct ctx *c, u32 x, int depth);
 
-/* (W891) a compiled leaf where the compiled schema keeps it: in this program it already is (one arena); in the library the
+/* a compiled leaf where the compiled schema keeps it: in this program it already is (one arena); in the library the
    leaves are SHARED — one spec per distinct (type, nullable, class, kept) of the ~2,900 leaf strings in v1, which hold a few
-   dozen — so the kept mapping holds the schema's shape, not one copy of a leaf per field */
+   dozen — so the kept mapping holds the schema's shape, not one copy of a leaf per field */ /*@ W891 */
 static struct spec *leaf_keep(struct ctx *c, struct spec *sp)
 {
 	if (c->ka == &c->a) return sp;
@@ -392,8 +392,8 @@ static struct spec *leaf_keep(struct ctx *c, struct spec *sp)
 	return k;
 }
 
-/* (W891) a key the compiled schema keeps, re-homed in c->ka when that is not the schema's own arena (the library, which unmaps
-   the schema's text and tree once it is compiled): the token copied, the name pointing into the copy or copied decoded */
+/* a key the compiled schema keeps, re-homed in c->ka when that is not the schema's own arena (the library, which unmaps
+   the schema's text and tree once it is compiled): the token copied, the name pointing into the copy or copied decoded */ /*@ W891 */
 static bool key_keep(struct ctx *c, struct skey *k)
 {
 	if (c->ka == &c->a) return true;
@@ -432,7 +432,7 @@ static struct spec *compile_node(struct ctx *c, u32 x, int depth)
 		return NULL;
 	}
 	const struct jn *n = &d->nd[x];
-	sp = arena_zalloc(n->kind == J_STR ? &c->a : c->ka, sizeof *sp, 8);     /* a leaf: kept by leaf_keep (W891) */
+	sp = arena_zalloc(n->kind == J_STR ? &c->a : c->ka, sizeof *sp, 8);     /* a leaf: kept by leaf_keep */ /*@ W891 */
 	if (!sp) { fail(c, "out of memory"); return NULL; }
 	c->memo[x] = sp;
 	sp->state = 1;
@@ -463,7 +463,7 @@ static struct spec *compile_node(struct ctx *c, u32 x, int depth)
 			if (!k.name) { fail(c, "schema: an object key outside printable ASCII"); return NULL; }
 			if (obj_get(d, x, k.name, k.nlen) != m) continue;        /* a repeated key: its last value only */
 			if (bytes_eq(k.name, k.nlen, "__nullable__", 12) || bytes_eq(k.name, k.nlen, "__optional__", 12)) continue;
-			if (bytes_eq(k.name, k.nlen, "__installed__", 13)) {   /* W1334 part G1b: the member path that says it */
+			if (bytes_eq(k.name, k.nlen, "__installed__", 13)) {   /* the member path that says it */ /*@ W1334 part G1b */
 				const struct jn *iv = &d->nd[m];
 				if (iv->kind != J_STR) { fail(c, "schema: \"__installed__\" is not a member path"); return NULL; }
 				const char *ip = decode_printable(&c->a, d->s + iv->off, iv->len, iv->esc, &sp->inst_len);
@@ -664,7 +664,7 @@ static int emit_obj(struct ctx *c, const struct skey *keys, u32 nk, u32 obj, con
 		}
 	}
 	bool own = own_ok(c, obj);                            /* for this object's own leaves */
-	bool was = c->inst;                                   /* W1334 part G1b: an installed model document from here down */
+	bool was = c->inst;                                   /* an installed model document from here down */ /*@ W1334 part G1b */
 	if (ip && installed(c, obj, ip, ipl)) c->inst = true;
 	bool auth = auth_ok(c, obj);
 	sb_putc(c->out, '{');
@@ -696,7 +696,7 @@ static u32 omng_strip_need(u32 slen, u32 dlen)
 	return need > 0xffff0000u ? 0 : (u32)need;
 }
 
-/* The run in three phases (W891: the logger compiles the schema ONCE per start and strips every document with it — the library
+/*@ The run in three phases (W891: the logger compiles the schema ONCE per start and strips every document with it — the library
    below; this program runs the three phases in one arena, in the order and with the verdicts it always had):
      schema_parse    the schema text -> its tree; the envelope and the tools object found (c->defs too)
      schema_compile  the "bare" list validated (*bare: it names `tool`), every tool and envelope entry compiled
@@ -852,7 +852,7 @@ static int omng_strip_run(const char *schema, u32 slen, const char *tool, const 
 #endif
 
 #ifdef OMNG_STRIP_LIB
-/* ------------------------------------------------------------------------------------------------ the library (W891)
+/* ------------------------------------------------------------------------------------------------ the library
  * libomng_strip.a: this file built with -DOMNG_STRIP_LIB (no main), lib/arena + lib/str linked in and every symbol but the
  * omng_strip_* API made local — what the logger (gpon-pon-watch) links to strip in process (omng_strip.h). The schema is read
  * and COMPILED ONCE: schema_parse + schema_compile (the program's two schema phases, the "bare" list checked against no tool)
@@ -865,7 +865,7 @@ static int omng_strip_run(const char *schema, u32 slen, const char *tool, const 
  * call returns. Files are read by slurp()'s rule (a regular file of at most 1 MiB, a file that grew while read refused). Every
  * verdict is the program's for the same inputs (a -1 here = exit 2 there); only the error TEXT may differ where the schema is
  * bad AND the tool unknown (here the schema's error is found first). strip_lib_test.c + strip_uc_test.py --c-lib prove it on the
- * corpus: every case, and one process stripping them all in a shuffled order, byte for byte against the program. */
+ * corpus: every case, and one process stripping them all in a shuffled order, byte for byte against the program. */ /*@ W891 */
 #include <errno.h>
 #include <stdlib.h>
 #include "omng_strip.h"
@@ -1129,7 +1129,7 @@ int main(int argc, char **argv, char **envp)
 #define STRIP_USAGE "usage: omng_strip [--keep-personal] <status_schema_v1.json> <tool> <doc.json>\n" \
 	"  the status document <doc.json> of <tool> with its personal values removed (as the logger's report keeps it),\n" \
 	"  on stdout; --keep-personal keeps them\n"
-	/* W855: --help on stdout, rc 0; an unknown option is named (it read as a wrong argument count) */
+	/* --help on stdout, rc 0; an unknown option is named (it read as a wrong argument count) */ /*@ W855 */
 	if (argc == 2 && (str_eq(argv[1], "--help") || str_eq(argv[1], "-h"))) {
 		dprintf(1, "%s", STRIP_USAGE);
 		return 0;

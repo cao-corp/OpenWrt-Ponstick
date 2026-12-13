@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_persona.c — the persona mechanism (TASKS #672 requirement (1), #687; W1064; W1091: the library at run time; TASKS
+/*@ omcid_persona.c — the persona mechanism (TASKS #672 requirement (1), #687; W1064; W1091: the library at run time; TASKS
  * #734, W1189: every rule reads THE PROFILE IN FORCE, omcid_profile.h). The rules are omcid_persona.h's; the personas are
  * DATA read at run time by omcid_library.c (build/personas.json -> /usr/share/omci-ng/personas.json, the OEM table of the
  * persona in force from oem_tables/ beside it — W1303 —, + the owner's local profiles); what is in force of them — the base, the stack, the owner's rows — is resolved once per configuration
@@ -13,10 +13,10 @@
 #include "omcid_equip.h"    /* omcid_omcc_version: the version in force (a profile resolved without a run) */
 #include "omcid_table.h"
 #include "omcid_asked.h"    /* omcid_asked_action_name: the ONE action vocabulary */
-#include "omcid_oltreq.h"   /* W1079: the resource refusal's syslog line */
-#include "omcid_olt.h"      /* W1344: the mode in force, the OLT-G row */
+#include "omcid_oltreq.h"   /* the resource refusal's syslog line */ /*@ W1079 */
+#include "omcid_olt.h"      /* the mode in force, the OLT-G row */ /*@ W1344 */
 #include "../common/omng_ident.h"
-#include "../common/omng_line.h"   /* TASKS #688: OMNG_LINE_DYING_GASP_NO_PERSONA */
+#include "../common/omng_line.h"   /* OMNG_LINE_DYING_GASP_NO_PERSONA */ /*@ TASKS #688 */
 #include "../config_onu/co_pure.h"
 #include "str/str.h"
 #include <string.h>
@@ -102,7 +102,7 @@ const struct omcid_persona *omcid_persona_match_id(const char *vendor, const cha
 	if (!ident_pair(vendor, equip, v, e))
 		return NULL;
 	for (u32 i = 0; i < lib->ndev; i++) {
-		/* W1189 §1.2: only an AUTOMATIC device is the identity's (a provisional one is offered by name, never chosen) */
+		/* only an AUTOMATIC device is the identity's (a provisional one is offered by name, never chosen) */ /*@ W1189 §1.2 */
 		const struct omcid_persona_id *hit = omcid_persona_automatic(&lib->p[i]) ? ids_hit(&lib->p[i], v, e) : NULL;
 		if (hit) {
 			if (id)
@@ -135,7 +135,7 @@ const struct omcid_persona *omcid_persona_device(const char *name)
 	return NULL;
 }
 
-/* W1091: the family of the serial's maker code (the user's rule, 2026-11-03: the OEM is the stock ONT the serial names). TASKS
+/*@ W1091: the family of the serial's maker code (the user's rule, 2026-11-03: the OEM is the stock ONT the serial names). TASKS
  * #707 (the user, 2026-11-05): the stick's own serial too — an HWTC serial is a Huawei ONT, never automatically the MA5671A */
 const struct omcid_persona *omcid_persona_family_of(const char *prefix)
 {
@@ -153,7 +153,7 @@ bool omcid_persona_shape(const struct omcid_persona *p) { return p && p->mib; }
 
 const struct omcid_persona *omcid_persona_find(const char *name) { return omcid_library_find(name); }
 
-/* W1189 (R2): a FAMILY of the current library by name (a model's `family`), else NULL */
+/* a FAMILY of the current library by name (a model's `family`), else NULL */ /*@ W1189 (R2) */
 const struct omcid_persona *omcid_persona_family_named(const char *name)
 {
 	const struct omcid_library *lib = omcid_library_current();
@@ -179,7 +179,7 @@ const char *omcid_persona_template(const char *word, u32 *len)
 	*len = 0;
 	if (!word || strncmp(word, WORD_PREFIX, sizeof WORD_PREFIX - 1) || !run || !run->mib)
 		return NULL;
-	/* by NAME (W1310 R3): a reload that moved the library (an import's dry run) holds the running device at another address,
+	/*@ by NAME (W1310 R3): a reload that moved the library (an import's dry run) holds the running device at another address,
 	 * and the running base's own text is held (omcid_library_hold) — a pointer compare sent an OLT MIB reset to open the word
 	 * as a file */
 	if (!str_eq(word + sizeof WORD_PREFIX - 1, run->name))   /* persona-mutant:template_by_pointer */
@@ -188,7 +188,7 @@ const char *omcid_persona_template(const char *word, u32 *len)
 	return run->mib;
 }
 
-/* ============================================================ THE RULES OVER A PROFILE (omcid_profile.h; W1189 §1.4 R5 / R6)
+/*@ ============================================================ THE RULES OVER A PROFILE (omcid_profile.h; W1189 §1.4 R5 / R6)
  * Pure functions of a resolved profile: the accessors below hand them the running one, the keys / the document / the export
  * (omcid_profile.c) any configuration's. THE WALK (W1334 §5.5 (B), W1372): every accessor is the same loop over the layers,
  * top down (the model, the family), a statement read where the resolver put it in force (struct omcid_profile.on, per layer
@@ -287,7 +287,7 @@ u8 omcid_profile_pact(u8 pact)
 }
 
 /* how specifically a fixed answer names a request: -1 = it does not match; else the instance's own row before the class-wide
- * one, and at each a row naming the request's attribute mask before one naming none (W1208) */
+ * one, and at each a row naming the request's attribute mask before one naming none */ /*@ W1208 */
 static int fixed_rank(bool any_inst, u16 rinst, u16 rmask, u16 inst, u16 mask)
 {
 	if ((!any_inst && rinst != inst) || (rmask && rmask != mask))
@@ -346,7 +346,7 @@ bool omcid_prof_fixed(const struct omcid_profile *p, u16 cls, u8 action, u16 ins
 	return false;
 }
 
-/* -------------------------------------------- W1297, W1344: the entry in force — its persona's mode, the OLT's release */
+/*@ -------------------------------------------- W1297, W1344: the entry in force — its persona's mode, the OLT's release */
 bool omcid_persona_when(const struct omcid_persona *q, const struct omcid_lib_class *lc)
 {
 	struct omcid_olt_id row;
@@ -354,11 +354,11 @@ bool omcid_persona_when(const struct omcid_persona *q, const struct omcid_lib_cl
 		return false;
 	if (!lc->when)
 		return true;
-	omcid_olt_row(NULL, &row);   /* this session's OLT-G: the release (a mode is never read from the row) */
+	omcid_olt_row(NULL, &row);   /*@ this session's OLT-G: the release (a mode is never read from the row) */
 	return omcid_olt_cond_holds(lc->when, &row);
 }
 
-/* layer l's first entry of cls in force (now: the first in force for this session too — its mode, the OLT's release);
+/*@ layer l's first entry of cls in force (now: the first in force for this session too — its mode, the OLT's release);
  * *stated = the layer has an entry of it in force */
 static const struct omcid_lib_class *lib_class_in(const struct omcid_profile *p, u32 l, u16 cls, bool now, bool *stated)
 {
@@ -373,7 +373,7 @@ static const struct omcid_lib_class *lib_class_in(const struct omcid_profile *p,
 	return NULL;
 }
 
-/* W1299 F1: the PROFILE's view is pure — the first entry of the class, whatever the OLT (its keys, the export and the owner's
+/*@ W1299 F1: the PROFILE's view is pure — the first entry of the class, whatever the OLT (its keys, the export and the owner's
  * rows hash / write every entry of a class with its `when`: omcid_profile.c) */
 const struct omcid_lib_class *omcid_prof_lib_class(const struct omcid_profile *p, u16 cls)
 {
@@ -399,10 +399,10 @@ const struct omcid_lib_class *omcid_prof_lib_class_now(const struct omcid_profil
 	return NULL;
 }
 
-/* W1334 part O6d (W1431 §2.6): omcid's model of the layout a class fact is laid on — the one the loader kept (def_on), else, for
+/* omcid's model of the layout a class fact is laid on — the one the loader kept (def_on), else, for
  * a class no layer lays on one of omcid's layouts, THE ONE THE MODULE REGISTERS UNDER p's RUN (part O6i, the layout seam:
  * omcid_layout_now's rule — the model's behaviour, else the OMCC version p runs, p->omcc_run: never the version in force when
- * the configuration is resolved, which the daemon sets after the resolve) */
+ * the configuration is resolved, which the daemon sets after the resolve) */ /*@ W1334 part O6d (W1431 §2.6) */
 u8 omcid_prof_attr_layout(const struct omcid_profile *p, u16 cls, const struct omcid_lib_class *lc)
 {
 	u8 n = lc && lc->def_on ? omcid_layout_of(cls, lc->def_on) : 0;   /* persona-mutant:attr_model_layout */
@@ -416,13 +416,13 @@ const struct omcid_model_class *omcid_prof_attr_model(const struct omcid_profile
 	return omcid_model_layout(cls, omcid_prof_attr_layout(p, cls, lc));
 }
 
-/* W1334 part O6d (W1431 §2.1-2.3): THE OWNER'S ATTRIBUTE ROW LAID, by the class parser's own setters (omcid_library.h) — as an
+/* THE OWNER'S ATTRIBUTE ROW LAID, by the class parser's own setters (omcid_library.h) — as an
  * entry of the class's own form (lc->restated: the member, part O6h) states the attribute; mc = omcid's model of its layout
- * (omcid_prof_attr_model). Part O6i (W1434 §5.2): `absent` HIDES, IT NEVER UNMAKES — the attribute is laid HELD (the class
+ * (omcid_prof_attr_model). Part O6i: `absent` HIDES, IT NEVER UNMAKES — the attribute is laid HELD (the class
  * parser's `unsupported`: absent for the OLT's Get, Set and upload; its access masks, its default and its place in a Create's
  * content kept), so the row cannot change what the module programs; over an attribute already absent (held, or one the record
  * lacks) it lays nothing (`same`). `r` / `rw` state the attribute WHOLE on every form (part O6h): the OLT reads it, so it is
- * PRESENT (in the set, out of absent and of held), and its access */
+ * PRESENT (in the set, out of absent and of held), and its access */ /*@ W1334 part O6d (W1431 §2.1-2.3); W1434 §5.2 */
 u8 omcid_prof_attr_lay(struct omcid_lib_class *lc, const struct omcid_model_class *mc, const struct omng_prow *r)
 {
 	const struct omcid_model_attr *ma = omcid_model_attr(mc, r->attr);
@@ -517,15 +517,15 @@ const char *omcid_profile_row_why(u8 why)
 }
 
 /* ============================================================================================ the running profile */
-/* W1310 (after its re-check and last look: R1, R2, N9, N10): TWO ROLES, TWO POINTERS. The MIB build (omcid_persona_mib_bind,
+/* TWO ROLES, TWO POINTERS. The MIB build (omcid_persona_mib_bind,
  * from mib_register_classes) registers the running base's classes and HOLDS that base until the next build. Until then
- *   CLASS IDENTITY — the class entries the MIB points into: the entry a class is re-pointed to per OLT (omcid_persona_class,
- *     omcid_persona_class_build, omcid_persona_variants) and the entry whose per-class facts a registered class reads
- *     (omcid_persona_lib_of) — is the MIB's base (cls_src), whatever the configuration adopted since names;
- *   LIVE FACTS — everything else of the base (its fixed answers, quirks, refusals, class facts, label values: what a reload the
- *     plan applies at once changes) — are the running profile's base, the configuration's newest.
+ * CLASS IDENTITY — the class entries the MIB points into: the entry a class is re-pointed to per OLT (omcid_persona_class,
+ * omcid_persona_class_build, omcid_persona_variants) and the entry whose per-class facts a registered class reads
+ * (omcid_persona_lib_of) — is the MIB's base (cls_src), whatever the configuration adopted since names;
+ * LIVE FACTS — everything else of the base (its fixed answers, quirks, refusals, class facts, label values: what a reload the
+ * plan applies at once changes) — are the running profile's base, the configuration's newest.
  * A re-registration unbinds first (omcid_persona_mib_unbind, omcid_rereg_teardown) and the new base's classes are registered at
- * its build. An unchanged base is never held again */
+ * its build. An unchanged base is never held again */ /*@ W1310 (after its re-check and last look: R1, R2, N9, N10) */
 static const struct omcid_persona *g_mib_base;
 static bool g_mib_live;
 
@@ -535,8 +535,8 @@ void omcid_profile_set(const struct omcid_profile *p)
 	/* the same base (by name: a reloaded library holds it at another address) keeps its record */
 	bool same = str_eq(name, g_base_name);
 	const struct omcid_persona *nb = p ? p->base : NULL;
-	/* W1310: the running profile HOLDS what it points into (omcid_library.h): the new first, then the old let go — and an
-	 * unchanged one neither held nor let go again (a reload that changes nothing touches no count) */
+	/* the running profile HOLDS what it points into (omcid_library.h): the new first, then the old let go — and an
+	 * unchanged one neither held nor let go again (a reload that changes nothing touches no count) */ /*@ W1310 */
 	if (nb != (g_have ? g_run.base : NULL)) {   /* persona-mutant:hold_unchanged_base */
 		omcid_library_hold(nb);   /* persona-mutant:profile_holds_nothing */
 		if (g_have)
@@ -572,7 +572,7 @@ void omcid_profile_set(const struct omcid_profile *p)
 
 const struct omcid_profile *omcid_profile_get(void) { return RUN; }
 
-/* W1140 F2: the record (answered done without being carried out, and refused) belongs to one MIB of the OLT's: a rebuild
+/*@ W1140 F2: the record (answered done without being carried out, and refused) belongs to one MIB of the OLT's: a rebuild
  * clears it with the MIB, as the default policy's store goes (omcid_accept_reset). Kept, the page and the assistant counted
  * an earlier session's requests ("keeps 27 settings" for MEs gone since), and every rejoin on fibre added to it */
 void omcid_persona_record_reset(void)
@@ -587,7 +587,7 @@ const struct omcid_persona *omcid_persona_get(void) { return g_have ? g_run.base
 
 bool omcid_persona_shape_in_force(void) { return g_have && g_run.shape_device; }
 
-/* ============================================== W1334 §5.3 3b, part M2: THE MODEL'S OWN INSTANCES (its rows), as built
+/*@ ============================================== W1334 §5.3 3b, part M2: THE MODEL'S OWN INSTANCES (its rows), as built
  * THE ENGINE-OWNED CLASSES (§5.3 THE BINDING) — never made from a row: T-CONT 262, priority queue 277, traffic scheduler 278
  * (their id is the engine's index, their values what it programs: omcid_api_qos.c), the UNI the module runs (PPTP Ethernet UNI
  * 11, VEIP 329: every attribute but the ARC reaches the LAN port), the PPTP LCT UNI 83 — the module's management port: its init
@@ -605,7 +605,7 @@ static const u16 MODULE_MADE[] = { 46, 48, 49, 50, 79, 303, 304 };
 bool omcid_engine_owned(u16 cls) { return in_sorted(ENGINE_OWNED, (u32)ARRAY_LEN(ENGINE_OWNED), cls); }
 bool omcid_module_made(u16 cls) { return in_sorted(MODULE_MADE, (u32)ARRAY_LEN(MODULE_MADE), cls); }
 
-/* W1334 §5.3 "A CLASS THE MODULE'S OWN CODE MAKES OR DRIVES IS NEVER GIVEN A LAYOUT BY A MODEL" (W1422 P3; part M15): THE ONE
+/*@ W1334 §5.3 "A CLASS THE MODULE'S OWN CODE MAKES OR DRIVES IS NEVER GIVEN A LAYOUT BY A MODEL" (W1422 P3; part M15): THE ONE
  * PREDICATE "the module keeps the class" — engine-owned, module-made, or a handler group's (omcid_groups.c). Read by keeps_driven
  * (below), the build's validator (omcid_library.c rows_drive_clash) and the loader's known-false entry (omcid_library.c one_class:
  * its attributes the restatement of the module's class, never a layout of its own); the compiler's reading is mib_rows.keeps
@@ -624,7 +624,7 @@ static const struct omcid_inst *run_inst(int *layer)
 	return d && l >= 0 ? d->inst : NULL;
 }
 
-/* THE MODULE GIVES THE CLASS (W1334 §5.3 THE SHAPE `values`, W1420 L1b; part M9): engine-owned (ENGINE_OWNED), or DECODED IN ITS
+/*@ THE MODULE GIVES THE CLASS (W1334 §5.3 THE SHAPE `values`, W1420 L1b; part M9): engine-owned (ENGINE_OWNED), or DECODED IN ITS
  * IDS ALONE under the model in force — its compiled rows document lists it (instances.ids_alone: under values_not_decoded, a
  * class one of whose rows leaves an attribute the class tables upload neither stated, defaulted nor per unit; src/presets/
  * lib_dist.py ids_alone, the one predicate). At an id the module HOLDS the model gives the ID, the module its BYTES: the class is
@@ -664,7 +664,7 @@ static bool row_in_mode(const struct omcid_inst_row *r)
 	return row_holds(r, omcid_mode_of(omcid_persona_get()));
 }
 
-/* THE MODEL'S SLOT (W1334 §5.3 THE ENGINE-OWNED CLASSES "THE UNI'S ID IS THE SHAPE'S", §5.8 part M14 (ii); W1422 P1): what the
+/*@ THE MODEL'S SLOT (W1334 §5.3 THE ENGINE-OWNED CLASSES "THE UNI'S ID IS THE SHAPE'S", §5.8 part M14 (ii); W1422 P1): what the
  * base of profile p gives for the shape's slot under the UNI class cls the module runs (329 under the VEIP port type, 11 under
  * the PPTP) — the slot of its ROW IN FORCE of cls: in force by R6's own test (the model layer's `instances` slot of the row's
  * evidence — held while provisional on an automatic model, set aside by -model.instances), holding in the mode the
@@ -678,7 +678,7 @@ int omcid_persona_row_slot(const struct omcid_profile *p, u16 cls)
 	const struct omcid_persona *d = p ? p->base : NULL;
 	int l = omcid_prof_role(p, OMCID_PK_MODEL), k = -1;
 	bool k_read = false;
-	/* (W1443 RT: rows BESIDE a text are what the OLT is shown, the text what runs — W1441 TX — so a UNI row there (its shown
+	/*@ (W1443 RT: rows BESIDE a text are what the OLT is shown, the text what runs — W1441 TX — so a UNI row there (its shown
 	 * values) never moves the module's template: no slot from it, whether the text travels or not) */
 	if (!d || !d->inst || d->inst->beside_text || l < 0)
 		return -1;
@@ -701,7 +701,7 @@ int omcid_persona_row_slot(const struct omcid_profile *p, u16 cls)
 
 bool omcid_persona_rows_whole(const struct omcid_persona *d) { return d && d->inst && !d->inst->beside_text; }
 
-/* the model's rows state their instances WHOLE in force: every row in force (none held, none set aside), and — rows that stand
+/*@ the model's rows state their instances WHOLE in force: every row in force (none held, none set aside), and — rows that stand
  * beside the model's MIB text (W1431 §1.2: the rows document says so, with or without the text in the document) — that text the
  * shape in force */
 static bool inst_whole(const struct omcid_inst *in, int l)
@@ -735,7 +735,7 @@ bool omcid_persona_inst_states(u16 cls)
 	return in_list(in->not_created, in->nnot_created, cls) && inst_whole(in, l);
 }
 
-/* a statement IN FORCE DECODES class cls (§5.3 the closure): the class stated in force (above); a class the model leaves
+/*@ a statement IN FORCE DECODES class cls (§5.3 the closure): the class stated in force (above); a class the model leaves
  * not_decoded or whose rows are held is open; any other class is decoded — rows beside the model's MIB text (W1431 §1.1: a text
  * that is not the shape states nothing of the instances) — where that text is the shape, or — rows that are the model's whole
  * statement — where it names no class not_decoded and holds nothing back */
@@ -753,7 +753,7 @@ static bool inst_decodes(const struct omcid_inst *in, int l, u16 cls)
 	return !in->nnot_decoded && inst_whole(in, l);   /* persona-mutant:inst_any_class */
 }
 
-/* parent k of the `parent` row r gives its companion the id inst: inst is not one of that parent's except_ids (§5.3 THE SHAPE:
+/*@ parent k of the `parent` row r gives its companion the id inst: inst is not one of that parent's except_ids (§5.3 THE SHAPE:
  * "parent ids that get none") */
 static bool parent_takes(const struct omcid_inst_row *r, u16 k, u16 inst)
 {
@@ -789,7 +789,7 @@ static bool inst_gives(const struct omcid_inst *in, int l, struct mib *mib, u16 
 	return false;
 }
 
-/* §5.3 THE CLOSURE: "the stock ONT lacks this instance" — true iff a statement in force decodes the class AND no row in force
+/*@ §5.3 THE CLOSURE: "the stock ONT lacks this instance" — true iff a statement in force decodes the class AND no row in force
  * gives the id. A model with no rows: its own MIB text is the shape in force (W1342, step 2: the whole device) */
 bool omcid_persona_instances_closed(struct mib *mib, u16 cls, u16 inst)
 {
@@ -800,7 +800,7 @@ bool omcid_persona_instances_closed(struct mib *mib, u16 cls, u16 inst)
 	return inst_decodes(in, l, cls) && !inst_gives(in, l, mib, cls, inst);   /* persona-mutant:inst_closed_class */
 }
 
-/* ... and its other side, W1435 §2.3 (part M32 (2)): A MODEL'S ANSWER RULE NEVER REFUSES AN INSTANCE ITS OWN ROWS STATE — a row in
+/*@ ... and its other side, W1435 §2.3 (part M32 (2)): A MODEL'S ANSWER RULE NEVER REFUSES AN INSTANCE ITS OWN ROWS STATE — a row in
  * force gives instance inst of class cls (the closure's own reading: a listed id in the mode in force, under `parent` the id of an
  * existing parent) and the module does NOT hold it (a class in its ids alone that omcid lacks; an id of a kept class the
  * module's build does not make). The stock ONT holds it, so the request is the default policy's under `refuse` and `success`
@@ -813,7 +813,7 @@ bool omcid_persona_row_unheld(struct mib *mib, u16 cls, u16 inst)
 	       inst_gives(in, l, mib, cls, inst);
 }
 
-/* THE BUILD (§5.3 THE MECHANISM "The build"): does the MIB lay a template line of class cls? Of the model's generated text
+/*@ THE BUILD (§5.3 THE MECHANISM "The build"): does the MIB lay a template line of class cls? Of the model's generated text
  * (model_text): every class but one THE MODULE GIVES (an engine-owned class: its rows are skipped, its ids kept — the shape's
  * template gives the engine's classes; a class in its ids alone: the compile writes no line of it, part M9). Of the template of
  * the shape in force under a model with rows (the module's, or the owner's named one): a class the module gives, and a class no
@@ -835,7 +835,7 @@ bool omcid_persona_inst_line(u16 cls, bool model_text)
 	return omcid_persona_module_gives(cls) || !inst_decodes(in, l, cls);   /* persona-mutant:inst_module_keeps */
 }
 
-/* ... the template's line of class cls at instance inst, its id read AFTER the owner's transform (omcid_mibfile.c parse_line): a
+/*@ ... the template's line of class cls at instance inst, its id read AFTER the owner's transform (omcid_mibfile.c parse_line): a
  * class decoded in its ids alone lays it iff a row in force gives that id — the closure's one rule, unchanged: open where a row
  * gives the id, or where no statement in force decodes the class (its rows held: the module's every line). An engine-owned class
  * keeps the template's every line (part M2; the coordinator's ruling on M9: its ids are the engine's index). A stated id the
@@ -848,7 +848,7 @@ bool omcid_persona_inst_line_at(struct mib *mib, u16 cls, u16 inst)
 	return !omcid_persona_instances_closed(mib, cls, inst);   /* persona-mutant:alone_line_id */
 }
 
-/* ... and that line's UPLOAD STATEMENT (W1435 §3.2, part M32 (3); the coordinator's ruling: the rule's own move): A ROW'S UPLOAD
+/*@ ... and that line's UPLOAD STATEMENT (W1435 §3.2, part M32 (3); the coordinator's ruling: the rule's own move): A ROW'S UPLOAD
  * STATEMENT FOLLOWS ITS ID — `not_uploaded` / `not_uploaded_in` say whether the stock ONT uploads the instance at that id, a fact
  * decoded with the id (its upload test, executed), independent of the bytes. The module's instance laid at an id a LIST row in force
  * gives, of a class decoded in its ids alone (the template's line: the model gives the id, the module the bytes), takes that row's
@@ -873,7 +873,7 @@ bool omcid_persona_row_hides(u16 cls, u16 inst)
 	return false;
 }
 
-/* W1440 S3 (omcid_present.c THE TABLE): the model's list row i IN FORCE and holding in the mode in force, else NULL (a parent row,
+/*@ W1440 S3 (omcid_present.c THE TABLE): the model's list row i IN FORCE and holding in the mode in force, else NULL (a parent row,
  * a row held or set aside, a row of another mode, no rows); *hidden = its upload statement in that mode (the rule of
  * omcid_persona_row_hides: not_uploaded, in its not_uploaded_in modes, else every mode). n = how many rows the model states */
 u32 omcid_persona_inst_nrows(void)
@@ -923,7 +923,7 @@ const char *omcid_persona_inst_text(u8 ev, u32 *len)
 	return in->text[k];
 }
 
-/* THE CLASS'S INITIAL IMAGE (§5.3 THE BINDING "THE CLASS'S INITIAL IMAGE", "ON A ROW'S INSTANCE TOO"; W1410 B; W1334 §5.8 part
+/*@ THE CLASS'S INITIAL IMAGE (§5.3 THE BINDING "THE CLASS'S INITIAL IMAGE", "ON A ROW'S INSTANCE TOO"; W1410 B; W1334 §5.8 part
  * M4b). The class entry's `defaults` (omcid_library.c one_class: def / def_mask, at the offsets of the layout the loader laid them
  * on) are the instance's INIT DATA — ONE mechanism, omcid_persona_image_lay, at its TWO MOMENTS:
  *   BEFORE THE CLASS'S INIT
@@ -963,7 +963,7 @@ static const struct me_attr *attr_numbered(const struct me_class *k, u8 n)
 	return NULL;
 }
 
-/* the class entry in force's image of class cls: the instance's own class's entry where it is the model's, else the CLASS FACT
+/*@ the class entry in force's image of class cls: the instance's own class's entry where it is the model's, else the CLASS FACT
  * in force over omcid's class — never on a class the module gives (§5.3 THE ENGINE-OWNED CLASSES: the engine makes their
  * instances; a class in its ids alone, part M9: the module gives its bytes). W1334 part O6h: ONE FACT FOR EVERY READER — the fact
  * with the owner's attribute rows laid (omcid_persona_class_fact), the one the Create's layout (omcid_mib.c omcid_attr_shown), the
@@ -1041,7 +1041,7 @@ void omcid_persona_row_image(const struct me_class *k, u16 cls, u16 inst, u8 *im
 	}
 }
 
-/* THE COMPANIONS A ROW MAKES (§5.3 THE MECHANISM "`parent`", THE SHAPE `ids` "parent"; W1334 §5.8 part M3a). A `parent` row in
+/*@ THE COMPANIONS A ROW MAKES (§5.3 THE MECHANISM "`parent`", THE SHAPE `ids` "parent"; W1334 §5.8 part M3a). A `parent` row in
  * force, holding in the mode in force, gives ONE instance of its class beside EACH instance of a parent class, with the parent's
  * id, unless that parent's except_ids names it — whoever makes the parent. The row acts on the MIB's OWN create and delete of a
  * parent (§5.3 M1b RUN 1: a Create its class refused, which the default policy's store keeps, made no parent — the store is no
@@ -1097,7 +1097,7 @@ static const struct me_attr *value_attr(const struct me_class *k, const struct o
 	return at && at->size == v->len && at->offset + at->size <= OMCID_ME_DATA_MAX ? at : NULL;
 }
 
-/* THE MODEL'S BYTES over an image (inst: the companion's id): the class entry's defaults at every attribute but keep (THE CLASS'S
+/*@ THE MODEL'S BYTES over an image (inst: the companion's id): the class entry's defaults at every attribute but keep (THE CLASS'S
  * INITIAL IMAGE, above: the mechanism's companion keeps what the row states a value at — moment (b), row_states —, the module's
  * own what the row names — moment (c)), then the row's values, each at its attribute of the class registered for it (k) — the
  * one place both kinds of companion take a row's bytes (the mechanism's, below; the module's own, THE MODULE'S OWN COMPANIONS).
@@ -1113,7 +1113,7 @@ static bool lay_values(const struct me_class *k, const struct omcid_inst_row *r,
 	for (u16 v = 0; v < r->nvals; v++) {
 		const struct me_attr *at = value_attr(k, &r->vals[v]);
 		if (skip & omci_attr_bit(at->number))
-			continue;   /* (a guard: the compile refuses a value the OLT can write — lib_dist.py, W1334 part M6 (i)) */
+			continue;   /*@ (a guard: the compile refuses a value the OLT can write — lib_dist.py, W1334 part M6 (i)) */
 		memcpy(img + at->offset, r->vals[v].bytes, at->size);   /* persona-mutant:inst_companion_values */
 	}
 	return true;
@@ -1212,7 +1212,7 @@ void omcid_persona_companions_gone(struct omci_ctx *ctx, struct mib *mib, u16 cl
 	}
 }
 
-/* THE MODULE'S OWN COMPANIONS (§5.3 THE BINDING "A companion", THE MECHANISM "`parent`": "an instance the module's own code
+/*@ THE MODULE'S OWN COMPANIONS (§5.3 THE BINDING "A companion", THE MECHANISM "`parent`": "an instance the module's own code
  * makes there IS the instance"; W1334 §5.8 parts M3b, M6). A class the module's own code makes beside a parent (MODULE_MADE: 46
  * beside 45, 79 / 48 / 49 / 50 beside 47, 303 / 304 beside 302) is made exactly as the module makes it. Where a `parent` row in
  * force (in the mode in force) of its class GIVES the instance — an existing parent whose except_ids does not name it: the
@@ -1295,7 +1295,7 @@ bool omcid_persona_companion_hidden(struct mib *mib, const struct me *me)
 	       omcid_persona_instances_closed(mib, me->class_id, me->instance);   /* persona-mutant:inst_hidden_closed */
 }
 
-/* THE REGISTRATION — A CLASS ENTRY GIVES A CLASS; A ROW GIVES AN INSTANCE (W1435 §1.1-1.4, part M32 (1)). A class omcid has
+/*@ THE REGISTRATION — A CLASS ENTRY GIVES A CLASS; A ROW GIVES AN INSTANCE (W1435 §1.1-1.4, part M32 (1)). A class omcid has
  * NO layout of (omcid_class_nlayouts 0: no handler group's class, no model row — a capability, ME 441, is a group's class and
  * stays the capability's) is given by the model's CLASS ENTRY wherever its class entries are in force, whatever its rows state,
  * hold or leave out: no instance of the module's stands under that number, so the model's layout goes under nothing of the
@@ -1321,7 +1321,7 @@ static bool model_gives(const struct omcid_persona *d, u16 cls)
 	       !omcid_module_made(cls);   /* persona-mutant:inst_gives_class */
 }
 
-/* ... and never, a model whose rows are its WHOLE statement (omcid_persona_rows_whole), its own class — `replaces` (a class of
+/*@ ... and never, a model whose rows are its WHOLE statement (omcid_persona_rows_whole), its own class — `replaces` (a class of
  * its own under a number omcid models) or the class FOR THE MIB ALONE (a known-false entry with its record's layout) — IN PLACE
  * OF a class a handler group drives: only a stand-in of stock2's model, or a class omcid lacks, is replaced (§5.3 STOP: "a
  * replaces class of which the module's own code makes or drives an instance"; omcid_library_check_tables refuses such a
@@ -1366,7 +1366,7 @@ u8 omcid_persona_slot(u32 slot) { return slot < OMCID_POL__N ? omcid_persona_pol
 
 bool omcid_persona_quirk(u32 q) { return g_have && (g_run.policy.behaviours & q) == q; }
 
-/* W1164 (TASKS #745): G.988's extended answer lengths, the table in force when no persona states one (omcid_persona.h
+/*@ W1164 (TASKS #745): G.988's extended answer lengths, the table in force when no persona states one (omcid_persona.h
  * ext_lengths). OMCID-FIX(ext lengths g988): stock2's msg_handle answers a refusal it makes itself (no class 4, no action 2, no
  * instance 5, an existing instance 7) with the result alone, a Create / Set / Get the 1 byte too (stock2 executed: omcid_exec_diff
  * on an extended feed, W1164); that is stock2's own (ma5671a_own states it) and no other stock ONT's evidence — G.988 Annex A's
@@ -1390,10 +1390,10 @@ static const struct omcid_ext_len g988_len[] = {
 };
 #undef A_
 
-/* TASKS #745 (W1163, W1164): an EXTENDED answer's content length as the stock ONT's stack builds it — the table in force
+/* an EXTENDED answer's content length as the stock ONT's stack builds it — the table in force
  * (omcid_prof_ext_len: the base's rows when it states them, else the stack's unless the profile answers by its own rule),
  * else G.988's. The values an answer carries (Get, Get current data, Get next) follow the header the row sizes; any other
- * answer is exactly the row's length; an answer no row of the table in force names keeps its length */
+ * answer is exactly the row's length; an answer no row of the table in force names keeps its length */ /*@ TASKS #745 (W1163, W1164) */
 void omcid_persona_ext_shape(const struct omci_msg *m, struct omci_rsp *r)
 {
 	const struct omcid_ext_len *t;
@@ -1431,9 +1431,9 @@ const struct omcid_lib_class *omcid_persona_class_fact(u16 cls)
 	return omcid_prof_lib_class_now(RUN, cls);
 }
 
-/* W1447 part FH (TASKS #866): the class entries IN FORCE that state a service (`service`: omcid_persona.h svc_tp) — each class once,
+/* the class entries IN FORCE that state a service (`service`: omcid_persona.h svc_tp) — each class once,
  * its entry the fact in force (omcid_persona_class_fact: the owner's merged entry first, then the first layer stating it in force)
- * -> how many into out (at most max) */
+ * -> how many into out (at most max) */ /*@ W1447 part FH (TASKS #866) */
 u32 omcid_persona_service_classes(const struct omcid_lib_class **out, u32 max)
 {
 	u32 n = 0;
@@ -1468,8 +1468,8 @@ bool omcid_persona_service_class(u16 cls)
 	return f && f->svc_tp;
 }
 
-/* W1344: the layer document whose class entry of cls is the fact in force (omcid_persona_class_fact's: the first layer of the
- * running profile stating the class in force) — the document a refusal row's mode is judged against */
+/* the layer document whose class entry of cls is the fact in force (omcid_persona_class_fact's: the first layer of the
+ * running profile stating the class in force) — the document a refusal row's mode is judged against */ /*@ W1344 */
 static const struct omcid_persona *fact_owner(u16 cls)
 {
 	for (u32 l = 0; g_have && l < RUN->nlayer; l++) {
@@ -1498,7 +1498,7 @@ s16 omcid_persona_value_refusal(const struct me *me, const struct omci_msg *m)
 	if (!lc || !lc->nrefuse || !m || m->content_len < 2)
 		return -1;
 	mask = get_be16(m->content);
-	mode = omcid_mode_of(fact_owner(me->class_id));   /* W1344: a rule naming a mode holds in that mode of its persona */
+	mode = omcid_mode_of(fact_owner(me->class_id));   /* a rule naming a mode holds in that mode of its persona */ /*@ W1344 */
 	for (u8 n = 1; n <= 16; n++) {
 		const struct me_attr *at = NULL;
 		u32 v = 0;
@@ -1523,7 +1523,7 @@ s16 omcid_persona_value_refusal(const struct me *me, const struct omci_msg *m)
 	return -1;
 }
 
-/* W1334 §5.5: p's cell of a coordinate (its cells are in PROFILE_FIELDS' order, at most a score) */
+/* p's cell of a coordinate (its cells are in PROFILE_FIELDS' order, at most a score) */ /*@ W1334 §5.5 */
 const struct omcid_cell *omcid_persona_cell(const struct omcid_persona *p, u16 cls, u16 inst, u8 attr)
 {
 	for (u32 i = 0; p && i < p->ncells; i++)
@@ -1551,7 +1551,7 @@ bool omcid_persona_picture(const struct omcid_persona *p)
 	return p != NULL;
 }
 
-/* ME 7 instance img's flags (7.img.2-4) IN FORCE — THE CELL LOOP's (W1334 §5.6, part O2: the custom profile's cell, else the
+/*@ ME 7 instance img's flags (7.img.2-4) IN FORCE — THE CELL LOOP's (W1334 §5.6, part O2: the custom profile's cell, else the
  * model's picture) — laid over *out, which holds the unit's own picture of the image on the way in; the version is the model's
  * picture's while that picture is in force (a plain field of the MODEL layer; an owner's typed version is presented over it,
  * omcid_me_swimage.c swimage_present). false = no cell of the image is in force (out untouched) */
@@ -1582,7 +1582,7 @@ bool omcid_persona_swimage(u32 img, struct omcid_persona_swimg *out)
 	return any;
 }
 
-/* W1342: ME 7 instance img's cells 7.img.5 / 7.img.6 IN FORCE (values) — THE CELL LOOP's (W1334 §5.6, part O2: the custom
+/*@ W1342: ME 7 instance img's cells 7.img.5 / 7.img.6 IN FORCE (values) — THE CELL LOOP's (W1334 §5.6, part O2: the custom
  * profile's, else the model's) */
 bool omcid_persona_swcells(u32 img, struct omcid_persona_swcell *out)
 {
@@ -1610,8 +1610,8 @@ u32 omcid_persona_readings(const struct omcid_persona_reading **out)
 	return d ? d->nreadings : 0;
 }
 
-/* ---------------------------------------------- W1091: the default policy's facts (the base's first, then the stack's) */
-/* W1299 F8: the class set in force — the profile's (omcid_prof_known: the owner's row, the set, absent_classes), then the
+/*@ ---------------------------------------------- W1091: the default policy's facts (the base's first, then the stack's) */
+/*@ W1299 F8: the class set in force — the profile's (omcid_prof_known: the owner's row, the set, absent_classes), then the
  * entry in force (W1344: its persona's mode, the OLT's release): `known` false = the stock ONT has no such class there (CIG's
  * cig mode: an ALU class on another maker's OLT). An owner's persona_class row wins over both */
 bool omcid_persona_known(u16 cls)
@@ -1645,7 +1645,7 @@ bool omcid_persona_states(u16 cls)
 			return g_run.cls[i].access == OMNG_PA_PRESENT;   /* the owner's row decides */
 	return omcid_prof_set_names(RUN, cls);
 }
-/* THE MODEL IN FORCE GIVES CLASS cls INSTANCES (W1334 part C6, W1427 V2): a row in force states the class — in any mode, its ids or
+/*@ THE MODEL IN FORCE GIVES CLASS cls INSTANCES (W1334 part C6, W1427 V2): a row in force states the class — in any mode, its ids or
  * a parent's (omcid_persona_inst_states' reading, without not_created, which says the stock ONT makes none) — or its not_decoded
  * names the class while the statement is whole (the stock ONT makes them, nobody read how: the module's instances stand for
  * them). Held rows give nothing; a model without rows gives nothing here (a text model's MIB is its own text: as before) */
@@ -1661,9 +1661,9 @@ static bool inst_gives_class(u16 cls)
 	return in_list(in->not_decoded, in->nnot_decoded, cls) && inst_whole(in, l);   /* request-mutant:up_not_decoded */
 }
 
-/* W1334 part O10 (omcid_profile.h): the rows document of p's model layer names cls — inst_gives_class above gives a class only
+/* the rows document of p's model layer names cls — inst_gives_class above gives a class only
  * through a row of it or its not_decoded list, so a class this reads false of is never given, whatever the rows' state or the
- * shape (the resolver reads it before the shape is decided) */
+ * shape (the resolver reads it before the shape is decided) */ /*@ W1334 part O10 (omcid_profile.h) */
 bool omcid_prof_rows_name(const struct omcid_profile *p, u16 cls)
 {
 	const struct omcid_inst *in = p && p->base && omcid_prof_role(p, OMCID_PK_MODEL) >= 0 ? p->base->inst : NULL;
@@ -1731,7 +1731,7 @@ const struct me_class *omcid_persona_class(u16 class_id)
 		for (u32 i = 0; q && l >= 0 && i < q->nclasses; i++)
 			if (q->classes[i].cls.class_id == class_id && omcid_prof_in(RUN, OMCID_PF_CLASSES, (u32)l, q->classes[i].evidence) &&
 			    omcid_persona_when(q, &q->classes[i])) {
-				/* W1297, W1344: the FIRST entry in force is the class's — a `known` false one (the class is not the
+				/*@ W1297, W1344: the FIRST entry in force is the class's — a `known` false one (the class is not the
 				 * stock ONT's in this mode) gives none, whatever later entry holds too; W1334 part M2: unless it carries
 				 * its record's layout (a row model's stated class: the MIB alone) */
 				if (entry_own(d, &q->classes[i]))
@@ -1742,7 +1742,7 @@ const struct me_class *omcid_persona_class(u16 class_id)
 	return NULL;
 }
 
-/* W1297: the entry a class with several OLT-release entries REGISTERS at the MIB build: the one the stock ONT creates itself
+/*@ W1297: the entry a class with several OLT-release entries REGISTERS at the MIB build: the one the stock ONT creates itself
  * (not creatable — its instances are the template's: the G-010G-R's ME 65308 EFM row, W1137 §2 row 40), else the one in force;
  * the dispatcher re-points to the release's entry before each OLT request (omcid_dispatch.c), an ME keeping the entry it was
  * created under */
@@ -1752,7 +1752,7 @@ static bool reg_pick(const struct omcid_persona *d, const struct omcid_persona *
 	const struct omcid_lib_class *onu = NULL, *now = NULL;
 	u16 id = lc->cls.class_id;
 	bool decided = false;
-	/* (a class's entries are adjacent — the loader's rule: an entry alone is its own pick, no scan; W1299 S6) */
+	/*@ (a class's entries are adjacent — the loader's rule: an entry alone is its own pick, no scan; W1299 S6) */
 	if (!lc->when && !lc->mode && (!k || q->classes[k - 1].cls.class_id != id) &&
 	    (k + 1 >= q->nclasses || q->classes[k + 1].cls.class_id != id))
 		return true;
@@ -1760,17 +1760,17 @@ static bool reg_pick(const struct omcid_persona *d, const struct omcid_persona *
 		const struct omcid_lib_class *o = &q->classes[i];
 		if (o->cls.class_id != lc->cls.class_id)
 			continue;
-		if (!decided && omcid_persona_when(q, o)) {   /* W1344: the first entry in force (a `known` false one: none) */
+		if (!decided && omcid_persona_when(q, o)) {   /* the first entry in force (a `known` false one: none) */ /*@ W1344 */
 			decided = true;
 			now = o->cls.attrs && (!o->unknown || entry_own(d, o)) ? o : NULL;   /* (a MIB-alone layout: the rows' alone) */
 		}
 		if (o->cls.attrs && !onu && !o->unknown && !o->cls.actions[OMCI_ACT_CREATE])
-			onu = o;   /* (W1334 part M2: a MIB-alone entry — the class not the stack's in its mode — is no ONU-made variant) */
+			onu = o;   /*@ (W1334 part M2: a MIB-alone entry — the class not the stack's in its mode — is no ONU-made variant) */
 	}
-	/* W1334 part M2: where the entry in force is the class FOR THE MIB ALONE (its record's layout, every request answered 4 before
+	/* where the entry in force is the class FOR THE MIB ALONE (its record's layout, every request answered 4 before
 	 * any re-pointing: omcid_dispatch.c), it is the one registered — its instances are stored and uploaded in that layout; in a
 	 * mode whose table holds the class, the rule above (the review's two-record case, 65405: mode a its first record, mode b
-	 * mode b's) */
+	 * mode b's) */ /*@ W1334 part M2 */
 	if (now && now->unknown)   /* persona-mutant:inst_alone_pick */
 		return lc == now;
 	return lc == (onu ? onu : now);
@@ -1869,12 +1869,12 @@ bool omcid_persona_variants(u16 class_id)
 	return false;
 }
 
-/* THE STORE-ONLY RULE (W1334 part M18): the class registered in force for class_id is one the module does NOT drive — a
+/* THE STORE-ONLY RULE: the class registered in force for class_id is one the module does NOT drive — a
  * template's declared sink (its stand-in) or a class of its own (`replaces`, the MIB alone, a class omcid lacks). A DERIVED
  * class (`added`: omcid's class, its handlers, with the OEM's extra attributes appended — only those stored, never driven) is
  * omcid's class: the module drives it, so an ME associated with it is driven as under no model — the OLT's, and the module's
  * own (the management port's ext-VLAN on the IP host, omcid_place.c place_mgmt). A model's entry says what the OLT is SHOWN of
- * the class; it never takes the class's driving away */
+ * the class; it never takes the class's driving away */ /*@ W1334 part M18 */
 bool omcid_persona_sink(u16 class_id)
 {
 	const struct me_class *k = omcid_persona_class(class_id);
@@ -1927,7 +1927,7 @@ static void note(const struct omci_msg *m, u8 result)
 	if (g_nnote < OMCID_PERSONA_NOTES)
 		n = &g_note[g_nnote++];
 	else {
-		/* W1071: full — the entry whose newest request is the oldest gives way (the first of equals) */
+		/* full — the entry whose newest request is the oldest gives way (the first of equals) */ /*@ W1071 */
 		n = &g_note[0];
 		for (u32 i = 1; i < g_nnote; i++)
 			if (g_note[i].last_s < n->last_s)
@@ -1984,7 +1984,7 @@ static const char *class_name(u16 cls)
 	return mc && mc->name ? mc->name : NULL;
 }
 
-/* OMCID-FIX(resource refusal): stock2 tells only the OLT; ours records it for the owner in every mode (omcid_persona.h) */
+/*@ OMCID-FIX(resource refusal): stock2 tells only the OLT; ours records it for the owner in every mode (omcid_persona.h) */
 static void refusal(const struct omci_msg *m, u8 result, u8 cause)
 {
 	const u32 now = g_now ? (u32)(g_now() / 1000u) : 0u;
@@ -2039,8 +2039,8 @@ bool omcid_persona_answer(struct mib *mib, const struct omci_msg *m, struct omci
 	bool own, done = false;
 	if (!m || !r || !r->clen)
 		return false;
-	/* W1079 (Q2): a write the module drives and could not fit — the owner's record in every mode; the class's own answer
-	 * stands under a strict rule and under the default policy (only a promiscuous one answers 0, below) */
+	/* a write the module drives and could not fit — the owner's record in every mode; the class's own answer
+	 * stands under a strict rule and under the default policy (only a promiscuous one answers 0, below) */ /*@ W1079 (Q2) */
 	cause = omcid_resource_cause();
 	if (cause && r->content[0] != OMCI_MR_OK && r->content[0] != OMCI_MR_DEVICE_BUSY &&
 	    r->content[0] != OMCI_MR_INSTANCE_EXISTS &&
@@ -2050,12 +2050,12 @@ bool omcid_persona_answer(struct mib *mib, const struct omci_msg *m, struct omci
 		if (omcid_persona_unsupported() != OMCID_UNSUP_SUCCESS)
 			return false;
 	}
-	/* W1435 §2.3 (part M32 (2)): A MODEL'S ANSWER RULE NEVER REFUSES AN INSTANCE ITS OWN ROWS STATE — an id a row in force gives
-	 * that the module does not hold is the default policy's under the model's own rule too (omcid_persona_row_unheld) */
+	/* A MODEL'S ANSWER RULE NEVER REFUSES AN INSTANCE ITS OWN ROWS STATE — an id a row in force gives
+	 * that the module does not hold is the default policy's under the model's own rule too (omcid_persona_row_unheld) */ /*@ W1435 §2.3 (part M32 (2)) */
 	own = omcid_persona_replaces_policy();
 	if (!own || omcid_persona_row_unheld(mib, m->class_id, m->instance)) {
-		done = omcid_accept_answer(mib, m, r);   /* TASKS #689 (W1066): the default policy (omcid_accept.c) */
-		/* TASKS #746: the store itself could not grow (the memory floor) — a resource refusal like any other */
+		done = omcid_accept_answer(mib, m, r);   /* the default policy (omcid_accept.c) */ /*@ TASKS #689 (W1066) */
+		/* the store itself could not grow (the memory floor) — a resource refusal like any other */ /*@ TASKS #746 */
 		if (!done && !cause && (cause = omcid_resource_cause()) != OMCID_RES_NONE)
 			refusal(m, r->content[0], cause);
 		/* ... and under the model's own rule the instance so answered is one the stock ONT holds: what it then refuses (the
@@ -2072,17 +2072,17 @@ bool omcid_persona_answer(struct mib *mib, const struct omci_msg *m, struct omci
 	result = r->content[0];
 	if (result == OMCI_MR_OK)
 		return done;
-	/* the FGW6's promiscuous arm (W1061 §6.1: the error result is replaced by a zero store): result 0, every other content
+	/*@ the FGW6's promiscuous arm (W1061 §6.1: the error result is replaced by a zero store): result 0, every other content
 	 * byte as a fresh answer leaves it — 0 (W1062: its answers to the Sets of 65302 / 65303) */
 	memset(r->content, 0, r->clen);
 	r->clen = 1;
-	/* a write the OEM answered counts in its MIB data sync (W1062: 4 + 101 writes = 105, the promiscuous ones included) */
+	/*@ a write the OEM answered counts in its MIB data sync (W1062: 4 + 101 writes = 105, the promiscuous ones included) */
 	if (mib && m->action != OMCI_ACT_GET)
 		mib_data_sync_bump(mib);
 	note(m, result);
-	/* W1430 (f), W1440 part C7: the ANSWER above is the rule's; what the OLT configured on what the module lacks is the ENGINE's
+	/* the ANSWER above is the rule's; what the OLT configured on what the module lacks is the ENGINE's
 	 * RECORD under it as under the default policy (omcid_accept.c omcid_accept_record: record only — it answers nothing). An id a
-	 * row in force states is the default policy's store's (above) */
+	 * row in force states is the default policy's store's (above) */ /*@ W1430 (f), W1440 part C7 */
 	if (own && !omcid_persona_row_unheld(mib, m->class_id, m->instance))
 		omcid_accept_record(mib, m, result);
 	return true;
@@ -2102,7 +2102,7 @@ u16 omcid_persona_get_mask(const struct mib *mib, const struct me *me, u16 mask)
 	valid = omcid_me_valid_mask(mib, me->cls);
 	for (u8 i = 0; i < me->cls->nattr; i++) {
 		u16 bit = (u16)(0x8000u >> (me->cls->attrs[i].number - 1));
-		struct omcid_attr_shown sh;   /* W1342: what the OLT is shown (TASKS #782) */
+		struct omcid_attr_shown sh;   /* what the OLT is shown */ /*@ W1342; TASKS #782 */
 		omcid_attr_shown(mib, me->cls, me->cls->attrs[i].number, &sh);
 		if (sh.readable && (valid & bit) && sh.defined)
 			keep |= bit;
@@ -2120,11 +2120,11 @@ u32 omcid_persona_notes(const struct omcid_persona_note **out, u32 *total)
 }
 
 /* ------------------------------------------------------------------------------------------ the persona classes */
-/* W1334 part M33 (D4): A TABLE ATTRIBUTE OF A CLASS OF THE MODEL'S OWN KEEPS THE OLT'S ROWS — in the default policy's store, in its
+/* A TABLE ATTRIBUTE OF A CLASS OF THE MODEL'S OWN KEEPS THE OLT'S ROWS — in the default policy's store, in its
  * discipline (omcid_accept.c: arrival order, an identical row once, the entry's bound; no row key — no class entry states one): an
  * instance the module holds (an OLT-created one: the rows its Sets wrote, omcid_persona_tbl_update) and one a row in force states
  * that the module does not hold (the store's entry of it) alike, read back by Get / Get next. Until part M33 the table read
- * empty and the OLT's rows were acknowledged and lost */
+ * empty and the OLT's rows were acknowledged and lost */ /*@ W1334 part M33 (D4) */
 enum omci_result omcid_persona_tbl_copy(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *buf, u32 cap,
 					u32 *size);
 enum omci_result omcid_persona_tbl_copy(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *buf, u32 cap,
@@ -2202,7 +2202,7 @@ void omcid_persona_record_render(const struct omcid_rb_ops *rb)
 		rb->table_close(rb->u);
 	}
 	rb->array_close(rb->u);
-	/* W1079 (Q2): every write the module drives and could not fit, in every mode (the item is not delivered) */
+	/* every write the module drives and could not fit, in every mode (the item is not delivered) */ /*@ W1079 (Q2) */
 	rb->u32(rb->u, "refused_total", g_rtotal);
 	rb->array_open(rb->u, "refused");
 	for (u32 i = 0; i < g_nref; i++) {

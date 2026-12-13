@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sid_read.h — the stick's board and maker inputs read from the unit (SYS tier): S1 the U-Boot partition, S2 /proc/cmdline, S4 the
+/*@ sid_read.h — the stick's board and maker inputs read from the unit (SYS tier): S1 the U-Boot partition, S2 /proc/cmdline, S4 the
  * U-Boot environment — read-only, every file O_RDONLY, the env through omci-utils-ng's env layer (fw_printenv's lock taken for the
  * read, as fw_printenv takes it). The reader of `omng stick_id` (stick_id.c, which adds S3 and renders the document); since W1291
  * no other program judges the board. root prefixes every path ("" on the unit; a test's tree). */

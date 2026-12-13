@@ -34,7 +34,7 @@
 #include "drv_onu_ll_ssb.h"
 #include "drv_onu_gpe_interface.h"
 #include "drv_onu_gpe_tables_interface.h"
-#include "drv_onu_abi751.h"	/* #71: prototypes for the gpe_vlan_segment_ family and
+#include "drv_onu_abi751.h"	/*@ #71: prototypes for the gpe_vlan_segment_ family and
 				   gpe_meter_block_create, used in gpe_sce_pe_init.
 				   ⚠ #B9-INCLUDE(999zzzzf5): this comment used to read
 				   "gpe_vlan_segment_" followed immediately by a star and a
@@ -56,7 +56,7 @@
 
 extern onu_lock_t mailbox_lock;
 extern tse_interface_t tse_interface[ONU_GPE_COP_LABEL_MAX];
-/* #FAITHFUL-FIX(999zzzze8): this said ONU_GPE_NUMBER_OF_COP*ONU_GPE_COP_LABEL_MAX =
+/*@ #FAITHFUL-FIX(999zzzze8): this said ONU_GPE_NUMBER_OF_COP*ONU_GPE_COP_LABEL_MAX =
    8*64 = 512 entries, while drv_onu_ll_cop.c:44 DEFINES 256
    (ONU_GPE_ALL_COP_LABEL_MAX) and drv_onu_gpe.c declares 256. A mismatched extern array
    bound is not diagnosable across translation units without LTO, so nothing caught it.
@@ -70,7 +70,7 @@ static uint16_t prescale = 0;
 extern uint8_t raw_mode;
 
 /** Maximum ID for HW table */
-/* #FAITHFUL-AUDIT (2026-07-18, wf_7be6e93c completeness verifier + objdump-verified):
+/*@ #FAITHFUL-AUDIT (2026-07-18, wf_7be6e93c completeness verifier + objdump-verified):
    the 4.5.0 macros below (+ patch 300's partial 7.5.1 COP renumber) expanded to
    {0x00,0x0b,0x23,0x13,0x0d,0x2b} — 6/6 WRONG vs the oracle. gpe_table_entry_set gates
    every write on `table_id > gpe_hw_table_id_max[cop_id]`, so the FID/MSF/EXT-VLAN COP
@@ -112,7 +112,7 @@ cop_to_onu_errorcode(enum cop_errorcode st,
 {
 	entry->result = st;
 
-	/* 🔴 #FAITHFUL 999zzzo — THE 7.5.1 MAPPER IS GENERIC, NOT A CASE LIST, AND THE
+	/*@ 🔴 #FAITHFUL 999zzzo — THE 7.5.1 MAPPER IS GENERIC, NOT A CASE LIST, AND THE
 	   4.5.0 `default: return ONU_STATUS_OK` WAS REPORTING FAILURES AS SUCCESS.
 	   Eight inlined copies in the oracle (first at mod_onu.ko .text+0x2c7e8) all
 	   compute exactly this, delay slots included:
@@ -237,7 +237,7 @@ STATIC enum cop_errorcode cop_list_handle(struct gpe_table_entry *param,
 	bool end_of_loop = false;
 	bool end_of_list = false;
 
-	/* #FAITHFUL-999zzzzs9 (W324 section 2.1): ORACLE anon@0x32d58 tests the INDEX before the table id --
+	/*@ #FAITHFUL-999zzzzs9 (W324 section 2.1): ORACLE anon@0x32d58 tests the INDEX before the table id --
 	   `srl $4,$3,0x5; sltiu $5,$4,0x10; beqz $5' @0x32d94-0x32d9c with `addiu $2,$zero,1' in the
 	   delay slot: an entry index >= 512 (past the 16-word bitmap row) returns literal 1, silently. */
 	if ((param->index >> ONU_GPE_LIST_NIL_SHIFTFACTOR) >= 16)
@@ -248,7 +248,7 @@ STATIC enum cop_errorcode cop_list_handle(struct gpe_table_entry *param,
 	/* get corresponding word for actual index */
 	wordpos = param->index >> ONU_GPE_LIST_NIL_SHIFTFACTOR;
 
-	/* #FAITHFUL-999zzzzs9 (W324 sections 2.3, 2.6) -- THE ORACLE'S ACCEPT LIST, AND WHY OURS PRINTED
+	/*@ #FAITHFUL-999zzzzs9 (W324 sections 2.3, 2.6) -- THE ORACLE'S ACCEPT LIST, AND WHY OURS PRINTED
 	   "COP LIST error (table id 34 ...)" TWELVE TIMES ON FIBRE (wake_logs/bootlog_nand_09.15.txt).
 	   7.5.1 dispatches `id - 3' through a 43-word jump table at .rodata+0x1a3c0 (`sltiu $8,$5,0x2b'
 	   @0x32dfc) and accepts EIGHT ids, each with its own row of the NIL bitmap (`$23' = slot):
@@ -282,7 +282,7 @@ STATIC enum cop_errorcode cop_list_handle(struct gpe_table_entry *param,
 			      param->instance,
 			      cmd);
 
-		return COP_STATUS_INVALID_INDEX;		/* literal 1 @0x32e50 */
+		return COP_STATUS_INVALID_INDEX;		/*@ literal 1 @0x32e50 */
 	}
 	nwords = cop_tbl_cfg[param->id].entry_width >> 5;
 	pTableTmp = &(table.data.message.data[nwords - 1]);
@@ -337,14 +337,14 @@ STATIC enum cop_errorcode cop_list_handle(struct gpe_table_entry *param,
 			}
 		}
 
-		/* #FAITHFUL-999zzzzs9 (W324 section 3.2): with the NIL bit SET and a table narrower than four
+		/*@ #FAITHFUL-999zzzzs9 (W324 section 3.2): with the NIL bit SET and a table narrower than four
 		   words, the oracle requires the REQUEST index to be a multiple of 4/nwords --
 		   `divu 4,nwords' @0x32f68, `divu index,quot' @0x32f70, `bnez $6' @0x32f78 -- and
 		   returns literal 0x100 otherwise. Table 34 has four words, so it skips the check. */
 		if (nil && nwords < 4 && (entry->index % (4 / nwords)) != 0)
 			return COP_STATUS_LIST_INDEX_ALIGN;
 
-		/* #FAITHFUL-999zzzzu7 (W324 §3.2 @0x32f80, W348 §3.6 A3): the NIL bit goes into
+		/*@ #FAITHFUL-999zzzzu7 (W324 §3.2 @0x32f80, W348 §3.6 A3): the NIL bit goes into
 		   request word3 (desc+0x0c) right before cop_add -- `swl/swr $3,0xc/0xf($21)' --
 		   and cop_add reads it there. After the alignment test, as in the oracle, so a
 		   rejected ADD leaves word3 alone. */
@@ -357,7 +357,7 @@ STATIC enum cop_errorcode cop_list_handle(struct gpe_table_entry *param,
 				cop_tbl_cfg[param->id].key_len);
 
 	if(cop_ret == COP_STATUS_SUCCESS) {
-		/* #FAITHFUL-999zzzzu7 (W324 §4.1 @0x32fb0/@0x32fc0, W348 §3.6 A3, W353 row 3.c):
+		/*@ #FAITHFUL-999zzzzu7 (W324 §4.1 @0x32fb0/@0x32fc0, W348 §3.6 A3, W353 row 3.c):
 		   the new bit is request word3 AS THE COP WROTE IT (cop_add/cop_delete store reply
 		   bit 11 there), and request->result is cleared. Ours read the bit out of ->result,
 		   where cop_add parked it. */
@@ -395,7 +395,7 @@ STATIC enum cop_errorcode cop_list_handle(struct gpe_table_entry *param,
 
 	For more detailed information see microcode documentation !
 */
-/* #FAITHFUL-PORT(999zzzzy6) (W417 §4.1/§5, W421 §1 C5/C10, §2 D1): GLOBAL, not STATIC. The software hash+list
+/*@ #FAITHFUL-PORT(999zzzzy6) (W417 §4.1/§5, W421 §1 C5/C10, §2 D1): GLOBAL, not STATIC. The software hash+list
    INSERT (anon@0x35208) and UNLINK (anon@0x359e4 with a2 != 0xb) each have TWO oracle callers: gpe_fid_add @0x356ac /
    gpe_fid_delete @0x35e50 (pair 2/1) and the IPv6-reduction use body anon@0x360e0 @0x36244 / unuse body anon@0x37540
    @0x375fc (pair 26/27). general_add and general_delete are our ports; until 999zzzzy6 only the FID pair reached them,
@@ -424,7 +424,7 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 		sizeof(entry.data.message));
 
 	ret = TABLE_GET(ctrl, &entry);
-	/* #FAITHFUL-PORT (oracle general_add @0x352d8-0x352e0 two-stage guard):
+	/*@ #FAITHFUL-PORT (oracle general_add @0x352d8-0x352e0 two-stage guard):
 	 * GPE_STATUS_COP_ENTRY_NOT_FOUND (-4128) is the "hash-not-present,
 	 * proceed-to-allocate" SENTINEL that TABLE_GET/gpe_table_entry_intresp
 	 * (FN_309d4 @0x30b00) returns WITH entry.result=0 on an empty HASH search.
@@ -446,7 +446,7 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 							& ONU_GPE_COP_NEXT_MSK;
 		hash_found = 1;
 
-		/* search for table entry -- #FAITHFUL-PORT(999zzzzy6) (W421 §1 C10): ON THIS ARM ONLY. The
+		/*@ search for table entry -- #FAITHFUL-PORT(999zzzzy6) (W421 §1 C10): ON THIS ARM ONLY. The
 		   oracle's list GET @0x35370 sits on the hash-FOUND path; its hash-MISS path goes from the
 		   free-list cop_read straight to cop_add (@0x353b4 -> @0x35450) with no search at all. Ours
 		   searched after the if/else, i.e. on both arms: an extra COP GET on every fresh FID and
@@ -460,7 +460,7 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 
 		ret = TABLE_GET(ctrl, &entry);
 
-		/* #FAITHFUL (W42 §8.1a, oracle general_add @0x35378-0x35384): the row index is
+		/*@ #FAITHFUL (W42 §8.1a, oracle general_add @0x35378-0x35384): the row index is
 		   the ONLY thing the oracle writes back into its `in'. This one is placed BEFORE
 		   the bail on purpose -- the oracle's write-back executes ahead of its own
 		   -4128 test at 0x3547c, so it lands even on the sentinel path. That is also
@@ -471,14 +471,14 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 			return ret;
 
 		if (entry.result == COP_STATUS_SUCCESS)
-			return ONU_STATUS_OK;	/* table entry found, entry exists already (@0x35498) */
+			return ONU_STATUS_OK;	/*@ table entry found, entry exists already (@0x35498) */
 	} else {
 		/* HASH not found */
 		/* read from address config space */
 		entry.id = 0;
 		entry.instance = GPE_TABLE_COP(table_id);
 
-		/* #FAITHFUL-PORT(999zzzzy6) (W42 §8.3 item 2, W421 §1 C10): NO switch on hash_id. The
+		/*@ #FAITHFUL-PORT(999zzzzy6) (W42 §8.3 item 2, W421 §1 C10): NO switch on hash_id. The
 		   oracle stores `$19' (hash_id) and never compares it (`sw $19,0x10($sp)' @0x352a0/0x35524
 		   only), so the free-list read below is the same for every table. Ours had a switch whose
 		   default was ERR "cop: unknown hash id" (0 hits in the oracle's strings) and -1 -- inert while
@@ -502,7 +502,7 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 		/* get AUX field from corresponding table and calculate
 		   new index */
 		if (cop_ret == COP_STATUS_SUCCESS) {
-			/* #FAITHFUL (W42 §7.2, oracle general_add @0x353c4-0x353d0):
+			/*@ #FAITHFUL (W42 §7.2, oracle general_add @0x353c4-0x353d0):
 			   an EMPTY COP LLIST has bit 31 (VALID) clear, and stock tests it
 			   BEFORE the arithmetic -- `lw $2,0x20($sp)' / `bgez $2,0x35574'
 			   with the AUX mask in the delay slot, returning -0xfa3 = -4003.
@@ -527,7 +527,7 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 		hash_found = 0;
 	}
 
-	/* table entry not found: add it -- oracle 4g intcmd ADD nil 0 @0x355ec on the hash-found arm, 5f
+	/*@ table entry not found: add it -- oracle 4g intcmd ADD nil 0 @0x355ec on the hash-found arm, 5f
 	   cop_add (anon@0x31378) nil 1 @0x35450 on the hash-miss arm (#FAITHFUL-PORT(999zzzzy6)). */
 	/* add FID ASSIGNMENT table entry */
 	entry.id = table_id;
@@ -537,7 +537,7 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 		sizeof(entry.data.message));
 
 	if(is_falcon_chip_a1x() || hash_found) {
-		/* #FAITHFUL-999zzzzu7 (W42 §4 step 4g @0x355f0, W348 §3.6 A7): entry.nil =
+		/*@ #FAITHFUL-999zzzzu7 (W42 §4 step 4g @0x355f0, W348 §3.6 A7): entry.nil =
 		   0 before this add. The local was never initialised, and cop_add now reads
 		   +0x0c as its NIL selector. */
 		entry.nil = 0;
@@ -550,7 +550,7 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 	if (ret || entry.result != COP_STATUS_SUCCESS)
 		return ret;
 
-	/* #FAITHFUL (W42 §8.1a, oracle @0x354b8-0x354c4): write-back 2, after a
+	/*@ #FAITHFUL (W42 §8.1a, oracle @0x354b8-0x354c4): write-back 2, after a
 	   successful add and BEFORE the hash-link step -- the oracle's order is
 	   0x354b0 -> 0x354b8 (write-back) -> 0x354c0 (bnez hash_found). */
 	in->index = entry.index;
@@ -569,7 +569,7 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 		   (ONU_GPE_COP_VALID_MSK << ONU_GPE_COP_VALID_POS) |
 			((tbl_index & ONU_GPE_COP_NEXT_MSK) <<
 						ONU_GPE_COP_NEXT_POS);
-		/* #FAITHFUL-999zzzzu7 (W42 §4 step 8, W348 §3.6 A7): the hash-link add is
+		/*@ #FAITHFUL-999zzzzu7 (W42 §4 step 8, W348 §3.6 A7): the hash-link add is
 		   NIL 0 -- and entry.nil now holds the previous add's reply bit, written
 		   back by the dispatcher. */
 		entry.nil = 0;
@@ -598,12 +598,12 @@ enum onu_errorcode general_add(struct onu_device *p_dev,
 
 	For more detailed information see microcode documentation !
 */
-/* #FAITHFUL D-wave8e: `rb_expect` carries the oracle's READ-BACK consistency check down to the
+/*@ #FAITHFUL D-wave8e: `rb_expect` carries the oracle's READ-BACK consistency check down to the
    point where the entry has actually been read. NULL means "no check", which is what every caller
    but gpe_long_fwd_delete passes -- the oracle performs this comparison ONLY in that function
    (@0x38d5c), not in the shared delete path, so making it unconditional would reject requests
    stock accepts. */
-/* #FAITHFUL-PORT(999zzzzy6): GLOBAL, not STATIC -- see the note above general_add. The second oracle caller of
+/*@ #FAITHFUL-PORT(999zzzzy6): GLOBAL, not STATIC -- see the note above general_add. The second oracle caller of
    this arm is anon@0x37540 @0x375fc = drv_onu_gpe.c ipv6_reduction_unuse_entry, which passes rb_expect NULL. */
 enum onu_errorcode general_delete(struct onu_device *p_dev,
 					 struct gpe_table_entry *in,
@@ -640,13 +640,13 @@ enum onu_errorcode general_delete(struct onu_device *p_dev,
 		return ret;
 
 	/* 2.) check existence, otherwise exit */
-	/* #FAITHFUL-999zzzzt5 (W325 S-§3): ORACLE anon@0x359e4 leaves both existence checks through `addiu
+	/*@ #FAITHFUL-999zzzzt5 (W325 S-§3): ORACLE anon@0x359e4 leaves both existence checks through `addiu
 	   $18,$zero,-0x1020' @0x35ae0 (reached from @0x35ad4 here and @0x35b98 below) -- the COP
 	   entry-not-found sentinel, not -1. Live for every ARRAY/VARRAY table_id; for the LLIST/HASH
 	   ids the FID delete passes, intresp cannot return 0 with result != 8, so the arm is dead
 	   there. */
 	if (entry.result != COP_STATUS_SUCCESS)
-		return GPE_STATUS_COP_ENTRY_NOT_FOUND;		/* -0x1020 @0x35ae0 */
+		return GPE_STATUS_COP_ENTRY_NOT_FOUND;		/*@ -0x1020 @0x35ae0 */
 
 	hash_idx = entry.index;
 	/* extract start index */
@@ -662,7 +662,7 @@ enum onu_errorcode general_delete(struct onu_device *p_dev,
 	ret = TABLE_GET(ctrl, &entry);
 
 	if (ret) {
-		/* #FAITHFUL-PORT(999zzzzy6) (W417 §4.1, W421 §1 C4): anon@0x359e4 prints this on search #2's
+		/*@ #FAITHFUL-PORT(999zzzzy6) (W417 §4.1, W421 §1 C4): anon@0x359e4 prints this on search #2's
 		   failure on BOTH its arms (`onu_debug_print(0, $LC279)' @0x35b84) -- level 0, silent at ERR. */
 		ONU_DEBUG_MSG("Error occoured: %d", ret);
 		return ret;
@@ -670,7 +670,7 @@ enum onu_errorcode general_delete(struct onu_device *p_dev,
 
 	/* check existence, otherwise exit */
 	if (entry.result != COP_STATUS_SUCCESS)
-		return GPE_STATUS_COP_ENTRY_NOT_FOUND;		/* #FAITHFUL-999zzzzt5: @0x35b98 -> @0x35ae0, -0x1020 */
+		return GPE_STATUS_COP_ENTRY_NOT_FOUND;		/*@ #FAITHFUL-999zzzzt5: @0x35b98 -> @0x35ae0, -0x1020 */
 
 	/* save delete index */
 	delete_idx = entry.index;
@@ -683,7 +683,7 @@ enum onu_errorcode general_delete(struct onu_device *p_dev,
 	ret = TABLE_READ(ctrl, &entry);
 	/* entry must exist, therefore no check here */
 
-	/* #FAITHFUL D-wave8e: the oracle's READ-BACK consistency check, ORACLE
+	/*@ #FAITHFUL D-wave8e: the oracle's READ-BACK consistency check, ORACLE
 	   gpe_long_fwd_delete @0x38d40-0x38d9c, decoded instruction by instruction:
 
 	     38d40  jal gpe_table_entry_intresp   ; $5 = &entry, $6 = 3 (READ) in the DELAY SLOT
@@ -702,7 +702,7 @@ enum onu_errorcode general_delete(struct onu_device *p_dev,
 	   wrong while looking correct. */
 	if (rb_expect &&
 	    ((entry.data.message.data[2] >> 21) & 1u) != *rb_expect)
-		return GPE_STATUS_CONFIG_MISMATCH;	/* -3012, oracle @0x38d9c */
+		return GPE_STATUS_CONFIG_MISMATCH;	/*@ -3012, oracle @0x38d9c */
 
 	pos = (cop_tbl_cfg[table_id].entry_width / 32) - 1;
 	next_addr = (entry.data.message.data[pos] >>
@@ -714,7 +714,7 @@ enum onu_errorcode general_delete(struct onu_device *p_dev,
 	delete_fields = entry.data.message.data[pos];
 #endif
 
-	/* #FAITHFUL-999zzzzt3 (W325 salvage wave, gpe_fid_delete): ORACLE anon@0x359e4 (the shared delete
+	/*@ #FAITHFUL-999zzzzt3 (W325 salvage wave, gpe_fid_delete): ORACLE anon@0x359e4 (the shared delete
 	   body) issues ONE COP READ of the assignment table's own descriptor word before the
 	   delete command -- `andi $3,$17,0x7; sll $3,$3,2; ori $3,$3,2' = index (table_id & 7)
 	   * 4 + 2 (@0x35bd8/0x35bf0/0x35bfc), instance = table_id >> 3 or 0xff when table_id
@@ -726,7 +726,7 @@ enum onu_errorcode general_delete(struct onu_device *p_dev,
 	entry.id = 0;
 	entry.instance = (table_id < 0x40) ? GPE_TABLE_COP(table_id) : 0xff;
 	entry.index = (table_id & 0x7) * 4 + 2;
-	(void)cop_table_entry_read(&entry, ONU_GPE_COP_TABLE0R);	/* @0x35c0c, rc discarded */
+	(void)cop_table_entry_read(&entry, ONU_GPE_COP_TABLE0R);	/*@ @0x35c0c, rc discarded */
 
 	/* 5.) delete table entry */
 	entry.id = table_id;
@@ -945,7 +945,7 @@ enum onu_errorcode sce_pe_table_entry_write(const struct pe_fw_info *fw_info,
 
 		ret = sce_fw_pe_message_receive(&msg);
 		if (ret != PE_STATUS_OK) {
-			/* #FAITHFUL-PORT(473 sce receive texts) — 999zzzzzzzzz88993, W577 §29: $LC251 @0x315e0 (size 1) */
+			/*@ #FAITHFUL-PORT(473 sce receive texts) — 999zzzzzzzzz88993, W577 §29: $LC251 @0x315e0 (size 1) */
 			ONU_DEBUG_ERR("sce_fw_pe_message_receive err %d",ret);
 			return sce_to_onu_errorcode(ret);
 		}
@@ -960,7 +960,7 @@ enum onu_errorcode sce_pe_table_entry_write(const struct pe_fw_info *fw_info,
 
 		ret = sce_fw_pe_message_receive(&msg);
 		if (ret != PE_STATUS_OK) {
-			/* #FAITHFUL-PORT(473 sce receive texts): $LC252 @0x31674 (size 2) */
+			/*@ #FAITHFUL-PORT(473 sce receive texts): $LC252 @0x31674 (size 2) */
 			ONU_DEBUG_ERR("message receive err %d",ret);
 			return sce_to_onu_errorcode(ret);
 		}
@@ -1097,11 +1097,11 @@ enum onu_errorcode gpe_table_entry_set(struct onu_device *p_dev,
 {
 	struct onu_control *ctrl = p_dev->ctrl;
 
-	/* #130: was a raw printk(KERN_ERR) — ours-only RX-chase instrumentation that
+	/* was a raw printk(KERN_ERR) — ours-only RX-chase instrumentation that
 	   shipped in every image at unconditional error level. Kept as a diagnostic
 	   but now runtime-gated on onu_debug_lvl (ONU_DBG_ERR at init), so it is
-	   silent by default and re-enablable without a rebuild. */
-	/* #FAITHFUL-999zzzzhc: removed. The oracle's gpe_table_entry_add resolves NO .rodata
+	   silent by default and re-enablable without a rebuild. */ /*@ #130 */
+	/*@ #FAITHFUL-999zzzzhc: removed. The oracle's gpe_table_entry_add resolves NO .rodata
 	   string reference in its whole span, and neither literal occurs anywhere in the
 	   module. Gating it on onu_debug_lvl made it silent by default but left the string in
 	   .rodata and the id-comparison chain in the hot table path. */
@@ -1120,8 +1120,8 @@ enum onu_errorcode gpe_table_entry_add(struct onu_device *p_dev,
 {
 	struct onu_control *ctrl = p_dev->ctrl;
 
-	/* #130: see gpe_table_entry_set above — same ours-only instrumentation,
-	   same downgrade from raw printk(KERN_ERR) to the gated ONU_DEBUG_MSG. */
+	/* see gpe_table_entry_set above — same ours-only instrumentation,
+	   same downgrade from raw printk(KERN_ERR) to the gated ONU_DEBUG_MSG. */ /*@ #130 */
 	return gpe_table_entry_intcmd(ctrl, param, ONU_GPE_COP_ADD);
 }
 
@@ -1138,7 +1138,7 @@ enum onu_errorcode gpe_table_entry_nil_add(struct onu_device *p_dev,
 
 	entry.id = table_id;
 	entry.index = param->index;
-	/* 7.5.1 +4B ABI field. The explicit `nil` argument is authoritative (this is the
+	/*@ 7.5.1 +4B ABI field. The explicit `nil` argument is authoritative (this is the
 	   FID-add-with-nil path). #FAITHFUL-999zzzzu7 (W348 §3.6 A5): the struct field is now the
 	   ONLY carrier -- cop_table_entry_add reads entry->nil (desc+0x0c) as the oracle's cop_add
 	   does; the oracle's anon@0x31378 stores 1 there unconditionally (`addiu $4,$zero,1'
@@ -1150,7 +1150,7 @@ enum onu_errorcode gpe_table_entry_nil_add(struct onu_device *p_dev,
 	/* COP table */
 	entry.instance = cop_id;
 
-	/* #FAITHFUL-999zzzzw4 (W393 §1a): 7.5.1's body anon@0x31378 has NO check and NO print — it copies param into
+	/*@ #FAITHFUL-999zzzzw4 (W393 §1a): 7.5.1's body anon@0x31378 has NO check and NO print — it copies param into
 	   a local entry, calls cop_add on the local (@0x314a0) and writes back ONLY the result (`swl/swr $2,0x50($16)'
 	   @0x314b0). Its one caller, general_add, then publishes the index IT sent (`lw 0x18($sp)' @0x354b8), which
 	   the body never wrote. Ours printed a level-0 line, ran two ours-only guards and copied the COP reply's
@@ -1176,7 +1176,7 @@ enum onu_errorcode gpe_table_reinit(struct onu_device *p_dev,
 	id = reinit_table->table_id;
 
 	if (GPE_IS_PE_TABLE(id)) {
-		/* #FAITHFUL-DEVIATION(pe table reinit bound) — DEVIATIONS §A (W401 GPE-19): the oracle
+		/*@ #FAITHFUL-DEVIATION(pe table reinit bound) — DEVIATIONS §A (W401 GPE-19): the oracle
 		   (`sltiu $2,$5,0x40' @0x2cc28, then `addiu $5,$5,-0x40' @0x2cc38) has no upper bound, and
 		   sce_pe_table_init reads pe_tbl_cfg[id - 64] (sce_table_cfg_size rows) and loops on its size.
 		   In range: identical. */
@@ -1238,7 +1238,7 @@ enum onu_errorcode gpe_table_entry_do(struct onu_device *p_dev,
 	uint32_t cop_id, table_id;
 	enum cop_errorcode cop_ret;
 
-	/* #FAITHFUL-DEVIATION(raw_do request zeroing) — 999zzzx1, W133 §4.3(2).
+	/*@ #FAITHFUL-DEVIATION(raw_do request zeroing) — 999zzzx1, W133 §4.3(2).
 	   🔴 #PHASE2-VERIFIED(2026-09-05) — W212 REFUTED THIS ENTRY'S PREMISE AND RELOCATED THE
 	   BUG ONE FRAME DEEPER. The entry used to say `entry.hashdata` (+0x30) "is written on NO
 	   path here". IT IS: the oracle's `gpe_table_raw_do` MEMSETS ITS OWN OBJECT —
@@ -1267,7 +1267,7 @@ enum onu_errorcode gpe_table_entry_do(struct onu_device *p_dev,
 	entry.id = table_id;
 	entry.instance = cop_id;
 	entry.index = param->index;
-	/* 7.5.1 +4B ABI field. This is the LIST/instruction exec path; callers
+	/*@ 7.5.1 +4B ABI field. This is the LIST/instruction exec path; callers
 	   pass internal locals whose param->nil is unset, so default 0 rather
 	   than propagate stack garbage (GPE_TABLE_ENTRY_ABI_DRAFT.md §5.2). */
 	entry.nil = 0;
@@ -1283,7 +1283,7 @@ enum onu_errorcode gpe_table_entry_do(struct onu_device *p_dev,
 	return cop_to_onu_errorcode(cop_ret, param);
 }
 
-/** #FAITHFUL-PORT gpe_table_raw_swap — ORACLE mod_onu.ko @0x32b3c, 192 B, [0x32b3c,0x32bfc).
+/*@* #FAITHFUL-PORT gpe_table_raw_swap — ORACLE mod_onu.ko @0x32b3c, 192 B, [0x32b3c,0x32bfc).
     Instruction-complete decode: W118 §1.2; semantics: W118 §Q4.  A LEAF: 0 callees, 0 jalr.
 
     Arithmetic, exactly (W118 §Q4):
@@ -1343,24 +1343,24 @@ void gpe_table_raw_swap(const uint32_t *src, void *dst, uint8_t n)
 	uint32_t tmp[8];
 	uint32_t i;
 
-	/* ORACLE @0x32b3c `andi $6,$6,0xff` — the only masking the oracle performs. Ours is
+	/*@ ORACLE @0x32b3c `andi $6,$6,0xff` — the only masking the oracle performs. Ours is
 	   implicit in the uint8_t parameter; kept as a comment, not as dead code. */
 	if (n > 8)
-		n = 8;				/* #FAITHFUL-DEVIATION(raw_swap n bound) */
+		n = 8;				/*@ #FAITHFUL-DEVIATION(raw_swap n bound) */
 
-	/* ORACLE @0x32b58-0x32b74: eight explicit `sw $zero` — all 8 scratch words, by hand. */
+	/*@ ORACLE @0x32b58-0x32b74: eight explicit `sw $zero` — all 8 scratch words, by hand. */
 	for (i = 0; i < 8; i++)
 		tmp[i] = 0;
 
-	/* ORACLE @0x32b80-0x32b90: src cursor DESCENDS from &src[n-1], dst cursor ASCENDS. */
+	/*@ ORACLE @0x32b80-0x32b90: src cursor DESCENDS from &src[n-1], dst cursor ASCENDS. */
 	for (i = 0; i < n; i++)
 		tmp[i] = src[n - 1 - i];
 
-	/* ORACLE @0x32b94-0x32bf0: all EIGHT words stored, unaligned-safe. */
+	/*@ ORACLE @0x32b94-0x32bf0: all EIGHT words stored, unaligned-safe. */
 	memcpy(dst, tmp, sizeof(tmp));
 }
 
-/** #FAITHFUL-PORT gpe_table_raw_do — ORACLE mod_onu.ko @0x32bfc, 300 B, [0x32bfc,0x32d28).
+/*@* #FAITHFUL-PORT gpe_table_raw_do — ORACLE mod_onu.ko @0x32bfc, 300 B, [0x32bfc,0x32d28).
     Instruction-complete decode: W118 §1.3; the helper it calls is W118 §Q2; reachability §Q5;
     the concurrency it inherits is §Q6.
 
@@ -1383,7 +1383,7 @@ enum onu_errorcode gpe_table_raw_do(struct onu_device *p_dev,
 				    const struct gpe_table_raw *in,
 				    struct gpe_table_raw *out)
 {
-	/* THE ORACLE'S IF_LABEL_MAX IS 26, and since #FAITHFUL-999zzzzu7 (W348 §1.5 L1)
+	/*@ THE ORACLE'S IF_LABEL_MAX IS 26, and since #FAITHFUL-999zzzzu7 (W348 §1.5 L1)
 	   so is ours; at the 4.5.0 value 19 the macro WOULD REJECT SEVEN LABEL IDS STOCK ACCEPTS.
 	   W118 §1.3 is DATA: the emitted check is
 	   `addiu $2,$2,-0x1` @0x32c14 + `sltiu $2,$2,0x19` @0x32c18, i.e. accept label_id in
@@ -1397,37 +1397,37 @@ enum onu_errorcode gpe_table_raw_do(struct onu_device *p_dev,
 	struct gpe_table_entry entry;
 	enum onu_errorcode ret;
 
-	/* ORACLE @0x32c10-0x32c50, LINE 924.  The print is level 2 through the module-wide
+	/*@ ORACLE @0x32c10-0x32c50, LINE 924.  The print is level 2 through the module-wide
 	   "%s [%d] : %s" format; mod_onu runs at ONU_DBG_ERR, so ERR is the level that reaches
 	   the log — same convention as patch 999zzzr's gpe_exception_profile_cfg_set print. */
 	if ((in->label_id - 1u) >= (GPE_TABLE_RAW_IF_LABEL_MAX - 1u)) {
 		ONU_DEBUG_ASSERT751("gpe_table_raw_do", 924, "in->label_id >= IF_LABEL_MAX || in->label_id == IF_NONE");
-		return ONU751_VALUE_RANGE_ERR;	/* literal -5, ORACLE @0x32c50 */
+		return ONU751_VALUE_RANGE_ERR;	/*@ literal -5, ORACLE @0x32c50 */
 	}
 
-	/* ORACLE @0x32c54-0x32cc4, LINE 925: `sltiu $2,$2,0x40`.  The oracle's own error string
+	/*@ ORACLE @0x32c54-0x32cc4, LINE 925: `sltiu $2,$2,0x40`.  The oracle's own error string
 	   names the source expression, and our GPE_TABLE_COP() IS that function — it returns
 	   ONU_GPE_COP_NONE (255) for id >= GPE_TABLE_PE_MIN_ID (64), which is also the exact
 	   value the oracle's PE arm stuffs into req+0x04 (W118 §3.1).  So this is the oracle's
 	   source line, not a re-encoding of its constant. */
 	if (GPE_TABLE_COP(in->id) == ONU_GPE_COP_NONE) {
 		ONU_DEBUG_ASSERT751("gpe_table_raw_do", 925, "GPE_TABLE_COP(in->id) == ONU_GPE_COP_NONE");
-		return ONU751_VALUE_RANGE_ERR;	/* literal -5, ORACLE @0x32cc4 */
+		return ONU751_VALUE_RANGE_ERR;	/*@ literal -5, ORACLE @0x32cc4 */
 	}
 
-	/* ORACLE @0x32cd0: memset(&entry, 0, 0x54).  sizeof == 84 is _Static_assert'ed in
+	/*@ ORACLE @0x32cd0: memset(&entry, 0, 0x54).  sizeof == 84 is _Static_assert'ed in
 	   drv_onu_gpe_tables.h and W118 §1.3 forces it from two independent sites (the memset
 	   length, and the callee's `result` store at entry+0x50 == data[16]).
 	   The memset is what leaves entry+0x04 (instance) and entry+0x0c (nil) at 0, matching
 	   W118 §1.3's table ("only the memset (stays 0)"). */
 	memset(&entry, 0, sizeof(entry));
-	entry.id    = in->id;			/* ORACLE @0x32cec, entry+0x00 */
-	entry.index = in->index;		/* ORACLE @0x32cf4 — IN A DELAY SLOT, see below */
+	entry.id    = in->id;			/*@ ORACLE @0x32cec, entry+0x00 */
+	entry.index = in->index;		/*@ ORACLE @0x32cf4 — IN A DELAY SLOT, see below */
 
-	/* ORACLE @0x32ce8-0x32cf0: raw_swap(&in->tbl_raw_data[0], &entry.data[0], 8). */
+	/*@ ORACLE @0x32ce8-0x32cf0: raw_swap(&in->tbl_raw_data[0], &entry.data[0], 8). */
 	gpe_table_raw_swap(&in->tbl_raw_data[0], &entry.data.message.data[0], 8);
 
-	/* ORACLE @0x32cfc: jal anon@0x2c6a4 — OUR gpe_table_entry_do (identity established field
+	/*@ ORACLE @0x32cfc: jal anon@0x2c6a4 — OUR gpe_table_entry_do (identity established field
 	   for field in W133's opening table).  Its rc is PROPAGATED VERBATIM, no rewrite
 	   (@0x32d08 `move $17,$2`), and it already implements the `st == 8 IS A SUCCESS` mapper
 	   via cop_to_onu_errorcode — W118 §2.4 calls that "the single most easily-mis-ported line
@@ -1436,14 +1436,14 @@ enum onu_errorcode gpe_table_raw_do(struct onu_device *p_dev,
 	if (ret != ONU_STATUS_OK)
 		return ret;
 
-	/* ORACLE @0x32c6c-0x32c90, reached ONLY when rc == 0.
+	/*@ ORACLE @0x32c6c-0x32c90, reached ONLY when rc == 0.
 	   🔴 TWO DELAY SLOTS IN THIS BLOCK CARRY PRE-CALL VALUES AND MIS-READING EITHER SWAPS A
 	   FIELD (W118 §1.3): `sw $2,0x20($sp)` @0x32cf4 stores in->index, NOT raw_swap's return;
 	   `sw $2,0x8($18)` @0x32c90 stores in->label_id, NOT the 2nd raw_swap's return.
 	   ⇒ out->label_id comes from *in*, not from entry. */
-	out->id       = entry.id;		/* @0x32c78 — unchanged from in->id; see §4.3(1) */
-	out->index    = entry.index;		/* @0x32c84 — UPDATED by the COP reply */
-	out->label_id = in->label_id;		/* @0x32c90 — FROM `in` */
+	out->id       = entry.id;		/*@ @0x32c78 — unchanged from in->id; see §4.3(1) */
+	out->index    = entry.index;		/*@ @0x32c84 — UPDATED by the COP reply */
+	out->label_id = in->label_id;		/*@ @0x32c90 — FROM `in` */
 	gpe_table_raw_swap(&entry.data.message.data[0], &out->tbl_raw_data[0], 8);
 
 	return ONU_STATUS_OK;
@@ -1492,7 +1492,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 
 	entry.id = table_id;
 	entry.index = param->index;
-	entry.nil = param->nil;	/* 7.5.1 +4B ABI field, opaque passthrough
+	entry.nil = param->nil;	/*@ 7.5.1 +4B ABI field, opaque passthrough
 				   (GPE_TABLE_ENTRY_ABI_DRAFT.md §5.2) */
 	memcpy(&entry.data, &param->data, sizeof(entry.data));
 	memcpy(&entry.hashdata, &param->hashdata, sizeof(entry.hashdata));
@@ -1502,7 +1502,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 		entry.instance = param->instance;
 
 		if (table_id > ONU_GPE_FW_TABLE_ID_MAX) {
-			/* #FAITHFUL-999zzzzgt oracle $LC255 @0x319d4, printed @0x319d8 at
+			/*@ #FAITHFUL-999zzzzgt oracle $LC255 @0x319d4, printed @0x319d8 at
 			   LEVEL 2 with a2 = table_id (`move $6,$7' @0x319cc) and a3 = the
 			   MAX in the jal's DELAY SLOT (`addiu $7,$zero,0xf' @0x319dc).
 			   We printed the id and not the bound it was measured against. */
@@ -1511,7 +1511,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 			return ONU751_VALUE_RANGE_ERR;
 		}
 
-		/* #FAITHFUL-999zzzzhl THE `!= 0xff' EXEMPTION HERE WAS OURS-ONLY AND IS
+		/*@ #FAITHFUL-999zzzzhl THE `!= 0xff' EXEMPTION HERE WAS OURS-ONLY AND IS
 		   GONE. The oracle's WRITE dispatcher (unnamed body 0x317d4..0x31a88,
 		   reached from the 36-byte gpe_table_entry_intcmd stub @0x33524) holds
 		   ZERO 0xff immediates; `beqz $2,0x31a0c' @0x319f0 is the only escape,
@@ -1527,7 +1527,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 			return ONU751_VALUE_RANGE_ERR;
 		}
 
-		/* #FAITHFUL-999zzzzgt THE ORACLE HAS A SECOND, SOFTER ARM AND WE HAD
+		/*@ #FAITHFUL-999zzzzgt THE ORACLE HAS A SECOND, SOFTER ARM AND WE HAD
 		   ONLY THE FIRST. sce_pe_table_entry_write @0x314f8, immediately after
 		   the rejection above:
 		     319e8  addiu $2,$zero,-0x40   ~0x3F
@@ -1548,7 +1548,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 					"table id %d", 	entry.instance,
 							table_id);
 
-		/* #FAITHFUL-DEVIATION(pe row bound) -- W643, DEVIATIONS A71. 7.5.1's PE write arm (anon@0x317d4)
+		/*@ #FAITHFUL-DEVIATION(pe row bound) -- W643, DEVIATIONS A71. 7.5.1's PE write arm (anon@0x317d4)
 		   bounds the table id and the PE mask and never the row: sce_pe_table_entry_write stores it in the
 		   mailbox request's u8 (`sb' @0x315d4/0x31668/0x31724) and sce_fw_pe_message_send sends offset
 		   row*len*4 -- so an ioctl row past the table has the firmware write up to 8 KiB beyond its base,
@@ -1562,7 +1562,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 		if (entry.index > pe_tbl_cfg[table_id].size - 1u)
 			return ONU751_VALUE_RANGE_ERR;
 
-		/* #FAITHFUL-DEVIATION(lan exception policer) -- TASKS #567, DEVIATIONS B45. Every write of a LAN-port row
+		/*@ #FAITHFUL-DEVIATION(lan exception policer) -- TASKS #567, DEVIATIONS B45. Every write of a LAN-port row
 		   (the typed gpe_lan_exception_cfg_set, the generic table-entry ioctls, the driver's own read-modify-writes)
 		   passes here, and only here: it leaves with the module's policer policy in its two exception-meter fields.
 		   Off (the default): uni_except_meter_enable 0 whatever the writer asked; the caller's copy is untouched. */
@@ -1572,7 +1572,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 		onu_spin_lock_get(&mailbox_lock, ONU_LOCK_MODE_NONE, &flags);
 		ret = sce_pe_table_entry_write(ctrl->pe_fw, ctrl->num_pe,
 					       &entry);
-		/* #FAITHFUL-999zzzzk1: the oracle's a3 here is the literal "pe_entry_cmd"
+		/*@ #FAITHFUL-999zzzzk1: the oracle's a3 here is the literal "pe_entry_cmd"
 		   (.rodata+0x1ab9c, resolved from the HI16/LO16 pair feeding $7 at the
 		   `jal onu_spin_lock_release' @0x31a68).  __func__ would emit OUR name. */
 		(onu_spin_lock_release)(&mailbox_lock, ONU_LOCK_MODE_NONE, flags,
@@ -1583,7 +1583,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 		/* COP table */
 		entry.instance = cop_id;
 
-		/* #FAITHFUL-999zzzzw2 (W384 §4): 7.5.1's dispatcher anon@0x33024 prints $LC224 @0x3317c
+		/*@ #FAITHFUL-999zzzzw2 (W384 §4): 7.5.1's dispatcher anon@0x33024 prints $LC224 @0x3317c
 		   (cop_id >= 6, `sltiu 6' @0x3312c) and $LC225 @0x331bc (table_id > max; a2 table_id,
 		   a3 max, stack cop_id), both at level 2, then returns -5. It prints no
 		   "FIO_GPE_TABLE_ENTRY_CMD" line on either arm (0 occurrences in the module). */
@@ -1613,7 +1613,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 				break;
 			case ONU_GPE_COP_LIST:
 			case ONU_GPE_COP_LLIST:
-				/* #FAITHFUL-999zzzzu7 (W347 §2.5 SET row, W348 §6 ADJ-D3): on the
+				/*@ #FAITHFUL-999zzzzu7 (W347 §2.5 SET row, W348 §6 ADJ-D3): on the
 				   types-2/3 arm ORACLE anon@0x33024 tests the FLAT id
 				   (`beq $2,$3(=3)', $2 unwritten since 0x3304c): for id 3
 				   (ETHERTYPE_FILTER) it issues cop_search FIRST (@0x3323c) and,
@@ -1644,11 +1644,11 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 			}
 			break;
 		case ONU_GPE_COP_ADD:
-			/* #FAITHFUL-999zzzzs9 (W324 section 5): 7.5.1 routes on cop_tbl_cfg[id].type == LIST alone --
+			/*@ #FAITHFUL-999zzzzs9 (W324 section 5): 7.5.1 routes on cop_tbl_cfg[id].type == LIST alone --
 			   `beq $23,$2' @0x33288 -- with no chip-version test anywhere on the path
 			   (gpe_chip_version is referenced only by gpe_device_capability_get and onu_mod_open). */
 			if (cop_tbl_cfg[param->id].type != ONU_GPE_COP_LIST) {
-				/* #FAITHFUL-999zzzzu7 (W348 §3.6 A4, W353 A1, W355 §1.3):
+				/*@ #FAITHFUL-999zzzzu7 (W348 §3.6 A4, W353 A1, W355 §1.3):
 				   cop_add(desc, klen) @0x33294 -- the NIL selector is entry.nil =
 				   param->nil (desc+0x0c = entry+0x0c, W347 §2.1 @0x33128), which
 				   cop_add tests itself. This call passed a literal 0, so
@@ -1663,7 +1663,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 			}
 			break;
 		case ONU_GPE_COP_DELETE:
-			/* #FAITHFUL-999zzzzs9: type-only routing, `beq $23,$2' @0x332d0 (W324 section 5). */
+			/*@ #FAITHFUL-999zzzzs9: type-only routing, `beq $23,$2' @0x332d0 (W324 section 5). */
 			if (cop_tbl_cfg[param->id].type != ONU_GPE_COP_LIST) {
 
 				/* workaround for GPONSYS-188 / GPONSW-895 */
@@ -1672,7 +1672,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 						    cop_tbl_cfg[param->id].key_len);
 					/* we always have only 32 bit hash-data*/
 					entry.hashdata.message.data[0] = 0x0;
-					/* #FAITHFUL-999zzzzu7 (W348 §6 ADJ-D2, W347 §2.5 DELETE
+					/*@ #FAITHFUL-999zzzzu7 (W348 §6 ADJ-D2, W347 §2.5 DELETE
 					   row): ORACLE cop_write @0x332f0 (desc+0x30 = 0 in its
 					   delay slot) -- ITS status is the arm's status; the
 					   search's @0x332e4 is discarded. Ours discarded both, so a
@@ -1682,7 +1682,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 				} else {
 					cop_ret = cop_table_entry_delete(&entry,
 						    cop_tbl_cfg[param->id].key_len);
-					/* #FAITHFUL-999zzzzu7 (W348 §6 ADJ-D1, W347 §2.5 DELETE
+					/*@ #FAITHFUL-999zzzzu7 (W348 §6 ADJ-D1, W347 §2.5 DELETE
 					   row): cop_delete returning 0 takes `j 0x334f8' with
 					   -0x1020 in the delay slot -- -4128, and the common exit's
 					   write-back of index / word3 / status is SKIPPED. */
@@ -1693,7 +1693,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 			else {
 				/* GPONC-178 Mgmt for LIST type */
 				cop_ret = cop_list_handle(param, &entry, ctrl, cmd);
-				/* #FAITHFUL-999zzzzu7 (W353 D3, W351 §5.2): the LIST helper
+				/*@ #FAITHFUL-999zzzzu7 (W353 D3, W351 §5.2): the LIST helper
 				   returning 0 on DELETE takes the same exit -- 0x33334 `bnez' falls
 				   to 0x3333c `j 0x334f8' with -0x1020 in the delay slot: -4128 and
 				   NOTHING written back (param->result included). The helper returns
@@ -1706,7 +1706,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 		case ONU_GPE_COP_SEARCH:
 			cop_ret = cop_table_entry_search(&entry,
 					cop_tbl_cfg[param->id].key_len);
-			/* #FAITHFUL-999zzzzhk: 7.5.1 traces the search result here, twice, and we
+			/*@ #FAITHFUL-999zzzzhk: 7.5.1 traces the search result here, twice, and we
 			   traced neither. Decoded from the 1,996-byte anon at 0x32d58 (the body
 			   after gpe_table_entry_intresp), whose other FIVE strings we already carry
 			   -- so this was the one gap in that function's message set:
@@ -1726,7 +1726,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 			ONU_DEBUG_MSG("result: %x index:%d",
 				      ((uint32_t)cop_ret >> 3) & 1u, entry.index);
 			ONU_DEBUG_MSG("cop_ret: %d", cop_ret);
-			/* #FAITHFUL-999zzzzu7 (W348 §6 ADJ-D1, W347 §2.5 SEARCH row): after the two
+			/*@ #FAITHFUL-999zzzzu7 (W348 §6 ADJ-D1, W347 §2.5 SEARCH row): after the two
 			   level-0 prints, status 0 returns -4128 @0x3338c, past the common exit's
 			   write-back. */
 			if (cop_ret == COP_STATUS_OK)
@@ -1735,7 +1735,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 		case ONU_GPE_COP_WRITE:
 			cop_ret = cop_table_entry_write(&entry, LINKC1_WRITE);
 			break;
-		/* #FAITHFUL-999zzzzu6 (W347 §2.2/§2.3, TASKS #402): NO EXEC ARM. The oracle's dispatcher anon@0x33024 bounds
+		/*@ #FAITHFUL-999zzzzu6 (W347 §2.2/§2.3, TASKS #402): NO EXEC ARM. The oracle's dispatcher anon@0x33024 bounds
 		   cmd with `sltiu ...,0x9` and its callee closure has no cop_exec, so cmd 0xC takes the
 		   default arm below ("COP error ...", -4016). The 4.5.0 arm that stood here sent the EXEC
 		   opcode through the WRITE engine -- [15:12] = table id, write payload, constant expected
@@ -1749,7 +1749,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 			return GPE_STATUS_COP_ERR;
 		}
 
-		/* #FAITHFUL-999zzzzu7 (W347 §2.5 return convention, W324 §4.3, W348 §3.6 A6):
+		/*@ #FAITHFUL-999zzzzu7 (W347 §2.5 return convention, W324 §4.3, W348 §3.6 A6):
 		   ORACLE anon@0x33024's common exit 0x333d8..0x333f8 copies desc.index ->
 		   entry+0x08 and desc+0x0c -> entry+0x0c on EVERY arm that reaches it (the raw
 		   status -> entry+0x50 is the mapper's store below). Ours worked on a local copy
@@ -1764,7 +1764,7 @@ enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 	}
 }
 
-/** #FAITHFUL-PORT the `cop_write_masked` dispatch arm.  ORACLE anon@0x36640 calls
+/*@* #FAITHFUL-PORT the `cop_write_masked` dispatch arm.  ORACLE anon@0x36640 calls
     `cop_write_masked(&entry, 0x200)` DIRECTLY at the COP layer with the SPLIT-form entry
     (entry+0x00 = table, entry+0x04 = cop) and then applies the `& ~8` / `-4000 - rc` mapper
     itself (W125 §1.4, §1.6).  This wrapper is that arm: it does the id split our
@@ -1781,7 +1781,7 @@ enum onu_errorcode gpe_table_entry_intcmd_masked(struct onu_control *ctrl,
 	enum cop_errorcode cop_ret;
 
 	if (GPE_IS_PE_TABLE(param->id)) {
-		/* #FAITHFUL-999zzzzhd: silent. The literal occurs zero times in the oracle and
+		/*@ #FAITHFUL-999zzzzhd: silent. The literal occurs zero times in the oracle and
 		   gpe_table_entry_intcmd_masked has no FUNC symbol there at all, so nothing in
 		   7.5.1 can emit it. A bound that must never fire in correct operation does not
 		   need a voice (999zzzzg0), and a print that is the only cold code in an arm is
@@ -1799,14 +1799,14 @@ enum onu_errorcode gpe_table_entry_intcmd_masked(struct onu_control *ctrl,
 
 	cop_ret = cop_table_entry_write_masked(&entry, LINKC1_WRITE, mask);
 
-	/* ORACLE engine @0x4f470-0x4f480 writes the reply's low 10 bits back into the
+	/*@ ORACLE engine @0x4f470-0x4f480 writes the reply's low 10 bits back into the
 	   caller's entry+0x08; our cop_table_entry_write_masked() already does that. */
 	param->index = entry.index;
 
 	return cop_to_onu_errorcode(cop_ret, param);
 }
 
-/** The gpe_table_entry_read function is used to read back a selected table
+/*@* The gpe_table_entry_read function is used to read back a selected table
     entry. It shall be used only for debugging purposes only.
 */
 /** Hardware Programming Details:
@@ -1870,7 +1870,7 @@ enum onu_errorcode gpe_table_entry_intresp(struct onu_control *ctrl,
 	if (GPE_IS_PE_TABLE(param->id)) {
 		/* PE table */
 		if (table_id > ONU_GPE_FW_TABLE_ID_MAX) {
-			/* #FAITHFUL-999zzzzgt oracle $LC255 @0x319d4, printed @0x319d8 at
+			/*@ #FAITHFUL-999zzzzgt oracle $LC255 @0x319d4, printed @0x319d8 at
 			   LEVEL 2 with a2 = table_id (`move $6,$7' @0x319cc) and a3 = the
 			   MAX in the jal's DELAY SLOT (`addiu $7,$zero,0xf' @0x319dc).
 			   We printed the id and not the bound it was measured against. */
@@ -1887,7 +1887,7 @@ enum onu_errorcode gpe_table_entry_intresp(struct onu_control *ctrl,
 			return ONU751_VALUE_RANGE_ERR;
 		}
 
-		/* #FAITHFUL-999zzzzhl NO WARN ARM ON THE READ PATH -- 999zzzzgt
+		/*@ #FAITHFUL-999zzzzhl NO WARN ARM ON THE READ PATH -- 999zzzzgt
 		   over-ported it here from the WRITE dispatcher. The oracle's read
 		   dispatcher (unnamed body 0x31c78..0x31dcc, from the 48-byte
 		   gpe_table_entry_intresp stub @0x32d28) references $LC255, $LC256 and
@@ -1906,7 +1906,7 @@ enum onu_errorcode gpe_table_entry_intresp(struct onu_control *ctrl,
 
 		onu_spin_lock_get(&mailbox_lock, ONU_LOCK_MODE_NONE, &flags);
 		ret = sce_pe_table_entry_read(ctrl->pe_fw, ctrl->num_pe, param);
-		/* #FAITHFUL-999zzzzk1: oracle a3 = "pe_entry_rsp" (.rodata+0x1ab8c, $7 at @0x31d6c). */
+		/*@ #FAITHFUL-999zzzzk1: oracle a3 = "pe_entry_rsp" (.rodata+0x1ab8c, $7 at @0x31d6c). */
 		(onu_spin_lock_release)(&mailbox_lock, ONU_LOCK_MODE_NONE, flags,
 					"pe_entry_rsp");
 
@@ -1916,7 +1916,7 @@ enum onu_errorcode gpe_table_entry_intresp(struct onu_control *ctrl,
 				ret, table_id, param->index);
 		return ret;
 	} else {
-		/* #FAITHFUL-999zzzzw4 (W393 §1c): 7.5.1's COP body anon@0x309d4 prints $LC224 @0x30a2c and $LC225
+		/*@ #FAITHFUL-999zzzzw4 (W393 §1c): 7.5.1's COP body anon@0x309d4 prints $LC224 @0x30a2c and $LC225
 		   @0x30a70 (level 2, -5), then splits param->id/instance to table_id/cop_id ONCE, before the type and
 		   cmd tests (@0x30a8c-0x30ab0). It restores them only on the COP exits (@0x30ae4, @0x30b58), so the two
 		   -0xfb0 error exits below leave them split — and print the split values. */
@@ -1992,7 +1992,7 @@ enum onu_errorcode gpe_table_entry_intresp(struct onu_control *ctrl,
 	}
 }
 
-/** The gpe_bridge_cnt_get function is used to read the bridge-based counters
+/*@* The gpe_bridge_cnt_get function is used to read the bridge-based counters
     within the GPE hardware module. For each of the supported bridges, an
     individual set of counters is provided.
 */
@@ -2063,7 +2063,7 @@ enum onu_errorcode gpe_bridge_cnt_get(struct onu_control *ctrl,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-DEVIATION(counter sweep once per tick) (#425, W437). PERFORMANCE, not a restoration.
+/*@ #FAITHFUL-DEVIATION(counter sweep once per tick) (#425, W437). PERFORMANCE, not a restoration.
 	   The oracle's periodic sweep (onu_interval_counter_update @0x20820-0x2084c) calls
 	   gpe_bridge_cnt_update 8x; each calls gpe_bridge_cnt_get (@0x3b828), which re-reads all 88
 	   bridge-port entries through gpe_bridge_port_config_get (@0x3b75c): 1 PE mailbox receive
@@ -2135,7 +2135,7 @@ void gpe_bridge_cnt_get_sweep(struct onu_control *ctrl,
 	}
 }
 
-/** The gpe_bridge_port_cnt_get function is used to read the SCE-based counters
+/*@* The gpe_bridge_port_cnt_get function is used to read the SCE-based counters
     within the GPE hardware module based on bridge port id.
 */
 
@@ -2177,7 +2177,7 @@ gpe_bridge_port_cnt_get(struct onu_control *ctrl,
 
 	memset(out, 0, sizeof(*out));
 
-	/* #FAITHFUL-999zzzzt5 (W325 S-§4, TASKS #406): ORACLE gpe_bridge_port_cnt_get @0x3b58c-0x3b674 is the memset
+	/*@ #FAITHFUL-999zzzzt5 (W325 S-§4, TASKS #406): ORACLE gpe_bridge_port_cnt_get @0x3b58c-0x3b674 is the memset
 	   above and the read loop below -- NO index bound and NO gpe_bridge_port_valid() gate. Both
 	   lived in the CALLERS: gpe_bridge_port_cnt_update tests the bound @0x29dd4 and the validity
 	   @0x29e84 (falling back to the shadow), gpe_bridge_port_total_counter_get @0x28e74. Ours had
@@ -2203,7 +2203,7 @@ enum onu_errorcode sce_lan_cnt_get(struct onu_control *ctrl,
 				   const uint8_t uni_idx,
 				   struct sce_lan_counter *cnt)
 {
-	/* ⚠ Table-driven exactly like the 7.5.1 oracle (sce_lan_cnt_get @0x3b674), whose loop
+	/*@ ⚠ Table-driven exactly like the 7.5.1 oracle (sce_lan_cnt_get @0x3b674), whose loop
 	   bound 0x1c = 28 bytes = SEVEN u32 entries. The oracle keeps two parallel .rodata
 	   tables — COP counter base @+0x1AAE8 and destination byte offset @+0x1AACC — and its
 	   destination offsets 0x00/08/10/18/20/28/30 are an independent confirmation that
@@ -2230,7 +2230,7 @@ enum onu_errorcode sce_lan_cnt_get(struct onu_control *ctrl,
 	if (uni_idx >= ONU_GPE_MAX_ETH_UNI)
 		return ONU_STATUS_ERR;
 
-	/* The oracle does not memset; it writes all 7 slots unconditionally. Keep the memset
+	/*@ The oracle does not memset; it writes all 7 slots unconditionally. Keep the memset
 	   anyway so an early error return leaves zeros rather than caller stack / stale io_buf
 	   (the ioctl path hands us a raw p_dev->io_buf pointer at ob+0x74). */
 	memset(cnt, 0, sizeof(struct sce_lan_counter));
@@ -2261,7 +2261,7 @@ enum onu_errorcode gpe_bridge_port_cfg_set(struct onu_device *p_dev,
 	struct gpe_table_entry entry;
 	enum onu_errorcode ret;
 
-	if (param->index >= ONU_GPE_BRIDGE_PORT_TABLE_SIZE) {	/* #FAITHFUL D-wave4: oracle @0x350c4 sltiu 0x58 else -5 */
+	if (param->index >= ONU_GPE_BRIDGE_PORT_TABLE_SIZE) {	/*@ #FAITHFUL D-wave4: oracle @0x350c4 sltiu 0x58 else -5 */
 		ONU_DEBUG_ASSERT751("gpe_bridge_port_cfg_set", 1867, "param->index >= ONU_GPE_BRIDGE_PORT_TABLE_SIZE");
 		return ONU751_VALUE_RANGE_ERR;
 	}
@@ -2269,7 +2269,7 @@ enum onu_errorcode gpe_bridge_port_cfg_set(struct onu_device *p_dev,
 	/* first write limitation limits */
 	entry.id = ONU_GPE_LEARNING_LIMITATION_TABLE_ID;
 	entry.index = param->index;
-	entry.instance = 0;	/* #FAITHFUL D-wave4: oracle @0x35100 (was uninitialized stack garbage as the PE-write mask) */
+	entry.instance = 0;	/*@ #FAITHFUL D-wave4: oracle @0x35100 (was uninitialized stack garbage as the PE-write mask) */
 
 	memcpy(&entry.data.learning_limitation,
 	       &param->gpe_learning_limitation_tbl,
@@ -2282,7 +2282,7 @@ enum onu_errorcode gpe_bridge_port_cfg_set(struct onu_device *p_dev,
 	/* second write bridge port itself */
 	entry.id = ONU_GPE_BRIDGE_PORT_TABLE_ID;
 	entry.index = param->index;
-	entry.instance = ONU_GPE_ALL_PE_MASK;	/* #FAITHFUL D-wave4: oracle @0x35148 =0x3f (was uninitialized) */
+	entry.instance = ONU_GPE_ALL_PE_MASK;	/*@ #FAITHFUL D-wave4: oracle @0x35148 =0x3f (was uninitialized) */
 
 	memcpy(&entry.data.bridge_port,
 	       &param->gpe_bridge_port_tbl,
@@ -2307,7 +2307,7 @@ gpe_bridge_port_config_get(struct onu_control *ctrl,
 
 	entry.id = ONU_GPE_BRIDGE_PORT_TABLE_ID;
 	entry.index = in->index;
-	entry.instance = ONU_GPE_ALL_PE_MASK;	/* #FAITHFUL D-wave7: oracle GET reads BRIDGE_PORT with 0x3f (matches _set); reads PE0 either way */
+	entry.instance = ONU_GPE_ALL_PE_MASK;	/*@ #FAITHFUL D-wave7: oracle GET reads BRIDGE_PORT with 0x3f (matches _set); reads PE0 either way */
 
 	ret = TABLE_GET(ctrl, &entry);
 	if (ret)
@@ -2341,7 +2341,7 @@ gpe_bridge_port_valid(struct onu_control *ctrl,
 
 	entry.id = ONU_GPE_BRIDGE_PORT_TABLE_ID;
 	entry.index = index;
-	/* #FAITHFUL D-wave8: oracle @0x3b9ac stores 0x3f into entry.instance
+	/*@ #FAITHFUL D-wave8: oracle @0x3b9ac stores 0x3f into entry.instance
 	   (sw $2,0x14($sp), $2 = addiu $zero,0x3f), NOT 1. This matches the
 	   instance both gpe_bridge_port_config_get and _set already use, so all
 	   three bridge-port accessors now agree with each other and with 7.5.1.
@@ -2357,7 +2357,7 @@ gpe_bridge_port_valid(struct onu_control *ctrl,
 	return entry.data.bridge_port.valid;
 }
 
-/** The gpe_bridge_port_cfg_get function is used to read the
+/*@* The gpe_bridge_port_cfg_get function is used to read the
  *  bridge port table and the learning limitation table
 */
 enum onu_errorcode
@@ -2365,7 +2365,7 @@ gpe_bridge_port_cfg_get(struct onu_device *p_dev,
 			const struct gpe_bridge_port_index *in,
 			struct gpe_bridge_port *out)
 {
-	if (in->index >= ONU_GPE_BRIDGE_PORT_TABLE_SIZE) {	/* oracle @0x3b954: sltiu 0x58 else -5 (D-wave1) */
+	if (in->index >= ONU_GPE_BRIDGE_PORT_TABLE_SIZE) {	/*@ oracle @0x3b954: sltiu 0x58 else -5 (D-wave1) */
 		ONU_DEBUG_ASSERT751("gpe_bridge_port_cfg_get", 1961, "in->index >= ONU_GPE_BRIDGE_PORT_TABLE_SIZE");
 		return ONU751_VALUE_RANGE_ERR;
 	}
@@ -2378,7 +2378,7 @@ gpe_bridge_port_cfg_get(struct onu_device *p_dev,
     The FID table is not microcode supported.
    	See hardware coprocessor microcode documentation.
 */
-/** #FAITHFUL D-wave8i: gpe_fwd_tables_cleanup — ORACLE @0x3571c, 0x234 (564 B), ioctl nr 49
+/*@* #FAITHFUL D-wave8i: gpe_fwd_tables_cleanup — ORACLE @0x3571c, 0x234 (564 B), ioctl nr 49
     (FIO_GPE_FWD_TABLES_CLEANUP, _IO, no payload). Decoded TWICE and independently, by
     a4_specs/W147 and a4_specs/W149, which agree on every comparable claim.
 
@@ -2405,7 +2405,7 @@ gpe_bridge_port_cfg_get(struct onu_device *p_dev,
        running unlocked, which is faithful; it is recorded as a hazard rather than silently fixed.
     ⚠ This is the EIGHTEENTH gpe_fwd_lock acquire site, the one 999zzzy8/999zzzy9 could not take
        because this function was still a stub. With it, we match the oracle's 18. */
-/** #FAITHFUL-PORT(473 bridge port valid set) — 999zzzzzzzzz873, W561 §5 / W578 §30: oracle anon@0x33ef8 (144 B),
+/*@* #FAITHFUL-PORT(473 bridge port valid set) — 999zzzzzzzzz873, W561 §5 / W578 §30: oracle anon@0x33ef8 (144 B),
     gpe_fwd_tables_cleanup's two callers (@0x3580c with v = 0, @0x358ec with v = 1). It re-reads the row itself:
     memset, {0x41, 0x3f, i}, PE read @0x33f44 (rc -> returned, @0x33f4c), d0 bit31 := v (`ins` @0x33f60),
     intcmd(ctrl, &e, 0) = SET @0x33f68. */
@@ -2444,16 +2444,16 @@ enum onu_errorcode gpe_fwd_tables_cleanup(struct onu_device *p_dev)
 	for (i = 0; i < ONU_GPE_BRIDGE_PORT_TABLE_SIZE; i++) {
 		memset(&entry, 0, sizeof(entry));
 		entry.id = ONU_GPE_BRIDGE_PORT_TABLE_ID;
-		entry.instance = ONU_GPE_ALL_PE_MASK;	/* 0x3f, oracle @0x3b9ac */
+		entry.instance = ONU_GPE_ALL_PE_MASK;	/*@ 0x3f, oracle @0x3b9ac */
 		entry.index = i;
 		ret = TABLE_GET(ctrl, &entry);
 		if (ret) { err = ret; goto restore; }
 
 		if (entry.data.bridge_port.valid) {
 			bitmap[i >> 5] |= 1u << (i & 31);
-			/* @0x3580c: the setter RE-READS the row (999zzzzzzzzz873) */
+			/*@ @0x3580c: the setter RE-READS the row (999zzzzzzzzz873) */
 			ret = gpe_bridge_port_valid_set(p_dev, i, 0);
-			if (ret) { err = ret; goto restore; }	/* @0x35814-0x35820 */
+			if (ret) { err = ret; goto restore; }	/*@ @0x35814-0x35820 */
 		}
 	}
 
@@ -2497,7 +2497,7 @@ restore:
 	for (i = 0; i < ONU_GPE_BRIDGE_PORT_TABLE_SIZE; i++) {
 		if (!(bitmap[i >> 5] & (1u << (i & 31))))
 			continue;
-		/* @0x358ec, v = 1; its rc (a failed READ included — ours used to answer -1 there) is `late`
+		/*@ @0x358ec, v = 1; its rc (a failed READ included — ours used to answer -1 there) is `late`
 		   (`move $22,$2` @0x358f8), and a failure ABORTS the rest, as the oracle does */
 		ret = gpe_bridge_port_valid_set(p_dev, i, 1);
 		if (ret) { late = ret; break; }
@@ -2519,7 +2519,7 @@ enum onu_errorcode gpe_fid_add(	struct onu_device *p_dev,
 	ret = general_add(p_dev, &entry,
 			  ONU_GPE_FID_HASH_TABLE_ID,
 			  ONU_GPE_FID_ASSIGNMENT_TABLE_ID);
-	/* #FAITHFUL (W42 §8.1b, oracle gpe_fid_add @0x356b4-0x356bc): UNCONDITIONAL --
+	/*@ #FAITHFUL (W42 §8.1b, oracle gpe_fid_add @0x356b4-0x356bc): UNCONDITIONAL --
 	   those instructions sit between the `jal' at 0x356ac and the epilogue at
 	   0x356c0 and nothing branches over them, so the index is published on EVERY
 	   return path. ⚠ The `const' had to go for this: `entry.index' does not exist
@@ -2549,7 +2549,7 @@ enum onu_errorcode gpe_fid_delete(struct onu_device *p_dev,
 	return general_delete(p_dev, &entry,
 			      ONU_GPE_FID_HASH_TABLE_ID,
 			      ONU_GPE_FID_ASSIGNMENT_TABLE_ID,
-			      NULL);	/* #FAITHFUL D-wave8e: oracle checks only in long_fwd_delete */
+			      NULL);	/*@ #FAITHFUL D-wave8e: oracle checks only in long_fwd_delete */
 }
 
 /** The gpe_fid_get function is used to get an entry of the FID table.
@@ -2601,7 +2601,7 @@ enum onu_errorcode gpe_fid_get(struct onu_device *p_dev,
 		memcpy(&(out->data.message.data[0]),
 		       &(entry.data.message.data[0]),
 		       sizeof(entry.data.fwd_id));
-		/* #FAITHFUL (W42 §8.2, oracle gpe_fid_get @0x3bb2c/0x3bb30): the oracle
+		/*@ #FAITHFUL (W42 §8.2, oracle gpe_fid_get @0x3bb2c/0x3bb30): the oracle
 		   publishes the ROW INDEX beside the 8 data bytes. The memcpy half was
 		   already faithful (both sides move 8 bytes); only this was missing, and
 		   without it gpe_vlan_fid_get has nothing correct to report. */
@@ -2644,7 +2644,7 @@ enum onu_errorcode gpe_ext_vlan_set(struct onu_device *p_dev,
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	/* #FAITHFUL 999zzzo — the VLAN RULE table pointer must START a 4-word COP
+	/*@ #FAITHFUL 999zzzo — the VLAN RULE table pointer must START a 4-word COP
 	   block. Oracle gpe_ext_vlan_set @0x336a8-0x336dc:
 	       336a8  sltiu $6,$5,0x4        ; $5 = entry_width>>5; skip if >= 4
 	       336c8  divu  $zero,4,$5       ; entries per block
@@ -2670,7 +2670,7 @@ enum onu_errorcode gpe_ext_vlan_set(struct onu_device *p_dev,
 			return GPE_STATUS_COP_INDEX_ALIGNMENT;
 	}
 
-	/* #FAITHFUL-DEVIATION(ext vlan rule ptr bound) — DEVIATIONS §A (W677 item 2, W673 §1.2): the rule/treatment rows written below are
+	/*@ #FAITHFUL-DEVIATION(ext vlan rule ptr bound) — DEVIATIONS §A (W677 item 2, W673 §1.2): the rule/treatment rows written below are
 	   ptr .. ptr + max_vlans - 1 (+ one padding row at ptr + max_vlans when that is odd) of two 1024-row tables
 	   (ids 42/43). 7.5.1 (@0x33584) never bounds the 14-bit pointer against them; the COP layer's row bound (A70,
 	   <= 0x3FF) then fails a row write half way, after the extended-VLAN row and the rows below 1024 are written.
@@ -2713,7 +2713,7 @@ enum onu_errorcode gpe_ext_vlan_set(struct onu_device *p_dev,
 			entry.data.vlan_rule.end = 1;
 
 #ifdef ONU_COP_BUGFIX
-		/* #FAITHFUL-999zzzzhf: the WORKAROUND stays, its announce goes -- ours-only, 0
+		/*@ #FAITHFUL-999zzzzhf: the WORKAROUND stays, its announce goes -- ours-only, 0
 		   occurrences in the oracle. */
 		entry.index = param->extended_vlan_tbl.vlan_rule_table_pointer +
 			      vlan;
@@ -2741,7 +2741,7 @@ enum onu_errorcode gpe_ext_vlan_set(struct onu_device *p_dev,
 		}
 
 #ifdef ONU_COP_BUGFIX
-		/* #FAITHFUL-999zzzzhf: the WORKAROUND stays, its announce goes -- ours-only, 0
+		/*@ #FAITHFUL-999zzzzhf: the WORKAROUND stays, its announce goes -- ours-only, 0
 		   occurrences in the oracle. */
 		entry.index = param->extended_vlan_tbl.vlan_rule_table_pointer +
 			      vlan;
@@ -2833,7 +2833,7 @@ enum onu_errorcode gpe_ext_vlan_get(struct onu_device *p_dev,
 		entry.index = vlan_rule_table_pointer + vlan;
 
 #ifdef ONU_COP_BUGFIX
-		/* #FAITHFUL-999zzzzhf: the WORKAROUND stays, its announce goes -- ours-only, 0
+		/*@ #FAITHFUL-999zzzzhf: the WORKAROUND stays, its announce goes -- ours-only, 0
 		   occurrences in the oracle. */
 		ret = TABLE_READ(ctrl, &entry);
 #else
@@ -2859,7 +2859,7 @@ enum onu_errorcode gpe_ext_vlan_get(struct onu_device *p_dev,
 			entry.index = vlan_rule_table_pointer + vlan;
 
 #ifdef ONU_COP_BUGFIX
-			/* #FAITHFUL-999zzzzhj: the FOURTH site of this ours-only announce, missed by
+			/*@ #FAITHFUL-999zzzzhj: the FOURTH site of this ours-only announce, missed by
 			   999zzzzhf because it is indented THREE tabs where the other three use two,
 			   so an exact-text edit with count=3 matched only those. Workaround kept,
 			   announce removed, same as the others.
@@ -3063,7 +3063,7 @@ enum onu_errorcode gpe_ext_vlan_custom_get(struct onu_device *p_dev,
 /** Hardware Programming Details:
 	The short forwarding tables are microcode supported.
 */
-/* #FAITHFUL D-wave8g TIER A (W148 §7.1 A1): the LOCK-FREE inner worker. Its non-handler caller,
+/*@ #FAITHFUL D-wave8g TIER A (W148 §7.1 A1): the LOCK-FREE inner worker. Its non-handler caller,
    the 4.5.0 `gpe_short_fwd_mc_port_add_modify', is gone since 999zzzzy4 (the multicast create now
    goes through drv_onu_gpe.c sub36c24_full, which calls gpe_table_entry_do(IF_FWD_ADD) itself, as
    the oracle's anon@0x36c24 calls anon@0x2c820). The split is kept: the oracle's gpe_short_fwd_add
@@ -3082,7 +3082,7 @@ STATIC enum onu_errorcode gpe_short_fwd_add_nolock(struct onu_device *p_dev,
 	return gpe_table_entry_do(p_dev, &entry, IF_FWD_ADD);
 }
 
-/* #FAITHFUL D-wave8g: the ioctl HANDLER. ORACLE gpe_short_fwd_add @0x2cefc (92 B):
+/*@ #FAITHFUL D-wave8g: the ioctl HANDLER. ORACLE gpe_short_fwd_add @0x2cefc (92 B):
    acquire @0x2cf24, release @0x2cf38, with the return code captured in the release's
    DELAY SLOT @0x2cf3c. The acquire lives at exactly ONE level -- the handler -- and
    nothing reachable below it may acquire (W148 §7.4). */
@@ -3109,7 +3109,7 @@ enum onu_errorcode gpe_short_fwd_add(struct onu_device *p_dev,
 /** Hardware Programming Details:
 	The short forwarding tables are microcode supported.
 */
-/* #FAITHFUL D-wave8g: the ioctl HANDLER. ORACLE gpe_short_fwd_delete @0x35f60 (108 B):
+/*@ #FAITHFUL D-wave8g: the ioctl HANDLER. ORACLE gpe_short_fwd_delete @0x35f60 (108 B):
    acquire @0x35f90, release @0x35fa8.
    #FAITHFUL-PORT(999zzzzy6) (W417 S4, W421 §1 C1/C2): between them the oracle calls anon@0x35ea8 with the
    ioctl's own entry (`move $5,$18' in the delay slot @0x35fa0) -- drv_onu_gpe.c short_fwd_row_delete: the
@@ -3179,7 +3179,7 @@ enum onu_errorcode gpe_short_fwd_forward(struct onu_device *p_dev,
 	return gpe_table_entry_do(p_dev, &entry, IF_FWD_FORWARD);
 }
 
-/* #FAITHFUL-PORT(999zzzzy4) (W401 GPE-20 + W402 CLI-13; spec W416, implementation W420): the six short-forward
+/*@ #FAITHFUL-PORT(999zzzzy4) (W401 GPE-20 + W402 CLI-13; spec W416, implementation W420): the six short-forward
    MULTICAST PORT handlers (gpe_short_fwd_{mac,ipv4}_mc_port_{add,delete,modify}) and the 4.5.0 engine they ran on
    (is_mac_mc, gpe_short_fwd_mc_match, gpe_short_fwd_mc_port_add_modify, gpe_short_fwd_mc_port_delete) are GONE
    from this file. The handlers live in drv_onu_gpe.c §7b on the oracle-derived bodies they share with the
@@ -3252,7 +3252,7 @@ enum onu_errorcode gpe_aging_time_set_debug(struct onu_device *p_dev,
 
 		if (ctrl->gpe_aging_trigger.lsa == ONU_GPE_LLT_NIL) {
 			ctrl->gpe_aging_trigger.lsa = fsqm_segment_alloc();
-			/* #FAITHFUL-999zzzzhc: DOUBLE REPORTING, and the oracle reports it ONCE --
+			/*@ #FAITHFUL-999zzzzhc: DOUBLE REPORTING, and the oracle reports it ONCE --
 			   inside the allocator. 7.5.1's own message is "ooops, can't get enough
 			   segments" and it is emitted by fsqm_segment_alloc @0x53b6c itself, so a
 			   call-site print here is an ours-only second line for one failure. Same
@@ -3280,7 +3280,7 @@ enum onu_errorcode gpe_aging_time_set_debug(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT (task #132 residue): the 7.5.1 aging-time pair, SPLIT as the oracle splits it.
+/*@ #FAITHFUL-PORT (task #132 residue): the 7.5.1 aging-time pair, SPLIT as the oracle splits it.
    4.5.0 had ONE function; 7.5.1 has gpe_aging_time_set@0x3bdd0 (validate + store + GATED apply) and
    gpe_aging_time_modify@0x3bc8c (the COP write + trigger/timer work), and the split point IS the
    deferred-apply mechanism #132's callee diff found missing from gpe_low_level_modules_enable.
@@ -3300,9 +3300,9 @@ enum onu_errorcode gpe_aging_time_set_debug(struct onu_device *p_dev,
    gpe_aging_time_set (read) -- and the oracle's onu_is_initialized is `lbu $2,-0x16c8($2)` off
    onu_control, byte-for-byte our `onu_control[0].init`. So this uses ctrl->init and does NOT invent
    a second name for one piece of state (#124's lesson). */
-uint32_t gpe_aging_time_stored;		/* oracle onu_control+0x12FF8 */
+uint32_t gpe_aging_time_stored;		/*@ oracle onu_control+0x12FF8 */
 
-/** Apply an aging time to the hardware. #FAITHFUL-PORT: oracle gpe_aging_time_modify@0x3bc8c, 324 B.
+/*@* Apply an aging time to the hardware. #FAITHFUL-PORT: oracle gpe_aging_time_modify@0x3bc8c, 324 B.
 
     ⚠ THE ARITHMETIC LOOKS DIFFERENT FROM THE ORACLE'S AND IS IDENTICAL -- do not "fix" it. The
     oracle emits `(aging*125) >> 4` (sll 7 / sll 2 / subu / addu / ext 4,25 at 0x3bd04-0x3bd18); our
@@ -3343,7 +3343,7 @@ static enum onu_errorcode gpe_aging_time_modify(struct onu_device *p_dev,
 	 * prescale_factor = aging_time * 298 >> 8
 	 */
 
-	/* The range check lives in gpe_aging_time_set now, exactly as the oracle splits it: only the
+	/*@ The range check lives in gpe_aging_time_set now, exactly as the oracle splits it: only the
 	   SETTER validates (@0x3bdf8 `sltu $2,$6,0xdb61`), and _modify is also reached from gpellme,
 	   where the value was already validated on its way into the store.
 	   #FAITHFUL-999zzzzt2: the "age time: %u" MSG belongs to the SETTER (oracle @0x3be34-0x3be40); the
@@ -3370,7 +3370,7 @@ static enum onu_errorcode gpe_aging_time_modify(struct onu_device *p_dev,
 	if (ctrl->gpe_aging_trigger.ttrig) {
 		if (ctrl->gpe_aging_trigger.lsa == ONU_GPE_LLT_NIL) {
 			ctrl->gpe_aging_trigger.lsa = fsqm_segment_alloc();
-			/* #FAITHFUL-999zzzzhc: DOUBLE REPORTING, and the oracle reports it ONCE --
+			/*@ #FAITHFUL-999zzzzhc: DOUBLE REPORTING, and the oracle reports it ONCE --
 			   inside the allocator. 7.5.1's own message is "ooops, can't get enough
 			   segments" and it is emitted by fsqm_segment_alloc @0x53b6c itself, so a
 			   call-site print here is an ours-only second line for one failure. Same
@@ -3401,7 +3401,7 @@ static enum onu_errorcode gpe_aging_time_modify(struct onu_device *p_dev,
 
 	return ONU_STATUS_OK;
 }
-/** Configure the SCE aging time. #FAITHFUL-PORT: oracle gpe_aging_time_set@0x3bdd0, 224 B.
+/*@* Configure the SCE aging time. #FAITHFUL-PORT: oracle gpe_aging_time_set@0x3bdd0, 224 B.
 
     The oracle does FOUR things and only the last touches hardware:
       1. RANGE  `aging_time < 0xDB61` (56161) else **literal -5** (@0x3bdf8 / @0x3be30). Our
@@ -3426,29 +3426,29 @@ enum onu_errorcode gpe_aging_time_set(struct onu_device *p_dev,
 
 	/* check max range: 15,6 [h] * 3600 */
 	if (in->aging_time > ONU_GPE_COP_AGE_MAX) {
-		/* #FAITHFUL-999zzzzt2 (W325 wave 2): ORACLE @0x3be04-0x3be28 prints the violated condition at
+		/*@ #FAITHFUL-999zzzzt2 (W325 wave 2): ORACLE @0x3be04-0x3be28 prints the violated condition at
 		   level 2 (onu_debug_print(2, "%s [%d] : %s", "gpe_aging_time_set", 4318, $LC228))
 		   before the -5 in the j's delay slot @0x3be30. Ours was silent. */
 		ONU_DEBUG_ASSERT751("gpe_aging_time_set", 4318, "in->aging_time > ONU_GPE_COP_AGE_MAX");
-		return ONU751_VALUE_RANGE_ERR;		/* oracle @0x3be30: literal -5 */
+		return ONU751_VALUE_RANGE_ERR;		/*@ oracle @0x3be30: literal -5 */
 	}
 
-	/* #FAITHFUL-999zzzzt2: `move $4,$zero' + onu_debug_print($LC229 "age time: %u", in->aging_time)
+	/*@ #FAITHFUL-999zzzzt2: `move $4,$zero' + onu_debug_print($LC229 "age time: %u", in->aging_time)
 	   @0x3be34-0x3be40 -- level 0, UNCONDITIONAL, before the dedupe compare @0x3be58; the
 	   oracle's gpe_aging_time_modify has no such line (its only literal is $LC349). We had
 	   moved it into _modify, i.e. printed only when the value reached the COP. */
 	ONU_DEBUG_MSG("age time: %u", in->aging_time);
 
-	if (gpe_aging_time_stored == in->aging_time)	/* oracle @0x3be58 */
+	if (gpe_aging_time_stored == in->aging_time)	/*@ oracle @0x3be58 */
 		return ONU_STATUS_OK;			/* unchanged -> total no-op */
 
 	/* Recorded even when it cannot be applied: the oracle's store is in the gate's delay slot. */
-	gpe_aging_time_stored = in->aging_time;		/* oracle @0x3be70 */
+	gpe_aging_time_stored = in->aging_time;		/*@ oracle @0x3be70 */
 
-	if (!ctrl->init)				/* oracle @0x3be68 lbu ctrl+0xE938 */
+	if (!ctrl->init)				/*@ oracle @0x3be68 lbu ctrl+0xE938 */
 		return ONU_STATUS_OK;			/* deferred; gpellme will drain it */
 
-	return gpe_aging_time_modify(p_dev, in->aging_time);	/* oracle @0x3be90 tail call */
+	return gpe_aging_time_modify(p_dev, in->aging_time);	/*@ oracle @0x3be90 tail call */
 }
 
 /** Non-static shim so gpe_low_level_modules_enable can drain the deferred value without
@@ -3507,7 +3507,7 @@ enum onu_errorcode gpe_age_get(	struct onu_device *p_dev,
 	/* aging is supported for MAC unicast short forwarding only */
 	if (in->id != ONU_GPE_SHORT_FWD_TABLE_MAC_ID) {
 		ONU_DEBUG_ASSERT751("gpe_age_get", 4380, "in->id != ONU_GPE_SHORT_FWD_TABLE_MAC_ID");
-		return ONU751_VALUE_RANGE_ERR;	/* oracle @0x2cdac returns -5, not -1 (D-wave1) */
+		return ONU751_VALUE_RANGE_ERR;	/*@ oracle @0x2cdac returns -5, not -1 (D-wave1) */
 	}
 
 	cop_id = GPE_TABLE_COP(in->id);
@@ -3568,14 +3568,14 @@ enum onu_errorcode gpe_age(struct onu_device *p_dev,
 	enum cop_errorcode cop_ret;
 	uint32_t cop_id, table_id, orig_id, orig_instance;
 
-	/* aging is supported for MAC unicast short forwarding only.
+	/*@ aging is supported for MAC unicast short forwarding only.
 	   #FAITHFUL-999zzzzt0 (W325 §6): ORACLE gpe_age @0x30918 -- `addiu $2,$zero,0xa; beq $17,$2' @0x30930/
 	   0x30938, then onu_debug_print(2, "%s [%d] : %s", "gpe_age", 4441, $LC14) @0x30960 and
 	   `addiu $2,$zero,-0x5' in the j's delay slot @0x3096c. We returned -1 (ONU_STATUS_ERR)
 	   silently; FIO_GPE_AGE (nr 30) hands this code straight to userland. */
 	if (in->id != ONU_GPE_SHORT_FWD_TABLE_MAC_ID) {
 		ONU_DEBUG_ASSERT751("gpe_age", 4441, "in->id != ONU_GPE_SHORT_FWD_TABLE_MAC_ID");
-		return ONU751_VALUE_RANGE_ERR;		/* literal -5 @0x3096c */
+		return ONU751_VALUE_RANGE_ERR;		/*@ literal -5 @0x3096c */
 	}
 
 	cop_id = GPE_TABLE_COP(in->id);
@@ -3618,7 +3618,7 @@ enum onu_errorcode gpe_cop_debug_set(struct onu_device *p_dev,
 #endif
 }
 
-/** The gpe_cop_debug_server function is used to read executed microcode
+/*@* The gpe_cop_debug_server function is used to read executed microcode
 	steps in single step mode during debugging.
 	This function is used for debugging only.
 */
@@ -3633,7 +3633,7 @@ enum onu_errorcode gpe_cop_debug_server(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzu1 (W327, TASKS #403): gpe_long_fwd_add / _delete / _forward now live in drv_onu_gpe.c next to the
+/*@ #FAITHFUL-999zzzzu1 (W327, TASKS #403): gpe_long_fwd_add / _delete / _forward now live in drv_onu_gpe.c next to the
    MC-engine helpers they use (ipv6_reduction_lookup, commit_long_fwd_row, sub36c24_full, sub359e4_*).
    7.5.1 has no long-forwarding table: those three verbs resolve the IPv6 group in the IPv6-reduction
    pair (hash 26 -> table 27) and program the short-forwarding pair (hash 9 -> table 10). The W123
@@ -3715,7 +3715,7 @@ static enum onu_errorcode gpe_sce_pcp_decoding_init(struct onu_control *ctrl)
 
 	memset(&entry, 0, sizeof(entry));
 
-	entry.instance = ONU_GPE_ALL_PE_MASK;  /* #FAITHFUL-999zzzzhl see drv_onu_gpe.c */
+	entry.instance = ONU_GPE_ALL_PE_MASK;  /*@ #FAITHFUL-999zzzzhl see drv_onu_gpe.c */
 	entry.id = ONU_GPE_PCP_DECODING_TABLE_ID;
 
 	for (i = 0; i < ONU_GPE_PCP_DECODING_TABLE_SIZE; i++) {
@@ -3741,7 +3741,7 @@ static enum onu_errorcode gpe_sce_pcp_encoding_init(struct onu_control *ctrl)
 
 	memset(&entry, 0, sizeof(entry));
 
-	entry.instance = ONU_GPE_ALL_PE_MASK;  /* #FAITHFUL-999zzzzhl see drv_onu_gpe.c */
+	entry.instance = ONU_GPE_ALL_PE_MASK;  /*@ #FAITHFUL-999zzzzhl see drv_onu_gpe.c */
 	entry.id = ONU_GPE_PCP_ENCODING_TABLE_ID;
 
 	for (i = 0; i < ONU_GPE_PCP_ENCODING_TABLE_SIZE; i++) {
@@ -3757,13 +3757,13 @@ static enum onu_errorcode gpe_sce_pcp_encoding_init(struct onu_control *ctrl)
 }
 
 
-/* #FAITHFUL-999zzzzo1 (#365): the ORACLE's ctrl+0x12FAC word, promoted from "write-only,
+/*@ #FAITHFUL-999zzzzo1 (#365): the ORACLE's ctrl+0x12FAC word, promoted from "write-only,
    intentionally omitted" to real state — see the two REWRITTEN comments below. */
-uint32_t gpe_vinax_tag_word;		/* oracle ctrl+0x12FAC */
+uint32_t gpe_vinax_tag_word;		/*@ oracle ctrl+0x12FAC */
 
 enum onu_errorcode gpe_sce_pe_init(struct onu_device *p_dev)
 {
-	/* #FAITHFUL-PORT (task #71): oracle gpe_sce_pe_init@0x3c718 takes the raw onu_device
+	/*@ #FAITHFUL-PORT (task #71): oracle gpe_sce_pe_init@0x3c718 takes the raw onu_device
 	   and derives ctrl_sub = *(dev+0x2d94); our onu_device->ctrl is that same control. */
 	struct onu_control *ctrl = p_dev->ctrl;
 	uint32_t table_id, i;
@@ -3778,7 +3778,7 @@ enum onu_errorcode gpe_sce_pe_init(struct onu_device *p_dev)
 
 	/* special initalization for constants table */
 
-	/* #FAITHFUL-PORT(init order) W440 §7 — THE CONSTANTS WRITES IN THE ORACLE'S ORDER.
+	/*@ #FAITHFUL-PORT(init order) W440 §7 — THE CONSTANTS WRITES IN THE ORACLE'S ORDER.
 	 * gpe_sce_pe_init @0x3c76c-0x3ca60 issues them as straight-line intcmd SETs on ONE entry
 	 * (id 0x40 @0x3c770, instance 0x3f @0x3c778, stored once), index then data[0] per write:
 	 *   2, 3, 4 = 0                         @0x3c788 / 0x3c7ac / 0x3c7d0
@@ -3819,7 +3819,7 @@ enum onu_errorcode gpe_sce_pe_init(struct onu_device *p_dev)
 				val = (ONU_ETHERTYPE_SVLAN << 16) | ONU_ETHERTYPE_CVLAN;
 				break;
 			case 18:
-				/* 🔴 #FAITHFUL-999zzzzo1 (#365): the shadow is NOT write-only —
+				/*@ 🔴 #FAITHFUL-999zzzzo1 (#365): the shadow is NOT write-only —
 				 * net_pdu_write reads it at 0x67d8c (lw $9,0x2fac($3)) and uses it AS
 				 * THE 802.1Q TAG for lct0-3 whenever the LCT VLAN is disabled and
 				 * ctrl+0x12FA8+uni is set. Oracle store 0x3c968-0x3c978, just before
@@ -3845,7 +3845,7 @@ enum onu_errorcode gpe_sce_pe_init(struct onu_device *p_dev)
 		}
 	}
 
-	/* #FAITHFUL-PORT (task #71, D10/D12 — oracle @0x3ca68-0x3cae0): create 4 default VLAN
+	/*@ #FAITHFUL-PORT (task #71, D10/D12 — oracle @0x3ca68-0x3cae0): create 4 default VLAN
 	 * segments (8 rows each) + map them, then a 32-pair meter block, and cache the meter
 	 * block base id in CONSTANTS[22]. Fixes the dropped vlan-segment / meter-block init that
 	 * had orphaned gpe_vlan_segment_map_set + gpe_meter_block_create. */
@@ -3879,7 +3879,7 @@ enum onu_errorcode gpe_sce_pe_init(struct onu_device *p_dev)
 	if (ret != 0)
 		return ret;
 
-	/* #FAITHFUL-PORT (task #71, oracle @0x3cb08): default-FID add. The oracle wraps
+	/*@ #FAITHFUL-PORT (task #71, oracle @0x3cb08): default-FID add. The oracle wraps
 	 * gpe_fid_add on a zeroed 0x54-byte entry, then (on ret==0) checks entry+0x8 and caches
 	 * -1 at ctrl_sub+0x13404. Our gpe_fid_add copies only data.message and returns the
 	 * errorcode (it does not expose the +0x8 result); at init the FID tables are fresh so the
@@ -3890,7 +3890,7 @@ enum onu_errorcode gpe_sce_pe_init(struct onu_device *p_dev)
 
 		memset(&fid_entry, 0, sizeof(fid_entry));
 		ret = gpe_fid_add(p_dev, &fid_entry);
-		/* #FAITHFUL-PORT(init order) W440 §7 — the oracle's default-FID helper anon@0x356d0
+		/*@ #FAITHFUL-PORT(init order) W440 §7 — the oracle's default-FID helper anon@0x356d0
 		   (memset 0x54, gpe_fid_add, then `movz $2,$zero,$3' @0x35708 with $2 = -0xc1b and
 		   $3 = entry.index @0x35700) returns -3099 when the add succeeded at an index other than
 		   0, and gpe_sce_pe_init prints $LC278 "Default FID add failed, ret=%d" at level 2
@@ -3916,7 +3916,7 @@ enum onu_errorcode gpe_sce_constants_get(struct onu_device *p_dev,
 	uint32_t pe[51];
 	uint32_t i;
 
-	/* oracle @0x3bf5c-0x3bf88: flat read of PE idx 0..50 (loop limit
+	/*@ oracle @0x3bf5c-0x3bf88: flat read of PE idx 0..50 (loop limit
 	   0x33 = 51; pe_tbl_cfg entry0 w2_size=51 confirms table size). */
 	for (i = 0; i < ARRAY_SIZE(pe); i++) {
 		ret = gpe_sce_constant_get(ctrl, i, &pe[i]);
@@ -3924,46 +3924,46 @@ enum onu_errorcode gpe_sce_constants_get(struct onu_device *p_dev,
 			return ret;
 	}
 
-	/* oracle @0x3bf94-0x3bf98: memset(out, 0, 0xb0) before unpacking. */
+	/*@ oracle @0x3bf94-0x3bf98: memset(out, 0, 0xb0) before unpacking. */
 	memset(param, 0, sizeof(*param));
 
-	/* PE idx 0: packet_processing_enable, full word. oracle @0x3c0bc/0x3c0d0/0x3c0d8 */
+	/*@ PE idx 0: packet_processing_enable, full word. oracle @0x3c0bc/0x3c0d0/0x3c0d8 */
 	param->packet_processing_enable = pe[0];
 
-	/* PE idx 1: eapol_transparent_enable = PE1 & 1. oracle @0x3bf9c-0x3bfb0 */
+	/*@ PE idx 1: eapol_transparent_enable = PE1 & 1. oracle @0x3bf9c-0x3bfb0 */
 	param->eapol_transparent_enable = pe[1] & 0x1u;
 
-	/* PE idx 2: default_outer_vid = PE2[15:0], default_inner_vid = PE2[31:16].
+	/*@ PE idx 2: default_outer_vid = PE2[15:0], default_inner_vid = PE2[31:16].
 	   oracle @0x3c094-0x3c0b8 (BE byte-scatter in the .ko; the logical
 	   shift/mask form here is host-endian-safe and produces identical
 	   values on a little-endian 6.12 target). */
 	param->default_outer_vid = (uint16_t)(pe[2] & 0xFFFFu);
 	param->default_inner_vid = (uint16_t)((pe[2] >> 16) & 0xFFFFu);
 
-	/* PE idx 3: default_dscp, full word. oracle @0x3c08c/0x3c0c4 */
+	/*@ PE idx 3: default_dscp, full word. oracle @0x3c08c/0x3c0c4 */
 	param->default_dscp = pe[3];
 
-	/* PE idx 4: vlan_unaware_l3_mc, full word. oracle @0x3c0a4/0x3c0cc */
+	/*@ PE idx 4: vlan_unaware_l3_mc, full word. oracle @0x3c0a4/0x3c0cc */
 	param->vlan_unaware_l3_mc = pe[4];
 
-	/* PE idx 5: fwd_table_size, full word. oracle @0x3c06c/0x3c09c */
+	/*@ PE idx 5: fwd_table_size, full word. oracle @0x3c06c/0x3c09c */
 	param->fwd_table_size = pe[5];
 
-	/* PE idx 6: tpid_c = PE6[15:0], tpid_d = PE6[31:16]. oracle @0x3c01c-0x3c080 */
+	/*@ PE idx 6: tpid_c = PE6[15:0], tpid_d = PE6[31:16]. oracle @0x3c01c-0x3c080 */
 	param->tpid_c = (uint16_t)(pe[6] & 0xFFFFu);
 	param->tpid_d = (uint16_t)((pe[6] >> 16) & 0xFFFFu);
 
-	/* PE idx 7: tpid_a = PE7[15:0], tpid_b = PE7[31:16]. oracle @0x3c018-0x3c05c */
+	/*@ PE idx 7: tpid_a = PE7[15:0], tpid_b = PE7[31:16]. oracle @0x3c018-0x3c05c */
 	param->tpid_a = (uint16_t)(pe[7] & 0xFFFFu);
 	param->tpid_b = (uint16_t)((pe[7] >> 16) & 0xFFFFu);
 
-	/* PE idx 8: global_timer, full word. oracle @0x3c064/0x3c088 */
+	/*@ PE idx 8: global_timer, full word. oracle @0x3c064/0x3c088 */
 	param->global_timer = pe[8];
 
-	/* PE idx 9: added_latency, full word. oracle @0x3c024/0x3c04c */
+	/*@ PE idx 9: added_latency, full word. oracle @0x3c024/0x3c04c */
 	param->added_latency = pe[9];
 
-	/* PE idx 10: pcp_max_prio=[2:0], pcp_max_prio_enable=[3],
+	/*@ PE idx 10: pcp_max_prio=[2:0], pcp_max_prio_enable=[3],
 	   trunking_enable=[4], triple_trunking=[5], tcp_pingpong=[6].
 	   oracle @0x3bfa4-0x3c008. GET always does a single-bit `ext`
 	   regardless of how SET wrote the bit (see CLASS A/B note below on
@@ -3974,15 +3974,15 @@ enum onu_errorcode gpe_sce_constants_get(struct onu_device *p_dev,
 	param->triple_trunking     = (pe[10] >> 5) & 0x1u;
 	param->tcp_pingpong        = (pe[10] >> 6) & 0x1u;
 
-	/* PE idx 11: unused2, full word. oracle @0x3c00c/0x3c02c. Literal
+	/*@ PE idx 11: unused2, full word. oracle @0x3c00c/0x3c02c. Literal
 	   oracle CLI-string name — see struct comment. */
 	param->unused2 = pe[11];
 
-	/* PE idx 12: tci_disable=[0], dual_if_enable=[1]. oracle @0x3bfa0-0x3bfc8 */
+	/*@ PE idx 12: tci_disable=[0], dual_if_enable=[1]. oracle @0x3bfa0-0x3bfc8 */
 	param->tci_disable    = pe[12] & 0x1u;
 	param->dual_if_enable = (pe[12] >> 1) & 0x1u;
 
-	/* PE idx 13: ani_exception_meter_id=[8:0], ani_exception_enable=[9].
+	/*@ PE idx 13: ani_exception_meter_id=[8:0], ani_exception_enable=[9].
 	   oracle @0x3c0d4-0x3c0f4. NOTE: this fixes a pre-existing bug in the
 	   OLD (4.5.0-vintage) implementation being replaced, whose GET shifted
 	   meter_id right by 1 (`>> 1 & 0xFF`) while its own SET did not shift
@@ -3991,48 +3991,48 @@ enum onu_errorcode gpe_sce_constants_get(struct onu_device *p_dev,
 	param->ani_exception_meter_id = pe[13] & 0x1FFu;
 	param->ani_exception_enable   = (pe[13] >> 9) & 0x1u;
 
-	/* PE idx 15: vlan_trunking = PE15 & 1. oracle @0x3bff8-0x3c020 */
+	/*@ PE idx 15: vlan_trunking = PE15 & 1. oracle @0x3bff8-0x3c020 */
 	param->vlan_trunking = pe[15] & 0x1u;
 
-	/* PE idx 17: meter_l2_only_enable = PE17 & 1. oracle @0x3c104-0x3c12c */
+	/*@ PE idx 17: meter_l2_only_enable = PE17 & 1. oracle @0x3c104-0x3c12c */
 	param->meter_l2_only_enable = pe[17] & 0x1u;
 
-	/* PE idx 18: vinax_tag, full word, unmasked. oracle @0x3c124/0x3c134.
+	/*@ PE idx 18: vinax_tag, full word, unmasked. oracle @0x3c124/0x3c134.
 	   GET reads only the table copy, never the ctrl+0x12fac shadow (there
 	   is no load from that address anywhere in gpe_sce_constants_get) —
 	   confirms the shadow is write-only and safe to omit on our side. */
 	param->vinax_tag = pe[18];
 
-	/* PE idx 19: l4_disable=[0], l3_disable=[1], common_ip_handling_en=[2],
+	/*@ PE idx 19: l4_disable=[0], l3_disable=[1], common_ip_handling_en=[2],
 	   lrn_full_fwd=[3]. oracle @0x3c128-0x3c168 */
 	param->l4_disable            = pe[19] & 0x1u;
 	param->l3_disable            = (pe[19] >> 1) & 0x1u;
 	param->common_ip_handling_en = (pe[19] >> 2) & 0x1u;
 	param->lrn_full_fwd          = (pe[19] >> 3) & 0x1u;
 
-	/* PE idx 20: default_outer_pbit=[2:0], default_outer_pbit_enable=[3],
+	/*@ PE idx 20: default_outer_pbit=[2:0], default_outer_pbit_enable=[3],
 	   ani_pcp_en=[4]. oracle @0x3c158-0x3c190 */
 	param->default_outer_pbit        = pe[20] & 0x7u;
 	param->default_outer_pbit_enable = (pe[20] >> 3) & 0x1u;
 	param->ani_pcp_en                = (pe[20] >> 4) & 0x1u;
 
-	/* PE idx 21: uxc_meter_id=[8:0], uxc_meter_enable=[15]. oracle @0x3c180-0x3c1a8 */
+	/*@ PE idx 21: uxc_meter_id=[8:0], uxc_meter_enable=[15]. oracle @0x3c180-0x3c1a8 */
 	param->uxc_meter_id     = pe[21] & 0x1FFu;
 	param->uxc_meter_enable = (pe[21] >> 15) & 0x1u;
 
-	/* PE idx 22: vlan_meter_offset = PE22 & 0x1ff. oracle @0x3c1ac/0x3c1bc */
+	/*@ PE idx 22: vlan_meter_offset = PE22 & 0x1ff. oracle @0x3c1ac/0x3c1bc */
 	param->vlan_meter_offset = pe[22] & 0x1FFu;
 
-	/* PE idx 23: transparent_mask, full word. oracle @0x3c0f8/0x3c110 */
+	/*@ PE idx 23: transparent_mask, full word. oracle @0x3c0f8/0x3c110 */
 	param->transparent_mask = pe[23];
 
-	/* PE idx 24: extraction_mask, full word. oracle @0x3c108/0x3c11c */
+	/*@ PE idx 24: extraction_mask, full word. oracle @0x3c108/0x3c11c */
 	param->extraction_mask = pe[24];
 
-	/* PE idx 33: drop_mask, full word. oracle @0x3c0dc/0x3c100 */
+	/*@ PE idx 33: drop_mask, full word. oracle @0x3c0dc/0x3c100 */
 	param->drop_mask = pe[33];
 
-	/* PE idx 39..46: traffic_class_map[0..7] = PEn & 7. oracle @0x3c1b0-0x3c238 */
+	/*@ PE idx 39..46: traffic_class_map[0..7] = PEn & 7. oracle @0x3c1b0-0x3c238 */
 	param->traffic_class_map[0] = pe[39] & 0x7u;
 	param->traffic_class_map[1] = pe[40] & 0x7u;
 	param->traffic_class_map[2] = pe[41] & 0x7u;
@@ -4056,7 +4056,7 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	uint32_t pe[51];
 	uint32_t i;
 
-	/* oracle @0x3c280-0x3c2d0: range check happens BEFORE any PE access
+	/*@ oracle @0x3c280-0x3c2d0: range check happens BEFORE any PE access
 	   (no reads, no writes, no ctrl deref on the fail path but for the
 	   ctrl load itself which precedes the branch harmlessly). The
 	   oracle's own onu_debug_print string is the literal
@@ -4068,10 +4068,10 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	   delay slot of the `j` to the shared epilogue). */
 	if (param->ani_exception_meter_id >= ONU_GPE_MAX_SHAPER) {
 		ONU_DEBUG_ASSERT751("gpe_sce_constants_set", 5845, "param->ani_exception_meter_id >= ONU_GPE_MAX_SHAPER");
-		return ONU751_VALUE_RANGE_ERR;		/* oracle @0x3c2d0: literal -5 */
+		return ONU751_VALUE_RANGE_ERR;		/*@ oracle @0x3c2d0: literal -5 */
 	}
 
-	/* oracle @0x3c2d4-0x3c2f0: RMW pre-read of PE idx 0..50 — identical
+	/*@ oracle @0x3c2d4-0x3c2f0: RMW pre-read of PE idx 0..50 — identical
 	   51-entry loop to GET, just a different stack base in the oracle
 	   (irrelevant here since we use one pe[] array for both). */
 	for (i = 0; i < ARRAY_SIZE(pe); i++) {
@@ -4080,42 +4080,42 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 			return ret;
 	}
 
-	/* PE idx 0: packet_processing_enable — the oracle's SET path NEVER
+	/*@ PE idx 0: packet_processing_enable — the oracle's SET path NEVER
 	   programs PE0 (write loop @0x3c678/0x3c69c starts at idx 1, confirmed
 	   by scanning for any gpe_sce_constant_set call with a1==0 — none
 	   exist). pe[0] was read above (as part of the uniform RMW read) and
 	   is intentionally left untouched here; no assignment is not a bug. */
 
-	/* PE idx 1: eapol_transparent_enable → bit0, REPLACE (whole word, no
+	/*@ PE idx 1: eapol_transparent_enable → bit0, REPLACE (whole word, no
 	   OR with the pre-read old value). oracle @0x3c3cc/0x3c3e4 -> sw@0x3c3e4 */
 	pe[1] = param->eapol_transparent_enable & 0x1u;
 
-	/* PE idx 2: default_outer_vid | (default_inner_vid<<16), REPLACE.
+	/*@ PE idx 2: default_outer_vid | (default_inner_vid<<16), REPLACE.
 	   oracle @0x3c450-0x3c4c4 -> sw@0x3c4c4 */
 	pe[2] = ((uint32_t)param->default_inner_vid << 16) | param->default_outer_vid;
 
-	/* PE idx 3: default_dscp, REPLACE, full word. oracle @0x3c468/0x3c4c8 */
+	/*@ PE idx 3: default_dscp, REPLACE, full word. oracle @0x3c468/0x3c4c8 */
 	pe[3] = param->default_dscp;
 
-	/* PE idx 4: vlan_unaware_l3_mc, REPLACE, full word. oracle @0x3c494/0x3c4e0 */
+	/*@ PE idx 4: vlan_unaware_l3_mc, REPLACE, full word. oracle @0x3c494/0x3c4e0 */
 	pe[4] = param->vlan_unaware_l3_mc;
 
-	/* PE idx 5: fwd_table_size, REPLACE, full word. oracle @0x3c3ec/0x3c46c */
+	/*@ PE idx 5: fwd_table_size, REPLACE, full word. oracle @0x3c3ec/0x3c46c */
 	pe[5] = param->fwd_table_size;
 
-	/* PE idx 6: tpid_c | (tpid_d<<16), REPLACE. oracle @0x3c3bc-0x3c454 */
+	/*@ PE idx 6: tpid_c | (tpid_d<<16), REPLACE. oracle @0x3c3bc-0x3c454 */
 	pe[6] = ((uint32_t)param->tpid_d << 16) | param->tpid_c;
 
-	/* PE idx 7: tpid_a | (tpid_b<<16), REPLACE. oracle @0x3c3ac-0x3c434 */
+	/*@ PE idx 7: tpid_a | (tpid_b<<16), REPLACE. oracle @0x3c3ac-0x3c434 */
 	pe[7] = ((uint32_t)param->tpid_b << 16) | param->tpid_a;
 
-	/* PE idx 8: global_timer, REPLACE, full word. oracle @0x3c3d8/0x3c44c */
+	/*@ PE idx 8: global_timer, REPLACE, full word. oracle @0x3c3d8/0x3c44c */
 	pe[8] = param->global_timer;
 
-	/* PE idx 9: added_latency, REPLACE, full word. oracle @0x3c400/0x3c48c */
+	/*@ PE idx 9: added_latency, REPLACE, full word. oracle @0x3c400/0x3c48c */
 	pe[9] = param->added_latency;
 
-	/* PE idx 10: RMW — preserve bits[31:7], replace bits[6:0].
+	/*@ PE idx 10: RMW — preserve bits[31:7], replace bits[6:0].
 	 *
 	 * *** CLASS A vs CLASS B note (my own finding, beyond what the map's
 	 * prose states — verified by hand-tracing every operand): the oracle
@@ -4144,30 +4144,30 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	       | ((param->triple_trunking  & 0x1u) << 5)    /* CLASS B */
 	       | ((param->tcp_pingpong     & 0x1u) << 6);   /* CLASS B */
 
-	/* PE idx 11: unused2, REPLACE, full word. oracle @0x3c3c4/0x3c448 */
+	/*@ PE idx 11: unused2, REPLACE, full word. oracle @0x3c3c4/0x3c448 */
 	pe[11] = param->unused2;
 
-	/* PE idx 12: REPLACE (not RMW, whole word) = tci_disable[0] |
+	/*@ PE idx 12: REPLACE (not RMW, whole word) = tci_disable[0] |
 	   dual_if_enable[1]. Both CLASS B (bit0-only: `andi 1` / shift+mask).
 	   oracle @0x3c328-0x3c3a4 -> sw@0x3c3a4 */
 	pe[12] = (param->tci_disable & 0x1u) | ((param->dual_if_enable & 0x1u) << 1);
 
-	/* PE idx 13: REPLACE (not RMW) = ani_exception_meter_id[8:0] |
+	/*@ PE idx 13: REPLACE (not RMW) = ani_exception_meter_id[8:0] |
 	   (ani_exception_enable CLASS A)<<9. oracle @0x3c458-0x3c520 -> sw@0x3c520.
 	   Range check on ani_exception_meter_id already done above (fail-fast,
 	   before any PE access), matching the oracle's control flow exactly. */
 	pe[13] = (param->ani_exception_meter_id & 0x1FFu)
 	       | ((param->ani_exception_enable != 0) << 9);   /* CLASS A */
 
-	/* PE idx 15: RMW — preserve bits[31:1], replace bit0 = vlan_trunking
+	/*@ PE idx 15: RMW — preserve bits[31:1], replace bit0 = vlan_trunking
 	   & 1 (CLASS B). oracle @0x3c3f0-0x3c444 -> sw@0x3c444 */
 	pe[15] = (pe[15] & ~0x1u) | (param->vlan_trunking & 0x1u);
 
-	/* PE idx 17: REPLACE = meter_l2_only_enable & 1 (CLASS B).
+	/*@ PE idx 17: REPLACE = meter_l2_only_enable & 1 (CLASS B).
 	   oracle @0x3c484/0x3c4e8 */
 	pe[17] = param->meter_l2_only_enable & 0x1u;
 
-	/* PE idx 18: REPLACE = vinax_tag, full word, unmasked.
+	/*@ PE idx 18: REPLACE = vinax_tag, full word, unmasked.
 	 *
 	 * SHADOW DECISION (ctrl_sub+0x12fac): the oracle additionally writes
 	 * *(ctrl_sub + 0x12fac) = vinax_tag @0x3c4fc (ctrl_sub = the same
@@ -4195,7 +4195,7 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	gpe_vinax_tag_word = param->vinax_tag;
 	pe[18] = param->vinax_tag;
 
-	/* PE idx 19: REPLACE = l4_disable[0] | l3_disable[1]<<1 |
+	/*@ PE idx 19: REPLACE = l4_disable[0] | l3_disable[1]<<1 |
 	   common_ip_handling_en[2]<<2 | lrn_full_fwd[3]<<3. ALL FOUR are
 	   CLASS A (true nonzero tests: `sltu $x,$zero,$field` for l4_disable
 	   @0x3c568, `movz` for the other three @0x3c564/0x3c57c/0x3c590).
@@ -4205,7 +4205,7 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	       | ((param->common_ip_handling_en != 0) << 2)
 	       | ((param->lrn_full_fwd           != 0) << 3);
 
-	/* PE idx 20: RMW — preserve bits[31:5], replace bits[4:0].
+	/*@ PE idx 20: RMW — preserve bits[31:5], replace bits[4:0].
 	   bit3 (default_outer_pbit_enable) is CLASS A (movz @0x3c548).
 	   bit4 (ani_pcp_en) is CLASS B (bit0-only: `(field<<4)&0x10`
 	   @0x3c574-0x3c580) — differs from the adjacent bit3, verified.
@@ -4215,7 +4215,7 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	       | ((param->default_outer_pbit_enable != 0) << 3)  /* CLASS A */
 	       | ((param->ani_pcp_en & 0x1u) << 4);                /* CLASS B */
 
-	/* PE idx 21: RMW — preserve bits[14:9] and [31:16], replace bits[8:0]
+	/*@ PE idx 21: RMW — preserve bits[14:9] and [31:16], replace bits[8:0]
 	   and bit15. uxc_meter_enable is CLASS B (bit0-only:
 	   `(field<<15)&0xffff` @0x3c5f4-0x3c5fc, NOT a nonzero test).
 	   Combined clear-mask = ~(0x1ff | 0x8000) = ~0x81ff.
@@ -4224,23 +4224,23 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	       | (param->uxc_meter_id & 0x1FFu)
 	       | ((param->uxc_meter_enable & 0x1u) << 15);   /* CLASS B */
 
-	/* PE idx 22: REPLACE (NOT RMW, whole word) = vlan_meter_offset &
+	/*@ PE idx 22: REPLACE (NOT RMW, whole word) = vlan_meter_offset &
 	   0x1ff — this ALSO clears any bits above 8 (no OR with the pre-read
 	   old value anywhere in the oracle for this index) — different from
 	   PE21's true preserve-OR despite superficial similarity.
 	   oracle @0x3c5e8-0x3c664 -> sw@0x3c664 */
 	pe[22] = param->vlan_meter_offset & 0x1FFu;
 
-	/* PE idx 23: transparent_mask, REPLACE, full word. oracle @0x3c4d4/0x3c588 */
+	/*@ PE idx 23: transparent_mask, REPLACE, full word. oracle @0x3c4d4/0x3c588 */
 	pe[23] = param->transparent_mask;
 
-	/* PE idx 24: extraction_mask, REPLACE, full word. oracle @0x3c4e4/0x3c5ac */
+	/*@ PE idx 24: extraction_mask, REPLACE, full word. oracle @0x3c4e4/0x3c5ac */
 	pe[24] = param->extraction_mask;
 
-	/* PE idx 33: drop_mask, REPLACE, full word. oracle @0x3c470/0x3c4cc */
+	/*@ PE idx 33: drop_mask, REPLACE, full word. oracle @0x3c470/0x3c4cc */
 	pe[33] = param->drop_mask;
 
-	/* PE idx 39..46: traffic_class_map[0..7] & 7, REPLACE (whole word,
+	/*@ PE idx 39..46: traffic_class_map[0..7] & 7, REPLACE (whole word,
 	   clears bits[31:3] too — no OR with old value observed for any of
 	   the eight). oracle @0x3c5c4-0x3c674 */
 	pe[39] = param->traffic_class_map[0] & 0x7u;
@@ -4259,7 +4259,7 @@ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
 	   indices in the write loop below — the oracle performs a real
 	   write for every one of them. */
 
-	/* oracle @0x3c678-0x3c6ac: pre-increment write loop, PE idx 1..50
+	/*@ oracle @0x3c678-0x3c6ac: pre-increment write loop, PE idx 1..50
 	   (never PE0 — ptr starts at &PE[1], confirmed no a1==0 call site
 	   anywhere in the function). */
 	for (i = 1; i < ARRAY_SIZE(pe); i++) {
@@ -4278,7 +4278,7 @@ enum onu_errorcode gpe_vlan_fid_add(struct onu_device *p_dev,
 	enum onu_errorcode ret = ONU_STATUS_OK;
 	struct gpe_table_entry entry_add;
 
-	/* Outer VLAN should be always present.
+	/*@ Outer VLAN should be always present.
 	   #FAITHFUL 999zzzo: the oracle PRINTS this ERR before returning -5 (see the
 	   patch header); mod_onu runs at ONU_DBG_ERR so ERR is the one level that
 	   actually reaches the log, which makes an absent ERR line observable. */
@@ -4289,7 +4289,7 @@ enum onu_errorcode gpe_vlan_fid_add(struct onu_device *p_dev,
 
 	memset(&entry_add, 0, sizeof(entry_add));
 
-	/* #FAITHFUL-510 (task #90): the 7.5.1 WIRE payload of FIO_GPE_VLAN_FID_ADD
+	/*@ #FAITHFUL-510 (task #90): the 7.5.1 WIRE payload of FIO_GPE_VLAN_FID_ADD
 	   (0xc0040529) / _GET (0xc004052a) / _DELETE (0x8004052b) is FOUR bytes:
 	   one raw VID word. Oracle mod_onu.ko gpe_vlan_fid_add @0x35950 /
 	   _get @0x3bb74 / _delete @0x35e64 load the input ONLY at +0x0 (no access
@@ -4307,7 +4307,7 @@ enum onu_errorcode gpe_vlan_fid_add(struct onu_device *p_dev,
 	   either -- the oracle inserts 12 bits and nothing else. */
 	entry_add.data.fwd_id.vid_outer = in->vlan_1 & 0xFFF;
 
-	/* #FAITHFUL (W42, oracle gpe_vlan_fid_add @0x35950): stock DELEGATES and lets the
+	/*@ #FAITHFUL (W42, oracle gpe_vlan_fid_add @0x35950): stock DELEGATES and lets the
 	   COP free list allocate. It never calls gpe_fid_get from here -- gpe_fid_get has
 	   exactly ONE caller in the oracle, gpe_vlan_fid_get -- because general_add's own
 	   step already returns 0 for "already exists", and write-back 1 has by then put the
@@ -4336,7 +4336,7 @@ enum onu_errorcode gpe_vlan_fid_get(struct onu_device *p_dev,
 	enum onu_errorcode ret = ONU_STATUS_OK;
 	struct gpe_table_entry entry_in, entry_out;
 
-	/* Outer VLAN should be always present.
+	/*@ Outer VLAN should be always present.
 	   #FAITHFUL 999zzzo: the oracle PRINTS this ERR before returning -5 (see the
 	   patch header); mod_onu runs at ONU_DBG_ERR so ERR is the one level that
 	   actually reaches the log, which makes an absent ERR line observable. */
@@ -4348,14 +4348,14 @@ enum onu_errorcode gpe_vlan_fid_get(struct onu_device *p_dev,
 	memset(&entry_in, 0, sizeof(entry_in));
 	memset(&entry_out, 0, sizeof(entry_out));
 
-	/* #FAITHFUL-510: 4-byte wire, 12-bit key -- see gpe_vlan_fid_add(). */
+	/*@ #FAITHFUL-510: 4-byte wire, 12-bit key -- see gpe_vlan_fid_add(). */
 	entry_in.data.fwd_id.vid_outer = in->vlan_1 & 0xFFF;
 
 	ret = gpe_fid_get(p_dev, &entry_in, &entry_out);
 	if (ret != ONU_STATUS_OK)
 		return ret;
 
-	/* #FAITHFUL (W42 §8.2, oracle gpe_vlan_fid_get @0x3bbf8): the FID is the row
+	/*@ #FAITHFUL (W42 §8.2, oracle gpe_vlan_fid_get @0x3bbf8): the FID is the row
 	   index, not a data field. Same defect as the add path had. */
 	out->fid = entry_out.index;
 
@@ -4367,7 +4367,7 @@ enum onu_errorcode gpe_vlan_fid_delete(struct onu_device *p_dev,
 {
 	struct gpe_table_entry entry;
 
-	/* Outer VLAN should be always present.
+	/*@ Outer VLAN should be always present.
 	   #FAITHFUL 999zzzo: the oracle PRINTS this ERR before returning -5 (see the
 	   patch header); mod_onu runs at ONU_DBG_ERR so ERR is the one level that
 	   actually reaches the log, which makes an absent ERR line observable. */
@@ -4376,7 +4376,7 @@ enum onu_errorcode gpe_vlan_fid_delete(struct onu_device *p_dev,
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	/* #FAITHFUL-510: 4-byte wire, 12-bit key -- see gpe_vlan_fid_add().
+	/*@ #FAITHFUL-510: 4-byte wire, 12-bit key -- see gpe_vlan_fid_add().
 	   #FAITHFUL-FIX(vlan fid delete key) — DEVIATIONS §C (999zzzzzzzzz878, W579 §1): the oracle's delete
 	   does NOT memset its entry (@0x35e64: data[0] = `lw 0x20($sp)', only bits 11:0 inserted @0x35e90), and
 	   the FID tables' key_len is 32 — so bits 31:12 of its delete KEY are stack garbage and the delete misses
@@ -4480,7 +4480,7 @@ void gpe_table_dump(struct seq_file *s)
 					      "0x%04x "
 					      "0x%04x %6i 0x%04x %6i "
 					      "%s\n",
-					/* #FAITHFUL-999zzzzw2 (W384 §5): the four columns 7.5.1 @0x3cfa8
+					/*@ #FAITHFUL-999zzzzw2 (W384 §5): the four columns 7.5.1 @0x3cfa8
 					   prints from the table0 words just read, not from cop_tbl_cfg. */
 					cop_id, cnt, tabletype,
 					size,
@@ -4858,7 +4858,7 @@ STATIC void gpe_custom_ext_dsgem_table_entry(struct seq_file *s,
 		seq_printf(s, "ext vlan ingress mode;");
 		seq_printf(s, "gem mac swap enable;");
 		seq_printf(s, "gem loopback enable;");
-		/* #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §12: 7.5.1 anon@0x2d028 has 24 value columns
+		/*@ #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §12: 7.5.1 anon@0x2d028 has 24 value columns
 		   (24 `jal 0x2d00c` @0x2d1b0..0x2d37c) and no fid-mask / pppoe / napt column; ours had six more here. */
 		seq_printf(s, "gem port type;");
 		seq_printf(s, "lan port index;");
@@ -4922,7 +4922,7 @@ STATIC void gpe_custom_ext_usgem_table_entry(struct seq_file *s,
 		seq_printf(s, "ext vlan enable;");
 		seq_printf(s, "ext vlan index;");
 		seq_printf(s, "egress queue index;");
-		/* #FAITHFUL-999zzzzhb the oracle has TWELVE columns here and ours had ten; the
+		/*@ #FAITHFUL-999zzzzhb the oracle has TWELVE columns here and ours had ten; the
 		   two missing ones sit exactly between `egress queue index' and
 		   `exception_profile' (relocations @0x2d45c/@0x2d46c). Every other column and
 		   its position already matched. */
@@ -4964,7 +4964,7 @@ STATIC void gpe_custom_tagging_filter_table_entry(struct seq_file *s,
 		seq_printf(s, "pass_on_match_enable;");
 		seq_printf(s, "tagged_drop_enable;");
 		seq_printf(s, "tagged_pass_enable;");
-		/* #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §4: 7.5.1 anon@0x2d698 prints five columns;
+		/*@ #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §4: 7.5.1 anon@0x2d698 prints five columns;
 		   w0[16] (untagged_drop_enable) is never read by it. */
 		seq_printf(s, "tci_mask;");
 		seq_printf(s, "vlan_table_index\n");
@@ -5071,7 +5071,7 @@ STATIC void gpe_custom_shortfwdmacmc_table_entry(struct seq_file *s,
 	}
 	cprintf(s, ";%d", entry.bridge_index);
 	cprintf(s, ";0x%x", entry.port_map);
-	/* #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §7: `andi $6,$6,0xf' @0x2e33c — 4 bits */
+	/*@ #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §7: `andi $6,$6,0xf' @0x2e33c — 4 bits */
 	cprintf(s, ";0x%x", entry.include_enable & 0xf);
 	cprintf(s, ";%d", entry.key_code);
 	cprintf(s, ";%d", entry.fid);
@@ -5093,7 +5093,7 @@ STATIC void gpe_custom_shortfwdipv4_table_entry(struct seq_file *s,
 		seq_printf(s, "bridge_port_index;");
 		seq_printf(s, "ip_address;");
 		seq_printf(s, "fid;");
-		/* #FAITHFUL-999zzzzhe: encapsulation_index is an OURS-ONLY EIGHTH COLUMN. The
+		/*@ #FAITHFUL-999zzzzhe: encapsulation_index is an OURS-ONLY EIGHTH COLUMN. The
 		   oracle's short-fwd-ipv4 formatter emits exactly SEVEN --
 		   'no; bridge_index; bridge_port_index; ip_address; fid; key_code; activity' --
 		   resolved from its own .rodata references (the probe reproduces
@@ -5149,7 +5149,7 @@ STATIC void gpe_custom_shortfwdipv4mc_table_entry(struct seq_file *s,
 		seq_printf(s, "include_enable;");
 		seq_printf(s, "msf_enable;");
 		seq_printf(s, "igmp;");
-		/* #FAITHFUL-999zzzzgv the oracle's ipv4-mc formatter has ELEVEN columns
+		/*@ #FAITHFUL-999zzzzgv the oracle's ipv4-mc formatter has ELEVEN columns
 		   and ours had ten. Its ordered header list, read out of the binary by
 		   walking the formatter's own `<field>;' relocations in address order
 		   (region @0x2e584), is:
@@ -5180,7 +5180,7 @@ STATIC void gpe_custom_shortfwdipv4mc_table_entry(struct seq_file *s,
 	seq_printf(s, "%d", no);
 	cprintf(s, ";%d", entry.bridge_index);
 	cprintf(s, ";0x%08x", entry.ip_address);
-	/* #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §11: 7.5.1 anon@0x2e568 prints fid = `ext $6,$6,0x10,0x6'
+	/*@ #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §11: 7.5.1 anon@0x2e568 prints fid = `ext $6,$6,0x10,0x6'
 	   @0x2e6e0 (6 bits) and include_enable = `andi $6,$6,0xf' @0x2e71c (4 bits). */
 	cprintf(s, ";%d", entry.fid & 0x3f);
 	cprintf(s, ";%d", entry.key_code);
@@ -5193,7 +5193,7 @@ STATIC void gpe_custom_shortfwdipv4mc_table_entry(struct seq_file *s,
 	seq_printf(s, "\n");
 }
 
-/** #FAITHFUL-PORT (W116 P2.3, oracle formatter anon@0x2d5c8, 208 B):
+/*@* #FAITHFUL-PORT (W116 P2.3, oracle formatter anon@0x2d5c8, 208 B):
     no;vid_outer;cross_connect  — table id 1, ONU_GPE_FID_ASSIGNMENT_TABLE.
 
     ⭐ The oracle uses THIS SAME body for gpe_table_fidass: the two 16-byte stubs
@@ -5460,7 +5460,7 @@ STATIC void gpe_cop_table_display(struct seq_file *s,
 	 Micro Code
 	*/
 
-	/* Microcode version information
+	/*@ Microcode version information
 	   #FAITHFUL-PORT(473 mc version walk) — 999zzzzzzzzz88993, W615 §6: 7.5.1 exits when the post-incremented index
 	   reaches 0x100 (`bne $17,$21' @0x3a8dc, $17 = i+1), so it prints characters 0..254 only. */
 	for (i = 0; i < 255; i++) {
@@ -5496,7 +5496,7 @@ STATIC void gpe_cop_table_display(struct seq_file *s,
 
 #ifdef INCLUDE_COP_DEBUG
 			cop_debug_disassembly(instr, opcode, sizeof(opcode));
-			/* #FAITHFUL-999zzzzhd: 7.5.1 splits this into TWO calls and the .rodata
+			/*@ #FAITHFUL-999zzzzhd: 7.5.1 splits this into TWO calls and the .rodata
 			   shows it — '  %02X:      %04X ' (trailing SPACE, no newline) sits
 			   immediately before a bare '%s' at .rodata+0x9bafc. We fused them into
 			   one format, which is why our row read as a separate literal. */
@@ -5540,7 +5540,7 @@ void gpe_table_fidhash(struct seq_file *s)
 	gpe_cop_table_display(s, ONU_GPE_FID_HASH_TABLE_ID, NULL);
 }
 
-/* ===== #FAITHFUL-PORT: the two GEM-port procfs views =====
+/*@ ===== #FAITHFUL-PORT: the two GEM-port procfs views =====
    Oracle `gpe_gem_port_dump` @0x2ba70 (164 B) and `gpe_gem_port_counters_dump` @0x2bb14 (212 B),
    both decoded personally 2026-08-27. They are entries in the oracle's own procfs dump registry
    (`.data + 0x1f4`, stride 0x14 = {name, dump_fn, dump_start_fn, 0, 0}), under the names
@@ -5557,7 +5557,7 @@ void gpe_table_fidhash(struct seq_file *s)
    `gpe_gem_port_get`'s body and `anon@0x27d20` is `gpe_gem_total_counter_get`'s, and we have both.
    Ours ignore `p_dev` (`UNUSED_PARAM_DEV` / `(void)p_dev`), so a dump may pass NULL. */
 
-/** #FAITHFUL-PORT: oracle `gpe_gem_port_dump` @0x2ba70.
+/*@* #FAITHFUL-PORT: oracle `gpe_gem_port_dump` @0x2ba70.
     Loop `for (i = 0; i != 0x1000; i++)` — the `bne $16,$17` at 0x2baf0 against `$17 = 0x1000`,
     with the increment in its DELAY SLOT, so it is an inequality test over 4096 gem port ids.
     Prints a row only when the getter returns 0 (`bnez $2,0x2baf0` @0x2bab4).
@@ -5585,12 +5585,12 @@ void gpe_gem_port_dump(struct seq_file *s)
 		seq_printf(s, "%11d  %12d  %4d  %2d  %7d  %3d\n",
 			   out.gem_port_id, out.gem_port_index,
 			   out.gem_port_is_omci, out.gem_port_is_mc,
-			   out.encryption_enable,		/* out+0x18, printed 5th */
-			   out.data_direction);			/* out+0x10, printed 6th */
+			   out.encryption_enable,		/*@ out+0x18, printed 5th */
+			   out.data_direction);			/*@ out+0x10, printed 6th */
 	}
 }
 
-/** #FAITHFUL-PORT: oracle `gpe_gem_port_counters_dump` @0x2bb14.
+/*@* #FAITHFUL-PORT: oracle `gpe_gem_port_counters_dump` @0x2bb14.
     Same 4096-iteration loop, but TWO getters in sequence, and either failing skips the row
     (`bnez $2` at 0x2bb58 and 0x2bb68 both branch to the increment):
       1. the gem-port body, keyed on the loop index i;
@@ -5638,7 +5638,7 @@ void gpe_gem_port_counters_dump(struct seq_file *s)
 	}
 }
 
-/* #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §3: the oracle stub @0x3d1a4 passes anon@0x2d5c8 — the SAME
+/*@ #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §3: the oracle stub @0x3d1a4 passes anon@0x2d5c8 — the SAME
    formatter as gpe_table_fidassmasked below. */
 void gpe_table_fidass(struct seq_file *s)
 {
@@ -5646,7 +5646,7 @@ void gpe_table_fidass(struct seq_file *s)
 			      gpe_custom_fidassmasked_table_entry);
 }
 
-/** #FAITHFUL-PORT (W116 §3.1, oracle stub gpe_table_fidassmasked@0x3d1b4):
+/*@* #FAITHFUL-PORT (W116 §3.1, oracle stub gpe_table_fidassmasked@0x3d1b4):
     `addiu $5,$zero,0x1` — table id 1 — and formatter anon@0x2d5c8.
     ⛔ NOT cop_tbl_cfg[6] "ONU_GPE_FID_ASSIGNMENT_TABLE_MASKED": the name matches the view
       but the ORACLE loads 1, and its stub is byte-identical to gpe_table_fidass's. */
@@ -5656,7 +5656,7 @@ void gpe_table_fidassmasked(struct seq_file *s)
 			      gpe_custom_fidassmasked_table_entry);
 }
 
-/** #FAITHFUL-PORT (W116 §3.1 + P2.12(b), oracle stub gpe_table_shortfwdmacalt@0x3d23c):
+/*@* #FAITHFUL-PORT (W116 §3.1 + P2.12(b), oracle stub gpe_table_shortfwdmacalt@0x3d23c):
     `addiu $5,$zero,0xc` — table id 12 — and formatter anon@0x2dfb4, which is THE SAME
     body the oracle passes for gpe_table_shortfwdmac (id 10).  One decode, two tables:
     reuse gpe_custom_shortfwdmac_table_entry rather than cloning it, exactly as 7.5.1 does.
@@ -5668,7 +5668,7 @@ void gpe_table_shortfwdmacalt(struct seq_file *s)
 			      gpe_custom_shortfwdmac_table_entry);
 }
 
-/** 7.5.1 GPE procfs table VIEWS — the 8 of 16 oracle-only views that pass a NULL formatter
+/*@* 7.5.1 GPE procfs table VIEWS — the 8 of 16 oracle-only views that pass a NULL formatter
     (#214, patch 999zzb).  Faithful to the oracle: each is one call to the shared display
     helper with the oracle's own table id.
 
@@ -5725,7 +5725,7 @@ typedef char gpe_acl_lane3_id_is_0x04[(ONU_GPE_ACL_FILTER_LANE3_TABLE_ID == 0x04
 typedef char gpe_l4filter_id_is_0x2c[(ONU_GPE_L4_FILTER_TABLE_ID == 0x2c) ? 1 : -1];
 typedef char gpe_ipv6rh_id_is_0x1a[(ONU_GPE_IPV6_REDUCT_HASH_TABLE_ID == 0x1a) ? 1 : -1];
 
-/* The four ids W116 §3.1 read as raw `addiu $5,$zero,<imm>` immediates out of the eight
+/*@ The four ids W116 §3.1 read as raw `addiu $5,$zero,<imm>` immediates out of the eight
    16-byte stubs.  A wrong id here is invisible at runtime: the view still opens and still
    prints rows, just from another table (or, for id 6, from an UNDEF one). */
 typedef char gpe_fidassmasked_id_is_0x01[(ONU_GPE_FID_ASSIGNMENT_TABLE_ID == 0x01) ? 1 : -1];
@@ -5776,7 +5776,7 @@ void gpe_table_tagg(struct seq_file *s)
 			      gpe_custom_tagging_filter_table_entry);
 }
 
-/** #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §5: oracle formatter anon@0x2d7d4 (344 B), which the stub
+/*@* #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §5: oracle formatter anon@0x2d7d4 (344 B), which the stub
     gpe_table_vlan passes (ours passed NULL, i.e. the raw-hex default for every row).
     Header no;pcp;dei;vid;vlan_meter_enable;vlan_meter_id;end. Row only if w0[31] (`bgez` @0x2d864): index, then via
     the "; " helper: pcp = lhu(w0)>>13 (@0x2d890), dei w0[12] (`ext 0xc,1` @0x2d8a0), vid w0[11:0] (`andi 0xfff`
@@ -5870,10 +5870,10 @@ void gpe_table_shortfwdipv4mc(struct seq_file *s)
 			      gpe_custom_shortfwdipv4mc_table_entry);
 }
 
-/* #FAITHFUL-999zzzzu1 (W327 §3.1): 7.5.1 has no gpe_table_longfwd* views and no "gpe_longfw*" proc names -- ours
+/*@ #FAITHFUL-999zzzzu1 (W327 §3.1): 7.5.1 has no gpe_table_longfwd* views and no "gpe_longfw*" proc names -- ours
    dumped tables 33 and 34 under long-fwd names; gpe_usgem and gpe_dsmcipv4 already show those two. */
 
-/* #FAITHFUL-999zzzzt6 (W325 W4-§12): ORACLE gpe_table_dsmcipv4 @0x3d2c4 (12 B) passes 0x22 = COP 4 (MSF)
+/*@ #FAITHFUL-999zzzzt6 (W325 W4-§12): ORACLE gpe_table_dsmcipv4 @0x3d2c4 (12 B) passes 0x22 = COP 4 (MSF)
    table 2 = global id 34, the merged 7.5.1 DS multicast IP source-filter table (W324) --
    ours passed the parked id 7 (COP 0 table 7 = cop_tbl_cfg "ONU_UNDEF"), reading a
    different COP unit and register block. The oracle has no gpe_table_dsmcipv6 (no symbol,
@@ -5910,7 +5910,7 @@ STATIC void gpe_custom_table_bridgeport(struct seq_file *s,
 	struct gpe_bridge_port_table entry;
 
 	if (e == NULL) {
-		/* #FAITHFUL-999zzzzha THIRTY columns in the ORACLE'S OWN ORDER, read out of
+		/*@ #FAITHFUL-999zzzzha THIRTY columns in the ORACLE'S OWN ORDER, read out of
 		   its display region by walking every `<field>;' relocation in ADDRESS order
 		   (formatter @0x2e7e0). Ours had 27 in a different order and was missing
 		   umc_flood_disable_ipv6, egress_untagged_drop and ingress_untagged_drop —
@@ -5951,7 +5951,7 @@ STATIC void gpe_custom_table_bridgeport(struct seq_file *s,
 
 	memcpy(&entry, &e->data.bridge_port, sizeof(entry));
 
-	/* #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §14: 7.5.1 anon@0x2e7ac prints a row only when data
+	/*@ #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W559 §14: 7.5.1 anon@0x2e7ac prints a row only when data
 	   w0[31] is set, with `no' = entry->index. The `return' was missing here, so the index print became the if's
 	   body: every row printed and the valid ones lost their index. */
 	if (entry.valid == 0)
@@ -6098,7 +6098,7 @@ STATIC void gpe_pe_default_table_display(struct seq_file *s,
 	seq_printf(s, "\n");
 }
 
-/** #FAITHFUL-PORT (W116 P2.11, oracle formatter anon@0x304bc, 12 B):
+/*@* #FAITHFUL-PORT (W116 P2.11, oracle formatter anon@0x304bc, 12 B):
     the ENTIRE oracle body is `j seq_printf` with a1 = $LC198 = "not supported\n".
     It reads NEITHER the ctx nor the entry, so it prints the same line for the header
     call and for every row call — 1 + ONU_GPE_LAN_PORT_TABLE_SIZE lines per read.
@@ -6115,7 +6115,7 @@ STATIC void gpe_custom_lanport_oam_table_entry(struct seq_file *s,
 	seq_printf(s, "not supported\n");
 }
 
-/** #FAITHFUL-PORT (W116 P2.5, oracle formatter anon@0x30eec, 204 B):
+/*@* #FAITHFUL-PORT (W116 P2.5, oracle formatter anon@0x30eec, 204 B):
     no;vlan_start_pointer_enable;vlan_start_pointer
 
     ⚠ NO valid-guard — the oracle's row block contains zero branches (W116 P2.5,
@@ -6150,7 +6150,7 @@ STATIC void gpe_custom_vlan_start_id_table_entry(struct seq_file *s,
 	seq_printf(s, "\n");
 }
 
-/** #FAITHFUL-PORT (W116 P2.7, oracle formatter anon@0x2f820, 580 B):
+/*@* #FAITHFUL-PORT (W116 P2.7, oracle formatter anon@0x2f820, 580 B):
     no;mac_address;exception_profile;base_queue_index;interworking_option;
     interworking_index;dot1_xstate;lan_mac_swap_enable;lan_loopback_enable
 
@@ -6203,7 +6203,7 @@ STATIC void gpe_custom_lanport_general_table_entry(struct seq_file *s,
 	seq_printf(s, "\n");
 }
 
-/** #FAITHFUL-PORT (W116 P2.10, oracle formatter anon@0x301f0, 716 B):
+/*@* #FAITHFUL-PORT (W116 P2.10, oracle formatter anon@0x301f0, 716 B):
     no;lan_port_traffic_disable;uni_mc_meter_enable;uni_mc_meter_id;uni_bc_meter_enable;
     uni_bc_meter_id;uni_except_meter_enable;uni_except_meter_id;cfm_meter_enable;
     cfm_meter_id;dscp_table_pointer;queue_marking_mode
@@ -6259,7 +6259,7 @@ STATIC void gpe_custom_lanport_tfc_mgmt_table_entry(struct seq_file *s,
 	seq_printf(s, "\n");
 }
 
-/** #FAITHFUL-PORT (W116 P2.8, oracle formatter anon@0x2fa64, 896 B) — 17 columns.
+/*@* #FAITHFUL-PORT (W116 P2.8, oracle formatter anon@0x2fa64, 896 B) — 17 columns.
     ⚠ W116 §3.2 RE-KEYED this pairing: the stub gpe_table_lanport_vlan@0x3d33c carries
       LO16 -0x59c => 0x2fa64.  A stale mapping had this view on 0x304bc (the OAM stub),
       and because all five id-67 views share ONE table the error prints plausible rows
@@ -6322,7 +6322,7 @@ STATIC void gpe_custom_lanport_vlan_table_entry(struct seq_file *s,
 	seq_printf(s, "\n");
 }
 
-/** #FAITHFUL-PORT (W116 P2.9, oracle formatter anon@0x2fde4, 1036 B) — 21 columns.
+/*@* #FAITHFUL-PORT (W116 P2.9, oracle formatter anon@0x2fde4, 1036 B) — 21 columns.
     ⚠ W116 §3.2 RE-KEYED this pairing (stub @0x3d34c LO16 -0x21c => 0x2fde4).
     ⚠ data[1] holds FOUR identical {enable,mode,pointer:6} bytes and the HIGH bytes are
       EGRESS.  An ingress-first reading inverts twelve columns with every value still
@@ -6463,7 +6463,7 @@ gpe_pe_table_display(struct seq_file *s, uint32_t entry_id,
 
 }
 
-/** #FAITHFUL-PORT (W116 §3.1 + P2.5, oracle stub gpe_table_vlan_start_id@0x3d404):
+/*@* #FAITHFUL-PORT (W116 §3.1 + P2.5, oracle stub gpe_table_vlan_start_id@0x3d404):
     `addiu $5,$zero,0x4a` — table id 74 — tail-j to the PE body, formatter anon@0x30eec. */
 void gpe_table_vlan_start_id(struct seq_file *s)
 {
@@ -6471,7 +6471,7 @@ void gpe_table_vlan_start_id(struct seq_file *s)
 			     gpe_custom_vlan_start_id_table_entry);
 }
 
-/** #FAITHFUL-PORT (W116 §3.1/§3.2 + P2.7-P2.11): FIVE VIEWS OF ONE TABLE.  All five oracle
+/*@* #FAITHFUL-PORT (W116 §3.1/§3.2 + P2.7-P2.11): FIVE VIEWS OF ONE TABLE.  All five oracle
     stubs @0x3d32c/33c/34c/35c/36c load the SAME id 0x43 = 67 = ONU_GPE_LAN_PORT_TABLE and
     differ ONLY in the formatter pointer built by their lui/addiu pair:
       general 0x2f820 · vlan 0x2fa64 · acc_ctrl 0x2fde4 · tfc_mgmt 0x301f0 · oam 0x304bc.
@@ -6520,7 +6520,7 @@ void gpe_table_pmapper(struct seq_file *s)
 	gpe_pe_table_display(s, ONU_GPE_PMAPPER_TABLE_ID, NULL);
 }
 
-/** #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W560 §9: the FULL lan-port view, oracle formatter anon@0x2ed44
+/*@* #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83, W560 §9: the FULL lan-port view, oracle formatter anon@0x2ed44
     (2780 B), which the thunk gpe_table_lanport @0x3d31c passes (`addiu $6,$6,-0x12bc' in the `j 0x3aa54' delay slot,
     a1 = 0x43). Header `no;' + 55 names, the last one ("dot1_xstate", @0x2f0f0) without a ';', then the shared "\n".
     A row prints only when d0[31] is set (`bgez $7' @0x2f3f8): the index, the mac cell (blank only when BOTH halves are
@@ -6666,7 +6666,7 @@ STATIC void gpe_custom_table_lanport(struct seq_file *s,
 	seq_printf(s, "\n");
 }
 
-/* #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83 REFUTES the old #FAITHFUL-KEEP(999zzzze7) note that stood here
+/*@ #FAITHFUL-PORT(473 table views) — 999zzzzzzzzz83 REFUTES the old #FAITHFUL-KEEP(999zzzze7) note that stood here
    ("7.5.1 raw-dumps this table via a NULL custom_dump"): the oracle thunk's own bytes pass formatter 0x2ed44 (W560 §9).
    The empty stub 999zzzze7 deleted was a placeholder for this body, not evidence of a NULL. */
 void gpe_table_lanport(struct seq_file *s)
@@ -6726,7 +6726,7 @@ void gpe_table_exp(struct seq_file *s)
 	gpe_pe_table_display(s, ONU_GPE_EXCEPTION_TABLE_ID, NULL);
 }
 
-/** 7.5.1 GPE procfs table VIEW, PE class (#214, patch 999zzb) — see the block above
+/*@* 7.5.1 GPE procfs table VIEW, PE class (#214, patch 999zzb) — see the block above
     gpe_table_l4filter for how the COP-vs-PE helper split was measured.  Placed here rather
     than with the COP views because gpe_pe_table_display is STATIC and defined below them. */
 void gpe_table_ethertype_exp(struct seq_file *s)

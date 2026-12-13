@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_release.h — THE reader of the image's release files: /etc/peterpon_release (ours: src/common/release_write.sh writes it at
+/*@ omng_release.h — THE reader of the image's release files: /etc/peterpon_release (ours: src/common/release_write.sh writes it at
  * the package's install, every value double-quoted), /etc/openwrt_release (base-files, single-quoted) and /usr/lib/os-release
  * (base-files, double-quoted). All three are os-release(5) files, so one reader with one syntax serves them.
  *

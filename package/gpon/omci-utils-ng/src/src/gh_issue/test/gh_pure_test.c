@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* gh_pure_test.c — gh_issue's PURE half on the host (ASan/UBSan): the encoders, the validators of what GitHub answers, the input
- * document and the texts (TASKS #764, W1274). make test-gh_issue runs it before the qemu half. */
+ * document and the texts. make test-gh_issue runs it before the qemu half. */ /*@ TASKS #764, W1274 */
 #include "gh_issue.h"
 #include <stdio.h>
 #include <string.h>
@@ -19,7 +19,7 @@ static const char *b64(const char *s)
 
 int main(void)
 {
-	/* RFC 4648 §10 */
+	/*@ RFC 4648 §10 */
 	CHECK(!strcmp(b64(""), ""));
 	CHECK(!strcmp(b64("f"), "Zg=="));
 	CHECK(!strcmp(b64("fo"), "Zm8="));
@@ -104,7 +104,7 @@ int main(void)
 	sb_init(&ul, url, sizeof url);
 	CHECK(gh_fallback_url(&ul, &in, &m, &cut) && !cut && strstr(url, "short"));
 
-	/* W1446 part RP: the model reports' input, labels, titles; the frames; the sealed text */
+	/* the model reports' input, labels, titles; the frames; the sealed text */ /*@ W1446 part RP */
 	static struct gh_input mi;
 	const char *mw = "{\"kind\":\"model_works\",\"model_report\":{\"model\":{\"device\":\"g010g_r\"},\"original_is_model\":\"no\"}}";
 	CHECK(!gh_input_parse(mw, (u32)strlen(mw), &mi) && !strcmp(mi.device, "g010g_r") && !strcmp(mi.original, "no") && mi.model_report_n &&

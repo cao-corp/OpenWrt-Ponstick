@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_pm.h — OUR OWN omcid (TASKS #375): the PERFORMANCE-MONITORING group's own header.
+/*@ omcid_pm.h — OUR OWN omcid (TASKS #375): the PERFORMANCE-MONITORING group's own header.
  *
  * Classes (model names, omci-utils-ng/src/omcid/me_desc/omcid751_me.json): 24 Ethernet PMHD, 89 Ethernet PMHD 2, 296 Ethernet
  * PMHD 3, 51 Bridge PMHD, 52 Bridge port PMHD, 267 GEM port PMHD, 276 GAL Ethernet PMHD, 312 FEC PMHD, 321/322 Ethernet frame
@@ -61,7 +61,7 @@
 #define PM_IOC_BP_COUNTER_GET         0xc0340465u /* nr 0x65 IOWR 52;  stock2 litpool 0x43d4a8 */
 #define PM_IOC_SCE_COUNTER_GET        0xc00c046au /* nr 0x6a IOWR 12;  stock2 litpool 0x4374c4 */
 #define PM_IOC_GEM_TOTAL_COUNTER_GET  0xc024046du /* nr 0x6d IOWR 36;  stock2 litpool 0x4375bc */
-/* TASKS #727 (W1136): gpe_bridge_port_total_counter_get — DATA: 7.5.1 mod_onu's ioctl table, .rodata+0x1a108 {0xc02c046f, in 4,
+/*@ TASKS #727 (W1136): gpe_bridge_port_total_counter_get — DATA: 7.5.1 mod_onu's ioctl table, .rodata+0x1a108 {0xc02c046f, in 4,
  * out 0x2c}; OUR drv_onu_abi751_tables.c nr 111 the same. in {u32 index}; out {u32 index (echo), gpe_cnt_bridge_port_val (40 B, packed
  * at +4: learning_discard, ibp_good, ibp_discard, ebp_good, ebp_discard)} — 64-bit totals, never cleared by a read (no reset mask;
  * port_scoping/LOGGER_COVERAGE_2026-10-01.md §2: class MBX, the logger's `gpebptcg`). Not a stock2 call: ours only */
@@ -137,51 +137,51 @@
 #define BPC_IBP_DISCARD      0x10u
 #define BPC_EBP_GOOD         0x18u
 
-/* the driver event the interval end arrives as, and the event mask stock2 enables (DATA: OUR drv_onu_event_interface.h:81
+/*@ the driver event the interval end arrives as, and the event mask stock2 enables (DATA: OUR drv_onu_event_interface.h:81
  * ONU_EVENT_15MIN_INTERVAL_END 14; stock2 omci_api event start @0x43435c writes 0x00346018 = bits 3, 4, 13, 14, 18, 20, 21
  * with FIO_ONU_EVENT_ENABLE_SET 0x800402c9 on onu_fd_nfc) */
 #define OMCID_EV_INTERVAL_END 14u
 #define OMCID_STOCK_EVENT_MASK 0x00346018u
 
 /* ================================================================== the PM core API (the main loop / ONU-G call it) */
-/* 1 Hz PM tick (DATA: stock2 pm_thread_main @0x40f400 — sleeps 1000 ms minus the time it spent, then for every INTERNAL PM ME
+/*@ 1 Hz PM tick (DATA: stock2 pm_thread_main @0x40f400 — sleeps 1000 ms minus the time it spent, then for every INTERNAL PM ME
  * (135/334/425) runs counters_get(ABS) + accumulate + TCA check, then pm_interval_update @0x40f4ee: elapsed_ms is added to a
  * millisecond accumulator and, once it exceeds 899999 (0xdbb9f), the interval-end-time counter is incremented by one and the
  * accumulator restarts at 0 — RELATIVE to the last Synchronize-time, never wall-clock aligned). elapsed_ms = the time since
  * the previous tick (stock passes the sleep length). */
 void omcid_pm_tick(struct omci_ctx *ctx, struct mib *mib, u32 elapsed_ms);
-/* The driver event FIFO element id 14 (ONU_EVENT_15MIN_INTERVAL_END — OUR drv_onu_event_interface.h:81; the driver raises it
+/*@ The driver event FIFO element id 14 (ONU_EVENT_15MIN_INTERVAL_END — OUR drv_onu_event_interface.h:81; the driver raises it
  * every 900 s of its 1-Hz counter tick, restarted by FIO_ONU_SYNC_TIME_SET). DATA: stock2 event arm @0x43400e — the event
  * carries the api's u8 interval counter (post-increment), pm_interval_end @0x40f810 stores it as the interval end time and
  * walks the MIB (interval_end_walker @0x40f590: history swap for INTERNAL MEs, TCA resend+clear). Needs event-mask bit 14
  * (stock2 enables 0x00346018 on onu_fd_nfc @0x43435c). */
 void omcid_pm_interval_end_event(struct omci_ctx *ctx, struct mib *mib);
-/* pm_interval_end @0x40f810 with an explicit interval end time (the pipe's `ie`; the event above passes the api counter) */
+/*@ pm_interval_end @0x40f810 with an explicit interval end time (the pipe's `ie`; the event above passes the api counter) */
 int  omcid_pm_interval_end(struct omci_ctx *ctx, struct mib *mib, u8 interval_end_time);
-/* The PM half of the Synchronize-time action (DATA: stock2 sync_time_action_handle @0x420924): interval end time = 0, the ms
+/*@ The PM half of the Synchronize-time action (DATA: stock2 sync_time_action_handle @0x420924): interval end time = 0, the ms
  * accumulator = 0, every PM ME's TCA bitmap cleared (no notification), then omci_api_sync_time @0x433464 (the api interval
  * counter = 0, FIO_ONU_SYNC_TIME_SET {interval_enable 1, supervision_ext 0}). Returns the driver result (0 or <0). */
 int omcid_pm_sync_time(struct omci_ctx *ctx, struct mib *mib);
-/* The PM half without the lock or the ioctl — what ONU-G's Synchronize-time action (omcid_onu_g_sync_time, the equipment
+/*@ The PM half without the lock or the ioctl — what ONU-G's Synchronize-time action (omcid_onu_g_sync_time, the equipment
  * group; stock2 @0x420924, actions[24]) runs before omci_api_sync_time, under the dispatcher's MIB lock. */
 void omcid_pm_sync_reset(struct omci_ctx *ctx, struct mib *mib);
-/* interval end time as the PM attribute 1 reads it (DATA: pm_interval_end_time_get @0x40f644) */
+/*@ interval end time as the PM attribute 1 reads it (DATA: pm_interval_end_time_get @0x40f644) */
 u8 omcid_pm_interval_end_time(void);
 
 /* the OUTBOUND seam: a Threshold-Crossing Alert is a finished OMCI frame (MIC included) handed to this hook. The alarms/AVC
  * group wires it to omci_tx; the test captures it. NULL = dropped. Returns 0 or <0. */
 typedef int (*omcid_pm_notify_fn)(struct omci_ctx *ctx, const u8 *frame, u32 len, void *user);
 void omcid_pm_set_notify(omcid_pm_notify_fn fn, void *user, bool extended);
-/* TCA frame builder (DATA: stock2 alarm builder @0x40a2f0 via tca_send @0x40a448 — seq 0): baseline = 48 B, extended (the
+/*@ TCA frame builder (DATA: stock2 alarm builder @0x40a2f0 via tca_send @0x40a448 — seq 0): baseline = 48 B, extended (the
  * ctx byte stock tests at +4420 == 11) = 10 + 29 + 4. Returns the frame length or <0. */
 int omcid_pm_tca_frame(u8 *buf, u32 cap, bool extended, u16 class_id, u16 instance, const u8 bitmap[28]);
 
-/* ME 135's counter source (DATA: stock2 @0x419240 reads /proc/net/snmp Icmp:, /proc/net/netstat TcpExt: and the uci
+/*@ ME 135's counter source (DATA: stock2 @0x419240 reads /proc/net/snmp Icmp:, /proc/net/netstat TcpExt: and the uci
  * omci.default.status_file keys ip_conflicts / dhcp_timeouts for the IP host's interface @0x4183a0 — device-tier I/O the
  * PURE omcid cannot do; the daemon wires it). out[6] = icmp, dns, dhcp, ipconf, oom, internal. NULL = counters fail. */
 typedef int (*omcid_pm_iphost_fn)(u16 iphost_me, u32 out[6], void *user);
 void omcid_pm_set_iphost_source(omcid_pm_iphost_fn fn, void *user);
-/* THE source the daemon wires (omcid_main.c; W986 — until then nothing did, and every read of ME 135 failed -13): stock2's
+/*@ THE source the daemon wires (omcid_main.c; W986 — until then nothing did, and every read of ME 135 failed -13): stock2's
  * reader @0x419240 over a file seam. `user` = a struct omcid_pm_iphost_files (read = the whole file into buf, NUL-terminated;
  * the length or <0). out: [0] ICMP errors = /proc/net/snmp Icmp InErrors · [4] out of memory = /proc/net/netstat TcpExt
  * TCPAbortOnMemory · [1] DNS errors and [5] internal errors 0 (stock2 zeroes them and never writes them) · [2] DHCP timeouts
@@ -199,7 +199,7 @@ int omcid_pm_iphost_proc(u16 iphost_me, u32 out[6], void *user);
  * *out = 0) · -1 the value line has no number at that place. */
 int omcid_pm_proc_counter(const char *text, const char *prefix, const char *name, u32 *out);
 
-/* ============================================================== W1297: a PERSONA's PM class (library `pm`, omcid_library.h)
+/*@ ============================================================== W1297: a PERSONA's PM class (library `pm`, omcid_library.h)
  * ONE generic binding from a PM attribute to a module counter, declared in data: the class is the persona's own layout, the
  * PM group runs it — Create (set by create, the interval context), Delete, Set (the threshold data id), Get (the PREVIOUS
  * interval) and Get current data (the current one), the driver keeping both intervals as for every EXTERNAL PM class above —
@@ -235,17 +235,17 @@ int omci_api_mac_bridge_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool reset
 int omci_api_mac_bridge_pmhd_thr_set(struct omci_ctx *ctx, u16 me_id, u32 thr0);
 int omci_api_mac_bridge_port_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool curr, bool reset, u64 *fwd, u64 *delay,
 					   u64 *recv, u64 *recv_discard);
-/* TASKS #727 (W1136): a MAC bridge port's 64-bit TOTALS since the driver loaded (PM_IOC_BP_TOTAL_COUNTER_GET; never reset): the
+/* a MAC bridge port's 64-bit TOTALS since the driver loaded (PM_IOC_BP_TOTAL_COUNTER_GET; never reset): the
  * frames that entered the bridge through it (good: every frame received, the discarded ones included — DATA, sudo r677: the LAN
  * port's egress good = the sum over the other ports of good - discard, to the frame) and those of them it discarded. 0, or < 0
- * (no GPE index for the ME 47, a driver error) */
+ * (no GPE index for the ME 47, a driver error) */ /*@ TASKS #727 (W1136) */
 int omci_api_mac_bridge_port_total_get(struct omci_ctx *ctx, u16 me_id, u64 *in_good, u64 *in_discard);
-/* W1150 (the TV document): a GEM port's received totals (frames, bytes) and a LAN port's multicast frames sent toward the router,
- * both 64-bit since the driver loaded and never cleared by the read (omcid_api_pm.c). 0, or < 0 */
+/* a GEM port's received totals (frames, bytes) and a LAN port's multicast frames sent toward the router,
+ * both 64-bit since the driver loaded and never cleared by the read (omcid_api_pm.c). 0, or < 0 */ /*@ W1150 (the TV document) */
 int omci_api_gem_rx_total_get(struct omci_ctx *ctx, u32 gpix, u64 *frames, u64 *bytes);
 int omci_api_lan_tx_mc_total_get(struct omci_ctx *ctx, u32 lan, u64 *mc);
-/* W1180 (TASKS #754): a GEM port's frame totals both ways (received from the OLT, sent to it) — the same 64-bit totals since the
- * driver loaded, never cleared by the read. 0, or < 0 */
+/* a GEM port's frame totals both ways (received from the OLT, sent to it) — the same 64-bit totals since the
+ * driver loaded, never cleared by the read. 0, or < 0 */ /*@ W1180 (TASKS #754) */
 int omci_api_gem_frames_total_get(struct omci_ctx *ctx, u32 gpix, u64 *rx_frames, u64 *tx_frames);
 int omci_api_mac_bridge_port_eth_pmhd_mtu_exceeded_discard_cnt_get(struct omci_ctx *ctx, u16 pptp_me_id, bool curr,
 								    bool reset, u64 *cnt);
@@ -262,14 +262,14 @@ int omci_api_gal_ethernet_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool cur
 int omci_api_gal_ethernet_pmhd_thr_set(struct omci_ctx *ctx, u16 me_id, u32 thr0);
 int omci_api_energy_consumption_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool curr, bool reset, u64 *doze,
 					     u64 *cyclic);
-/* 334/425 (DATA: omci_api_eth_ext_pmhd_total_cnt_get @0x437f58): dir 1 = upstream, 2 = downstream; returns 4 when the
+/*@ 334/425 (DATA: omci_api_eth_ext_pmhd_total_cnt_get @0x437f58): dir 1 = upstream, 2 = downstream; returns 4 when the
  * driver's LAN total counters are unavailable (-6011), -3 for an unsupported parent class */
 #define PM_EXT_UNAVAILABLE 4
 int omci_api_eth_ext_pmhd_total_cnt_get(struct omci_ctx *ctx, u16 parent_class, u16 parent_me, u8 dir, u64 out[14]);
 
 /* mapper resolvers the PM api uses (DATA: the stock2 sites cited in omcid_api_pm.c) */
-int omci_pm_bp_lan_get(struct omci_ctx *ctx, u16 bp_me_id, u8 *lan);   /* @0x444c90: 0 / -2 (not a LAN port) / err */
-/* GEM port network CTP ME id -> gpix through the CTP map (stock2 mapper type 19, @0x43bb26 / @0x43bc0a; no ioctl): 0, or the
+int omci_pm_bp_lan_get(struct omci_ctx *ctx, u16 bp_me_id, u8 *lan);   /*@ @0x444c90: 0 / -2 (not a LAN port) / err */
+/*@ GEM port network CTP ME id -> gpix through the CTP map (stock2 mapper type 19, @0x43bb26 / @0x43bc0a; no ioctl): 0, or the
  * mapper's -2 for a CTP never mapped (or already destroyed) */
 int omci_pm_gemctp_gpix(struct omci_ctx *ctx, u16 ctp_me_id, u32 *gpix);
 

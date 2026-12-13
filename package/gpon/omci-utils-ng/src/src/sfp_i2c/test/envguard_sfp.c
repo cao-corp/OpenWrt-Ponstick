@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* envguard_sfp.c — W523: sfp_i2c's env writer (sfp_env.c env_update, compiled with SFP_I2C_MTD_WRITE=0: a FILE-backed
+/*@ envguard_sfp.c — W523: sfp_i2c's env writer (sfp_env.c env_update, compiled with SFP_I2C_MTD_WRITE=0: a FILE-backed
  * env only) run on ONE batch from the command line, inside src/common/envguard_test.py's chroot:
  *   envguard_sfp NAME=VALUE [NAME=VALUE ...]      (an empty VALUE deletes, as sfp_i2c's -g batch does)
  * Prints "rc=<env_set's return>". The driver compares the env file before/after. */

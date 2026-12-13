@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_rows.c — A MODEL'S OWN INSTANCES (W1334 §5.3 3b; §5.8 part M1b): THE loader reads a model's compiled rows
+/*@ omcid_test_rows.c — A MODEL'S OWN INSTANCES (W1334 §5.3 3b; §5.8 part M1b): THE loader reads a model's compiled rows
  * (omcid_library.h THE COMPILED ROWS) for the persona in force alone, holds them with its attached copy and frees them with
  * it; the resolver judges the kind `instances` as every kind of its one table (omcid_profile.c UNIT); the status shows
  * persona.base.instances; the MIB built from them (part M2: t_persona_inst_build, _companion, _driven, _text_shared) and the
@@ -40,17 +40,17 @@
 #include "omcid_rbjson.h"
 #include "omcid_olt.h"
 #include "omcid_ubusapi.h"   /* omcid_mib_origin: the OLT's requests */
-#include "omcid_oltreq.h"   /* W1334 part M3a: a companion not made is said (its hook read) */
-#include "omcid_present.h"  /* W1441 BR: the OEM's LCT 83, a SHOWN entry */
-#include "omcid_equip.h"    /* W1334 part M4f: the OMCC store (omcid_omcc_version_set), the PSM request ME 336 drives */
-#include "omcid_misc.h"    /* W1334 part M7 (b): the misc group's get-hook site (omcid_misc_read_hook) */
-#include "omng_status.h"   /* W1334 part M7 (a0): the export's JSON writer (omng_json_str), its escapes read back by the loader */
-#include "omcid_validate.h"   /* W1334 part M4f: the validate records registered (omcid_vd_class) */
-#include "omcid_cli.h"        /* W1334 part M18: the module's own create and set (omcid_core_create / _attr_set) */
-#include "omcid_place.h"      /* W1334 part M18: the management port's row (omcid_place_row_untag) */
-#include "omcid_overlay.h"    /* W1334 part M18: the VLAN group's rows (omcid_ev_row_find) */
-#include "omcid_asked.h"      /* W1334 part M18: what an OLT write on the class is recorded as (omcid_asked_classify) */
-#include "omcid_mcast.h"      /* W1334 part M20's fix: the multicast operations profile's rows (omci_mcast_mop) */
+#include "omcid_oltreq.h"   /* a companion not made is said (its hook read) */ /*@ W1334 part M3a */
+#include "omcid_present.h"  /*@ W1441 BR: the OEM's LCT 83, a SHOWN entry */
+#include "omcid_equip.h"    /* the OMCC store (omcid_omcc_version_set), the PSM request ME 336 drives */ /*@ W1334 part M4f */
+#include "omcid_misc.h"    /* the misc group's get-hook site (omcid_misc_read_hook) */ /*@ W1334 part M7 (b) */
+#include "omng_status.h"   /* the export's JSON writer (omng_json_str), its escapes read back by the loader */ /*@ W1334 part M7 (a0) */
+#include "omcid_validate.h"   /* the validate records registered (omcid_vd_class) */ /*@ W1334 part M4f */
+#include "omcid_cli.h"        /* the module's own create and set (omcid_core_create / _attr_set) */ /*@ W1334 part M18 */
+#include "omcid_place.h"      /* the management port's row (omcid_place_row_untag) */ /*@ W1334 part M18 */
+#include "omcid_overlay.h"    /* the VLAN group's rows (omcid_ev_row_find) */ /*@ W1334 part M18 */
+#include "omcid_asked.h"      /* what an OLT write on the class is recorded as (omcid_asked_classify) */ /*@ W1334 part M18 */
+#include "omcid_mcast.h"      /*@ W1334 part M20's fix: the multicast operations profile's rows (omci_mcast_mop) */
 #include "json/json.h"
 #include "sha256/sha256.h"
 #include "str/str.h"
@@ -72,17 +72,17 @@ static bool poisoned(const void *p) { (void)p; return false; }
 
 /* ---- the synthetic library, through THE loader: the disk, or a planted document at its path ---- */
 static const char *g_pl_path, *g_pl_text;
-static const char *g_pl2_path, *g_pl2_text;   /* W1334 part M4b: a second planted document (a table and a rows document) */
-static const char *g_pl3_path, *g_pl3_text;   /* W1334 part M22: a third (a table, the index and a rows document) */
+static const char *g_pl2_path, *g_pl2_text;   /* a second planted document (a table and a rows document) */ /*@ W1334 part M4b */
+static const char *g_pl3_path, *g_pl3_text;   /* a third (a table, the index and a rows document) */ /*@ W1334 part M22 */
 static long g_pl_ret;            /* != 0: the reader's answer at g_pl_path (-ENOENT, -EFBIG) */
-/* W1440 S1: the reader serves the library with synth_rows and synth_slot BY NAME ONLY (omcid_test_syn_by_name) unless g_auto —
+/*@ W1440 S1: the reader serves the library with synth_rows and synth_slot BY NAME ONLY (omcid_test_syn_by_name) unless g_auto —
  * set by kdoc for a configuration that names the test's own key T_AUTO (an identity build: the compiled library's automatic
  * pair, the debt shape) */
 static bool g_auto;
 #define T_AUTO { "test.automatic", "1" }
 static u32 g_reads;              /* the rows documents read */
-/* W1334 part O6c: an INSTALLED copy — one local profile file NX_DIR <g_nx_name>.json (an export laid out as the installer
- * writes it), read by the loader beside the library while g_nx_name is set */
+/* an INSTALLED copy — one local profile file NX_DIR <g_nx_name>.json (an export laid out as the installer
+ * writes it), read by the loader beside the library while g_nx_name is set */ /*@ W1334 part O6c */
 #define NX_DIR "NXLOCAL/"
 static char g_nx_json[OMCID_LIB_LOCAL_TEXT_MAX], g_nx_name[40];
 static long s_read_raw(void *user, const char *path, char *buf, u32 cap);
@@ -227,7 +227,7 @@ static void j_ids(strbuf *sb, const char *key, const u16 *a, u32 n)
 	sb_putc(sb, ']');
 }
 
-/* a row's values per id in the compiler's form (W1441 CR: the common ones once, then per id the others) */
+/*@ a row's values per id in the compiler's form (W1441 CR: the common ones once, then per id the others) */
 static void j_idv(strbuf *sb, const char *mc, const char *mv, const struct omcid_inst_idval *idv, u16 nidv,
 		  const struct omcid_inst_val *icv, u16 nicv)
 {
@@ -314,7 +314,7 @@ static void inst_doc(strbuf *sb, const struct omcid_persona *p)
 		if (r->named)
 			j_attrs(sb, "named", r->named);
 		if (r->unit)
-			j_attrs(sb, "unit", r->unit);   /* (W1334 part M10) */
+			j_attrs(sb, "unit", r->unit);   /*@ (W1334 part M10) */
 		if (r->nbyid) {
 			sb_puts(sb, ",\"named_by_id\":{");
 			for (u16 k = 0; k < r->nbyid; k++) {
@@ -327,7 +327,7 @@ static void inst_doc(strbuf *sb, const struct omcid_persona *p)
 			sb_puts(sb, ",\"not_uploaded\":true");
 		if (r->nu_modes)
 			j_modes(sb, "not_uploaded_in", p, r->nu_modes);
-		/* (W1440 S3: an ids-alone list row's values per id; W1441 CR: the common ones once, id_common; W1443 SV: its Get values) */
+		/*@ (W1440 S3: an ids-alone list row's values per id; W1441 CR: the common ones once, id_common; W1443 SV: its Get values) */
 		j_idv(sb, "id_common", "id_values", r->idv, r->nidv, r->icv, r->nicv);
 		j_idv(sb, "id_get_common", "id_get_values", r->gdv, r->ngdv, r->gcv, r->ngcv);
 		if (r->gown)
@@ -340,17 +340,17 @@ static void inst_doc(strbuf *sb, const struct omcid_persona *p)
 	if (in->nnot_decoded)
 		j_ids(sb, "not_decoded", in->not_decoded, in->nnot_decoded);
 	if (in->nids_alone)
-		j_ids(sb, "ids_alone", in->ids_alone, in->nids_alone);   /* (W1334 part M9) */
+		j_ids(sb, "ids_alone", in->ids_alone, in->nids_alone);   /*@ (W1334 part M9) */
 	if (in->value_unknown)
-		sb_printf(sb, ",\"value_unknown\":%u", (unsigned)in->value_unknown);   /* (W1440 S3J) */
+		sb_printf(sb, ",\"value_unknown\":%u", (unsigned)in->value_unknown);   /*@ (W1440 S3J) */
 	if (in->words) {
 		sb_puts(sb, ",\"values_not_decoded\":");
 		j_str(sb, in->words, (u32)strlen(in->words));
 	}
 	if (in->beside_text)
-		sb_puts(sb, ",\"beside_text\":true");   /* (W1431 §1.2, part M27) */
+		sb_puts(sb, ",\"beside_text\":true");   /*@ (W1431 §1.2, part M27) */
 	sb_putc(sb, '}');
-	if (in->nplans) {   /* (W1440 part S2: the upload plans, each record packed back as the compiler packs it) */
+	if (in->nplans) {   /*@ (W1440 part S2: the upload plans, each record packed back as the compiler packs it) */
 		sb_puts(sb, ",\"upload\":[");
 		for (u32 i = 0; i < in->nplans; i++) {
 			const struct omcid_upload_plan *pl = &in->plans[i];
@@ -488,7 +488,7 @@ static void t_persona_inst_refusals(void)
 		  "\"ids\":[0],\"named_by_id\":{\"1\":[2]}}]}}", 0, "not one of its ids" },
 		{ "named descending", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\",\"ids\":[0],"
 		  "\"named\":[3,2]}]}}", 0, "ascending" },
-		/* W1334 part M10: `unit` within `named`, never at a value */
+		/* `unit` within `named`, never at a value */ /*@ W1334 part M10 */
 		{ "control: unit within named", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\",\"ids\":[0],"
 		  "\"named\":[2,3],\"unit\":[3]}]}}", 0, NULL },
 		{ "unit naming an attribute the row does not name", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":"
@@ -508,14 +508,14 @@ static void t_persona_inst_refusals(void)
 		  "\"parents\":[{\"class\":45}],\"not_uploaded_in\":[\"b\"]}]}}", 0, "not_uploaded_in without not_uploaded" },
 		{ "a row that is neither a list nor a parent row", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":"
 		  "\"model\"}]}}", 0, "exactly one of ids" },
-		/* W1334 part M9: the classes in their ids alone — bounded, ascending, each a class a row states */
+		/* the classes in their ids alone — bounded, ascending, each a class a row states */ /*@ W1334 part M9 */
 		{ "ids_alone naming a class no row states", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\","
 		  "\"ids\":[0]}],\"ids_alone\":[9]}}", 0, "ids_alone names class 9, which no row states" },
 		{ "ids_alone not ascending", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\",\"ids\":[0]},"
 		  "{\"class\":2,\"evidence\":\"model\",\"ids\":[0]}],\"ids_alone\":[7,2]}}", 0, "ids_alone is ascending" },
 		{ "ids_alone empty", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\",\"ids\":[0]}],"
 		  "\"ids_alone\":[]}}", 0, "ids_alone is a list of 1-" },
-		/* W1435 §3.2 (part M32 (3)): a list row's upload statement — the ids-alone rows' alone, `true` alone, within its modes */
+		/* a list row's upload statement — the ids-alone rows' alone, `true` alone, within its modes */ /*@ W1435 §3.2 (part M32 (3)) */
 		{ "control: not_uploaded on a list row in its ids alone", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":"
 		  "\"model\",\"ids\":[0],\"not_uploaded\":true,\"not_uploaded_in\":[\"b\"]}],\"ids_alone\":[7]}}", 0, NULL },
 		{ "not_uploaded on a list row not in its ids alone", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":"
@@ -525,7 +525,7 @@ static void t_persona_inst_refusals(void)
 		{ "a list row's not_uploaded_in outside its modes", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":"
 		  "\"model\",\"ids\":[0],\"modes\":[\"b\"],\"not_uploaded\":true,\"not_uploaded_in\":[\"a\"]}],\"ids_alone\":[7]}}",
 		  0, "not_uploaded_in names a mode the row does not hold in" },
-		/* W1441 CR: id_common beside id_values — never one attribute in both */
+		/*@ W1441 CR: id_common beside id_values — never one attribute in both */
 		{ "control: id_common beside id_values", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\","
 		  "\"ids\":[0,1],\"id_common\":{\"1\":\"01\"},\"id_values\":{\"1\":{\"2\":\"02\"}}}],\"ids_alone\":[7]}}", 0, NULL },
 		{ "an attribute in id_common and at an id", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\","
@@ -582,7 +582,7 @@ static void t_persona_inst_refusals(void)
 }
 OMCID_UTEST(t_persona_inst_refusals);
 
-/* W1441 CR: a row's id_common reaches EVERY id of the row — an id with no id_values entry of its own holds the common values, an
+/*@ W1441 CR: a row's id_common reaches EVERY id of the row — an id with no id_values entry of its own holds the common values, an
  * id with one holds both, in attribute order — and the common bytes are shared, never copied (what omcid_present.c reads) */
 static void t_persona_inst_common(void)
 {
@@ -651,7 +651,7 @@ static void t_persona_inst_alone(void)
 }
 OMCID_UTEST(t_persona_inst_alone);
 
-/* the rows the loader holds for the persona the tests' library was loaded with (OMCID_TEST_PERSONA; omcid_test.c) — the memory
+/*@ the rows the loader holds for the persona the tests' library was loaded with (OMCID_TEST_PERSONA; omcid_test.c) — the memory
  * measure's line, under qemu with OMCID_TEST_LIBRARY naming another library (W1334 part M1b: the largest decode) */
 static void t_persona_inst_mem(void)
 {
@@ -663,7 +663,7 @@ static void t_persona_inst_mem(void)
 }
 OMCID_UTEST(t_persona_inst_mem);
 
-/* ============================================================== THE CLASS'S INITIAL IMAGE, carried (W1334 §5.8 part M4a)
+/*@ ============================================================== THE CLASS'S INITIAL IMAGE, carried (W1334 §5.8 part M4a)
  * The table document's `defaults` reach the unit for EVERY class entry — a restatement's, a derived class's, a class of its
  * own, a MIB-alone record's, a zero one — each at an attribute the entry lists, at that attribute's size; part M4b lays them
  * (t_persona_image, below). Part M4c: a compiled entry states its all-zero defaults as ONE mask, `zero_defaults`, expanded into the same
@@ -706,7 +706,7 @@ static const struct omcid_lib_class *def_entry(const struct omcid_persona *d, u1
  * (a mask bit: zero bytes at the attribute's width), its width the attribute's; and where the probe of an instance nobody
  * created reads the class by omcid's stand-in (omcid_accept.c acc_layout), the stand-in holds each defaulted attribute at the
  * same offset and size (the probe reads what the loader wrote) */
-/* (kcig: the CIG table's six restated defaults one table document carries, read back — one bit each, 309.12 / .13 / .14 and
+/*@ (kcig: the CIG table's six restated defaults one table document carries, read back — one bit each, 309.12 / .13 / .14 and
  * 171.2 / .3 / .4; per document, W1334 part T25: a second table restating them is a second document carrying them, never a
  * tally of six) */
 struct def_tally { u32 ndef, nzero, bad, probe_bad, probe_n, reg_n, kcig; };
@@ -1261,7 +1261,7 @@ static void t_persona_life_rows(void)
 }
 OMCID_UTEST(t_persona_life_rows);
 
-/* ======================================================================================= THE BUILD (W1334 §5.8 part M2)
+/*@ ======================================================================================= THE BUILD (W1334 §5.8 part M2)
  * The MIB of a model with rows (§5.3 THE MECHANISM "The build"): THE MODEL GIVES every class it states — its own text whole,
  * its generated lines in force (an engine-owned row skipped, its ids kept) — and THE TEMPLATE OF THE SHAPE IN FORCE (here the
  * module's VEIP template, the unit test's fixture) the engine-owned classes and the classes no statement in force decodes;
@@ -1272,7 +1272,7 @@ OMCID_UTEST(t_persona_life_rows);
  * SOURCE rows' (src/presets/test/lib_rows/models/synth_rows.json), written here by hand. Every check is named "persona
  * instances build: …" (test/cli_mutants.py IN) */
 static const struct ukv B_NAMED[] = { { "gpon.onu.persona", "synth_rows" }, { NULL, NULL } };
-/* (W1440 S1: the identity builds run on the automatic synth_rows — T_AUTO; the named ones on the by-name-only one) */
+/*@ (W1440 S1: the identity builds run on the automatic synth_rows — T_AUTO; the named ones on the by-name-only one) */
 static const struct ukv B_AUTO[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, T_AUTO, { NULL, NULL } };
 static const struct ukv B_AUTO_ON[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, T_AUTO, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.fact", "+model.instances" }, { NULL, NULL } };
 static const struct ukv B_OFF[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_rows" }, { "gpon.u_t.fact", "-model.instances" }, { NULL, NULL } };
@@ -1450,8 +1450,8 @@ static void t_persona_inst_build(void)
 	       breq(OMCI_ACT_GET, 65404, 2, 0x8000) == OMCI_MR_UNKNOWN_ME && breq(OMCI_ACT_SET, 65404, 2, 0x8000) == OMCI_MR_UNKNOWN_ME,
 	       "persona instances build: 65404 (no mode's table holds it) registered FOR THE MIB ALONE — stored and uploaded "
 	       "(0abc), a Get and a Set of it answered as a class the stock ONT does not know (4)");
-	/* D15 (the review of M2): 65405 has two records of different layouts — the first in index order in no mode's table (1 byte),
-	 * the other in mode b's (2 + 2): mode b registers ITS record (reg_pick passes over the MIB-alone entry), mode a the first */
+	/* 65405 has two records of different layouts — the first in index order in no mode's table (1 byte),
+	 * the other in mode b's (2 + 2): mode b registers ITS record (reg_pick passes over the MIB-alone entry), mode a the first */ /*@ D15 (the review of M2) */
 	k = mib_class_lookup(m, 65405);
 	lc = k ? omcid_persona_lib_of(k) : NULL;
 	expect(k && k->nattr == 2 && k->attrs[0].size == 2 && k->attrs[1].size == 2 && lc && !lc->unknown &&
@@ -1605,7 +1605,7 @@ static void t_persona_inst_build(void)
 }
 OMCID_UTEST(t_persona_inst_build);
 
-/* A ROW OF A CLASS THE MODEL ITSELF DEFINES (W1334 §5.8 part M11, W1420 ruling L2): synth_hand states its own class entry of
+/*@ A ROW OF A CLASS THE MODEL ITSELF DEFINES (W1334 §5.8 part M11, W1420 ruling L2): synth_hand states its own class entry of
  * 65410 (a1 1 byte R, a2 2 RW, a3 4 R; a3's default 00000005) — no table document, omcid lacks the class — and a list row (#1, #2)
  * and a parent row beside ONU-G (#0) of it. THE LOADER REGISTERS THE MODEL'S OWN ENTRY for the rows' instances, by the one
  * function a text's line meets (omcid_persona_class: the model gives the class — omcid has no layout of it — and the entry lays
@@ -1649,7 +1649,7 @@ static void t_persona_inst_hand(void)
 		SAY("  persona instances hand: class %s, %u attribute(s), %u byte(s); Get %u\n", k ? "registered" : "NOT registered",
 		    k ? (unsigned)k->nattr : 0u, k ? (unsigned)k->data_size : 0u, g);
 	bld_end();
-	/* the control: the rows set aside — A CLASS ENTRY GIVES A CLASS, A ROW AN INSTANCE (W1435 §1.1, part M32 (1)): omcid lacks
+	/*@ the control: the rows set aside — A CLASS ENTRY GIVES A CLASS, A ROW AN INSTANCE (W1435 §1.1, part M32 (1)): omcid lacks
 	 * 65410, so its entry (in force: only the instances are set aside) registers it; no row gives an instance */
 	if (!bld(B_HAND_OFF, false)) {
 		expect(0, "persona instances hand: synth_hand with its rows set aside builds");
@@ -1667,7 +1667,7 @@ static void t_persona_inst_hand(void)
 }
 OMCID_UTEST(t_persona_inst_hand);
 
-/* THE UPLOAD PLAN (W1440 §2.8-2.9, part S2) — what an OLT reads, so it gets its test. synth_hand (by name, its rows in force)
+/*@ THE UPLOAD PLAN (W1440 §2.8-2.9, part S2) — what an OLT reads, so it gets its test. synth_hand (by name, its rows in force)
  * states a plan (src/presets/test/lib_rows/models/synth_hand.json `upload`): 65410 #2 attribute 2 alone · 2 #0 · 257 #0 split
  * 0xf800 / 0x0780 with an upload-only attribute 4 = 02 (the row and the Get: 01) · 65410 #9 (no such instance: skipped) · 65499 #0
  * raw 0a00 (no class of that number: its bytes as stated) · 65410 #1 attributes 1-3. The snapshot must be those records in that
@@ -1759,7 +1759,7 @@ static void t_persona_upload_plan(void)
 }
 OMCID_UTEST(t_persona_upload_plan);
 
-/* THE LCT UNI IS THE ENGINE'S (§5.3 THE ENGINE-OWNED CLASSES, W1334 part M8): synth_rows states ME 83 at the module's own id
+/*@ THE LCT UNI IS THE ENGINE'S (§5.3 THE ENGINE-OWNED CLASSES, W1334 part M8): synth_rows states ME 83 at the module's own id
  * (#0x0101, beside the VEIP template's hidden PPTP and its VEIP) and at slot 5's (#0x0501), which the module lacks. The row is
  * SKIPPED — its line is written, never made: the class's init needs the module's PPTP of the same id and creates the LCT UNI in
  * the driver (omcid_me_lct.c lct_init_ex), so #0x0501 would fail it and stop the build — and its ids KEPT: a request naming
@@ -1885,7 +1885,7 @@ static void t_persona_inst_lct(void)
 }
 OMCID_UTEST(t_persona_inst_lct);
 
-/* THE MODULE'S OWN CODE MAKES THE CLASS (§5.3 THE BINDING; the STOP "a replaces class of which the module's own code makes or
+/*@ THE MODULE'S OWN CODE MAKES THE CLASS (§5.3 THE BINDING; the STOP "a replaces class of which the module's own code makes or
  * drives an instance"): synth_rows' rows state 46 (a parent row), a companion the module's bridge makes. Its table document
  * PLANTED twice — 46 with an attribute omcid's class lacks (a derived class), then 46 of another layout (`replaces`) — and
  * either way the module keeps ITS class (never registered from the model), and the build's validator refuses the second */
@@ -1991,7 +1991,7 @@ static void t_persona_inst_create(void)
 }
 OMCID_UTEST(t_persona_inst_create);
 
-/* THE MODULE'S OWN CLASSES STAY THE MODULE'S (§5.3 "A CLASS THE MODULE'S OWN CODE MAKES OR DRIVES IS NEVER GIVEN A LAYOUT BY A
+/*@ THE MODULE'S OWN CLASSES STAY THE MODULE'S (§5.3 "A CLASS THE MODULE'S OWN CODE MAKES OR DRIVES IS NEVER GIVEN A LAYOUT BY A
  * MODEL", W1422 P3; parts M2, M15): every class of the two tables (omcid_engine_owned, omcid_module_made) is a handler group's, so
  * omcid_module_keeps is the groups' set; a row model whose table gives a KEPT class (synth_rows states ONU-G 256) a known-false
  * entry with attributes — a mode no table of which holds it — reads them as the RESTATEMENT of the module's class (one_class): the
@@ -2086,7 +2086,7 @@ static void t_persona_inst_driven(void)
 }
 OMCID_UTEST(t_persona_inst_driven);
 
-/* A TEXT MODEL SHARING THE TABLE DOCUMENT of a row model (lib_dist.table_templates: one document per build carries what every
+/*@ A TEXT MODEL SHARING THE TABLE DOCUMENT of a row model (lib_dist.table_templates: one document per build carries what every
  * model naming it gives, together — the review of M2, D2): synth_text planted to name synth_tables reads the union's MIB-alone
  * layout of 65404 (synth_rows' row) as its class entry, and registers NOTHING from it — a known-false entry's layout registers only
  * where the model's ROWS state the class (omcid_persona.c entry_own); a text model's registration is what it was before part M2 */
@@ -2128,7 +2128,7 @@ static void t_persona_inst_text_shared(void)
 }
 OMCID_UTEST(t_persona_inst_text_shared);
 
-/* AN OEM TABLE WHOSE ATTRIBUTE LIST WAS NOT READ (W1334 part M16, the coordinator's ruling on M15 (b)): gen_oem_classes writes
+/*@ AN OEM TABLE WHOSE ATTRIBUTE LIST WAS NOT READ (W1334 part M16, the coordinator's ruling on M15 (b)): gen_oem_classes writes
  * `attrs: null` on a class omcid models as an entry WITHOUT attrs — {class, name, actions}. A TEMPLATE device (synth_text, its text
  * the shape, planted to name synth_tables) takes it: its `actions` word is one more thing an attrs-less entry of a modelled class may
  * carry (omcid_library.c one_class, only_acc), omcid's own layout stands, and the dispatcher answers by the entry's word
@@ -2246,7 +2246,7 @@ static void t_persona_inst_unread(void)
 }
 OMCID_UTEST(t_persona_inst_unread);
 
-/* THE LOADER'S TEXT BOUNDS (W1334 §5.8 part M6 (iii), W1418 D4) — what the compiler now refuses first: the synthetic index with
+/*@ THE LOADER'S TEXT BOUNDS (W1334 §5.8 part M6 (iii), W1418 D4) — what the compiler now refuses first: the synthetic index with
  * synth_rows' device label planted one byte over the loader's bound (omcid_library.c device_of: fstr(c, e, "label", 80, …), a
  * text read into vstr's fixed buffer) — the WHOLE library does not load (no device at all, the reason naming the label); at
  * the bound, it loads. The compiler's half: src/presets/lib_dist.py --selftest ("a device label one byte over the loader's
@@ -2286,7 +2286,7 @@ static void t_persona_inst_text_bound(void)
 }
 OMCID_UTEST(t_persona_inst_text_bound);
 
-/* ONE READING OF AN ESCAPED CHARACTER (W1334 §5.8 part M7 (a0)) — a label the owner types with é / ç / ñ (and an em dash, an emoji)
+/*@ ONE READING OF AN ESCAPED CHARACTER (W1334 §5.8 part M7 (a0)) — a label the owner types with é / ç / ñ (and an em dash, an emoji)
  * WRITTEN by the export's JSON writer (common/omng_status.c omng_json_str: each character its \u escape, the pair for the emoji —
  * what the export writes for a device label, omcid_profile.c through omng_json_str) and READ by the loader (vstr -> lib/json jv_str) holds the
  * SAME BYTES at both ends: synth_rows' device label in the synthetic index replaced by the writer's form */
@@ -2322,7 +2322,7 @@ static void t_persona_inst_text_escape(void)
 	syn_end();
 }
 OMCID_UTEST(t_persona_inst_text_escape);
-/* THE TEXT RULE (W1334 §5.8 part M7 (a), W1419 P1 (ii)) — a model's texts are TEXT: well-formed UTF-8 with no control character
+/*@ THE TEXT RULE (W1334 §5.8 part M7 (a), W1419 P1 (ii)) — a model's texts are TEXT: well-formed UTF-8 with no control character
  * (omcid_library.c text_rule, at vstr and the two texts read beside it). Each control character planted where the loader reads
  * a text a person reads is REFUSED by name, the installed document that holds it lost as each is today: (1) the synthetic index
  * with synth_rows' device label (vstr) holding C0 (an escaped U+0001, a tab), DEL, C1 U+0085 (raw and escaped) — the WHOLE
@@ -2462,7 +2462,7 @@ static void t_persona_inst_text_rule(void)
 }
 OMCID_UTEST(t_persona_inst_text_rule);
 
-/* ======================================================================== THE COMPANIONS A ROW MAKES (W1334 §5.8 part M3a)
+/*@ ======================================================================== THE COMPANIONS A ROW MAKES (W1334 §5.8 part M3a)
  * A `parent` row makes its companion BY THE MECHANISM (§5.3 THE MECHANISM "`parent`"): beside each parent the MIB makes — at the
  * build, at an OLT's Create that made its instance — with the parent's id; none for an id of except_ids; gone with the LAST
  * parent that gives it; none for a Create the default policy's store keeps; none while the rows are held; a class the module's
@@ -2695,7 +2695,7 @@ static void t_persona_inst_parent(void)
 }
 OMCID_UTEST(t_persona_inst_parent);
 
-/* ================================================== A COMPANION TAKES ITS PARENT INSTANCE'S HIDDEN BIT (W1433 §2, part M29)
+/*@ ================================================== A COMPANION TAKES ITS PARENT INSTANCE'S HIDDEN BIT (W1433 §2, part M29)
  * The companion a `parent` row makes is hidden where its row says so in the mode (as built) OR where NO parent of its row at
  * that id is shown — each parent INSTANCE's own bit (OMCI_ME_F_NO_UPLOAD), never its class's upload property. synth_rows by
  * name on the module's VEIP template (its `? 11 0x0101` line hidden, 329 #0x0101 and 158 #0 shown), its compiled rows document
@@ -2779,7 +2779,7 @@ static void t_persona_inst_parent_hidden(void)
 }
 OMCID_UTEST(t_persona_inst_parent_hidden);
 
-/* ================================================================================ A MODE NOT KNOWN (W1334 §5.8 part M1c)
+/*@ ================================================================================ A MODE NOT KNOWN (W1334 §5.8 part M1c)
  * W1416's ruling 1 rests on an INFERENCE from the loader's code (mib_unknown_of and rows_named_of read their members apart):
  * that THE loader takes `mib_not_known` beside a model's rows, with no text. synth_rows_nk (modes a — an identified OLT that
  * is not ALCL — and b; mode b's MIB stated not known; rows 2 #0 and 157 #1 naming no mode, 157 #2 of mode a) is built here
@@ -2878,7 +2878,7 @@ static void t_persona_inst_nk(void)
 }
 OMCID_UTEST(t_persona_inst_nk);
 
-/* ========================================================================= THE MODULE'S OWN COMPANIONS (W1334 §5.8 part M3b)
+/*@ ========================================================================= THE MODULE'S OWN COMPANIONS (W1334 §5.8 part M3b)
  * A companion the MODULE'S own code makes (§5.3 THE BINDING "A companion"): made exactly as before; where a `parent` row in force
  * gives it, the model's bytes — the row's values — laid into its stored image and laid again after the module's own code
  * rewrites what it presents, never handed to a handler; where no row in force gives it and its class is decoded, the module's
@@ -3101,7 +3101,7 @@ static void t_persona_inst_module(void)
 }
 OMCID_UTEST(t_persona_inst_module);
 
-/* ============================================= THE ACCESSOR AND THE MAKE SIDE, WALKED (W1334 §5.8 part M6, W1418 B3)
+/*@ ============================================= THE ACCESSOR AND THE MAKE SIDE, WALKED (W1334 §5.8 part M6, W1418 B3)
  * THE READ SIDE IN ONE PLACE: the model's bytes of a module-made companion are laid where every getter is run from — THE
  * ACCESSOR (omcid_mib.c omcid_me_data_read: an OLT's Get through omcid_me_getters_get, the owner's read-out, an AVC's value; and
  * the upload's me_copy) and the misc group's one get-hook site — never by a getter of its own. So (1) A GETTER PLANTED on a
@@ -3403,7 +3403,7 @@ static void t_persona_inst_module_accessor(void)
 }
 OMCID_UTEST(t_persona_inst_module_accessor);
 
-/* ================================= A CLASS DECODED IN ITS IDS ALONE (W1334 §5.8 part M9; §5.3 THE SHAPE `values`, W1420 L1b)
+/*@ ================================= A CLASS DECODED IN ITS IDS ALONE (W1334 §5.8 part M9; §5.3 THE SHAPE `values`, W1420 L1b)
  * synth_vnd states values_not_decoded, and its compiled rows list 2, 6, 46, 130, 157, 256, 257 and 305 in their IDS ALONE (the
  * compiler's one predicate: src/presets/lib_dist.py ids_alone). THE MODEL GIVES THEIR IDS, THE MODULE THEIR BYTES — the known
  * answers are the SOURCE rows' (src/presets/test/lib_rows/models/synth_vnd.json), written here by hand, against THE REFERENCE
@@ -3513,7 +3513,7 @@ static void t_persona_inst_ids(void)
 			!omcid_persona_module_gives(7) && !omcid_persona_class(257) && !omcid_persona_class(130);
 		lines = ia_is_ref(m, 0) && ia_is_ref(m, 1) && ia_is_ref(m, 2) && ia_is_ref(m, 3) && !mib_me_find(m, 6, 0x0101) &&
 			!omcid_test_cli_tmpl_res()->err;
-		/* (W1443 SV (E) replaces W1420 L1b: 131 states 1 / 2 by value — values never make a class the model's, so its #0 is the
+		/*@ (W1443 SV (E) replaces W1420 L1b: 131 states 1 / 2 by value — values never make a class the model's, so its #0 is the
 		 * module's own, the row's bytes SHOWN over it, never laid) */
 		made = mib_me_find(m, 131, 0) && !bdata(m, 131, 0, "53594e5453796e746865746963206f6c742067") && mib_me_find(m, 7, 0) &&
 		       mib_me_find(m, 7, 1);
@@ -3641,7 +3641,7 @@ static void t_persona_inst_ids(void)
 		expect(0, "persona instances ids alone: cfg2 planted with ids_alone builds");
 	}
 	bld_end();
-	/* ... and its control: a class cfg2 makes from its line (65400 #7) IS laid an image (its table's defaults). (W1443 SV (E)
+	/*@ ... and its control: a class cfg2 makes from its line (65400 #7) IS laid an image (its table's defaults). (W1443 SV (E)
 	 * replaces W1420 L1b's control "cfg2 as committed lays its table's defaults on 256": 256 states its attributes by value, and
 	 * values never make a class the model's — 256 is in its ids alone as committed now) */
 	if (bld(B_CFG2, false)) {
@@ -3728,7 +3728,7 @@ static void t_persona_inst_ids(void)
 }
 OMCID_UTEST(t_persona_inst_ids);
 
-/* ======================================================================== THE MODEL'S SLOT (W1334 §5.8 part M14 (i), (ii), (iv))
+/*@ ======================================================================== THE MODEL'S SLOT (W1334 §5.8 part M14 (i), (ii), (iv))
  * §5.3 THE ENGINE-OWNED CLASSES "THE UNI'S ID IS THE SHAPE'S": under a base with rows, what it gives for the slot is the slot of its
  * ROW IN FORCE of the UNI class the module runs (329 under the VEIP port type, 11 under the PPTP) — R6's own test, in the mode in
  * force — the row's first id whose port is 01; the owner's pon_slot wins, and under his named template the base's does not apply.
@@ -3813,7 +3813,7 @@ static void t_persona_inst_slot(void)
 	       "persona instances slot: the owner's named template over rows of 329 and 11 — the base's slot does not apply");
 	expect(sl_plant("synth_slot", R329, "{\"class\":329,\"evidence\":\"provisional\",\"ids\":[514]}", NULL, NULL) &&
 	       sl_is(NAMED, -1, false, NULL), "persona instances slot: a VEIP row with no id of port 01 (#0x0202) — no slot");
-	/* (part M25, W1430 §3 (a): the row's slot is in force at 1 too — the VEIP and its pair already stand at 0x0101, so nothing
+	/*@ (part M25, W1430 §3 (a): the row's slot is in force at 1 too — the VEIP and its pair already stand at 0x0101, so nothing
 	 * of the VEIP template moves; the PPTP build below shows what slot 1 moves) */
 	expect(sl_plant("synth_slot", R329, "{\"class\":329,\"evidence\":\"provisional\",\"ids\":[257]}", NULL, NULL) &&
 	       sl_is(NAMED, 1, true, "1"), "persona instances slot: a VEIP row at slot 1 (#0x0101) — slot 1 in force, the row's");
@@ -3930,7 +3930,7 @@ static void t_persona_inst_slot(void)
 }
 OMCID_UTEST(t_persona_inst_slot);
 
-/* ======================================================================= THE CLASS'S INITIAL IMAGE (W1334 §5.8 part M4b)
+/*@ ======================================================================= THE CLASS'S INITIAL IMAGE (W1334 §5.8 part M4b)
  * ONE mechanism (omcid_persona.c omcid_persona_image_lay) lays the class entry's `defaults` — at its TWO MOMENTS: before the
  * class's init, (a) on an OLT's Create once the dispatcher has made the instance, before its handler parses the content, (b) on a
  * row's instance, into the image the loader parsed from its line, at the attributes the row does not name; after the module's own
@@ -4099,7 +4099,7 @@ static void im_shipped(void)
 	omcid_test_persona_set(NULL);
 }
 
-/* (1b) A TABLE WHOSE MODEL'S MIB IS NOT DECODED (part M4e; W1334 part T21: the SYNTHETIC synth_nd_tab — its `mib` not_decoded
+/*@ (1b) A TABLE WHOSE MODEL'S MIB IS NOT DECODED (part M4e; W1334 part T21: the SYNTHETIC synth_nd_tab — its `mib` not_decoded
  * beside its own table document synth_tables_nd — not a shipped model that has the property today: a landing that decodes that
  * model's mib must not move this test): through the one function, into omcid's class where omcid has one (266: an OLT's
  * Create makes it, and the image is its init data) else the entry's own layout (153: omcid has no class of it; a model that states
@@ -4236,7 +4236,7 @@ static void im_named(void)
 	im_end();
 }
 
-/* (3) THE IMAGE BY THE CLASS ENTRY (W1418 B5, part M4e): in force with the entry the Create's layout is read from — whether the
+/*@ (3) THE IMAGE BY THE CLASS ENTRY (W1418 B5, part M4e): in force with the entry the Create's layout is read from — whether the
  * model's rows are in force, SET ASIDE (-device.instances) or its `mib` NOT DECODED (synth_nd_tab: a table document of its own
  * build, the Sercomm form; its 171 {2: 0020, 3: 88a8, 4: 8100}, its 300 {2 / 7 / 8: 01}). For each: the probe of 171 #0x0101 before its
  * Create (nobody created it: the default policy answers the entry's image), the OLT's Create (the image laid before the content:
@@ -4694,7 +4694,7 @@ static void im_owner(void)
 	im_end_own();
 }
 
-/* (10) A PER-UNIT ATTRIBUTE (W1334 part M10, W1420 L1d: `unit`) — per unit says the value is the unit's own, not that the
+/*@ (10) A PER-UNIT ATTRIBUTE (W1334 part M10, W1420 L1d: `unit`) — per unit says the value is the unit's own, not that the
  * instance starts from zero. MOMENT (b), a row's instance: synth_rows' 65400 row PLANTED naming 6 (behind the table attribute 5:
  * no line token reaches it, so the line's image holds 0 there) — as a STATED value (`named` alone: the image keeps the line's 00)
  * and as PER UNIT (`unit`: the table's 5a laid, on #1 and #2); the mechanism's own companion (65406 beside the module's VEIP),
@@ -4790,7 +4790,7 @@ static void t_persona_image(void)
 }
 OMCID_UTEST(t_persona_image);
 
-/* A MODEL THAT STATES NO ROWS GIVES ITS OWN CLASSES WHATEVER ITS TEMPLATE (W1334 part O6b; omcid_persona.c model_gives and
+/*@ A MODEL THAT STATES NO ROWS GIVES ITS OWN CLASSES WHATEVER ITS TEMPLATE (W1334 part O6b; omcid_persona.c model_gives and
  * omcid_persona_class_at): a class entry a model states is the model's statement whatever its instances come from. The SYNTHETIC
  * synth_nd_tab by name — no text (its mib not decoded), no rows, a table document of its own build — on the module's VEIP
  * template: its 153 (a class omcid has none of: the entry's own layout, five attributes) IS the class registered, the one
@@ -4844,7 +4844,7 @@ static void t_persona_inst_textless(void)
 }
 OMCID_UTEST(t_persona_inst_textless);
 
-/* ---- W1334 §5.8 part M4f — A RESTATEMENT NAMES ITS LAYOUT (W1418 B4). A class the module has in two layouts (ME 336: the first,
+/*@ ---- W1334 §5.8 part M4f — A RESTATEMENT NAMES ITS LAYOUT (W1418 B4). A class the module has in two layouts (ME 336: the first,
  * 8 attributes / 24 bytes, and its OMCC 0xA4 / 0xB4 one, 12 / 34) restated by a model's class table is laid on the layout the
  * compiled entry NAMES (`layout`, absent = the first) and, while the entry is in force, the module registers THAT layout —
  * the class, its model row, its validate limits —, whatever OMCC version an owner types: the document loads and the class
@@ -4962,16 +4962,17 @@ static void t_persona_layout(void)
 		if (!ok || !ly_form(&s, RUNS[i].n))
 			ly_say(RUNS[i].tag, &s);
 		if (ok && RUNS[i].set) {
-			/* TASKS #736 (one carrier): a model presenting the later layout never sleeps — the OLT's mode stored, the driver
-			 * handed 0 — the entry's layout as the behaviour dyn_pwr_later before it */
+			/* a model presenting the later layout stays awake under the default gpon.onu.power_saving never — the OLT's
+			 * mode stored, the driver handed 0: the one rule of both layouts (omcid_test_equip.c t_eq_dyn_pwr_option has
+			 * the rest) */ /*@ TASKS #736, #884 */
 			static const u8 C[3] = { 0x40, 0x00, 0x01 };
 			const struct me *d = mib_me_find(omcid_test_cli_mib(), 336, 0);
 			u8 rc;
 			g_ly_mode = -1;
 			rc = im_req(OMCI_ACT_SET, 336, 0, C, sizeof C);
 			expect(rc == OMCI_MR_OK && d && d->data[1] == 1 && g_ly_mode == 0,
-			       LY "the second layout's form at 0xA4: an OLT's mode 1 stored, the driver handed mode 0 (the model states the "
-			       "layout, as the behaviour dyn_pwr_later did)");
+			       LY "the second layout's form at 0xA4: an OLT's mode 1 stored, the driver handed mode 0 (power saving "
+			       "never, the default)");
 		}
 		ly_end();
 	}
@@ -5015,12 +5016,12 @@ static void t_persona_layout(void)
 OMCID_UTEST(t_persona_layout);
 
 /* ======================================================================================= the loader's reasons, whole */
-/* W1334 part M17: A REASON IS NEVER CUT. A document beside the library that does not load is said with its label and its path
+/* A REASON IS NEVER CUT. A document beside the library that does not load is said with its label and its path
  * ("the <label> tables (<path>) are larger than the loader reads", "the rows of <label> (<path>) …"); each buffer holding one
  * is sized from the bounds of its parts (omcid_library.h OMCID_LIB_WHY_MAX, asserted per form at compile time). Here every
  * part at its bound: a label of OMCID_LIB_LABEL_MAX bytes, the library's path of OMCID_LIB_PATH_MAX (the tests' directory
- * walked with ./ to it), the longest word — and each reason read back WHOLE where the owner reads it (the attach's why, the
- * base's table_why, the build's validator). The control: a path one byte over the bound refuses the library, said. */
+ * walked with./ to it), the longest word — and each reason read back WHOLE where the owner reads it (the attach's why, the
+ * base's table_why, the build's validator). The control: a path one byte over the bound refuses the library, said. */ /*@ W1334 part M17 */
 #define WW SYN_DIR "personas.json"
 static char g_ww_dir[OMCID_LIB_PATH_MAX + 1u], g_ww_lib[16384], g_ww_path[OMCID_LIB_PATH_MAX + 2u];
 static char g_ww_doc[OMCID_LIB_DOC_PATH_MAX + 1u];
@@ -5123,7 +5124,7 @@ static void t_persona_inst_why_whole(void)
 OMCID_UTEST(t_persona_inst_why_whole);
 
 /* ===================================================================== a derived class is the module's: it is driven */
-/* W1334 part M18: THE STORE-ONLY RULE (omcid_persona.c omcid_persona_sink). A model's class entry that restates a class omcid
+/* THE STORE-ONLY RULE (omcid_persona.c omcid_persona_sink). A model's class entry that restates a class omcid
  * drives and APPENDS an attribute its class lacks loads as a DERIVED class — omcid's class, its handlers, the extra attribute
  * stored and shown, never driven. It is no store-only class: an ext-VLAN ME associated with it is realised as under no model.
  * Here the IP host config data 134, the association of the module's own management port (omcid_place.c place_mgmt: its ME 171
@@ -5131,7 +5132,7 @@ OMCID_UTEST(t_persona_inst_why_whole);
  * the class registered in force is the derived one (omcid's handlers), it is no sink, and a row written to an ext-VLAN on it is
  * held by the VLAN group. Before part M18 every class the persona registered was a sink — the row was stored nowhere, and under
  * a model whose tables laid 134 out so (the Skyworth decodes) the management port was never in force. The control: the same
- * entry `replaces` 134 under a TEXT model (synth_text naming synth_tables): a class of its own, not the module's — store-only */
+ * entry `replaces` 134 under a TEXT model (synth_text naming synth_tables): a class of its own, not the module's — store-only */ /*@ W1334 part M18 */
 #define DV "persona instances store-only: "
 #define DV_134 "{\"class\":134,\"name\":\"SynthIpHost\",\"actions\":384,%s\"attrs\":[{\"n\":1,\"size\":1,\"access\":\"RW\"}," \
 	"{\"n\":2,\"size\":6,\"access\":\"R\"},{\"n\":3,\"size\":25,\"access\":\"RW\"},{\"n\":4,\"size\":4,\"access\":\"RW\"}," \
@@ -5272,7 +5273,7 @@ static void t_persona_inst_derived_driven(void)
 }
 OMCID_UTEST(t_persona_inst_derived_driven);
 
-/* W1334 part M20 (W1427 V1): A LIST THAT IS NOT WHOLE STATES NO ABSENCE. A table document whose lists are what a handler walk
+/* A LIST THAT IS NOT WHOLE STATES NO ABSENCE. A table document whose lists are what a handler walk
  * saw (`attrs_whole` false — the household ONT's decode) compiles a restatement that carries `not_read` [n…]: the attributes of
  * omcid's class its list does not name (gen_oem_classes.entry). The loader leaves them out of `absent` (omcid_library.c
  * one_class): the module's own attribute stands. synth_tables' 171 planted in that form — its list 1-4, 7, 8, `not_read` [5, 6]
@@ -5282,7 +5283,7 @@ OMCID_UTEST(t_persona_inst_derived_driven);
  * the loader stated 5 / 6 absent: the Set was answered 9, rewritten 0 with nothing done (as_oem) — the household ONT's VLAN
  * rows answered and never programmed (mutant persona_not_read_absent). Then the loader's refusals of the member: beside a
  * class of its own (`replaces`; a known-false record for the MIB alone; a bare known-false entry), naming an attribute the
- * list holds, naming one omcid's class lacks */
+ * list holds, naming one omcid's class lacks */ /*@ W1334 part M20 (W1427 V1) */
 #define NR "persona instances not read: "
 #define NR_FROM "{\"n\":5,\"size\":1,\"access\":\"RW\"}," \
 	"{\"n\":6,\"size\":16,\"access\":\"RW\",\"table\":true},"
@@ -5404,7 +5405,7 @@ static void t_persona_inst_not_read(void)
 }
 OMCID_UTEST(t_persona_inst_not_read);
 
-/* W1334 part M20's fix (its second reader's case, committed): A NOT-WHOLE LIST ON ANOTHER DRIVEN CLASS, A TABLE ATTRIBUTE, A
+/*@ W1334 part M20's fix (its second reader's case, committed): A NOT-WHOLE LIST ON ANOTHER DRIVEN CLASS, A TABLE ATTRIBUTE, A
  * MODE-DEPENDENT DOCUMENT — planted in the compiled form (a document states attrs_whole once, so no one compiled document holds a
  * whole list in one mode and a not-whole one in another; the compiler's own half: gen_oem_classes.py --selftest, the not-whole
  * test library: omcid_test_request.c). synth_tables planted with TWO entries of 309 (Multicast operations profile, driven by the multicast group): in mode
@@ -5525,7 +5526,7 @@ static void t_persona_inst_not_read_309(void)
 }
 OMCID_UTEST(t_persona_inst_not_read_309);
 
-/* W1334 part O6c (W1428; found by part M20 and its second reader): THE EXPORT CARRIES `not_read`. An owner's row over a class of
+/* THE EXPORT CARRIES `not_read`. An owner's row over a class of
  * an OEM table sends the class's entry INLINE (omcid_profile.c x_classes: the import resolves the table's own entry, never one an
  * owner's row changed) — a restatement whose attrs are the fact's present attributes; the attributes of omcid's class the fact
  * leaves neither present nor absent (the entry's not_read: part M20) travel as its `not_read` (x_class), so the importing unit's
@@ -5535,7 +5536,7 @@ OMCID_UTEST(t_persona_inst_not_read_309);
  * same keys, 5 and 6 neither present nor absent, the owner's row kept, the OLT's Create of 171 taken, its Set of 6 CARRIED OUT
  * (answered 0, the row held by the VLAN group, recorded carried_out), its Set of 5 read back by a Get and uploaded. Before the
  * part B stated 5 and 6 absent: the Set of 6 answered done (unsupported success) and nothing held (mutant
- * persona_export_not_read) */
+ * persona_export_not_read) */ /*@ W1334 part O6c (W1428; found by part M20 and its second reader) */
 #define NX "persona instances not read export: "
 static const struct ukv NX_A[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_rows" },
 				   { "gpon.u_t.attr", "171.4=r" }, { NULL, NULL } };
@@ -5689,7 +5690,7 @@ OMCID_UTEST(t_persona_inst_not_read_export);
 
 
 /* ===================================================================== the OLT's identity under a model's class table */
-/* W1334 part M22: DOES THE ENGINE LEARN THE OLT WHEN THE MODEL IN FORCE DOES NOT TAKE THE OLT'S WRITE THAT CARRIES IT? The OLT
+/*@ W1334 part M22: DOES THE ENGINE LEARN THE OLT WHEN THE MODEL IN FORCE DOES NOT TAKE THE OLT'S WRITE THAT CARRIES IT? The OLT
  * names itself in its Set of OLT-G (ME 131 #0: attribute 1 its vendor id, 3 its version). What the module derives from it is its
  * OWN work, never the stock ONT's (part M18's rule: a model's entry says what the OLT is SHOWN of a class): the OLT type kept for
  * the next start (omcid_me_equip.c olt_g_update -> olt_type_store), the OLT's maker the VLAN and multicast handlers branch on
@@ -5955,7 +5956,7 @@ static void t_persona_olt_g_learned(void)
 OMCID_UTEST(t_persona_olt_g_learned);
 
 /* ===================================================================== a class the module keeps, outside the model's class set */
-/* W1334 part M22: THE ANSWER WORD DECIDES THE ANSWER, NEVER THE MODULE'S OWN WORK (omcid_dispatch.c unknown0_carries). A model's
+/* THE ANSWER WORD DECIDES THE ANSWER, NEVER THE MODULE'S OWN WORK (omcid_dispatch.c unknown0_carries). A model's
  * `unknown_class` word answers every request on a class outside the stock ONT's class set before any handler: 4 (CIG's MecMgr: the
  * OLT is told it failed) or 0 (the household ONT's dispatcher, beside `unsupported` success: "done", with nothing). Here two
  * classes the module KEEPS (omcid_module_keeps) that synth_tables' class set lacks: the priority queue 277 (the module's own
@@ -5965,11 +5966,11 @@ OMCID_UTEST(t_persona_olt_g_learned);
  * the class refuses (0x0080), a Create of 130 #0x7001 (lacked), a Delete of 130 #0x7002 (made first by the command line: held) and
  * of 130 #0x7003 (lacked), and a Get of 277 #0x0080 (no write). Each: the answer and its bytes, the MIB data sync's step, whether it
  * is carried out, the ledger's kind.
- *   4      every request answered 4, refused, nothing carried out (as before the part)
- *   0      every request answered 0, every other byte 0, each write one step of the data sync; a WRITE is CARRIED OUT where the
- *          module holds the instance (the Set taken, the Delete gone: ledger carried_out); a write the class refuses, an instance it
- *          lacks, a Create and every request that is no write (the Get) answered by the word with nothing done (as_oem). Before the
- *          part: nothing carried out at all — the household queue's Sets lost (mutant persona_cu_carried_off) */
+ * 4 every request answered 4, refused, nothing carried out (as before the part)
+ * 0 every request answered 0, every other byte 0, each write one step of the data sync; a WRITE is CARRIED OUT where the
+ * module holds the instance (the Set taken, the Delete gone: ledger carried_out); a write the class refuses, an instance it
+ * lacks, a Create and every request that is no write (the Get) answered by the word with nothing done (as_oem). Before the
+ * part: nothing carried out at all — the household queue's Sets lost (mutant persona_cu_carried_off) */ /*@ W1334 part M22 */
 #define KO "persona instances kept outside: "
 enum { KO_W_DEFAULT = 0, KO_W_DEFAULT_S, KO_W_4, KO_W_0, KO_W__N };
 static const char *const KO_WORD[KO_W__N] = { "unstated", "unstated + success", "4", "0 + success" };
@@ -6083,7 +6084,7 @@ static void t_persona_kept_outside_set(void)
 }
 OMCID_UTEST(t_persona_kept_outside_set);
 
-/* ---- W1431 §1 (part M27): A ROWS DOCUMENT SAYS WHETHER IT IS THE MODEL'S WHOLE STATEMENT. synth_file_rows — its own MIB text
+/*@ ---- W1431 §1 (part M27): A ROWS DOCUMENT SAYS WHETHER IT IS THE MODEL'S WHOLE STATEMENT. synth_file_rows — its own MIB text
  * BESIDE its rows (the compiled document's instances.beside_text) — PLANTED with a table document (synth_tables: 65400, a class
  * omcid lacks, and a layout of its own, `replaces`, of 48 — a class the module keeps, made by its own code, one of the rows'
  * classes) and its rows document with a not_created class (308, as the module's own model states it), under the OWNER'S TEMPLATE (gpon.onu.mib_file: the module's VEIP template, not the model's text), its rows in force
@@ -6364,7 +6365,7 @@ static void t_persona_inst_beside_refused(void)
 }
 OMCID_UTEST(t_persona_inst_beside_refused);
 
-/* ============================== A CLASS IS STATED BY ONE OF THE MODEL'S TEXT AND ITS ROWS — HELD AT THE LOAD (W1334 part M34)
+/* ============================== A CLASS IS STATED BY ONE OF THE MODEL'S TEXT AND ITS ROWS — HELD AT THE LOAD
  * The compile's rule (lib_dist.py rows_compile: a class stated by a model's MIB text AND by its rows is refused), held by the
  * loader where the two meet (omcid_library.c text_rows_one): synth_file_rows (its text beside its rows of 264, 48 and 303) whose
  * TEXT gains a line of class 48 — (1) as the installed library's text (persona/synth_file.ini planted): its attach refuses it, so
@@ -6373,7 +6374,7 @@ OMCID_UTEST(t_persona_inst_beside_refused);
  * mib_text: the loader refuses the document (omcid_library_check_profile: the import's and --check-profile's question) and the
  * installed copy does not load, by name. Controls: the text and the export as they are load and are in force. Until part M34 the
  * compile alone held the rule: the loader took both, and the daemon's MIB build stopped at the second statement (-10) — the start
- * fell back to the shipped defaults (omcid_main.c start_fallback). Every check "persona text rows: …" (test/cli_mutants.py TR) */
+ * fell back to the shipped defaults (omcid_main.c start_fallback). Every check "persona text rows: …" (test/cli_mutants.py TR) */ /*@ W1334 part M34 */
 #define TR "persona text rows: "
 #define TR_LINE "48 0x0f02 0 0x05\\n"   /* (as the export carries it: a JSON string's escape) */
 #define TR_WHY "class 48, instance 3842, is stated by the model's text and by its rows"
@@ -6458,10 +6459,10 @@ static void t_persona_text_rows_refused(void)
 }
 OMCID_UTEST(t_persona_text_rows_refused);
 
-/* W1443 part ND3 (the coordinator's ruling): BESIDE A TEXT, A ROW OF THE UNI 11 / VEIP 329 IS SHOWN — synth_file_rows' rows
+/* BESIDE A TEXT, A ROW OF THE UNI 11 / VEIP 329 IS SHOWN — synth_file_rows' rows
  * document (its text holds 11 0x0101) planted with a UNI row at 0x0101 (its values per id, no line: what lib_dist compiles beside a
  * text) loads, the row in force; the control: the same document with a row of class 2 (its text holds 2 #0) is refused by the
- * text-and-rows rule, naming the class (omcid_library.c text_rows_one) */
+ * text-and-rows rule, naming the class (omcid_library.c text_rows_one) */ /*@ W1443 part ND3 (the coordinator's ruling) */
 static void t_persona_text_rows_uni_shown(void)
 {
 	static char doc[16384], ed[16384];
@@ -6501,7 +6502,7 @@ static void t_persona_text_rows_uni_shown(void)
 }
 OMCID_UTEST(t_persona_text_rows_uni_shown);
 
-/* ======================================== A CLASS ENTRY GIVES A CLASS; A ROW GIVES AN INSTANCE (W1435 §1.1-1.4, part M32 (1))
+/*@ ======================================== A CLASS ENTRY GIVES A CLASS; A ROW GIVES AN INSTANCE (W1435 §1.1-1.4, part M32 (1))
  * synth_rows (its rows its whole statement) with its table document PLANTED: three classes omcid has NO layout of and no row states
  * — 65420, created by the OLT (a1 1 byte RWS, a2 2 RW, a3 4 R, a3's default 00000009), 65421, a PM class of its own (1 the interval
  * end time, 2 the threshold data id, 3 a counter), 65423, made by the ONU — and 65402 as shipped (made by the ONU, no row). Each is
@@ -6653,7 +6654,7 @@ static void t_persona_class_entry(void)
 }
 OMCID_UTEST(t_persona_class_entry);
 
-/* ============================ A MODEL'S ANSWER RULE NEVER REFUSES AN INSTANCE ITS OWN ROWS STATE (W1435 §2.3-2.5, part M32 (2))
+/*@ ============================ A MODEL'S ANSWER RULE NEVER REFUSES AN INSTANCE ITS OWN ROWS STATE (W1435 §2.3-2.5, part M32 (2))
  * synth_rows over the planted table document of t_persona_class_entry plus 65422 (made by the ONU, a1 1 byte R, default 05: a
  * class omcid lacks) — its compiled rows PLANTED with a row of 65422 #0 in its IDS ALONE (no line: the module holds no instance)
  * — under the owner's `unsupported=refuse` and `unsupported=success` (the model's own answer rule). An id a row in force gives that
@@ -6766,7 +6767,7 @@ static void t_persona_inst_unheld(void)
 }
 OMCID_UTEST(t_persona_inst_unheld);
 
-/* ============================================== A ROW'S UPLOAD STATEMENT FOLLOWS ITS ID (W1435 §3.2, part M32 (3); the ruling)
+/*@ ============================================== A ROW'S UPLOAD STATEMENT FOLLOWS ITS ID (W1435 §3.2, part M32 (3); the ruling)
  * synth_rows by name on the module's VEIP template, its compiled rows PLANTED with four list rows of classes in their IDS ALONE (the
  * template's lines give the bytes): 263 #0x8001 `not_uploaded` in mode b (`not_uploaded_in`), 65530 #0 `not_uploaded` in every mode,
  * 131 #0 with no statement, and 329 #0x0101 (the VEIP the module runs: ENGINE-OWNED) `not_uploaded`. Mode b in force (no OLT
@@ -6821,7 +6822,7 @@ static void t_persona_inst_upload(void)
 }
 OMCID_UTEST(t_persona_inst_upload);
 
-/* ============ AN INSTANCE A MODEL'S ROWS STATE THAT THE MODULE DOES NOT HOLD ANSWERS EVERY REQUEST AS A HELD INSTANCE OF ITS
+/*@ ============ AN INSTANCE A MODEL'S ROWS STATE THAT THE MODULE DOES NOT HOLD ANSWERS EVERY REQUEST AS A HELD INSTANCE OF ITS
  * CLASS DOES (W1435 §2.3; part M33: D1 the store's layout and image, D2 the requests the store does not serve, D4 a table's rows,
  * N1 the ledger) — synth_rows with its compiled rows PLANTED (83 #0x0101 / #0x0501 as shipped; in their IDS ALONE 350 #0, 65426
  * #0 / #1, 65427 #0, 65429 #0, 65430 #0) and its table document PLANTED with six classes omcid has no layout of: 350 (the Huawei
@@ -6846,7 +6847,7 @@ OMCID_UTEST(t_persona_inst_upload);
 	"{\"class\":65426,\"evidence\":\"model\",\"ids\":[0,1]},{\"class\":65427,\"evidence\":\"model\",\"ids\":[0]}," \
 	"{\"class\":65429,\"evidence\":\"model\",\"ids\":[0]},{\"class\":65430,\"evidence\":\"model\",\"ids\":[0]}]," \
 	"\"not_created\":[53],\"not_decoded\":[48],\"ids_alone\":[350,65426,65427,65429,65430]}"
-/* (W1440 S1: the held partner is the store's — a value-unknown row of an AUTOMATIC model is not presented (omcid_present.c D7),
+/*@ (W1440 S1: the held partner is the store's — a value-unknown row of an AUTOMATIC model is not presented (omcid_present.c D7),
  * so these cases run on the automatic synth_rows: T_AUTO) */
 static const struct ukv B_HD_REFUSE[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_rows" },
 					  { "gpon.u_t.policy", "unsupported=refuse" }, T_AUTO, { NULL, NULL } };
@@ -6933,7 +6934,7 @@ static void hd_case(const struct ukv *uci, bool success)
 		bld_end();
 		return;
 	}
-	/* (A) THE W942 SHAPE (D1): Get -> Set -> Get of the vendor entity's read-only attribute 7 — its value and its mask, never 0
+	/*@ (A) THE W942 SHAPE (D1): Get -> Set -> Get of the vendor entity's read-only attribute 7 — its value and its mask, never 0
 	 * with mask 0 */
 	a = hd_req(OMCI_ACT_GET, 350, 0, g7, 2);
 	omcid_asked_reset();
@@ -7033,7 +7034,7 @@ static void hd_case(const struct ukv *uci, bool success)
 	bld_end();
 }
 
-/* (G) D4: a table of a class the OLT CREATES (65428, no row states it): its rows kept in the store's discipline by the instance the
+/*@ (G) D4: a table of a class the OLT CREATES (65428, no row states it): its rows kept in the store's discipline by the instance the
  * module holds, read back, gone with the instance — under the default policy (by name), `refuse` and `success` */
 static void hd_table(const struct ukv *uci, const char *w)
 {
@@ -7107,7 +7108,7 @@ static void t_persona_inst_held(void)
 }
 OMCID_UTEST(t_persona_inst_held);
 
-/* ================================================== THE MIB's CLASS TABLE HOLDS EVERY MODEL THE LOADER ADMITS (part M33, D3)
+/*@ ================================================== THE MIB's CLASS TABLE HOLDS EVERY MODEL THE LOADER ADMITS (part M33, D3)
  * The module's own classes (every handler group's, its capabilities included, and stock2's model's — by number) within
  * OMCID_MODULE_CLASSES_MAX; every shipped device by name registers with no class lost; synth_rows' table document PLANTED up to the
  * loader's bound (OMCID_LIB_TABLE_CLASSES_MAX entries: 512, each a class omcid has no layout of past the shipped ones) — every
@@ -7290,7 +7291,7 @@ static void t_persona_classes_bound(void)
 }
 OMCID_UTEST(t_persona_classes_bound);
 
-/* W1440 S4c (omcid_test.h): synth_rows by name, its compiled rows document planted, its MIB built on the module's VEIP template
+/*@ W1440 S4c (omcid_test.h): synth_rows by name, its compiled rows document planted, its MIB built on the module's VEIP template
  * or a template TEXT — the binding rule's synthetic fixture (omcid_test_present_bind.c) */
 struct mib *omcid_test_rows_planted(const char *from, const char *to, const char *tmpl_text, u32 tlen)
 {
@@ -7305,7 +7306,7 @@ struct mib *omcid_test_rows_planted2(const char *from, const char *to, const cha
 	if (from && !sl_plant("synth_rows", from, to, from2, to2))
 		return NULL;
 	if (from) {   /* (the T-CONT's Alloc-ID and policy writable, as the module's own class has them: its table states them R) */
-		/* (in 262's entry: its attributes 1 and 3 — the installed restatement carries no names, W1441 part FL) */
+		/*@ (in 262's entry: its attributes 1 and 3 — the installed restatement carries no names, W1441 part FL) */
 		static const char A1[] = "{\"n\":1,\"size\":2,\"access\":\"R\"}", A3[] = "{\"n\":3,\"size\":1,\"access\":\"R\"}";
 		long n = omcid_test_lib_read(NULL, SYN_TAB, orig, sizeof orig);
 		const char *k = n > 0 ? strstr(orig, "{\"class\":262,") : NULL;

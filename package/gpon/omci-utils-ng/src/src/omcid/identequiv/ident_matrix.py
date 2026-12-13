@@ -946,8 +946,8 @@ def main():
 # into the env: the `restart` scenario catches them.
 MUTANTS = [
     # W1036 BLANKS: the ONE trim of omcid's option reader (uget) — the W1036 rows (ver__V1_, pad_both_space, tm__1) must differ
-    ("trim: omcid's option reader keeps the blanks", "omcid_config.c", "\tco_trim(out);   /* W1036 (gpon_keys.h BLANKS)",
-     "\t(void)out;   /* W1036 (gpon_keys.h BLANKS)"),
+    ("trim: omcid's option reader keeps the blanks", "omcid_config.c", "\tco_trim(out);",
+     "\t(void)out;"),
     # (W1334 part O5c, W1421 B5: "vendor: a first byte 0 not SPGA" and "vendor: a refused value written anyway" went WITH their
     # code — omcid_config.c ident_field's own refusal and first-byte-0 default, reached only by a blank-only option once THE
     # validator judged every text, are gone: a text in force is one the validator took, an option of blanks alone is no value;

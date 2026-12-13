@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_overlay.h — the OVERLAY of TASKS #672 (port_scoping/a4_specs/W970_672_core_build_plan.md §0): attribute overrides, row
+/*@ omcid_overlay.h — the OVERLAY of TASKS #672 (port_scoping/a4_specs/W970_672_core_build_plan.md §0): attribute overrides, row
  * overlays and LOCAL instances that omcid's own per-ME handlers realise over MIB ⊕ overlay. The OLT never sees it: no upload,
  * no Get, no AVC, no MIB-data-sync bump. PURE tier (host + mips). Part 1's own: Parts 2 / 3 reach it only through
  * omcid_svc.h.
@@ -77,7 +77,7 @@ bool omcid_overlay_is_local(u16 cls, u16 inst);
 int  omcid_overlay_apply(struct omci_ctx *ctx, struct mib *mib, const struct omcid_ov_set *want);
 /* the first write the last apply could not make: its entry and the core's error code (stock2's omci_error, -7 a refused
  * value, -11 no ME, -13 the driver; 1 = the LOCAL id is the OLT's) */
-struct omcid_ov_refusal { bool any; u8 op, attr, rule; u16 cls, inst; int rc; };   /* rule: the refused entry's (TASKS #787) */
+struct omcid_ov_refusal { bool any; u8 op, attr, rule; u16 cls, inst; int rc; };   /* rule: the refused entry's */ /*@ TASKS #787 */
 bool omcid_overlay_refusal(struct omcid_ov_refusal *r);
 
 /* ---- the OLT's view ---- */
@@ -143,13 +143,13 @@ void omcid_ev_row_decode(const u8 *row, struct omcid_ev_fields *f);
 bool omcid_ev_row_is_delete(const u8 *row);
 int  omcid_ev_row_key_cmp(const u8 *a, const u8 *b);
 
-/* ---- TASKS #717 (W1187): the owner's delivery rows (OMCID-FIX(owner delivery first), omcid_me_vlan.c) ---- */
+/*@ ---- TASKS #717 (W1187): the owner's delivery rows (OMCID-FIX(owner delivery first), omcid_me_vlan.c) ---- */
 #define OMCID_EV_OWN_MAX 17u   /* the uvlan row + OMCID_INTENT_TR_MAX tvlan rows (omcid_place.c asserts it) */
 /* after a compile: ME 171 inst's table re-programmed when the owner's rows it holds are not the ones it put first */
 void omcid_ev_owner_sync(struct omci_ctx *ctx, u16 inst);
 /* a frame as the GPE's ext-VLAN stage sees it: 0 / 1 / 2 tags, [0] the outer (a single tag is [0]), ety the Ethertype class
  * (G.988 9.3.13 filter codes: 1 IPoE, 2 PPPoE, 3 ARP, 4 IPv6; 0 another); a treated frame's pcp OMCID_EV_PCP_UNKNOWN = a
- * priority the walk cannot tell (W1200) */
+ * priority the walk cannot tell */ /*@ W1200 */
 struct omcid_ev_frame { u8 ntags; u16 vid[2]; u8 pcp[2]; u8 ety; };
 #define OMCID_EV_PCP_UNKNOWN 0xffu
 /* what ME 171 inst's table, AS ITS PROGRAM LEAVES THE SETS (the actions ev_program issues, recorded — no write), does to frame
@@ -164,7 +164,7 @@ int  omcid_ev_walk(struct omci_ctx *ctx, u16 inst, u8 ds, const struct omcid_ev_
 int  omcid_ev_walk_rows(struct omci_ctx *ctx, const u8 (*rows)[16], u32 n, u8 ds, const struct omcid_ev_frame *f,
 			struct omcid_ev_frame *o);
 
-/* ---- W1334 part KF: R5's judge (omcid_place.c route_how) works on PROGRAMS (struct omcid_ev_prog, omcid_vlan.h) ---- */
+/*@ ---- W1334 part KF: R5's judge (omcid_place.c route_how) works on PROGRAMS (struct omcid_ev_prog, omcid_vlan.h) ---- */
 struct omcid_ev_prog;
 /* the program a ME 171 table WOULD run: ME 171 *holder's rows as the OLT left them (an overlay row taken off, the OLT's under
  * it put back in its place; holder NULL: the three rows a create makes) with `rows` written over them in order AS THE OVERLAY
@@ -174,7 +174,7 @@ struct omcid_ev_prog;
  * cannot be built (a filter the builder refuses, a 65th rule in a direction, more rows than the judge holds). Writes nothing */
 int  omcid_ev_prog_over(struct omci_ctx *ctx, const u16 *holder, u8 ds_mode, const u8 (*rows)[16], u32 n,
 			struct omcid_ev_prog *p);
-/* W1451 QQ2: the program ME 171 inst's table runs (what omcid_ev_walk walks: built once, walked many times with
+/*@ W1451 QQ2: the program ME 171 inst's table runs (what omcid_ev_walk walks: built once, walked many times with
  * omcid_ev_prog_walk) -> *p; -3 no such table or it cannot be built. Writes nothing */
 int  omcid_ev_prog_of(struct omci_ctx *ctx, u16 inst, struct omcid_ev_prog *p);
 /* `rows` as actions in row order, each direction (the ME 78 merge's head: m78_merge's filter2action, downstream mode 0) */

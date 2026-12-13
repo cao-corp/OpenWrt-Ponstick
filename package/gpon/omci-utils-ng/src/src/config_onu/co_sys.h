@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_sys.h — config_onu's side-effect layer (SYS, MIPS only). Every stock primitive (shell_str.c) has ONE
+/*@ co_sys.h — config_onu's side-effect layer (SYS, MIPS only). Every stock primitive (shell_str.c) has ONE
  * replacement here; none of them builds a shell command:
  *
  *   stock (popen/system + /bin/sh)              here
@@ -42,7 +42,7 @@ void co_log_init(void);
 void co_log(const char *fmt, ...) ATTR_PRINTF(1, 2);          /* LOG_NOTICE "[config_onu] <msg>", ident "syslog" */
 void co_dbg_exec(const char *fmt, ...) ATTR_PRINTF(1, 2);     /* LOG_DEBUG "[config_onu cmd] executing: '<cmd>'" */
 void co_dbg_fail(int ret, const char *fmt, ...) ATTR_PRINTF(2, 3);   /* LOG_WARNING "[config_onu fail] ret=…" */
-/* TASKS #621 Step 4: `logger -t TAG MSG` (user.notice) — the replaced shell function's own line, tag and all (co_knobs.c) */
+/*@ TASKS #621 Step 4: `logger -t TAG MSG` (user.notice) — the replaced shell function's own line, tag and all (co_knobs.c) */
 void co_logt(const char *tag, const char *fmt, ...) ATTR_PRINTF(2, 3);
 /* `logger -s -p daemon.err -t TAG MSG 2> /dev/console` (the boot steps' log(), as onu.sh / lct.sh had it) */
 void co_logt_err(const char *tag, const char *fmt, ...) ATTR_PRINTF(2, 3);
@@ -54,26 +54,26 @@ int co_uci_get(const char *key, char *out, size_t cap);
 /* the same, NOT trimmed: the value byte for byte (the PLOAM password's text notation may start or end with a space) */
 int co_uci_get_raw(const char *key, char *out, size_t cap);
 /* Queue a set/delete (values stored byte-exact — no shell); the queue is applied by the next co_uci_commit of the op's package.
- * N3 (D1): an op that cannot be queued (the queue full, a key or value that does not fit, a key naming no section) is never
- * dropped silently: that package's next co_uci_commit writes nothing and returns -ENOSPC (co_sys.c QMAX). */
+ * N3: an op that cannot be queued (the queue full, a key or value that does not fit, a key naming no section) is never
+ * dropped silently: that package's next co_uci_commit writes nothing and returns -ENOSPC (co_sys.c QMAX). */ /*@ D1 */
 void co_uci_set(const char *key, const char *val);
 void co_uci_delete(const char *key);
-/* W1005: `uci add_list` / `uci del_list` K=V, queued the same way (a del_list of an absent value is nothing to do) */
+/* `uci add_list` / `uci del_list` K=V, queued the same way (a del_list of an absent value is nothing to do) */ /*@ W1005 */
 void co_uci_add_list(const char *key, const char *val);
 void co_uci_del_list(const char *key, const char *val);
-/* W1005: package `pkg` as `uci` reads it (file + pending delta) into the caller's own buffers (ucf_load_grow; free with
- * ucf_big_free) — NOT the get cache, whose next load may drop a model a caller still holds. 0 or -errno. */
+/* package `pkg` as `uci` reads it (file + pending delta) into the caller's own buffers (ucf_load_grow; free with
+ * ucf_big_free) — NOT the get cache, whose next load may drop a model a caller still holds. 0 or -errno. */ /*@ W1005 */
 int co_uci_load_own(const char *pkg, ucf_pkg *p, struct arena *a, struct ucf_big *b);
 /* `uci -q commit ARG` (ARG = package, section or option path; libuci commits the whole package): ONE atomic
  * transaction = pending /tmp/.uci delta + the queued ops. An op that cannot apply (missing section) is skipped,
  * as the stock `uci set` would fail on its own, without losing the others. */
 int co_uci_commit(const char *arg);   /* < 0 = NOT saved (logged; -ENOSPC: an op of it could not be queued, nothing written);
-					 * #493: callers that act on the queued values check it */
+					 * callers that act on the queued values check it */ /*@ #493 */
 /* N3: ONE change of package `pkg` decided by `edit` on the package as read UNDER the commit's lock (lib/ucf ucf_commit_edit: the
  * pending delta applied first), written atomically or not at all; the op queue is not involved. < 0 = NOT saved (logged);
  * *changed (may be NULL) = the file was rewritten. `edit` may run more than once (a retry with a larger arena). */
 int co_uci_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, bool *changed);
-/* #493: 0 when package `pkg` (file + delta) can be read, else the -errno (absent, unparsable, past UCI_FILE_MAX) */
+/* 0 when package `pkg` (file + delta) can be read, else the -errno (absent, unparsable, past UCI_FILE_MAX) */ /*@ #493 */
 int co_uci_pkg_err(const char *pkg);
 #ifdef CONFIG_ONU_SANDBOX
 void co_uci_dirs_set(const struct ucf_dirs *d);   /* test builds: read and commit under these dirs */
@@ -87,31 +87,31 @@ int co_env_get(const char *name, char *out, size_t cap);
 bool co_env_readable(void);
 /* The raw value in the cached snapshot (valid until the next write or spawn), NULL if missing. */
 const char *co_env_peek(const char *name);
-/* W1178: this unit's board row (src/common/omng_board.h: the U-Boot partition's bytes, else the env's `ver`; the default row
+/* this unit's board row (src/common/omng_board.h: the U-Boot partition's bytes, else the env's `ver`; the default row
  * when nothing matches — the MA5671A / G-010S-P / FS board's behaviour). Reads `ver` through co_env_get first, where stock2's
- * is_nokia_device() read it (its debug line stays). */
+ * is_nokia_device() read it (its debug line stays). */ /*@ W1178 */
 struct omng_board_row;
 const struct omng_board_row *co_board(void);
 /* fw_setenv for n variables in ONE locked read-modify-write; "" deletes. Writes only if a value really changes;
  * verifies every other variable is untouched before writing and re-reads the env afterwards. 0, or < 0 (logged). */
 int co_env_set(const char *const *names, const char *const *values, u32 n);
-/* config_onu boot (W888, #CLONE-DELTA(native bring-up) D-6): co_env_set with uboot-tools' fw_setenv dirty rule — it ALSO
+/*@ config_onu boot (W888, #CLONE-DELTA(native bring-up) D-6): co_env_set with uboot-tools' fw_setenv dirty rule — it ALSO
  * writes (the current copy into the other one) when the two copies' data differ or one copy's CRC is bad, as the replaced
  * `fw_setenv nDyingGaspEnable 0` of onu.sh did (the boot's onu step's write since #657 B) (fw_env.c: memcmp of the copies || !crc0_ok || !crc1_ok). Both CRCs bad stays a
  * refusal (fw_env would write its DEFAULT environment). Same guards, logs and codes as co_env_set. */
 int co_env_set_sync(const char *const *names, const char *const *values, u32 n);
-/* W1036 (R2 #5): co_env_set with the envguard's ONE exception armed (omng_envguard.h OMNG_ENV_RESET_MAY_DELETE): the batch may
+/*@ W1036 (R2 #5): co_env_set with the envguard's ONE exception armed (omng_envguard.h OMNG_ENV_RESET_MAY_DELETE): the batch may
  * DELETE nPassword — "no PLOAM password" has ONE form in the env, the variable absent (the boot then registers the vendor
  * default). Its two callers: the clear of a PLOAM password the user removed from /etc/config/gpon (anchors_persist, the
  * intent record's set -> absent) and `factoryreset`. Every other protected variable stays refused as in co_env_set.
  * keep_mac (W1368, factoryreset's ethaddr): bit i = names[i] is written only where its STORED value is not a MAC — decided by
  * the write itself, on its own read under its lock (omng_env.h omng_uenv_write); *kept (may be NULL) = the bits kept. */
 int co_env_set_pw_clear(const char *const *names, const char *const *values, u32 n, u32 keep_mac, u32 *kept);
-/* Each name's debug line is logged as the stock fw_setenv command, every value in clear (D38: the logger's export strips the
+/*@ Each name's debug line is logged as the stock fw_setenv command, every value in clear (D38: the logger's export strips the
  * credentials). */
-/* TASKS #497 (the U-Boot page's health strip): the state of the env copies, read under the fw_printenv lock, nothing
+/* the state of the env copies, read under the fw_printenv lock, nothing
  * written. 0, or < 0 (-errno: unreadable, e.g. both CRCs bad). active = the copy U-Boot 2011.12 boots with
- * (uenv_select_uboot); fw_env_copy = the one fw_printenv reads (they agree under uenv's write protocol). */
+ * (uenv_select_uboot); fw_env_copy = the one fw_printenv reads (they agree under uenv's write protocol). */ /*@ TASKS #497 (the U-Boot page's health strip) */
 struct co_env_health {
 	bool redundant, crc_ok[2], identical;      /* identical: both CRCs good and the two data areas equal */
 	u8 flag[2];
@@ -119,7 +119,7 @@ struct co_env_health {
 	u32 used, total;                           /* bytes of the active copy's data area in use (incl. the final NUL) / size */
 };
 int co_env_health(struct co_env_health *h);
-/* TASKS #632 (b) (src/common/omng_estop.h): the OLT's emergency-stop latch for the boot's `onu gtccs` — "1" or "0". The file
+/*@ TASKS #632 (b) (src/common/omng_estop.h): the OLT's emergency-stop latch for the boot's `onu gtccs` — "1" or "0". The file
  * OMNG_ESTOP_PATH when it exists (its first line exactly 1 = "1"; else "0"). While it is absent, the U-Boot variable it replaced
  * (stock2's store, an older image's) decides, by the old reader's rule (falcon_ploam_emergency_stop_state_get: the value up to
  * a '=' exactly 1 = "1", else "0"), and is MOVED once: the file written with that value, then — only once the file exists — the
@@ -131,7 +131,7 @@ const char *co_estop_boot(void);
 /* `onu <cmd>`: cmd is exactly the string the onu tool sends ("lanplvcg 0 "). Returns -1 (device/ioctl failure),
  * 0 (reply starts "errorcode=0"), 1 (any other reply). reply (>= GPON_CLI_BUF) receives the text. */
 int co_onu_cli(const char *cmd, char *reply, u32 cap);
-/* `optic <cmd>` through FIO_OPTIC_CLI on /dev/optic0 (TASKS #621 Step 4: the pin step's optic_pin_cfg_set — pin_cfg.sh's); the same codes.
+/*@ `optic <cmd>` through FIO_OPTIC_CLI on /dev/optic0 (TASKS #621 Step 4: the pin step's optic_pin_cfg_set — pin_cfg.sh's); the same codes.
  * Sandbox: recorded "optic [verb]…" in /cfg/stub.log, answered from /cfg/optic.<verb>.out (default errorcode=0). VIE build
  * (tool.mk config_onu.vie): BOTH CLIs exec the box's /usr/sbin/{onu,optic} (OMNG_BIN_ONU / _OPTIC) — see co_sys.c. */
 int co_optic_cli(const char *cmd, char *reply, u32 cap);
@@ -152,25 +152,25 @@ int co_sfp_i2c_set_hex(int idx, const char *hex);
 
 /* sfp_i2c -g: the GPON serial the stored EEPROM image holds (the A2 serial, else the A0 vendor serial) — its
  * stdout, the "nSerial=<serial>" line, captured into out (cap >= 2; "" when it printed nothing or could not be captured).
- * W922 (TASKS #657 D2 step 2): -g writes nothing (the env anchors are config_onu's: anchors_persist), so no MTD gate. Returns
- * the exit code, -1 not run / killed. */
+ * -g writes nothing (the env anchors are config_onu's: anchors_persist), so no MTD gate. Returns
+ * the exit code, -1 not run / killed. */ /*@ W922 (TASKS #657 D2 step 2) */
 int co_sfp_i2c_get(char *out, size_t cap);
-/* TASKS #620: a command's stdout captured (stdin /dev/null, stderr inherited, this tool's environment): its exit code, -1 on
- * a signal / time-out / exec error — `ubus call omcid …` (CO_UBUS_BIN) */
+/* a command's stdout captured (stdin /dev/null, stderr inherited, this tool's environment): its exit code, -1 on
+ * a signal / time-out / exec error — `ubus call omcid …` (CO_UBUS_BIN) */ /*@ TASKS #620 */
 #define CO_UBUS_BIN "/bin/ubus"
 int co_run_capture(const char *const argv[], char *out, size_t cap, int timeout_ms);
-/* config_onu boot (W888): the same with the child's stderr chosen — PROC_INHERIT, PROC_NULL (the shell's `2>&-` / `2>/dev/null`)
+/*@ config_onu boot (W888): the same with the child's stderr chosen — PROC_INHERIT, PROC_NULL (the shell's `2>&-` / `2>/dev/null`)
  * or CO_ERR_MERGE (`2>&1`: stderr into the captured pipe). Returns the shell's $? (W898 N2): the exit code, 128 + the signal
  * that ended the child, 137 for one stopped at its time-out; 127 / 126 / -1 when it could not be started. */
 #define CO_ERR_MERGE PROC_STDOUT
 int co_run_capture_err(const char *const argv[], char *out, size_t cap, int timeout_ms, int err);
-/* config_onu boot (W888): a boot script's child — stdin inherited, stdout / stderr PROC_INHERIT or PROC_NULL; co_run's codes */
+/* config_onu boot: a boot script's child — stdin inherited, stdout / stderr PROC_INHERIT or PROC_NULL; co_run's codes */ /*@ W888 */
 int co_run_io(const char *const argv[], int timeout_ms, int out, int err);
 /* SIGHUP to omcid `pid` (its reload without a reply; the sandbox build records "kill [-HUP] [<pid>]" in /cfg/stub.log and
  * signals nothing — the test's /proc is a plain directory, its pids are not real): 0 sent, < 0 not */
 int co_omcid_hup(int pid);
 
-/* ---- typed driver calls (TASKS #465 Phase 2, W762) ---- */
+/*@ ---- typed driver calls (TASKS #465 Phase 2, W762) ---- */
 /* ONE typed ioctl on /dev/onu0: the 12-byte exchange of gpon/gpon.h with the 7.5.1 id, data = the payload (len bytes in for a
  * setter, out for a getter). For the calls the text CLI cannot make byte-exact: FIO_GTC_SERIAL_NUMBER_SET/GET,
  * FIO_GTC_PASSWORD_SET/GET, FIO_PLOAM_STATE_GET. 0 = the driver answered errorcode 0; 1 = another errorcode; -1 = no driver

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_mib.c — the framework layer's tests (TASKS #375 items 1-4): the generated model + fallback classes, the
+/*@ omcid_test_mib.c — the framework layer's tests (TASKS #375 items 1-4): the generated model + fallback classes, the
  * MIB template loader, stock2's MIB reset / LCT / snapshot / upload (baseline + extended), the startup ioctl stream,
  * the option parser, ANI-G's BOSA RMW, the transport helpers.
  *
@@ -117,7 +117,7 @@ static int rec_issue(struct omci_ctx *ctx, int fd, u32 cmd, void *data, u32 size
 		} else if (cmd == OMCID_IOC_GPE_SCE_CONSTANTS_GET && r->sce_state) {
 			memcpy(data, r->sce, sizeof r->sce);
 		} else if (cmd == OMCID_IOC_LAN_PORT_CFG_GET && in0 == 0 && size >= sizeof(struct lan_port_cfg_751)) {
-			/* the harness's port-0 fixture = stock2's `onu lanpcg 0` on the spare (omcid_exec_diff.py IOR_FIXTURES):
+			/*@ the harness's port-0 fixture = stock2's `onu lanpcg 0` on the spare (omcid_exec_diff.py IOR_FIXTURES):
 			 * zeros = "not configured" and stock2 hides ME 11 0x0101 */
 			struct lan_port_cfg_751 *l = (struct lan_port_cfg_751 *)data;
 			l->index = 0; l->uni_port_en = 1; l->mdio_dev_addr = -1; l->gmux_mode = 4; l->mode = 15;
@@ -319,7 +319,7 @@ static void t_fw_group_consistency(void)
 			bool ok = mc != NULL;
 			u16 sbc = 0, sum = 0;
 			if (c->persona_gated) {
-				/* W1303: a persona capability is a class stock2 lacks — no model record by design (its layout is the OEM's) */
+				/* a persona capability is a class stock2 lacks — no model record by design (its layout is the OEM's) */ /*@ W1303 */
 				expect(!mc, "group class == model: a persona capability has no stock2 model record");
 				continue;
 			}
@@ -527,12 +527,12 @@ static void t_fw_mibfile_errors(void)
 		expect(g && g->data[31] == 1 && g->data[32] == 0 && g->data[69] == 0,
 		       "attr 9 stored; attr 10 (mask 0x300) and after not");
 	}
-	/* a value the class's validate refuses: creation error -7, the load stops there (stock2 me_data_write @0x40b092) */
+	/*@ a value the class's validate refuses: creation error -7, the load stops there (stock2 me_data_write @0x40b092) */
 	(void)mib_me_delete(&m, 256, 0);
 	expect(load_text(&ctx, &m, "256 0 ABCD v s 1 1\n137 77 1\n", &res) == -7 && res.err_line == 1 && !mib_me_find(&m, 256, 0) &&
 	       !mib_me_find(&m, 137, 77), "ONU-G attr 5 = 1 (limit 0..0) -> -7 at line 1, nothing after it");
-	/* W1334 part M12 (the omcid fix "creation names refused attributes"): the message names what the class's validator refused —
-	 * and only then: an init that fails otherwise (the LCT UNI without its PPTP, -1) and an existing instance keep stock2's words */
+	/* the message names what the class's validator refused —
+	 * and only then: an init that fails otherwise (the LCT UNI without its PPTP, -1) and an existing instance keep stock2's words */ /*@ W1334 part M12 (the omcid fix "creation names refused attributes") */
 	expect(!strcmp(res.msg, "[omcid] Managed Entity 256@0 creation error -7: its class refuses attribute(s) 5"),
 	       "refused attributes: ONU-G attribute 5 named in the load's message");
 	expect(load_text(&ctx, &m, "263 0x8002 1 8 48 0 0 0 0 0 0 0 0xff 0xff 0 0 0x81 0x81\n", &res) == -7 &&
@@ -643,7 +643,7 @@ static void t_fw_mibfile_corpus(void)
 }
 
 /* ======================================================================== MIB-Upload vs stock2 (items 1+4) */
-/* the uploaded VALUES are compared for every class but software image (7): its version / committed / active / valid
+/*@ the uploaded VALUES are compared for every class but software image (7): its version / committed / active / valid
  * attributes come from the U-Boot env and the image (stock2 sw-image init 0x441ad8, deferred: no omcid code reads them
  * yet). DATA: the per-class value diff of 2026-10-13, after the UNI group's merge. */
 static bool value_class(u16 c)
@@ -893,7 +893,7 @@ static void t_fw_upload_timeout(void)
 		n = msg_handle(&ctx, &m, req, OMCI_BASELINE_LEN, rsp, sizeof rsp);
 		expect(n > 0 && omci_rsp_wants_reply(rsp, (u32)n), "AR set -> AK -> reply");
 	}
-	/* data sync 0 but NO snapshot (it timed out): a MIB reset rebuilds (stock2 @0x40c75c: copy.num == 0) */
+	/*@ data sync 0 but NO snapshot (it timed out): a MIB reset rebuilds (stock2 @0x40c75c: copy.num == 0) */
 	expect(mib_me_create(&m, 280, 0x77, NULL) != NULL && m.copy_num == 0 && mib_data_sync_get(&m) == 0,
 	       "a marker ME, no snapshot, data sync 0");
 	expect(req_b(&ctx, &m, 10, OMCI_ACT_MIB_RESET, 2, 0, NULL, 0, rsp, &r) > 0 && r.content[0] == OMCI_MR_OK &&
@@ -969,7 +969,7 @@ static void t_fw_reset_semantics(void)
 	expect(rc.n == f + 6 && rc.ev[f + 4].cmd == OMCID_IOC_GPE_METER_DELETE && *(const u32 *)rc.ev[f + 4].buf == 0x34 &&
 	       rc.ev[f + 5].cmd == OMCID_IOC_GPE_SCE_CONSTANTS_SET && rc.sce[29] == 0 && rc.sce[30] == 0,
 	       "UXC meter enabled -> METER_DELETE {id byte} + SCE SET with uxc id/enable cleared");
-	/* an id with enable 0 is left alone (stock2 0x432308 tests the ENABLE word @0x78) */
+	/*@ an id with enable 0 is left alone (stock2 0x432308 tests the ENABLE word @0x78) */
 	rc.sce[29] = 0x1234;
 	rc.sce[30] = 0;
 	rc.n = rc.total = 0;
@@ -1059,7 +1059,7 @@ static void t_fw_lct(void)
 	}
 }
 
-/* the template path of the classes whose stock2 init is not the default one (framework, 2026-10-14 — omcid_exec_diff phase 2
+/*@ the template path of the classes whose stock2 init is not the default one (framework, 2026-10-14 — omcid_exec_diff phase 2
  * found a template-made ME 7 answering zeros): ME 7 0/1 take the BOOT values (the harness's sh.map env + /proc/mtd naming
  * image1 -> image 0 runs; the expected bytes are stock2's own Get replies on that run, k17 / k18 of the r604 recording:
  * "V8R017C00S201" 1 1 1 and "6BA1896SPE2C05" 0 0 1), whatever the template line holds; ME 65530 patches the template image
@@ -1146,7 +1146,7 @@ static void t_fw_tmpl_inits(void)
 	omcid_swimage_config_reset();
 }
 
-/* the dispatcher's own rules, each a mutation survivor of 2026-10-14 made to bite:
+/*@ the dispatcher's own rules, each a mutation survivor of 2026-10-14 made to bite:
  *   Create on an existing instance -> 7, nothing touched (stock2 create_handle_helper @0x429c34);
  *   a handler's OMCI_RESULT_NO_REPLY -> no response at all (ME 7 Download Section with AR clear, 0x42374e);
  *   an accepted extended request latches the extended notification format (msg_handle @0x409600-0x409636);
@@ -1219,7 +1219,7 @@ static void t_fw_dispatch_rules(void)
 	omcid_misc_set_uboot_get(NULL);
 }
 
-/* the startup stream == stock2's (DATA: fixtures/stock2_startup_pptp.txt = the harness's final_pptp.json startup_ioctls,
+/*@ the startup stream == stock2's (DATA: fixtures/stock2_startup_pptp.txt = the harness's final_pptp.json startup_ioctls,
  * 608 ioctls; the template data_1g_8q_us1280_ds512.ini, -o 160 -g1). Ours must be EXACTLY stock2's rows minus the
  * declared GAPS below — same order, same device, same request id — so a gap row that starts being issued, a row we stop
  * issuing, or anything extra fails. The gaps are the rows the merged groups do not issue yet (ranges = DATA, the alignment
@@ -1303,7 +1303,7 @@ static bool startup_in_gap(u16 row)
 }
 
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-/* W1151, OMCID-FIX(driver shapers kept): stock2's one TOKEN_BUCKET_SHAPER_CREATE of index 64 (the driver's own host-path shaper)
+/*@ W1151, OMCID-FIX(driver shapers kept): stock2's one TOKEN_BUCKET_SHAPER_CREATE of index 64 (the driver's own host-path shaper)
  * is ours at 67, its scheduler input unchanged; counted, and the count asserted (exactly one such row) */
 static u32 g_tbs_moved;
 static bool startup_tbs_moved(const struct srow *s, const struct rec_ev *e)
@@ -1416,7 +1416,7 @@ static void t_fw_startup_stream(void)
 	}
 	expect(ctx.run.cap[0] == 256 && ctx.run.cap[6] == 4 && ctx.portmap.cnt_lport == 4 && !ctx.run.emerg_stop,
 	       "omci_api_init kept the capability words and the port map");
-	/* an already-enabled line (TASKS #634; stock2 stops after LINE_ENABLE_GET): no bring-up step — the ANI exception meter
+	/*@ an already-enabled line (TASKS #634; stock2 stops after LINE_ENABLE_GET): no bring-up step — the ANI exception meter
 	 * the SCE constants name is re-configured as the create does and recorded, then the SCE IP-handling pair re-applied */
 	rc.n = rc.total = 0;
 	rc.line_enable = 1;
@@ -1449,7 +1449,7 @@ static void t_fw_startup_stream(void)
 	rc.fail_cmd = 0;
 	rc.n = rc.total = 0;
 	{
-		/* TASKS #622: PRETEND (the default) issues stock2's "=1" on the onu event fd; REFUSE issues "=0" — the driver keeps
+		/*@ TASKS #622: PRETEND (the default) issues stock2's "=1" on the onu event fd; REFUSE issues "=0" — the driver keeps
 		 * the flag across omcid restarts, so REFUSE switches it off explicitly (OMCID-FIX(swdl refuse test mode off)) */
 		u32 tm = 0, at = 0;
 		expect(omci_api_init_seq(&ctx) == 0, "omci_api_init again");
@@ -1509,7 +1509,7 @@ static void t_fw_opts(void)
 	expect(omcid_opts_parse(&o, 1, help, NULL) == 0 && o.lct_port == 0xFF && o.omcc == 0 && o.dbg_level == -1 &&
 	       o.mib_path == NULL, "defaults: lct 0xFF, omcc 0, mib path NULL (= /etc/mib.ini)");
 	{
-		/* OMCID-FIX(version text): -v names omci-utils-ng's build, never stock2's banner or its Huawei version constants */
+		/*@ OMCID-FIX(version text): -v names omci-utils-ng's build, never stock2's banner or its Huawei version constants */
 		char *const ver[] = { "omcid", "-v", NULL };
 		omcid_opts_build_record("omci-utils-ng 1.0-r21 from git 0123456789ab (tree ba9876543210)");
 		sb_init(&sb, buf, sizeof buf);
@@ -1531,7 +1531,7 @@ static void t_fw_omcc(void)
 	static struct omci_ctx ctx;
 	static const struct { u32 o; u8 ver; u32 bit; } k[] = {
 		{ 0xA0, 0xA0, 0x80 }, { 0xB2, 0xB2, 0x200 }, { 0xA3, 0xA3, 0x200 }, { 0xB4, 0xB4, 0x200 }, { 0x86, 0x86, 0x40 },
-		{ 0x96, 0x96, 0x40 }, { 0x80, 0x80, 0x40 }, { 0x81, 0x81, 0x40 },   /* OMCID-FIX(omcc 80 and 81) */
+		{ 0x96, 0x96, 0x40 }, { 0x80, 0x80, 0x40 }, { 0x81, 0x81, 0x40 },   /*@ OMCID-FIX(omcc 80 and 81) */
 		{ 0, 0x82, 4 }, { 0xA5, 0x82, 4 }, { 0x87, 0x82, 4 }, { 0x1A0, 0x82, 4 }, { 0x10000A0, 0x82, 4 },
 	};
 	u32 bad = 0;
@@ -1552,7 +1552,7 @@ static void t_fw_omcc(void)
 	expect(omcid_omcc_version() == 0xA0, "back to the launch default");
 }
 
-/* OMCID-FIX(omcc a3 and later), BEHAVIOUR: at every G.988 OMCC version the template's attributes load, the MIB upload
+/*@ OMCID-FIX(omcc a3 and later), BEHAVIOUR: at every G.988 OMCC version the template's attributes load, the MIB upload
  * carries them and ONU2-G attribute 2 reports the configured version. With stock2's mapping (0xA3/0xA4/0xB3/0xB4 -> bits
  * 10/11) the loader stopped at attribute 1 of every line ("version mask not supported"), so each row here failed. */
 static void t_fw_omcc_later(void)
@@ -1600,7 +1600,7 @@ static void t_fw_omcc_later(void)
 	}
 }
 
-/* OMCID-FIX(omcc 80 and 81) (TASKS #666, W945 Q1): every OMCC version omcid knows (the 18 LuCI / the assistant accept) builds the
+/*@ OMCID-FIX(omcc 80 and 81) (TASKS #666, W945 Q1): every OMCC version omcid knows (the 18 LuCI / the assistant accept) builds the
  * MIB from every template with an ONU-G line, and ONU2-G attribute 2 answers the configured version. With stock2's mapping
  * 0x80 / 0x81 (128 / 129) failed every shipped template at the ONU-G line (-7: attr 4 = 2 needs a bit in 0x3fc) and omcid never
  * started. Templates: the three fixtures, or OMCID_OMCC_TEMPLATES (paths, ':'-separated — `make test-omcid-omcc` hands it every
@@ -1695,7 +1695,7 @@ static void t_fw_omcc_80(void)
 	}
 }
 
-/* TASKS #690 (W1284, DEVIATIONS §G "OLT-G time of day"): the MIB build hands FIO_GPE_TOD_SYNC_SET the OLT-G line's attribute 4
+/*@ TASKS #690 (W1284, DEVIATIONS §G "OLT-G time of day"): the MIB build hands FIO_GPE_TOD_SYNC_SET the OLT-G line's attribute 4
  * (omcid_me_equip.c olt_g_update -> omci_api_olt_g_update). 7.5.1's gpe_tod_sync_set @0x27c84 takes binary words — multiframe
  * count @0 (< 0x40000000), seconds @4, nanoseconds @0xc, pico offset @0x10 — and tod_reload_update @0x66e3c programs them into
  * the ToD reload registers. Attribute 4 is a string-format attribute, so stock2's token 0x0000000000000000000000000000 (13 of its
@@ -1979,7 +1979,7 @@ static void t_fw_transport(void)
 	expect(omci_parse(f, 39, &m) == -EBADMSG && omci_parse(f, 40, &m) == 0 && !m.mic_bad,
 	       "OMCID-FIX(short baseline frame): < 40 dropped; 40 (no MIC) parsed");
 }
-/* ======================================================================== the class walk (W1218, W1215 P3)
+/*@ ======================================================================== the class walk (W1218, W1215 P3)
  * mib_me_next steps from prev's own node when prev is a live linked ME of the class, and walks from the head otherwise. Its
  * answer must be the one it always gave — the first instance of the class above prev->instance, read at the call — whatever
  * the caller's loop body did: nothing, deleting prev, deleting prev and creating an ME that takes its node (same class: linked

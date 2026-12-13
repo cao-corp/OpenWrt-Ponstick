@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_uni.c — the UNI / VEIP / IP-host handler group (TASKS #375).
+/*@ omcid_me_uni.c — the UNI / VEIP / IP-host handler group (TASKS #375).
  *
  * Classes (attribute tables = DATA from src/omcid/me_desc/omcid751_me.json; the stock2 me_class record VA is the model's
  * "record"; actions[] at +0x588, me_init +0x600, me_shutdown +0x604, me_validate +0x608, me_update +0x60c, an attribute's
@@ -24,7 +24,7 @@
 #include "omcid_uni.h"
 #include "omcid_alarm.h"   /* omcid_arc_interval_set (stock2 arc_interval_set 0x4291b4) */
 #include "omcid_equip.h"   /* the ONE OMCC store (omcid_omcc_supports) */
-#include "omcid_persona.h" /* TASKS #736: a template device's upload decides ME 347's */
+#include "omcid_persona.h" /* a template device's upload decides ME 347's */ /*@ TASKS #736 */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
@@ -103,22 +103,22 @@ static const struct me_attr ip6h_attrs[] = {
 	{ 12, 25, 168, 1, 0, "DUID" },
 	{ 13, 17, 193, 1, 1, "On-link prefix" },
 	{ 14, 26, 210, 1, 0, "Curr on-link prfx tbl" },
-	{ 15,  2, 236, 1, 1, "Relay agent options" },   /* OMCID-FIX(ipv6 host relay options): G.988's attribute 15 */
+	{ 15,  2, 236, 1, 1, "Relay agent options" },   /*@ OMCID-FIX(ipv6 host relay options): G.988's attribute 15 */
 };
 
-/* ======================================================================== default_me_validate (DATA/INFERENCE)
+/*@ ======================================================================== default_me_validate (DATA/INFERENCE)
  * stock2 default_me_validate @0x42a980 checks each requested attribute by its descriptor's format: UINT (fmt 4) against
  * [min, max] (descriptor words 7/8), ENUM (fmt 6) against its code-point table, BF (fmt 2) against its valid-bit mask (word 9).
  * The limits/tables below are DATA (the descriptors of each record); the per-format rule is INFERENCE (the arms of the
  * jump table @0x42a9e4 were not decoded instruction by instruction — 4.5.0 num/enum/bf_validate's semantics assumed). */
 enum { VR_UINT = 1, VR_ENUM, VR_BF };
 struct vrule { u8 attr, kind; u16 max; const u16 *cp; u8 ncp; };
-static const u16 cp_type[]   = { 0, 22, 23, 24, 47, 243, 244, 245, 246, 247, 248, 249 };  /* @0x46d994 */
-static const u16 cp_auto[]   = { 0, 1, 2, 3, 4, 16, 17, 18, 19, 20, 32, 48 };              /* @0x46d97c */
-static const u16 cp_loop[]   = { 0, 3 };                                                   /* @0x46d978 */
-static const u16 cp_cfgind[] = { 0, 1, 2, 3, 17, 18, 19 };                                 /* @0x46d968 */
-static const u16 cp_dte[]    = { 0, 1 };                                                   /* @0x46d964 */
-static const u16 cp_brip[]   = { 0, 1, 2 };                                                /* @0x46d95c */
+static const u16 cp_type[]   = { 0, 22, 23, 24, 47, 243, 244, 245, 246, 247, 248, 249 };  /*@ @0x46d994 */
+static const u16 cp_auto[]   = { 0, 1, 2, 3, 4, 16, 17, 18, 19, 20, 32, 48 };              /*@ @0x46d97c */
+static const u16 cp_loop[]   = { 0, 3 };                                                   /*@ @0x46d978 */
+static const u16 cp_cfgind[] = { 0, 1, 2, 3, 17, 18, 19 };                                 /*@ @0x46d968 */
+static const u16 cp_dte[]    = { 0, 1 };                                                   /*@ @0x46d964 */
+static const u16 cp_brip[]   = { 0, 1, 2 };                                                /*@ @0x46d95c */
 #define CP(t) t, (u8)ARRAY_LEN(t)
 static const struct vrule pptp_rules[] = {
 	{ 1, VR_ENUM, 0, CP(cp_type) }, { 2, VR_ENUM, 0, CP(cp_type) }, { 3, VR_ENUM, 0, CP(cp_auto) },
@@ -176,10 +176,10 @@ struct uni_ops {
 	void (*refresh)(struct omci_ctx *ctx, struct mib *mib, struct me *me, u16 mask);   /* the get hooks */
 	const struct vrule *rules;
 	u32 nrules;
-	bool no_validate;   /* VEIP: its validate @0x426c1c is a no-op */
+	bool no_validate;   /*@ VEIP: its validate @0x426c1c is a no-op */
 };
 static const struct uni_ops *ops_of(u16 class_id);
-/* the framework's hooks (merge 2026-10-13): the MIB template path (init_ex) and every teardown — Delete, a failed create,
+/*@ the framework's hooks (merge 2026-10-13): the MIB template path (init_ex) and every teardown — Delete, a failed create,
  * the MIB rebuild (shutdown_ex) — reach the ops below, so the framework needs no knowledge of this group */
 static enum omci_result uni_init_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init_data);
 static void uni_shutdown_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me);
@@ -194,7 +194,7 @@ static u16 all_attrs_mask(const struct me_class *cls)
 	return m;
 }
 
-/* stock2 me_data_write @0x40afd8 for this group's classes. Returns 0, or -7 (OMCI_ERROR_INVALID_ME_ATTR — a validate
+/*@ stock2 me_data_write @0x40afd8 for this group's classes. Returns 0, or -7 (OMCI_ERROR_INVALID_ME_ATTR — a validate
  * failure; *exec gets the failing requested attributes), or the update's error. */
 static int uni_data_write(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask, bool initializing,
 			  u16 *exec)
@@ -231,7 +231,7 @@ static int uni_data_write(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 	return 0;
 }
 
-/* stock2 me_validate for the group's classes (record +0x608: PPTP / UNI-G / IP host / IPv6 host = default_me_validate
+/*@ stock2 me_validate for the group's classes (record +0x608: PPTP / UNI-G / IP host / IPv6 host = default_me_validate
  * @0x42a980 over the record's limits, the vrules above; VEIP's @0x426c1c is a no-op): EVERY attribute of the candidate
  * image is checked and *exec_mask gets the failures. uni_set runs the same check inside uni_data_write; this hook is what
  * the framework's generic writers call — the command pipe's meads (stock2 me_attr_write -> me_data_write, whose validate
@@ -252,7 +252,7 @@ static enum omci_result uni_validate_ex(struct omci_ctx *ctx, struct mib *mib, c
 	return bad ? OMCI_MR_PARAM_ERR : OMCI_MR_OK;
 }
 
-/* the Set response body (DATA: stock2 set_action_handle @0x42a154 — result, optional-attribute mask, attribute execution
+/*@ the Set response body (DATA: stock2 set_action_handle @0x42a154 — result, optional-attribute mask, attribute execution
  * mask; the same layout omcid_me_datapath.c's dp_set emits) */
 static void set_rsp(struct omci_rsp *rsp, enum omci_result r, u16 exec)
 {
@@ -271,7 +271,7 @@ static enum omci_result uni_set(struct omci_ctx *ctx, struct mib *mib, struct me
 	u16 mask, exec = 0;
 	enum omci_result r;
 	int rc;
-	/* the shared front of stock2's Set (omcid_me_base.c omcid_set_front, 2026-10-14): length, every requested attribute's
+	/*@ the shared front of stock2's Set (omcid_me_base.c omcid_set_front, 2026-10-14): length, every requested attribute's
 	 * permission first (invalid / not supported / not writable -> 9), then the unpack @0x40a9d4 of the content into the image,
 	 * which refuses a content shorter than the mask claims (@0x40aa74 -> -2) and the handler answers 1, PROCESSING ERROR
 	 * (@0x429f1e). Measured in cli_xdiff 2026-10-14: a Set 134 with mask 0xb400 (the attributes need 34 bytes, a baseline
@@ -284,7 +284,7 @@ static enum omci_result uni_set(struct omci_ctx *ctx, struct mib *mib, struct me
 		return OMCI_MR_PARAM_ERR;
 	}
 	if (rc != 0) {
-		/* the class's me_update failed: result 3 with the WHOLE Set mask as the execution mask, the MIB unchanged (DATA:
+		/*@ the class's me_update failed: result 3 with the WHOLE Set mask as the execution mask, the MIB unchanged (DATA:
 		 * stock2's one Set core 0x429e24 — actions[8] = 0x42a155 in all 94 records with a Set, 11/134/264/329/347 included —
 		 * `lw v1,432(sp)` / `li v0,3; sb` / `sh s1` @0x42a032-0x42a03e). TASKS #630: this answered 1 + exec 0 */
 		set_rsp(rsp, OMCI_MR_PARAM_ERR, mask);
@@ -301,7 +301,7 @@ static enum omci_result uni_get(struct omci_ctx *ctx, struct mib *mib, struct me
 				const struct omci_msg *req, struct omci_rsp *rsp)
 {
 	const struct uni_ops *ops = ops_of(me->class_id);
-	/* every getter, once per requested attribute (stock2 get_handle_helper 0x429aec -> me_data_read per attribute;
+	/*@ every getter, once per requested attribute (stock2 get_handle_helper 0x429aec -> me_data_read per attribute;
 	 * framework merge 2026-10-14 — this ran the requested attributes' getters once) */
 	if (ops && ops->refresh && req->content_len >= 2)
 		for (u32 i = omcid_get_read_count(me, get_be16(req->content), req->extended); i > 0; i--)
@@ -309,7 +309,7 @@ static enum omci_result uni_get(struct omci_ctx *ctx, struct mib *mib, struct me
 	return omci_generic_get(ctx, mib, me, req, rsp);
 }
 
-/* Test (G.988 action 18) on 134 / 347: stock2's handlers @0x418110 / @0x4189f0 are `jr ra; li v0,0` — nothing is done
+/*@ Test (G.988 action 18) on 134 / 347: stock2's handlers @0x418110 / @0x4189f0 are `jr ra; li v0,0` — nothing is done
  * and the response content stays as built (result byte 0). INFERENCE: the dispatcher sends that zero response. */
 static enum omci_result uni_test(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				 const struct omci_msg *req, struct omci_rsp *rsp)
@@ -319,7 +319,7 @@ static enum omci_result uni_test(struct omci_ctx *ctx, struct mib *mib, struct m
 	return OMCI_MR_OK;
 }
 
-/* stock2's circuit-pack lookup (@0x40cb90 with class 6, attribute 1, the type byte): a walk over EVERY circuit pack whose
+/*@ stock2's circuit-pack lookup (@0x40cb90 with class 6, attribute 1, the type byte): a walk over EVERY circuit pack whose
  * callback (0x40b7ec) reads attribute 1 through me_attr_get — the whole ME through its get handlers, so each circuit pack
  * read costs its GTC serial-number getter (DATA: the startup stream's 0x40080314 rows) — the first match kept; then its
  * Administrative state (attr 6) through me_attr_get again (@0x421cec). Returns true when found. */
@@ -337,7 +337,7 @@ static bool circuit_pack_admin(struct omci_ctx *ctx, struct mib *mib, u8 type, u
 }
 
 /* ============================================================================ 11 PPTP Ethernet UNI ========= */
-/* me_update (DATA: stock2 @0x421bbc). Nothing to do when only read-only attributes are in the mask (mask & 0xb9ff == 0,
+/*@ me_update (DATA: stock2 @0x421bbc). Nothing to do when only read-only attributes are in the mask (mask & 0xb9ff == 0,
  * `li v0,17921; neg` @0x421bc8). (stock2 records an Administrative-state change in the ME's flags, bit 16, first; nothing
  * reads that bit — not kept, W1433 AU6.) Then
  * omci_api_pptp_ethernet_uni_update with the NEW data (expected type, auto detection, loopback, max frame size, DTE/DCE,
@@ -363,7 +363,7 @@ static int pptp_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 			u8 unig_admin = 0, cp_admin = 0;
 			struct me *g = mib_me_find(mib, 264, me->instance);
 			if (g)
-				(void)omcid_me_attr_get(ctx, mib, g, 2, &unig_admin, 1);   /* me_attr_get @0x421cba */
+				(void)omcid_me_attr_get(ctx, mib, g, 2, &unig_admin, 1);   /*@ me_attr_get @0x421cba */
 			(void)circuit_pack_admin(ctx, mib, 47, &cp_admin);
 			if (unig_admin == 0 && cp_admin == 0 &&
 			    omci_api_pptp_ethernet_uni_enabled(ctx, me->instance) != 0)
@@ -377,7 +377,7 @@ static int pptp_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	return 0;
 }
 
-/* me_init (DATA: stock2 @0x421e98): no init data -> -3; LAN not available -> the ME is HIDDEN (flags bit 0 @0x421eec);
+/*@ me_init (DATA: stock2 @0x421e98): no init data -> -3; LAN not available -> the ME is HIDDEN (flags bit 0 @0x421eec);
  * the ARC context (attrs 12/13: the alarm group's class table, omcid_alarm.c); omci_api_pptp_ethernet_uni_create (failure -> -13: CORRECTED,
  * MrLenin returned success); me_data_write with every attribute (an error returned); then the 802.1x port to OPEN
  * (omci_api_dotx_port_ext_pkg_pptp_eth_uni_update(me_id, 0, 3), failure -> -13: CORRECTED, MrLenin only logged). */
@@ -399,14 +399,14 @@ static int pptp_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const
 	return 0;
 }
 
-/* me_shutdown (DATA: stock2 @0x421d6c): omci_api_pptp_ethernet_uni_destroy; an error is logged (-13). */
+/*@ me_shutdown (DATA: stock2 @0x421d6c): omci_api_pptp_ethernet_uni_destroy; an error is logged (-13). */
 static void pptp_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	(void)mib;
 	(void)omci_api_pptp_ethernet_uni_destroy(ctx, me->instance);
 }
 
-/* the get hooks (DATA): attr 2 Sensed type @0x421df0 = the Expected type when that is non-zero, else the driver's
+/*@ the get hooks (DATA): attr 2 Sensed type @0x421df0 = the Expected type when that is non-zero, else the driver's
  * (omci_api_pptp_ethernet_uni_sensed_type_get); attr 6 Operational state @0x421d94 = omci_api_..._oper_state_get. */
 static void pptp_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u16 mask)
 {
@@ -423,7 +423,7 @@ static void pptp_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u
 }
 
 /* ===================================================================================== 264 UNI-G ============ */
-/* me_update (DATA: stock2 @0x42483c): only an Administrative-state change (mask 0x4000) acts. (stock2's lock bit in the flags
+/*@ me_update (DATA: stock2 @0x42483c): only an Administrative-state change (mask 0x4000) acts. (stock2's lock bit in the flags
  * has no reader: not kept, W1433 AU6.) The NEW admin state is written into this ME's data FIRST (`sb v0,2(a0)` @0x424892, so the PPTP's own unlock check sees
  * it); then the PPTP Ethernet UNI of the same instance: lock -> _disabled (failure -13), unlock -> that ME re-runs its whole
  * update on its current data (me_refresh @0x40b6a0: me_update with every valid attribute); then a PPTP POTS UNI (53) of the
@@ -449,15 +449,15 @@ static int unig_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 				return rc;
 		}
 	}
-	/* 53 PPTP POTS UNI (stock2 @0x4248ee-0x42492c; omcid_me_pots.c): unlock -> its refresh; lock -> a warning only */
+	/*@ 53 PPTP POTS UNI (stock2 @0x4248ee-0x42492c; omcid_me_pots.c): unlock -> its refresh; lock -> a warning only */
 	p = mib_me_find(mib, 53, me->instance);
 	if (p && nd[2] != 1 && omcid_me_refresh(ctx, mib, p) != OMCI_MR_OK)
 		return -13;
-	/* 98 PPTP xDSL UNI part 1 (@0x424936): not a model class -> the lookup misses */
+	/*@ 98 PPTP xDSL UNI part 1 (@0x424936): not a model class -> the lookup misses */
 	return 0;
 }
 
-/* default me_init (DATA: stock2 @0x42ade0): me_data_write(init data or zeros, every attribute). */
+/*@ default me_init (DATA: stock2 @0x42ade0): me_data_write(init data or zeros, every attribute). */
 static int default_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init)
 {
 	u8 buf[OMCID_ME_DATA_MAX];
@@ -469,7 +469,7 @@ static int default_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, co
 }
 
 /* ======================================================================================= 329 VEIP ========== */
-/* me_update (DATA: stock2 @0x426c48): only an Administrative-state change (mask bit 15) acts (stock2 also sets / clears flags bit 16, which
+/*@ me_update (DATA: stock2 @0x426c48): only an Administrative-state change (mask bit 15) acts (stock2 also sets / clears flags bit 16, which
  * nothing reads: not kept, W1433 AU6). 1 (lock): omci_api_pptp_ethernet_uni_DISABLED(me_id) (failure -> -13 "Can't lock
  * port"). Otherwise: the first
  * circuit pack of type 48 (the VEIP circuit pack, data_1v_8q.ini l.62) read for its admin state; unlocked (or absent) ->
@@ -494,7 +494,7 @@ static int veip_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	return omci_api_pptp_ethernet_uni_enabled(ctx, me->instance) != 0 ? -13 : 0;
 }
 
-/* me_init (DATA: stock2 @0x426d48): me_data_write FIRST (the update runs with every attribute), THEN
+/*@ me_init (DATA: stock2 @0x426d48): me_data_write FIRST (the update runs with every attribute), THEN
  * omci_api_veip_create (failure -> -13). */
 static int veip_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init)
 {
@@ -504,7 +504,7 @@ static int veip_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const
 	return omci_api_veip_create(ctx, me->instance) != 0 ? -13 : 0;
 }
 
-/* me_shutdown (DATA: stock2 @0x426bb4): omci_api_veip_destroy; failure logged (-13). */
+/*@ me_shutdown (DATA: stock2 @0x426bb4): omci_api_veip_destroy; failure logged (-13). */
 static void veip_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	(void)mib;
@@ -512,7 +512,7 @@ static void veip_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 }
 
 /* =================================================================== the UCI read and netifd helpers (134 and 347) == */
-/* ================================================================================================ THE IP HOST ====
+/*@ ================================================================================================ THE IP HOST ====
  * stock2 binds an IP host by its NUMBER — ip_host_ifname_get @0x4183a0: instance 0 -> "host", 1 -> "lan" (table @0x4606a0), any
  * other trips assert("instance_id < 2") (0x460570), an ABORT of the daemon (OMCID-FIX(ip host ifname assert): ours never asserts).
  * OMCID-FIX(one ip host) (r684 part IH1, TASKS #825): ONE ME 134 instance is THE IP HOST of the module, bound to the `host`
@@ -581,7 +581,7 @@ static const char *iph_ifname(const struct mib *mib, const struct me *me)
 	return mib && mib->iphost_bound && iph_can_bind(me) && me->instance == mib->iphost ? "host" : NULL;
 }
 
-/* OMCID-FIX(ip host via netifd) (TASKS #675, port_scoping/a4_specs/W1019_iphost_netifd.md): stock2 wrote the OLT's
+/*@ OMCID-FIX(ip host via netifd) (TASKS #675, port_scoping/a4_specs/W1019_iphost_netifd.md): stock2 wrote the OLT's
  * addressing into network.host / host6 with libuci and uci_save (an uncommitted /tmp/.uci delta, which netifd loads on
  * `network reload`), then ran `ifup`; its shutdown reverted the whole network package. That put the OLT's runtime state in
  * the owner's configuration store: LuCI listed it as unsaved changes, an unrelated Save & Apply committed it to flash (where
@@ -612,7 +612,7 @@ static long host_uci_get(const char *path, char *out, u32 cap)
 	return h->uci_get(h->user, path, out, cap);
 }
 
-/* parse "a.b.c.d[/n]" (the ucimap ip parse @0x42895c accepts a prefix; INFERENCE: the address is kept, the prefix dropped) */
+/*@ parse "a.b.c.d[/n]" (the ucimap ip parse @0x42895c accepts a prefix; INFERENCE: the address is kept, the prefix dropped) */
 static bool parse_quad(const char *s, u8 out[4])
 {
 	u32 v[4] = { 0 };
@@ -674,7 +674,7 @@ static void iph_hand_stored(struct mib *mib, const struct me *me)
 	}
 }
 
-/* me_update (DATA: stock2 @0x4183d0). An instance with no interface (every one but THE IP host, above): nothing. Nothing either unless the mask
+/*@ me_update (DATA: stock2 @0x4183d0). An instance with no interface (every one but THE IP host, above): nothing. Nothing either unless the mask
  * holds an attribute it writes (mask & ~0x40fa: IP options, ONT identifier, IP address, mask, gateway, primary/secondary DNS,
  * domain, host name — DNS, domain and host name are in the mask test but never sent). Then stock2's UCI write + ifup; ours:
  * the image's addressing to netifd (iph_apply, OMCID-FIX(ip host via netifd)). At init (the MIB build, a MIB reset's
@@ -683,10 +683,10 @@ static void iph_hand_stored(struct mib *mib, const struct me *me)
 static int iph_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask, bool initializing)
 {
 	(void)ctx;
-	/* TASKS #717 (W1123): whether the OLT itself configured this IP host's addressing — its Set naming IP options (attr 1) or
+	/* whether the OLT itself configured this IP host's addressing — its Set naming IP options (attr 1) or
 	 * the IP address (attr 4) left DHCP on or an address — the addressing the builder hands netifd, omcid_iph_addressed —
 	 * (OMCI_ME_F_OLT_ADDR, read by the placement: omcid_place.h R8; ME 347's on the same terms, ip6h_update). Before the
-	 * interface test: an instance with no interface is still the OLT's to address */
+	 * interface test: an instance with no interface is still the OLT's to address */ /*@ TASKS #717 (W1123) */
 	if (!initializing && mib && mib->origin == OMCID_ORIGIN_OLT && (mask & 0x9000u)) {
 		if (omcid_iph_addressed(nd))
 			me->flags |= OMCI_ME_F_OLT_ADDR;
@@ -716,7 +716,7 @@ void omcid_iphost_link_up(struct mib *mib)
 	omcid_ip6host_link_up(mib);
 }
 
-/* me_init (DATA: stock2 @0x418574): the attributes start zero; for instance 0/1 the network.<ifname> section is read: ipaddr
+/*@ me_init (DATA: stock2 @0x418574): the attributes start zero; for instance 0/1 the network.<ifname> section is read: ipaddr
  * -> IP address, netmask -> Mask, gateway -> Gateway, host_name -> Host name, clientid -> ONT identifier (proto is NOT read:
  * IP options stays 0); then me_data_write with every attribute (so the update writes UCI and runs ifup). Ours reads
  * network.host for THE IP host alone (OMCID-FIX(one ip host): the instance claims it here when it ranks first — iph_image
@@ -770,7 +770,7 @@ static int iph_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const 
 	return iph_image(ctx, mib, me);
 }
 
-/* the end of every MIB build (mib_reset_ex): THE IP HOST by the rule over the whole MIB. A claim the rest of the build overtook
+/*@ the end of every MIB build (mib_reset_ex): THE IP HOST by the rule over the whole MIB. A claim the rest of the build overtook
  * (an instance shown, or numbered lower, made after it) moves to the instance the rule picks, which gets the init's read of
  * network.host; the instance left is re-imaged as unbound (iph_move; in a shipped build the init's claim always stands: IH1.md §3) */
 void omcid_iphost_settle(struct omci_ctx *ctx, struct mib *mib)
@@ -783,14 +783,14 @@ void omcid_iphost_settle(struct omci_ctx *ctx, struct mib *mib)
 		(void)iph_image(ctx, mib, want);
 }
 
-/* me_shutdown (DATA: stock2 @0x418308 -> @0x428a88): stock2 reverted the WHOLE "network" package (every unsaved network
+/*@ me_shutdown (DATA: stock2 @0x418308 -> @0x428a88): stock2 reverted the WHOLE "network" package (every unsaved network
  * delta, the owner's too). Ours: the OLT's dynamic interface removed at once — a MIB reset, a Delete or omcid's exit takes
  * the OLT's address off the stick (OMCID-FIX(ip host via netifd)); nothing else in network is touched. */
 static void iph_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	(void)ctx;
 	if (!iph_ifname(mib, me))
-		return;   /* OMCID-FIX(one ip host): an instance with no interface handed nothing to netifd */
+		return;   /*@ OMCID-FIX(one ip host): an instance with no interface handed nothing to netifd */
 	iph_unhand(mib);
 	/* THE IP HOST goes with it. In a teardown of the MIB (mib_destroy_ex: the exit, a re-registration, a MIB reset — the next
 	 * build settles it) none is bound anew: every instance after it would take the binding in turn and remove omci_host again
@@ -808,7 +808,7 @@ static void iph_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		iph_hand_stored(mib, me);
 }
 
-/* /etc/resolv.conf (DATA: stock2 @0x418170): after the line "# Interface <ifname>" ("# Interface %64s" 0x4604e4), the n-th
+/*@ /etc/resolv.conf (DATA: stock2 @0x418170): after the line "# Interface <ifname>" ("# Interface %64s" 0x4604e4), the n-th
  * "nameserver a.b.c.d" line (0x4604f8; index 0 = the first, any other index = the second). The scan does NOT stop at the
  * next "# Interface" header (kept faithful: netifd writes one block per interface, so a later block's server can be taken
  * when this one has fewer). Not found / no file -> zeros. */
@@ -884,7 +884,7 @@ static void resolv_dns(const char *ifn, u32 index, u8 out[4])
 	memset(out, 0, 4);
 }
 
-/* the domain (DATA: stock2 @0x418648): after "# Interface <ifname>", the first "search %25s" (0x4605ac).
+/*@ the domain (DATA: stock2 @0x418648): after "# Interface <ifname>", the first "search %25s" (0x4605ac).
  * OMCID-FIX(ip host domain sscanf): stock2's "%25s" stores 25 characters PLUS the NUL into the 25-byte attribute — one
  * byte past it. Ours stores at most 25 (no NUL when the name is 25 long — an OMCI string attribute needs none). */
 static void resolv_domain(const char *ifn, u8 out[25])
@@ -918,7 +918,7 @@ static void resolv_domain(const char *ifn, u8 out[25])
 }
 
 
-/* /proc/net/route (DATA: stock2 @0x4187a4): the header line skipped; the FIRST line whose interface is <ifname>
+/*@ /proc/net/route (DATA: stock2 @0x4187a4): the header line skipped; the FIRST line whose interface is <ifname>
  * ("%64s\t%8x\t%8x" 0x4605c8: iface, destination, gateway) gives the gateway — whatever its destination (kept faithful:
  * with a subnet route listed first the answer is 0.0.0.0). The kernel prints the __be32 as a host-order %08X, so on this
  * big-endian MIPS the hex digits ARE the address bytes in order; stock2 memcpy()s the parsed u32. Ours decodes the 8 hex
@@ -967,7 +967,7 @@ static void route_gw(const char *ifn, u8 out[4])
 	}
 }
 
-/* THE IP host's MAC: the host netdev's own (SIOCGIFHWADDR "host", iph_ifname's one interface) — what ME 134 and ME 347 attribute 2
+/*@ THE IP host's MAC: the host netdev's own (SIOCGIFHWADDR "host", iph_ifname's one interface) — what ME 134 and ME 347 attribute 2
  * report to the OLT (and 347's DUID-LL), and what ME 47 TP type 4's destination-MAC filter admits (omcid_me_bridge.c,
  * OMCID-FIX(host mac from the netdev)): one read for all. 0 = read; -1 = no host netdev to read (mac zeroed). */
 int omcid_iphost_netdev_mac(u8 mac[6])
@@ -979,7 +979,7 @@ int omcid_iphost_netdev_mac(u8 mac[6])
 	return -1;
 }
 
-/* the 134 get hooks (DATA, each @ the address in the file header): 2 MAC = SIOCGIFHWADDR of the interface; 9/10 (DHCP: IP
+/*@ the 134 get hooks (DATA, each @ the address in the file header): 2 MAC = SIOCGIFHWADDR of the interface; 9/10 (DHCP: IP
  * options bit 0) = SIOCGIFADDR / SIOCGIFNETMASK, (static) = the IP address / Mask attributes; 11 = (DHCP) /proc/net/route,
  * (static) Gateway; 12/13 = (DHCP) resolv.conf, (static) Primary / Secondary DNS; 14 = the resolv.conf search domain (either
  * mode); 15 Host name = 25 zero bytes (current_host_name_get @0x418228 only memsets). A failed interface read -> zeros. */
@@ -1109,7 +1109,7 @@ static bool list_token(const char *v, u32 index, char *tok, u32 cap)
 	return false;
 }
 
-/* me_init (DATA: stock2 @0x418a00): HIDDEN unless the feature word has 0x300 (@0x4086a0: (features & 0x300) != 0). The
+/*@ me_init (DATA: stock2 @0x418a00): HIDDEN unless the feature word has 0x300 (@0x4086a0: (features & 0x300) != 0). The
  * attributes start zero; section host6 (0x460d20): ip6addr (list, entry 0) -> IPv6 address; ip6prefix -> On-link prefix
  * (byte 0 = its prefix length, bytes 1..16 the address); ip6gw (list, entry 0) -> Default router; dns (list) entries 0 / 1
  * -> Primary / Secondary DNS; then me_data_write with every attribute. */
@@ -1121,7 +1121,7 @@ static int ip6h_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const
 	u16 exec;
 	(void)init;
 	(void)h;
-	/* 0x4086a0 reads ctx+4416 = the OMCC-version bit (0x408318 @0x408360). TASKS #736: under a template device the OEM's
+	/*@ 0x4086a0 reads ctx+4416 = the OMCC-version bit (0x408318 @0x408360). TASKS #736: under a template device the OEM's
 	 * upload decides (its template line, '?' = not uploaded): the FGW6 uploads its IPv6 host 2 at OMCC 0x86 (W1062 #489) */
 	if (!omcid_omcc_supports(0x300u) && !omcid_persona_shape_in_force())
 		me->flags |= OMCID_ME_F_HIDDEN;
@@ -1152,7 +1152,7 @@ static int ip6h_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const
 	return uni_data_write(ctx, mib, me, buf, all_attrs_mask(me->cls), true, &exec);
 }
 
-/* me_update (DATA: stock2 @0x418d58). Nothing unless the mask holds IP options / ONU identifier / IPv6 address / default
+/*@ me_update (DATA: stock2 @0x418d58). Nothing unless the mask holds IP options / ONU identifier / IPv6 address / default
  * router / DNS / on-link prefix (mask & ~0x50f8). stock2 then wrote network.host6 (static when IP options & 6 == 0: the
  * non-zero IPv6 address, default router and DNS as lists — the list setter skipping an item equal to one already in it,
  * @0x428c82 —, a non-zero on-link prefix with a non-zero length as ip6prefix + ip6prefixlen; otherwise dhcpv6; a non-empty ONU
@@ -1197,14 +1197,14 @@ void omcid_ip6host_link_up(struct mib *mib)
 		}
 }
 
-/* me_shutdown (DATA: stock2 @0x419010): stock2's "network" revert, as 134's; ours: the OLT's IPv6 interface removed. */
+/*@ me_shutdown (DATA: stock2 @0x419010): stock2's "network" revert, as 134's; ours: the OLT's IPv6 interface removed. */
 static void ip6h_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	(void)ctx; (void)mib; (void)me;
 	net_remove(OMCID_NET_IPHOST6);
 }
 
-/* the 347 get hooks (DATA): 2 MAC = SIOCGIFHWADDR of "host" (0x44efbc — not host6); 4 link-local = the link-local address
+/*@ the 347 get hooks (DATA): 2 MAC = SIOCGIFHWADDR of "host" (0x44efbc — not host6); 4 link-local = the link-local address
  * of "host" (@0x42af08); 12 DUID (@0x418bf8): host6's clientid when set (longer than 25 -> -7, the hook fails), else a
  * DUID-LL 00 03 00 01 + the MAC of "host" (template 0x460df0), the rest zero. OMCID-FIX(ipv6 duid strcpy): stock2 accepts a
  * 25-character clientid and strcpy()s 26 bytes into the 25-byte attribute; ours copies 25. */
@@ -1243,7 +1243,7 @@ static void ip6h_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u
 }
 
 /* ============================================================================= 136 / 137 / 157 (OLT-created) == */
-/* All stock defaults (create 0x42a850 / delete 0x42a928 / set / get; default update returns 0 for a non-PM class,
+/*@ All stock defaults (create 0x42a850 / delete 0x42a928 / set / get; default update returns 0 for a non-PM class,
  * @0x42ab92: class prop & 0x18 == 0) — a pure MIB store; omcid_me_datapath.c's dp_create / dp_set / dp_delete_common are
  * that shape. 157's me_shutdown @0x4194cc only logs. */
 #if OMCID_ME_DATA_MAX >= 376
@@ -1257,7 +1257,7 @@ static enum omci_result ls_validate(struct mib *mib, const struct me *me, const 
 #endif
 
 /* ===================================================================================== the me_class tables == */
-/* Delete for 136 / 137 / 157 (stock2 generic delete @0x42a928 -> me_shutdown (default / 157's log) -> removal). */
+/*@ Delete for 136 / 137 / 157 (stock2 generic delete @0x42a928 -> me_shutdown (default / 157's log) -> removal). */
 static enum omci_result olt_delete(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				   const struct omci_msg *req, struct omci_rsp *rsp)
 {
@@ -1352,7 +1352,7 @@ static const struct uni_ops *ops_of(u16 class_id)
 	return NULL;
 }
 
-/* stock2's me_init with the template line's image (laid out like me.data, the rest zero); the framework has already set the
+/*@ stock2's me_init with the template line's image (laid out like me.data, the rest zero); the framework has already set the
  * template's "?" hidden bit (OMCI_ME_F_NO_UPLOAD == OMCID_ME_F_HIDDEN). A failure: the framework runs uni_shutdown_ex and
  * removes the ME (stock2 mib_me_create @0x40c0a6). */
 static enum omci_result uni_init_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init_data)

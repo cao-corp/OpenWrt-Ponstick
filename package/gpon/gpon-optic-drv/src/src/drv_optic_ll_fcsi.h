@@ -388,7 +388,7 @@ fcsi_w(BFD_Base + BFD_CTRL1  ,      0x0 <<  BFD_CTRL1_TDSEL |
                                     0x0 <<  BFD_CTRL1_LDO   |
                                     0x0 <<  BFD_CTRL1_IRED  |
                                     0x0 <<  BFD_CTRL1_PDLS  ); */
-/* 999zzzzh — THE LDO REGULATOR FIELD OF THE BIAS FEEDBACK DETECTOR WAS PROGRAMMED TO 2, NOT 3.
+/*@ 999zzzzh — THE LDO REGULATOR FIELD OF THE BIAS FEEDBACK DETECTOR WAS PROGRAMMED TO 2, NOT 3.
    BFD_CTRL1 is FCSI register index 0x12. Its bits [9:8] are the LDO field
    (BFD_CTRL1_LDO_MASK == 0x0300 at BFD_CTRL1_LDO_OFFSET == 8), so 0x0200 selects LDO = 2 and
    the oracle's 0x0300 selects LDO = 3. Read straight out of 7.5.1's own .rodata init tables:

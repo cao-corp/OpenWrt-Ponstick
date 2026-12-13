@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_ubus.c - the ubus client (SYS tier, MIPS only): our side of sysglue/ubus_glue.c (libubus). It subscribes to
+/*@ omcid_sys_ubus.c - the ubus client (SYS tier, MIPS only): our side of sysglue/ubus_glue.c (libubus). It subscribes to
  * ubusd's "network.interface" events and hands each to omcid_ifevent (omcid_ifevent.c has the effect and stock2's
  * addresses), and carries the UNI group's netifd requests (the OLT's IP-host addressing as dynamic interfaces: omcid_sys_uni.c
  * -> omcid_glue_net_set / _remove, TASKS #675). TASKS #375.
@@ -24,7 +24,7 @@
 
 #if defined(__mips__)
 #include "sysglue/omcid_glue.h"
-#include "omcid_ubusapi.h"     /* TASKS #632 N1.0: the API's side on our headers */
+#include "omcid_ubusapi.h"     /*@ TASKS #632 N1.0: the API's side on our headers */
 
 #define RETRY_MS 5000u
 
@@ -49,7 +49,7 @@ static void on_event(void *user, const char *type, const char *iface, const char
 	if (!U.ctx || !U.mib || !omcid_ubus_iface_event(type, iface, action, ifname, sizeof ifname, &up))
 		return;
 	(void)omcid_ifevent(U.ctx, U.mib, ifname, up);
-	/* OMCID-FIX(host mac follows the netdev): the host's `ifup` after netifd put a changed MAC on it (omcid_cli.h) */
+	/*@ OMCID-FIX(host mac follows the netdev): the host's `ifup` after netifd put a changed MAC on it (omcid_cli.h) */
 	fr = omcid_ifevent_follow(U.ctx, U.mib, ifname, up);
 	if (fr > 0)
 		slog(LOG_NOTICE, "[omcid] The IP host's MAC filter now admits the host interface's new MAC address.");
@@ -81,7 +81,7 @@ static void try_connect(u64 now)
 	}
 }
 
-/* ---- TASKS #632 N1.0: the ubus API (DESIGN_N1_UBUS_API; omcid_ubusapi.h) — the event sink and the inline answers are the
+/*@ ---- TASKS #632 N1.0: the ubus API (DESIGN_N1_UBUS_API; omcid_ubusapi.h) — the event sink and the inline answers are the
  * glue's / our side's, joined here */
 static struct omcid_api_env g_api_env;
 
@@ -90,7 +90,7 @@ static const struct omcid_rb_ops *sink_begin(int obj) { return omcid_glue_ev_beg
 static void sink_send(int obj, const char *type) { omcid_glue_ev_send(obj, type); }
 static const struct omcid_ev_sink g_sink = { sink_has, sink_begin, sink_send };
 
-/* status / mib.state / services: answered inside the glue's handler (no getter, no driver call, DESIGN_N1 §2.1) */
+/*@ status / mib.state / services: answered inside the glue's handler (no getter, no driver call, DESIGN_N1 §2.1) */
 static void api_inline(const struct omcid_api_req *r, const struct omcid_rb_ops *rb)
 {
 	omcid_api_run(U.ctx, U.mib, r, rb);
@@ -141,7 +141,7 @@ u64 omcid_ubus_sys_next_due(void)
 	return U.up ? omcid_glue_ubus_next_due() : U.due;
 }
 
-/* the exit (shutdown_daemon, after mib_destroy): the netifd requests the teardown queued — ME 134 / 347's shutdowns remove
+/*@ the exit (shutdown_daemon, after mib_destroy): the netifd requests the teardown queued — ME 134 / 347's shutdowns remove
  * omci_host / omci_host6 — sent and answered, for at most budget_ms. The loop that serves them has ended: without this the
  * removes were never sent, and netifd keeps a dynamic interface past its creator (its ubus.c netifd_add_dynamic; a reload
  * keeps it too), so the OLT's address or DHCP client stayed on @host after omcid stopped (W1030 F5). Events that arrive meanwhile

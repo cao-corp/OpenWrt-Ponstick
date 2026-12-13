@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* pipe_client.h — the lib_cli FIFO client behind ocal_pipe (W474, 2026-09-25; until W914 also omci_pipe's and omci_simulate's
+/*@ pipe_client.h — the lib_cli FIFO client behind ocal_pipe (W474, 2026-09-25; until W914 also omci_pipe's and omci_simulate's
  * — omcid's FIFO pipe went with TASKS #658 D3, they call its ubus method `cli`: omci_cli_call.h). The message helpers below
  * (pc_say, pc_strerror, pc_itoa, pc_env_ms) serve both front ends.
  *
@@ -24,7 +24,7 @@
 #define PC_REQ_MAX 63999u        /* lib_cli reads the request into a 64000-byte memset(0) buffer: 63999 + NUL */
 #define PC_DEF_FIRST_MS 3000u    /* stock: 3 s for the first reply byte */
 #define PC_DEF_TOTAL_MS 30000u   /* ours: whole reply (stock omci: 100 ms idle heuristic; stock ocal: 3 s per chunk) */
-/* ocal_pipe's drain child reads a timed-out reply to EOF for at most this long: an MPD calibration busy-waits
+/*@ ocal_pipe's drain child reads a timed-out reply to EOF for at most this long: an MPD calibration busy-waits
  * ~4.5 min before ocal writes anything (CLAUDE.md hazards, OPTIC_LL_MPD_CFRATIO_ORACLE_SPEC §7.3) */
 #define PC_OCAL_DRAIN_MS (10u * 60u * 1000u)
 
@@ -37,11 +37,11 @@ struct pc_cfg {
 	u32 drain_ms;            /* 0 = on a timeout, close ack (omcid ignores SIGPIPE); > 0 = a detached child reads the
 	                          * rest to EOF for at most this long (ocal dies of SIGPIPE, SPEC_PIPES R10) */
 	int out_fd;              /* where the reply bytes go (1) */
-	/* W524 (vlan_injector's performance pass, TASKS #464): two optional sinks, both off after pc_cfg_init, so the
+	/* two optional sinks, both off after pc_cfg_init, so the
 	 * applets behave as before. out_buf != NULL: the reply goes to out_buf (at most out_cap-1 bytes, NUL-terminated,
 	 * the length in *out_len when out_len != NULL; the rest is still read to EOF and dropped, never blocking) and
 	 * out_fd is not used — no temp file, no write/read-back per request. err_fd: where the client's own error texts
-	 * go (2); -1 = nowhere (a request whose stderr the original sent to /dev/null). */
+	 * go (2); -1 = nowhere (a request whose stderr the original sent to /dev/null). */ /*@ W524 (vlan_injector's performance pass, TASKS #464) */
 	char *out_buf;
 	u32 out_cap;
 	u32 *out_len;

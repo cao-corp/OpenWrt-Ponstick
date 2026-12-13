@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_mcast.c — the multicast group (281 / 309 / 65531 / 310 / 311), its omci_api layer and the MCC (TASKS #375).
+/* omcid_test_mcast.c — the multicast group (281 / 309 / 65531 / 310 / 311), its omci_api layer and the MCC.
  *
  * Every test builds its own ctx + MIB (mfix) and drives msg_handle with real OMCI frames, or the MCC with real exception
  * frames (an 8-byte exception header + Ethernet + IPv4/IPv6 + IGMP/MLD built byte by byte below). The driver is the shared
@@ -7,7 +7,7 @@
  * FID allocator, the meter, the SCE constants, the GEM port GET/SET) and logs the multicast verbs with their whole struct.
  * The exception path's send is a recorder (the seam). Expected values were derived BY HAND from the decoded stock2 code (the
  * VA at each site in the sources), not by running the code under test.
- */
+ */ /*@ TASKS #375 */
 #include "omcid_test.h"
 #include "omcid_mcast.h"
 #include "omcid_cli.h"     /* the dump's collector (t_mc_309_rows) */
@@ -19,13 +19,13 @@
 #include "omcid_persona.h" /* the class fact in force (t_request_310_preview) */
 #include "omcid_library.h" /* the shipped library's devices (t_request_310_preview) */
 #include "crc32/crc32.h"
-#include "json/json.h"     /* W1334 part T21: whether a compiled table document defines 310.7 */
+#include "json/json.h"     /* whether a compiled table document defines 310.7 */ /*@ W1334 part T21 */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 
-/* the groups the MCC holds on LAN port `port`, read through the core's own reader (omci_mcc_groups_each, the TV overview's):
+/*@ the groups the MCC holds on LAN port `port`, read through the core's own reader (omci_mcc_groups_each, the TV overview's):
  * W1200 removed omci_mcc_port_groups, a counter no product code called (the r680 review's Minor 11) */
 struct mcc_pg { u8 port; u32 n; };
 static void mcc_pg_one(const struct omci_mcc_group_info *g, void *user)
@@ -351,7 +351,7 @@ static u32 mk_igmp(u8 *f, u8 port, bool up, u16 cvid, u16 tag, u32 src, u32 dst,
 	return 8 + l2 + 24 + n;
 }
 
-/* W1150: the same frame for another group's test (omcid_test.h) */
+/* the same frame for another group's test (omcid_test.h) */ /*@ W1150 */
 u32 omcid_test_igmp_frame(u8 *f, u8 port, bool up, u16 cvid, u16 tag, u32 src, u32 dst, const u8 *ig, u32 n)
 {
 	return mk_igmp(f, port, up, cvid, tag, src, dst, ig, n);
@@ -423,7 +423,7 @@ static void t_mc_meter(void)
 }
 OMCID_UTEST(t_mc_meter);
 
-/* OMCID-FIX(exception meter create cleanup) — an outside review, 2026-11-29: each step after FIO_GPE_METER_CREATE that fails (the
+/*@ OMCID-FIX(exception meter create cleanup) — an outside review, 2026-11-29: each step after FIO_GPE_METER_CREATE that fails (the
  * CFG_SET, the constants' GET or SET) deletes the meter the create made, so the next start's adopt — which finds
  * ani_exception_enable clear — makes one meter, not one more beside a lost one. Mutant: the delete removed (stock2's shape) */
 static void t_mc_meter_fail(void)
@@ -465,15 +465,15 @@ static void t_mc_ext_vlan(void)
 	expect(omci_api_mcast_ext_vlan_set(&ctx, 0x0101, 1, 1, 0x0064, 2, 0x2065) == 0, "MC ext-VLAN: set");
 	expect(omci_api_ext_vlan_idx_get(&ctx, 0x01350101u, 0, &us) == 0 && omci_api_ext_vlan_idx_get(&ctx, 0x01350101u, 1, &ds) == 0 &&
 	       us != ds, "MC ext-VLAN: one US and one DS entry for key 309<<16|me");
-	/* rules: byte 3 = 1 / 2 / 4, byte 4 = 0xa0 (@0x43df0a-0x43df28) */
+	/*@ rules: byte 3 = 1 / 2 / 4, byte 4 = 0xa0 (@0x43df0a-0x43df28) */
 	expect(evw(us, EV_OFF_RULE(0)) == 1 && evw(us, EV_OFF_RULE(0) + 4) == 0xa0000000u && evw(us, EV_OFF_RULE(1)) == 2 &&
 	       evw(us, EV_OFF_RULE(2)) == 4 && ev_num(us) == 3, "MC ext-VLAN: US rules + 3 valid");
-	/* US control 1 template (@0x48e18c): ff00ffff06000101 / ...06000001 / ...06000000 with TCI 0x0064 (PCP 0, VID 100):
+	/*@ US control 1 template (@0x48e18c): ff00ffff06000101 / ...06000001 / ...06000000 with TCI 0x0064 (PCP 0, VID 100):
 	 * byte1 = 6 << 1, byte2 = 100 >> 4, byte3 = (100 & 15) << 4 | 0, byte4 = flags | 0x80, byte7 = 0x0f */
 	expect(evw(us, EV_OFF_TREAT(0)) == 0x000c0640u && evw(us, EV_OFF_TREAT(0) + 4) == 0x8600000fu &&
 	       evw(us, EV_OFF_TREAT(1) + 4) == 0x8400000fu && evw(us, EV_OFF_TREAT(2) + 4) == 0x8000000fu,
 	       "MC ext-VLAN: US treatments from the template + TCI");
-	/* DS control 2 (@0x48e0fc) with TCI 0x2065: PCP 1, VID 101 -> byte3 0x51 */
+	/*@ DS control 2 (@0x48e0fc) with TCI 0x2065: PCP 1, VID 101 -> byte3 0x51 */
 	expect(evw(ds, EV_OFF_TREAT(0)) == 0x000c0651u && evw(ds, EV_OFF_TREAT(2) + 4) == 0x8000000fu,
 	       "MC ext-VLAN: DS treatments");
 	expect(evw(us, EV_OFF_OUT_TPID) == 0x81008100u && evw(ds, EV_OFF_OUT_TPID) == 0x81008100u, "MC ext-VLAN: TPIDs 0x8100");
@@ -481,7 +481,7 @@ static void t_mc_ext_vlan(void)
 	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 3, 31, 1) == 1 && rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 2, 6, 0x7f) == us,
 	       "MC ext-VLAN: LAN port 1 egress (DS) / ingress (US) enable + index");
 	expect(omci_api_mcast_ext_vlan_set(&ctx, 0x0101, 1, 0, 0, 8, 0) == OMCI_API_ERROR, "MC ext-VLAN: DS control 8 -> -1");
-	/* TASKS #740 (OMCID-FIX(tv choice)): US control 4 is ours — the outer tag stripped: the DS control 1 template (@0x48e0e4,
+	/*@ TASKS #740 (OMCID-FIX(tv choice)): US control 4 is ours — the outer tag stripped: the DS control 1 template (@0x48e0e4,
 	 * 0f00000000000101 / ...0101 / ...0100: priority 15 = no tag added) in the US set, the same treatments the DS set gets for
 	 * control 1; 5 and up stay refused as stock2 refuses 4 */
 	expect(omci_api_mcast_ext_vlan_set(&ctx, 0x0101, 1, 0, 0, 1, 0) == 0 &&
@@ -531,7 +531,7 @@ static void t_mc_281_me(void)
 	set_be32(c + 6, 0); set_be32(c + 10, 0);
 	expect(act(&ctx, &mib, OMCI_ACT_SET, 281, 0x0501, c, 14) == OMCI_MR_OK && omci_mcast_mgi(0x0501)->n4 == 1,
 	       "281: start = stop = 0 deletes that (GEM, index)");
-	/* framework merge 2026-10-14: a TABLE attribute always counts as changed (stock2 is_data_updated @0x40af90: prop & 0x40
+	/*@ framework merge 2026-10-14: a TABLE attribute always counts as changed (stock2 is_data_updated @0x40af90: prop & 0x40
 	 * -> the bit set without a compare), so the re-sent delete reaches mgi_update, finds nothing (-14) and the Set
 	 * answers 3 — it is not skipped */
 	expect(act(&ctx, &mib, OMCI_ACT_SET, 281, 0x0501, c, 14) == OMCI_MR_PARAM_ERR && omci_mcast_mgi(0x0501)->n4 == 1,
@@ -657,13 +657,13 @@ static void t_mc_65531(void)
 	expect(set_row(&ctx, &mib, 65531, 7, 7, row, 30) == OMCI_MR_PARAM_ERR, "65531: delete of a missing key");
 	row[1] = 3;
 	expect(set_row(&ctx, &mib, 65531, 7, 7, row, 30) == OMCI_MR_OK && in->nd == 0, "65531: delete");
-	/* the DACL / SACL `else if` (@0x41e584): a Set naming both applies the DACL row only */
+	/*@ the DACL / SACL `else if` (@0x41e584): a Set naming both applies the DACL row only */
 	set_be16(c, 0x0300);
 	memset(c + 2, 0, 60);
 	c[2] = 0x40; c[3] = 1; c[32] = 0x40; c[33] = 2;
 	expect(act_ext(&ctx, &mib, OMCI_ACT_SET, 65531, 7, c, 62, &r) == OMCI_MR_OK && in->nd == 1 && in->ns == 0,
 	       "65531: DACL else-if SACL");
-	/* OMCID-FIX(emop refresh class): the refresh timer belongs to the 65531 instance */
+	/*@ OMCID-FIX(emop refresh class): the refresh timer belongs to the 65531 instance */
 	expect(in->timer, "65531: the refresh timer is armed on the 65531 instance");
 	expect(act(&ctx, &mib, OMCI_ACT_DELETE, 65531, 7, NULL, 0) == OMCI_MR_OK && !omci_mcast_emop(7), "65531: delete");
 }
@@ -715,7 +715,7 @@ static void t_mc_310(void)
 	expect(mk_msc(&ctx, &mib, 0x0102, 0x0001, 0, 0, 0) == OMCI_MR_OK, "310: create with profile 1 (US control 1)");
 	expect(omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 0, &us) == 0 && ev_num(us) == 3 &&
 	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 3, 31, 1) == 1, "310: the profile's US control programs LAN 1's MC ext-VLAN");
-	/* the service package table: a row (key 1, VID 100, max groups 3, max BW 0, MOP ptr 1). Attribute 6's OMCC mask is
+	/*@ the service package table: a row (key 1, VID 100, max groups 3, max BW 0, MOP ptr 1). Attribute 6's OMCC mask is
 	 * 0x300 in stock2's record: at its launch default (-o 160, bit 0x80) the Set front refuses it with 9 (record+0x658 word 0 —
 	 * the Set core @0x429e5a) and a Get answers 1. OMCID-FIX(me310 a6 at any omcc) (W1060; W955 F6): valid at every OMCC
 	 * version — the Get answers the table the ONU holds and a Set keeps its row (sudo's ALCL OLT at 0xA0, r674) */
@@ -725,7 +725,7 @@ static void t_mc_310(void)
 	expect(act_ext(&ctx, &mib, OMCI_ACT_SET, 310, 0x0102, c, 22, &r) == OMCI_MR_OK && omci_mcast_msc(0x0102)->n == 1 &&
 	       get_be16(omci_mcast_msc(0x0102)->pkg[0] + 10) == 1, "310: attr 6 at OMCC 0xA0 -> 0, the row kept (stock2: 9)");
 	expect(tbl_size(&ctx, &mib, 310, 0x0102, 6) == 20, "310: Get of attr 6 at OMCC 0xA0 -> 1 x 20");
-	/* W1135 (TASKS #726 A1, sudo r677: `get me:310.257.6` answered -14 on the rows his OLT had set): the owner's read-out
+	/*@ W1135 (TASKS #726 A1, sudo r677: `get me:310.257.6` answered -14 on the rows his OLT had set): the owner's read-out
 	 * (meadg / me.get / mib.dump / the agent) asks the OLT path's rule, omcid_attr_valid — attribute 6 valid and its row in
 	 * the dump; attribute 7 refused -14 by both at 0xA0 */
 	{
@@ -748,7 +748,7 @@ static void t_mc_310(void)
 	c[2] = 0x80;
 	expect(act_ext(&ctx, &mib, OMCI_ACT_SET, 310, 0x0102, c, 22, &r) == OMCI_MR_OK && omci_mcast_msc(0x0102)->n == 0,
 	       "310: the row deleted at OMCC 0xA0");
-	/* attribute 7 Allowed preview groups table (TASKS #629, 8.19.3's record: OMCC mask 0xf00 = 0x300 here): still gated */
+	/*@ attribute 7 Allowed preview groups table (TASKS #629, 8.19.3's record: OMCC mask 0xf00 = 0x300 here): still gated */
 	set_be16(c, 0x0200);
 	expect(act(&ctx, &mib, OMCI_ACT_GET, 310, 0x0102, c, 2) == OMCI_MR_ATTR_FAILED,
 	       "310: Get of attr 7 at OMCC 0xA0 -> 9 (OMCC-gated: G.988's answer with no persona, stock2 1 — TASKS #686)");
@@ -756,7 +756,7 @@ static void t_mc_310(void)
 	set_be16(c, 0x0200); c[2] = 0x40; c[3] = 1;
 	expect(act(&ctx, &mib, OMCI_ACT_SET, 310, 0x0102, c, 24) == OMCI_MR_ATTR_FAILED, "310: Set of attr 7 at OMCC 0xA0 -> 9");
 	ctx.omcc_mask = 0x200u;
-	/* OMCID-FIX(msc preview table): at 0xA2 the Get answers the empty table (8.19.3's tbl_copy fails it, -20 -> 9) and a Set
+	/*@ OMCID-FIX(msc preview table): at 0xA2 the Get answers the empty table (8.19.3's tbl_copy fails it, -20 -> 9) and a Set
 	 * of a 22-byte row is accepted and kept nowhere (8.19.3's update acts on 0x400 only) */
 	expect(tbl_size(&ctx, &mib, 310, 0x0102, 7) == 0, "310: Get of attr 7 at OMCC 0xA2 -> 0, size 0 (empty table)");
 	memset(c, 0, 24);
@@ -779,7 +779,7 @@ static void t_mc_310(void)
 	expect(act(&ctx, &mib, OMCI_ACT_DELETE, 310, 0x0102, NULL, 0) == OMCI_MR_OK &&
 	       omci_api_ext_vlan_idx_release(&ctx, 0x01350102u, 0, &us) == OMCI_API_NOT_FOUND &&
 	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 3, 31, 1) == 0, "310: delete clears the MC ext-VLAN");
-	/* the shutdown's ZTE leg (stock2 @0x41f0b2 -> 0x443d48): a ZTE (ME 65282) DS entry of the subscriber, key 0xff02 << 16 |
+	/*@ the shutdown's ZTE leg (stock2 @0x41f0b2 -> 0x443d48): a ZTE (ME 65282) DS entry of the subscriber, key 0xff02 << 16 |
 	 * me_id in map 40, is unmapped and deleted, and the LAN port's EGRESS MC ext-VLAN pair is written (0, 0) */
 	{
 		u32 zi = 99, after = 0;
@@ -831,8 +831,8 @@ static struct preview_ans preview_ask(struct omci_ctx *ctx, struct mib *mib)
 	return a;
 }
 
-/* W1334 part T21: does the device's compiled table document (build/oem_tables/<sha256>.json beside the library — read HERE, by
- * JSON, not by the loader) name attribute n of class cls in an entry not stated unknown? 1 yes, 0 no, -1 not read (never a pass) */
+/* does the device's compiled table document (build/oem_tables/<sha256>.json beside the library — read HERE, by
+ * JSON, not by the loader) name attribute n of class cls in an entry not stated unknown? 1 yes, 0 no, -1 not read (never a pass) */ /*@ W1334 part T21 */
 static int prev_doc_names(const struct omcid_persona *d, u16 cls, u8 n)
 {
 	static char buf[OMCID_LIB_TABLE_TEXT_MAX + 1u];
@@ -859,7 +859,7 @@ static int prev_doc_names(const struct omcid_persona *d, u16 cls, u8 n)
 	return 0;
 }
 
-/* W1334 part M4d — ME 310 attribute 7 under EVERY device built on a shipped table document whose document defines it (a RW
+/*@ W1334 part M4d — ME 310 attribute 7 under EVERY device built on a shipped table document whose document defines it (a RW
  * table of 22-byte rows — the OEM's ONT has it; W1334 part T21: which documents ship and how many is READ from the library, and
  * whether a document defines 310.7 from the document itself — a landing edits no line here). The generator restates 310 with it (one view of the
  * module's class: lib_dist.omcid_model), so the restatement PRESENTS it (omcid_library.c one_class: `present`, valid at every
@@ -929,7 +929,7 @@ static void t_request_310_preview(void)
 OMCID_UTEST(t_request_310_preview);
 
 /* ---------------------------------------------------------------------- ZTE ME 65282 (stock2 0x428768 .. 0x4438f0) == */
-/* the DS translation entry of 0x4438f0 by hand (DATA: the templates @0x4901fc / @0x4901e4 and the byte stores
+/*@ the DS translation entry of 0x4438f0 by hand (DATA: the templates @0x4901fc / @0x4901e4 and the byte stores
  * @0x443a9e-0x443ba8 / @0x443bee-0x443ce2; the values below were computed BY HAND from those, not by running the code) */
 static void t_zte_api(void)
 {
@@ -939,7 +939,7 @@ static void t_zte_api(void)
 	const u8 rows[8] = { 0x00, 0x64, 0x00, 0xc8,   /* filt 100, treatment VID 200 */
 			     0x0f, 0xff, 0x12, 0x34 }; /* filt 0xfff, treatment VID 0x234 (0x1234 & 0xfff) */
 	mfix(&ctx, &mib);
-	/* control 0 (or 3): the egress pair (0, 0) only, no index taken (@0x443916-0x44392c) */
+	/*@ control 0 (or 3): the egress pair (0, 0) only, no index taken (@0x443916-0x44392c) */
 	(void)omci_api_lan_port_ext_vlan_mc_egress_set(&ctx, 1, 1, 5);
 	M.n = 0;
 	expect(omci_api_mcast_zte_ext_vlan_set(&ctx, 0x0102, 1, 0, 0, rows) == 0 &&
@@ -967,7 +967,7 @@ static void t_zte_api(void)
 	expect(evw(zi, EV_OFF_TREAT(0)) == 0x00020c89u && evw(zi, EV_OFF_TREAT(1)) == 0x00022349u &&
 	       evw(zi, EV_OFF_TREAT(0) + 4) == 0x0600000fu && evw(zi, EV_OFF_TREAT(2)) == 0x00020c89u &&
 	       evw(zi, EV_OFF_TREAT(2) + 4) == 0x0200000fu, "ZTE DS: treatment VID = row word 1 & 0xfff, prio 9, sel 1, flags per entry");
-	/* the bounds after the GET (@0x4439b8-0x4439c2): n >= 7, or max_vlans < 2n -> -1, nothing SET */
+	/*@ the bounds after the GET (@0x4439b8-0x4439c2): n >= 7, or max_vlans < 2n -> -1, nothing SET */
 	M.n = 0;
 	expect(omci_api_mcast_zte_ext_vlan_set(&ctx, 0x0102, 1, 2, 7, rows) == OMCI_API_ERROR &&
 	       count_cmd(OMCID_IOC_GPE_EXT_VLAN_GET) == 1 && count_cmd(OMCID_IOC_GPE_EXT_VLAN_SET) == 0,
@@ -1057,7 +1057,7 @@ static void t_zte_me(void)
 		u8 t3[26];
 		set_be16(t3, 0x2000);
 		memset(t3 + 2, 0, 24);
-		t3[3] = 0x65; t3[5] = 0xc9;   /* a changed table while the timer is pending: removed + added (@0x4286c2 / @0x4286ee) */
+		t3[3] = 0x65; t3[5] = 0xc9;   /*@ a changed table while the timer is pending: removed + added (@0x4286c2 / @0x4286ee) */
 		expect(act(&ctx, &mib, OMCI_ACT_SET, 65282, 1, t3, 26) == OMCI_MR_OK &&
 		       omci_mcast_timers_next() == (s64)(M.now + 1000), "65282: a change while pending -> due 1000 ms from now");
 	}
@@ -1075,7 +1075,7 @@ static void t_zte_me(void)
 		       omci_api_ext_vlan_idx_get(&ctx, 0xff020102u, 1, &z2) == 0 && z2 == zi,
 		       "65282: control 0 -> LAN 1 egress pair (0, 0), the entry stays mapped");
 	}
-	/* the walk stops at the first refresh that fails (mib_walk_by_class `bnez s1` @0x40c61c): a second subscriber 0x0101 is
+	/*@ the walk stops at the first refresh that fails (mib_walk_by_class `bnez s1` @0x40c61c): a second subscriber 0x0101 is
 	 * refreshed first (instance order); with every SET failing only ITS ext-VLAN GET happens */
 	expect(mk_msc(&ctx, &mib, 0x0101, 0x0001, 0, 0, 0) == OMCI_MR_OK, "65282: a second 310 (0x0101)");
 	c[2] = 2;
@@ -1174,9 +1174,9 @@ static void t_mcc_igmpv2(void)
 }
 OMCID_UTEST(t_mcc_igmpv2);
 
-/* W1437 (OMCID-FIX(owner turns the tv off)): gpon.onu.mc_vlan "x" — the router's joins on its LAN port are neither processed nor
+/* gpon.onu.mc_vlan "x" — the router's joins on its LAN port are neither processed nor
  * passed on, the groups it joined there are left (the forwarding entry removed), another LAN port is untouched, and switched off
- * the router's next join works as before */
+ * the router's next join works as before */ /*@ W1437 (OMCID-FIX(owner turns the tv off)) */
 static void t_mcc_tv_block(void)
 {
 	struct mib mib;
@@ -1204,7 +1204,7 @@ static void t_mcc_tv_block(void)
 }
 OMCID_UTEST(t_mcc_tv_block);
 
-/* the PLOAM state change (driver event 3) leaving O5 (stock2 event_cb case 2 @0x4089a4-0x4089d4: previous 5, current not
+/*@ the PLOAM state change (driver event 3) leaving O5 (stock2 event_cb case 2 @0x4089a4-0x4089d4: previous 5, current not
  * 5 -> mib_walk_by_class(310, 0x406450) -> mcc_port_reset(ctx, me->instance)): a subscriber's joined groups are dropped.
  * Coverage wave S1, 2026-10-15; the arm lives in omcid_alarm.c's driver-event switch. */
 static void t_mcc_ploam_leave_o5(void)
@@ -1295,7 +1295,7 @@ static void t_mcc_igmpv3(void)
 	       "IGMPv3: two EXCLUDE clients -> the filter excludes their common source only");
 	ig[8] = 1; set_be16(ig + 10, 2);
 	set_be32(ig + 12, IP4(232, 1, 1, 1)); set_be32(ig + 16, IP4(10, 1, 1, 1)); set_be32(ig + 20, IP4(10, 1, 1, 2));
-	/* a record that runs past the message: OMCID-FIX(igmp payload len) drops it */
+	/*@ a record that runs past the message: OMCID-FIX(igmp payload len) drops it */
 	set_be16(ig + 10, 3);
 	n = mk_igmp(f, 0, true, 0, 0, IP4(192, 168, 1, 20), IP4(224, 0, 0, 22), ig, 24);
 	expect(omci_mcc_rx(&ctx, f, n) == 0, "IGMPv3: a record past the message end drops the report");
@@ -1327,7 +1327,7 @@ static u32 mk_mld(u8 *f, u8 port, bool up, const u8 *dst16, const u8 *m, u32 n, 
 	return 8 + 14 + 48 + n + extra;
 }
 
-/* W1150: the same frame for another group's test (omcid_test.h) */
+/* the same frame for another group's test (omcid_test.h) */ /*@ W1150 */
 u32 omcid_test_mld_frame(u8 *f, u8 port, bool up, const u8 *dst16, const u8 *m, u32 n)
 {
 	return mk_mld(f, port, up, dst16, m, n, 0);
@@ -1374,7 +1374,7 @@ static void t_mcc_mld(void)
 }
 OMCID_UTEST(t_mcc_mld);
 
-/* OMCID-FIX(mld ext header step) — REVIEW_UNTRUSTED_INPUT F5: stock's step (u8)((len + 1) << 3) is 0 for a length byte of 31
+/*@ OMCID-FIX(mld ext header step) — REVIEW_UNTRUSTED_INPUT F5: stock's step (u8)((len + 1) << 3) is 0 for a length byte of 31
  * (63, …, 255) and its walk spins for ever (zeb loop @0x430d74, its own MCC thread); ours, on the daemon's one loop, would stop
  * OMCI too. Ours uses the RFC 8200 length ((len + 1) × 8, never 0) and drops a header that runs past the frame; a valid chain
  * is walked to the MLD message. With the (u8) step restored the first case never returns. */
@@ -1591,7 +1591,7 @@ static void t_mc_65531_flows(void)
 	expect(omci_mcc_rx(&ctx, f, n) == 1 && mcc_port_groups(1) == 3, "65531 flows: ff3e::42 joins");
 	n = mldv2(f, 1, 4, other6);
 	expect(omci_mcc_rx(&ctx, f, n) == 0 && mcc_port_groups(1) == 3, "65531 flows: ff3f::42 (same low bits) is refused");
-	{   /* TASKS #750: the TV document's channel test reads the same rows (omci_mcc_acl_covers) — static and dynamic */
+	{   /* the TV document's channel test reads the same rows (omci_mcc_acl_covers) — static and dynamic */ /*@ TASKS #750 */
 		const struct me *prof = mib_me_find(&mib, 65531, 1);
 		static const u8 s1[16] = { 232, 0, 0, 1 }, s3[16] = { 232, 0, 0, 3 };
 		expect(prof && omci_mcc_acl_covers(prof, s1) == 1 && omci_mcc_acl_covers(prof, s3) == 0,
@@ -1606,7 +1606,7 @@ static void t_mc_65531_flows(void)
 }
 OMCID_UTEST(t_mc_65531_flows);
 
-/* ===================================================================== TASKS #648 (2), W871: the ACL tables have no row bound
+/*@ ===================================================================== TASKS #648 (2), W871: the ACL tables have no row bound
  * stock2 mallocs a node per row key with no limit (309 @0x41d6ba / @0x41d5ca, 65531 @0x41e3de) and a Get's copy of rows x 24 B
  * (@0x41d1b4); ours grows each list (and a large copy) in omcid_rows.h's mappings under the memory floor. sudo's CIG / Nokia OLT
  * sent 446 DACL rows (keys 0-474) and the 64-node pool refused 382 of them (result 3). Every check here is named "309 rows" /
@@ -1677,7 +1677,7 @@ static void t_mc_309_rows(void)
 		if (rec->at[i].n == 7)
 			expect(rec->at[i].kind == OMCID_MER_ROWS && rec->at[i].tlen == 446u * 24u,
 			       "309 rows: the dump's DACL holds all 446 rows (OMCID-FIX(dump table bytes))");
-	/* W935: the record's table bytes are per ME. Until W935 each collect appended to the record for the daemon's life, so the
+	/*@ W935: the record's table bytes are per ME. Until W935 each collect appended to the record for the daemon's life, so the
 	 * 7th read of this 10,704-B DACL (6 x 10,704 = 64,224 of 65,536 used) answered "table get error" — sudo's MIB page */
 	{
 		u32 full = 0;
@@ -1771,7 +1771,7 @@ static void t_mc_65531_rows(void)
 }
 OMCID_UTEST(t_mc_65531_rows);
 
-/* =========================================================== W874 (TASKS #648 (4)): the multicast group's other pools
+/*@ =========================================================== W874 (TASKS #648 (4)): the multicast group's other pools
  * stock2 mallocs each ME's internal data (281 60 B, 309 52 B, 65531, 310 36 B) and one node per table row (281 IPv4 20 B /
  * IPv6 32 B, 310 28 B) with no count limit; ours had static pools of 8 instances per class, 64 / 32 address rows per ME 281 and
  * 16 package rows per ME 310. Each check here is named "w874 mc" (the mutants' group, cli_mutants.py). */
@@ -1878,7 +1878,7 @@ static void t_w874_mc_rows(void)
 		expect(count_cmd(OMCID_IOC_GPE_GEM_PORT_GET) == g0,
 		       "w874 mc: a Get of a 281 TABLE attribute runs no attribute getter (no op-state GEM_PORT_GET, stock2's table path)");
 	}
-	{   /* the MIB-upload snapshot runs every getter of every ME (stock2 me_data_read @0x40b9c6): 281's op-state read once */
+	{   /*@ the MIB-upload snapshot runs every getter of every ME (stock2 me_data_read @0x40b9c6): 281's op-state read once */
 		u32 g0 = count_cmd(OMCID_IOC_GPE_GEM_PORT_GET);
 		(void)mib_copy_ex(&ctx, &mib);
 		expect(count_cmd(OMCID_IOC_GPE_GEM_PORT_GET) == g0 + 1u,
@@ -1967,7 +1967,7 @@ static void t_w874_mcc_groups(void)
 }
 OMCID_UTEST(t_w874_mcc_groups);
 
-/* =========================================================== W1138 (TASKS #728): sudo's r677 multicast provisioning, a join
+/*@ =========================================================== W1138 (TASKS #728): sudo's r677 multicast provisioning, a join
  * The OLT's own frames from tester_logs/2026-11-06_r677_sudo_nokia/run-omci_trace.scrubbed.txt (#442-#590; the Nokia ISAM at
  * OMCC 0xA0): the UNI bridge port 0x0101 (TP type 1 -> LAN 0) and the multicast one 0x110a (TP type 6 -> ME 281 0x0001 -> CTP
  * 0x07ff, GEM port 2047) on bridge 0x0101; ME 309 0x0101 IGMPv3, US TCI 0 / control 0, rate 15, DS control 1, unauthorised
@@ -1977,14 +1977,14 @@ OMCID_UTEST(t_w874_mcc_groups);
  * variants below are what the code does with each kind of row. An ALCL OLT puts the MCC in VLAN-UNAWARE mode, so the filter
  * row's FID is 0 (an OLT of another vendor: AWARE, the FID of the DACL row's ANI VID 99 — case d). Expected values by hand from the MCC's steps (omcid_mcc.c
  * rec_process: profile -> whitelist -> restrict -> ME 281 table -> flow / group -> filter row). */
-static const char *const nokia_dacl[] = {   /* trace #570-#588: the first ten rows as sent */
+static const char *const nokia_dacl[] = {   /*@ trace #570-#588: the first ten rows as sent */
 	"400007ff006300000000e0002701e000270100652a700000", "400107ff006300000000e0002702e000270200652a700000",
 	"400207ff006300000000e0002703e000270300652a700000", "400307ff006300000000e0002704e000270400652a700000",
 	"400407ff006300000000e0002706e000270600652a700000", "400507ff006300000000e0002707e000270700652a700000",
 	"400607ff006300000000e0002708e000270800652a700000", "400707ff006300000000e0002709e000270900652a700000",
 	"400807ff006300000000e000270ee000270e00652a700000", "400907ff006300000000e0002715e000271500652a700000",
 };
-static const char *const nokia_pkg[] = {    /* trace #560 / #562 / #564: UNI VID 100, 0, 4096 -> MOP 0x0101 */
+static const char *const nokia_pkg[] = {    /*@ trace #560 / #562 / #564: UNI VID 100, 0, 4096 -> MOP 0x0101 */
 	"4000006400000000000001010000000000000000", "4001000000000000000001010000000000000000",
 	"4002100000000000000001010000000000000000",
 };
@@ -2020,20 +2020,20 @@ static void nokia_r677_ex(struct omci_ctx *ctx, struct mib *mib, bool pkg_rows)
 	expect(act(ctx, mib, OMCI_ACT_CREATE, 281, 0x0001, c, 11) == OMCI_MR_OK, "nokia r677: ME 281 0x0001 on CTP 0x07ff (#442)");
 	mk_bp47(mib, 0x110a, 0x0101, 6, 0x0001);
 	(void)omci_api_ani_exception_meter_create(ctx);
-	omcid_test_olt_row(mib, "ALCL", NULL);   /* his OLT-G vendor (masked in the trace; corpus_labels.json: ALCL) — the MCC's
+	omcid_test_olt_row(mib, "ALCL", NULL);   /*@ his OLT-G vendor (masked in the trace; corpus_labels.json: ALCL) — the MCC's
 						     * VLAN mode is UNAWARE for an ALCL OLT (mop_create_common, stock2 @0x41ce6c) */
 	mop_content(c, 3, 0, 0, 15, 0, 0);
 	expect(act(ctx, mib, OMCI_ACT_CREATE, 309, 0x0101, c, 26) == OMCI_MR_OK, "nokia r677: ME 309 0x0101 IGMPv3 (#462)");
-	c[0] = 0x00; c[1] = 0x02; c[2] = 1;                       /* attr 15 = 1 (#466) */
+	c[0] = 0x00; c[1] = 0x02; c[2] = 1;                       /*@ attr 15 = 1 (#466) */
 	(void)act(ctx, mib, OMCI_ACT_SET, 309, 0x0101, c, 3);
-	c[0] = 0x00; c[1] = 0x01; c[2] = 1; c[3] = 0; c[4] = 0;   /* attr 16 = 01 0000 (#546) */
+	c[0] = 0x00; c[1] = 0x01; c[2] = 1; c[3] = 0; c[4] = 0;   /* attr 16 = 01 0000 */ /*@ #546 */
 	(void)act(ctx, mib, OMCI_ACT_SET, 309, 0x0101, c, 5);
 	for (u32 i = 0; i < ARRAY_LEN(nokia_dacl); i++) {
 		nokia_hex(row, nokia_dacl[i], 24);
 		expect(set_row(ctx, mib, 309, 0x0101, 7, row, 24) == OMCI_MR_OK, "nokia r677: a recorded DACL row");
 	}
 	expect(mk_msc(ctx, mib, 0x0101, 0x0101, 22, 25500000u, 1) == OMCI_MR_OK, "nokia r677: ME 310 0x0101 (#468)");
-	c[0] = 0x40; c[1] = 0x00; c[2] = 0; c[3] = 0;              /* attr 2 = 0x0000 (#558) */
+	c[0] = 0x40; c[1] = 0x00; c[2] = 0; c[3] = 0;              /* attr 2 = 0x0000 */ /*@ #558 */
 	(void)act(ctx, mib, OMCI_ACT_SET, 310, 0x0101, c, 4);
 	for (u32 i = 0; pkg_rows && i < ARRAY_LEN(nokia_pkg); i++) {
 		nokia_hex(row, nokia_pkg[i], 20);
@@ -2043,7 +2043,7 @@ static void nokia_r677_ex(struct omci_ctx *ctx, struct mib *mib, bool pkg_rows)
 	(void)act(ctx, mib, OMCI_ACT_CREATE, 311, 0x0101, c, 1);
 }
 static void nokia_r677(struct omci_ctx *ctx, struct mib *mib) { nokia_r677_ex(ctx, mib, true); }
-/* the IPv4 address table row of ME 281 0x0001 (#444's shape: GEM port, secondary index, range) */
+/*@ the IPv4 address table row of ME 281 0x0001 (#444's shape: GEM port, secondary index, range) */
 static u8 mgi_row(struct omci_ctx *ctx, struct mib *mib, u16 gem, u16 sec, u32 start, u32 stop)
 {
 	u8 c[14];
@@ -2073,7 +2073,7 @@ static void t_mcc_nokia_r677(void)
 			 "none} (client VID %s)", v ? "100" : "none");
 		expect(l && lw(l, 4) == 0 && lw(l, 8) == 0 && lw(l, 12) == 1 && get_be32(l->b + 20) == IP4(224, 0, 39, 1) &&
 		       lw(l, 24) == 0 && lw(l, 28) == 0, nm);
-		/* the read-out (meg / me.get / the agent / the logger's MIB) of ME 311 shows the core's counters LIVE, as stock2's
+		/*@ the read-out (meg / me.get / the agent / the logger's MIB) of ME 311 shows the core's counters LIVE, as stock2's
 		 * me_data_read runs the record's attribute 2 / 3 / 4 get hooks (W1138) — no OLT Get of 311 has run here */
 		if (v == 0) {
 			static u8 d[OMCID_ME_DATA_MAX];
@@ -2107,7 +2107,7 @@ static void t_mcc_nokia_r677(void)
 	n = igmp3(f, 0, 0, 4, IP4(224, 0, 39, 3));
 	expect(omci_mcc_rx(&ctx, f, n) == 1 && mcc_port_groups(0) == 0 && count_cmd(OMCID_IOC_GPE_IPV4_MC_FILTER_ADD) == 0,
 	       "nokia r677: an ME 281 row on another GEM port -> the join is re-injected, no group, no filter row");
-	/* (e) stock2's shape of the same session: at its OMCC 160 it refuses the three attribute-6 Sets (9, omcid_exec_diff on
+	/*@ (e) stock2's shape of the same session: at its OMCC 160 it refuses the three attribute-6 Sets (9, omcid_exec_diff on
 	 * this recording: frames 278-280), so ME 310 has no package row and its default profile is the 0x0000 the OLT set —
 	 * no profile: the record fails (-11, rec_process) and the report is NOT re-injected (stock2 mcc_pkt_receive's "packet
 	 * process failed"): on this line stock2 drops every join at the stick, the OLT never sees one. Ours keeps the rows
@@ -2128,7 +2128,7 @@ static void t_mcc_nokia_r677(void)
 }
 OMCID_UTEST(t_mcc_nokia_r677);
 
-/* ============================================ W1451 TV (OMCID-FIX(mcc unaware without dacl)): MEO's PTIN profile, a router join
+/*@ ============================================ W1451 TV (OMCID-FIX(mcc unaware without dacl)): MEO's PTIN profile, a router join
  * The OLT's own provisioning from tester_logs/2026-12-04_r696_notjones/run-omci_trace.scrubbed.txt (#663-#1014; the same
  * multicast set-up as his r679 session, 2026-11-10_r679_notjones_ptin_tv #511-#859): the UNI bridge port 0x0003 (bridge 0x0002,
  * TP type 1 -> PPTP 0x0101, LAN 0); ME 309 0x0003 IGMPv2 created bare, then Set mask 0xf801: immediate leave, upstream TCI 0x0328
@@ -2202,7 +2202,7 @@ static void t_mcc_ptin_808(void)
 OMCID_UTEST(t_mcc_ptin_808);
 
 #if !defined(__mips__)
-/* =================================================================== W871: sudo's RECORDED DACL session through OUR ME 309
+/*@ =================================================================== W871: sudo's RECORDED DACL session through OUR ME 309
  * OMCID_MOP_RECORDINGS=<trace>[:<trace>…] (make test-omcid-mop-rows: sudo's scrubbed B trace, port_scoping/tester_logs/
  * 2026-10-22_sudo_cig/, no identity value in it). Every ME 309 attribute-7 Set the OLT sent (its 24-byte row) is paired by TCI
  * with the answer the unit gave on the OLT (r657's omcid, the 64-node pool), then played through OUR ME 309 in the order sent

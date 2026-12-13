@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gpon_keys.c — THE option validator (W1023): one function every writer and the bring-up call, over the option table's form
+/*@ gpon_keys.c — THE option validator (W1023): one function every writer and the bring-up call, over the option table's form
  * columns (gpon_keys.h GPON_KEYS[]: kind, lo, hi, arg; the instance and its lookups are gpon_keys_table.c). Why one: a writer that refuses nothing hands the reader a value it then refuses where nobody
  * sees it — `omng agent try` accepted uvlan=banana and 99999 and the refusal appeared only after the apply, in the Service Map
  * (W1022 50, 51); an out-of-range rogue repeat count made the bring-up's gtc_cfg_set fail as a whole, so the PLOAM password was
@@ -12,7 +12,7 @@
 #include "omng_ident.h"
 #include "omng_intent.h"
 #include "omng_prof_rows.h"
-#include "profile_fields.h"   /* W1334 §5.6: the custom profile's cells and policy rows */
+#include "profile_fields.h"   /* the custom profile's cells and policy rows */ /*@ W1334 §5.6 */
 #include "../config_onu/co_pure.h"
 #include "../sfp_i2c/sfp_img.h"
 #include "base/base.h"
@@ -45,10 +45,10 @@ size_t gk_tsv_text(const char *s, char *out, size_t cap)
 static bool secret_key(const char *key)
 {
 	const struct gpon_key *k = gk_row(key);
-	return k && ((k->flags & GK_SECRET) || k->kind == GKF_UCELL);   /* (W1446 ED1: the unit's own card values: never quoted either) */
+	return k && ((k->flags & GK_SECRET) || k->kind == GKF_UCELL);   /*@ (W1446 ED1: the unit's own card values: never quoted either) */
 }
 
-/* the values of an enum, and of a flag (W1280: "0|1", or its own arg — gpon.onu.disable_rx_los_status takes "1" only) */
+/*@ the values of an enum, and of a flag (W1280: "0|1", or its own arg — gpon.onu.disable_rx_los_status takes "1" only) */
 static const char *enum_arg(const struct gpon_key *f)
 {
 	return f->kind == GKF_FLAG && !f->arg ? "0|1" : f->arg;
@@ -77,7 +77,7 @@ void gk_lct_device(char *out, size_t cap, const char *netifd_dev, const char *de
 	omng_netdev_rule(out, cap, netifd_dev, device, ifname);
 }
 
-/* THE number grammar of the options omcid reads as a mask or an id (GKF_NUM; gk_num in gpon_keys.h) — the row grammar's own
+/*@ THE number grammar of the options omcid reads as a mask or an id (GKF_NUM; gk_num in gpon_keys.h) — the row grammar's own
  * (omng_prof_rows.c omng_num_parse: a custom profile's policy item takes a value of a `num:` form, W1334 §5.6), so one text */
 bool gk_num(const char *s, unsigned *out)
 {
@@ -110,7 +110,7 @@ static bool enum_has(const char *list, const char *v, bool anycase)
 	return enum_find(list, v, anycase, &l) != NULL;
 }
 
-/* a GKF_ENUM row read in any case (W1334 part O5c: the port type and the VEIP layout) */
+/*@ a GKF_ENUM row read in any case (W1334 part O5c: the port type and the VEIP layout) */
 static bool any_case(const struct gpon_key *f)
 {
 	return f && f->kind == GKF_ENUM && f->lo;
@@ -161,7 +161,7 @@ static bool safe_char(char c)
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || strchr("._@:+=%,/^-", c);
 }
 
-/* ---- GKF_PERSONA (W1153): the installed library's device names, as the program learned them (gpon_keys.h) ---- */
+/* ---- GKF_PERSONA: the installed library's device names, as the program learned them (gpon_keys.h) ---- */ /*@ W1153 */
 static char g_pdev[GK_PERSONA_LIST_MAX];
 static bool g_pdev_set;
 
@@ -170,7 +170,7 @@ bool gk_persona_name_ok(const char *s)
 	if (!s || !s[0] || strlen(s) > 24 || !(s[0] >= 'a' && s[0] <= 'z') || !strcmp(s, "auto") || !strcmp(s, "generic"))
 		return false;
 	if (s[0] == 'u' && s[1] == '_')
-		return false;   /* W1334 §5.6: the prefix of a custom profile section — reserved, no library device is named so */
+		return false;   /* the prefix of a custom profile section — reserved, no library device is named so */ /*@ W1334 §5.6 */
 	for (const char *q = s; *q; q++)
 		if (!((*q >= 'a' && *q <= 'z') || (*q >= '0' && *q <= '9') || *q == '_'))
 			return false;
@@ -242,7 +242,7 @@ bool gk_needs_library(const char *key, const char *value)
 	return f && f->kind == GKF_PERSONA && value && value[0] && strcmp(value, "auto") && strcmp(value, "generic");
 }
 
-/* ---- GKF_PROW (W1189): a list of the owner's rows — the row kind its arg names, and the words a row of that kind may name
+/*@ ---- GKF_PROW (W1189): a list of the owner's rows — the row kind its arg names, and the words a row of that kind may name
  * (W1334 §5.6: arg "fact" = the custom profile's switches, +LAYER.KIND — OMNG_PROW_SWITCH) */
 static int prow_kind(const struct gpon_key *f)
 {
@@ -284,7 +284,7 @@ unsigned gk_list_max(const struct gpon_key *f)
 	return f && (f->kind == GKF_PROW || f->kind == GKF_PCELL || f->kind == GKF_PPOLICY || f->kind == GKF_UCELL) ? f->hi : 0u;
 }
 
-/* ---- W1334 §5.6: the custom profile's cells (GKF_PCELL) and its form per coordinate ---- */
+/*@ ---- W1334 §5.6: the custom profile's cells (GKF_PCELL) and its form per coordinate ---- */
 bool gk_cell_form(const char *coord, char *out, size_t cap, bool *common)
 {
 	if (cap)
@@ -337,7 +337,7 @@ static bool pcell_item(const char *item, char *why, size_t cap)
 	return true;
 }
 
-/* ---- W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (GKF_UCELL; gpon_keys.h gk_ucell_parse) ---- */
+/*@ ---- W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (GKF_UCELL; gpon_keys.h gk_ucell_parse) ---- */
 static const struct { unsigned char cls, attr, width; } UCELL_KIND[GK_UCELL_KINDS] = {
 	{ 5, 4, 20 }, { 5, 5, 20 },                    /* cardholder: expected / actual equipment id */
 	{ 6, 3, 8 }, { 6, 4, 14 }, { 6, 5, 4 }, { 6, 9, 20 },   /* circuit pack: serial number, version, vendor id, equipment id */
@@ -361,7 +361,7 @@ bool gk_ucell_kind(unsigned i, unsigned *cls, unsigned *attr, unsigned *width)
 	return true;
 }
 
-/* W1446 IDR: the card-identity sources (gpon_keys.h gk_card_src) */
+/*@ W1446 IDR: the card-identity sources (gpon_keys.h gk_card_src) */
 static const char *const CARD_SRC[GK_CS__N] = { NULL, "serial", "serial_vendor", "ont_version", "equipment_id", "vendor_id", "mac",
 						 "empty" };
 
@@ -471,7 +471,7 @@ bool gk_list_item_id(const struct gpon_key *f, const char *item, char *id, size_
 		snprintf(id, cap, "%.*s", (int)(eq - item), item);
 		return true;
 	}
-	if (f->kind == GKF_UCELL) {   /* (W1446 ED1: the coordinate, as numbers: 6.0257.3 is 6.257.3) */
+	if (f->kind == GKF_UCELL) {   /*@ (W1446 ED1: the coordinate, as numbers: 6.0257.3 is 6.257.3) */
 		struct gk_ucell c;
 		char w[160];
 		if (!gk_ucell_parse(item, &c, w, sizeof w))
@@ -543,7 +543,7 @@ void gk_format_text(const struct gpon_key *f, char *out, size_t cap)
 	case GKF_OMCC: snprintf(out, cap, "an OMCC version: 128-134, 150, 160-164 or 176-180"); break;
 	case GKF_UVLAN: snprintf(out, cap, "a VLAN from 0 to 4094, or u"); break;
 	case GKF_MCVLAN: snprintf(out, cap, "a VLAN from 0 to 4094 (optionally @0-7 for PCP and :1-4094 for OLT source VLAN), u, or x"); break;
-	case GKF_TVLAN: snprintf(out, cap, "pairs router:operator[@priority], outer.operator:operator or x:operator, comma separated, at most 16"); break;
+	case GKF_TVLAN: snprintf(out, cap, "pairs router:operator[@priority], outer.operator:operator, router:operator.router or x:operator, comma separated, at most 16"); break;
 	case GKF_MGMT: snprintf(out, cap, "a VLAN from 1 to 4094"); break;
 	case GKF_IPV4: snprintf(out, cap, f->lo ? "an IPv4 address, optionally /prefix" : "an IPv4 address"); break;
 	case GKF_MAC: snprintf(out, cap, "a unicast MAC address (six hex pairs, colon separated)"); break;
@@ -552,7 +552,7 @@ void gk_format_text(const struct gpon_key *f, char *out, size_t cap)
 			      f->lo == SFP_A0V_REV ? 4u : 16u); break;
 	case GKF_BR: snprintf(out, cap, "a number from 1 to 255, or factory"); break;
 	case GKF_PERSONA: {
-		/* (lo 1: a custom profile's section name too, W1334 §5.6) */
+		/*@ (lo 1: a custom profile's section name too, W1334 §5.6) */
 		const char *prof = f->lo ? ", or a custom profile's name (u_ and 1 to 22 of a-z, 0-9, _)" : "";
 		if (g_pdev_set && g_pdev[0]) {
 			strbuf sb;
@@ -609,9 +609,9 @@ void gk_form_spec(const struct gpon_key *f, char *out, size_t cap)
 	case GKF_TEXT: sb_printf(&sb, "text:%u", f->hi); break;
 	case GKF_SAFE: sb_printf(&sb, "safe:%u", f->hi); break;
 	case GKF_FILE: sb_printf(&sb, "file:%u", f->hi); break;
-	case GKF_IDENT: sb_printf(&sb, f->lo ? "ident:%u:1" : "ident:%u", f->hi); break;   /* (W1334 §5.6 C2: :1 = never zero bytes only) */
-	/* W1334 §5.6: the custom profile's cells and policy — the most items, then every COORD (NAME) with the form of its value,
-	 * ';' separated: COORD=FORM (a policy row with words: NAME=enum:WORDS), so the page's validator reads them all here */
+	case GKF_IDENT: sb_printf(&sb, f->lo ? "ident:%u:1" : "ident:%u", f->hi); break;   /*@ (W1334 §5.6 C2: :1 = never zero bytes only) */
+	/* the custom profile's cells and policy — the most items, then every COORD (NAME) with the form of its value,
+	 * ';' separated: COORD=FORM (a policy row with words: NAME=enum:WORDS), so the page's validator reads them all here */ /*@ W1334 §5.6 */
 	case GKF_PCELL: {
 		static char cf[GK_PERSONA_LIST_MAX + 64];
 		u32 n = 0;
@@ -624,7 +624,7 @@ void gk_form_spec(const struct gpon_key *f, char *out, size_t cap)
 		}
 		break;
 	}
-	case GKF_UCELL: {   /* W1446 ED1: every coordinate kind, its field's width in the identity form */
+	case GKF_UCELL: {   /*@ W1446 ED1: every coordinate kind, its field's width in the identity form */
 		unsigned c, a, w;
 		sb_printf(&sb, "ucell:%u:", f->hi);
 		for (unsigned i = 0; gk_ucell_kind(i, &c, &a, &w); i++)
@@ -658,9 +658,9 @@ void gk_form_spec(const struct gpon_key *f, char *out, size_t cap)
 			  f->lo < SFP_A0V_N ? sfp_a0v_fields[f->lo].len : 0u);
 		break;
 	case GKF_BR: sb_printf(&sb, "br:%u:%u", SFP_BR_MIN, SFP_BR_MAX); break;
-	/* W1153: the two words + the installed library's device names, as an enum (LuCI's validator has the kind already) */
+	/* the two words + the installed library's device names, as an enum (LuCI's validator has the kind already) */ /*@ W1153 */
 	case GKF_PERSONA: sb_printf(&sb, "enum:auto|generic%s%s", g_pdev_set && g_pdev[0] ? "|" : "", g_pdev_set ? g_pdev : ""); break;
-	/* W1189: the row kind, the most items, the words a row of that kind may name (omng_prof_rows.h) */
+	/* the row kind, the most items, the words a row of that kind may name (omng_prof_rows.h) */ /*@ W1189 */
 	case GKF_PROW: {
 		const char *const *w = prow_words(prow_kind(f));
 		sb_printf(&sb, "prow:%s:%u", f->arg ? f->arg : "", f->hi);
@@ -668,7 +668,7 @@ void gk_form_spec(const struct gpon_key *f, char *out, size_t cap)
 			sb_putc(&sb, ':');
 			put_words(&sb, w, "|");
 		}
-		if (prow_kind(f) == OMNG_PROW_SWITCH) {   /* W1334 §5.6: the KINDs, then the LAYERs (prow:fact:MAX:KINDS:LAYERS) */
+		if (prow_kind(f) == OMNG_PROW_SWITCH) {   /* the KINDs, then the LAYERs (prow:fact:MAX:KINDS:LAYERS) */ /*@ W1334 §5.6 */
 			const char *s;
 			sb_putc(&sb, ':');
 			for (unsigned i = 0; (s = omng_prow_switch_word(i)); i++)
@@ -729,14 +729,14 @@ static bool form_key(const char *name, const char *form, struct gpon_key *t)
 			return false;
 		if (K[i].nums == 1 && !(c && sscanf(c + 1, "%u", &b) == 1))
 			return false;
-		/* (ident:N:1 — W1334 §5.6 C2: never zero bytes only — the flag after the size) */
+		/*@ (ident:N:1 — W1334 §5.6 C2: never zero bytes only — the flag after the size) */
 		if (K[i].kind == GKF_IDENT && c && strchr(c + 1, ':') && !(sscanf(c + 1, "%u:%u", &b, &a) == 2 && a == 1))
 			return false;
 		t->lo = a;
 		t->hi = b;
 		if (t->kind == GKF_ENUM) {
 			t->arg = c ? c + 1 : "";
-			t->lo = kl == 5u;   /* (enumi: the words in any case — W1334 part O5c) */
+			t->lo = kl == 5u;   /*@ (enumi: the words in any case — W1334 part O5c) */
 		}
 		return true;
 	}
@@ -765,7 +765,7 @@ void gk_form_text(const char *form, char *out, size_t cap)
 		gk_format_text(&t, out, cap);
 }
 
-/* THE WALK OF A ROW LIST'S VALUE (GKF_PROW, GKF_PCELL, GKF_PPOLICY) — gk_check's and gk_check_items' one copy. W1189: one item,
+/*@ THE WALK OF A ROW LIST'S VALUE (GKF_PROW, GKF_PCELL, GKF_PPOLICY) — gk_check's and gk_check_items' one copy. W1189: one item,
  * or items separated by ONE space (a C reader's view of a list); each item through THE row grammar (omng_prof_rows.h), and at most
  * hi of them. W1334 §5.6: a custom profile's cells (each COORD=VALUE by its cell's form, pcell_item) and policy items (THE row
  * grammar's POLICY kind), and — in those two and the switches — every COORD, NAME or LAYER.KIND at most once (gk_list_item_id:
@@ -821,7 +821,7 @@ static int list_walk(const struct gpon_key *f, const char *key, const char *valu
 			struct gk_ucell uc;
 			if (k == -3 ? !gk_ucell_parse(item, &uc, pw, sizeof pw) : k == -2 ? !pcell_item(item, pw, sizeof pw) :
 			    !omng_prow_parse((enum omng_prow_kind)k, item, &row, pw, sizeof pw)) {
-				if (wc && k == -3)   /* (W1446 ED1: a card value is the unit's own — never quoted, its reason alone) */
+				if (wc && k == -3)   /*@ (W1446 ED1: a card value is the unit's own — never quoted, its reason alone) */
 					snprintf(w, wc, "%s: an item is refused: %s", key, pw);
 				else if (wc)
 					snprintf(w, wc, "%s: the row \"%.48s\" is refused: %s", key, item, pw[0] ? pw : "not a row of this list");
@@ -896,8 +896,8 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 				return refuse(why, cap, key, value, r);
 		return strlen(value) <= f->hi ? GK_OK : refuse(why, cap, key, value, r);
 	case GKF_FILE: {
-		/* W1334 part O5c: the template step's own form — every name of a file of its directory its field holds (a blank inside
-		 * one too: the page lists the directory as it is); never a path ('/', '.', '..') */
+		/* the template step's own form — every name of a file of its directory its field holds (a blank inside
+		 * one too: the page lists the directory as it is); never a path ('/', '.', '..') */ /*@ W1334 part O5c */
 		size_t n = strlen(value);
 		if (!printable(value) || strchr(value, '/') || value[0] == ' ' || value[n - 1] == ' ' || !strcmp(value, ".") ||
 		    !strcmp(value, "..") || n > f->hi)
@@ -920,7 +920,7 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 		(void)omng_ident_decode(value, b, f->hi < sizeof b ? f->hi : (u32)sizeof b);
 		if (!omng_ident_tail_zero(b, f->hi))
 			return refuse(why, cap, key, value, "a \\0 that is not trailing padding");
-		/* W1334 §5.6 C2 (lo 1, the common cells' options): no value is "not set" — the option removed is; a text that decodes
+		/*@ W1334 §5.6 C2 (lo 1, the common cells' options): no value is "not set" — the option removed is; a text that decodes
 		 * to zero bytes only (its first byte 0x00: the trailing-padding rule above makes the rest 0x00 too) is refused */
 		return f->lo && !b[0] ? refuse(why, cap, key, value, "zero bytes only: remove the option to send the model's value") : GK_OK;
 	}
@@ -936,7 +936,7 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 		return rc >= 0 ? GK_OK : refuse(why, cap, key, NULL, co_ploam_error(rc));
 	}
 	case GKF_OMCC:
-		/* TASKS #707: the refusal names what the stock firmware sent for any other code (co_pure.h CO_OMCC_STOCK_ELSE) */
+		/* the refusal names what the stock firmware sent for any other code (co_pure.h CO_OMCC_STOCK_ELSE) */ /*@ TASKS #707 */
 		snprintf(r, sizeof r, "not %s (%s)", fmt, CO_OMCC_STOCK_ELSE);
 		return dec_in(value, 0, 255) && co_omcc_known((u32)strtoul(value, NULL, 10)) ? GK_OK : refuse(why, cap, key, value, r);
 	case GKF_UVLAN: case GKF_TVLAN: case GKF_MGMT: case GKF_MCVLAN: {
@@ -944,7 +944,7 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 		int rc = omcid_svc_intent_parse(f->kind == GKF_UVLAN ? value : NULL, f->kind == GKF_TVLAN ? value : NULL,
 						f->kind == GKF_MGMT ? value : NULL, &in);
 		if (f->kind == GKF_MCVLAN)
-			rc = omcid_svc_intent_parse_mc(value, &in);   /* TASKS #740 (in: the empty intent the call above left) */
+			rc = omcid_svc_intent_parse_mc(value, &in);   /*@ TASKS #740 (in: the empty intent the call above left) */
 		if (rc == 0)
 			return GK_OK;
 		if (in.n_ref) {
@@ -983,7 +983,7 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 		return sfp_br_parse(value, &v) != SFP_BR_SRC_INVALID ? GK_OK : refuse(why, cap, key, value, r);
 	}
 	case GKF_PERSONA:
-		/* W1153: the two words, or a name of the list the program set (the installed library's devices). W1334 §5.6 (lo 1:
+		/*@ W1153: the two words, or a name of the list the program set (the installed library's devices). W1334 §5.6 (lo 1:
 		 * gpon.onu.persona): any well-formed custom profile section's name too — whether the section exists is the resolver's
 		 * to say (omcid names it and comes up on the model the identity chooses), never the validator's: no UCI read here */
 		if (!strcmp(value, "auto") || !strcmp(value, "generic"))
@@ -992,7 +992,7 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 			return GK_OK;
 		return gk_persona_name_ok(value) && g_pdev_set && enum_has(g_pdev, value, false) ? GK_OK : refuse(why, cap, key, value, r);
 	case GKF_HEX: {
-		/* W1334 §5.5: exactly hi bytes as 2 * hi hex digits (a software image's hash, 7.I.6) */
+		/* exactly hi bytes as 2 * hi hex digits (a software image's hash, 7.I.6) */ /*@ W1334 §5.5 */
 		if (strlen(value) != 2u * f->hi)
 			return refuse(why, cap, key, value, r);
 		for (const char *p = value; *p; p++)
@@ -1006,7 +1006,7 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 	return refuse(why, cap, key, value, "of a kind the validator does not know");
 }
 
-/* ---- W1334 §5.6 THE COMPARISON behind persona.overrides[] (C3): an owner's value against the model's, by MEANING ---- */
+/*@ ---- W1334 §5.6 THE COMPARISON behind persona.overrides[] (C3): an owner's value against the model's, by MEANING ---- */
 static bool hex_text_eq(const char *a, const char *b)
 {
 	for (; *a && *b; a++, b++) {
@@ -1058,7 +1058,7 @@ bool gk_form_same(const char *form, const char *a, const char *b)
 		(void)omng_ident_decode(b, bb, n);
 		return !memcmp(ba, bb, n);
 	}
-	if (form && c && kl == 5 && !strncmp(form, "enumi", 5)) {   /* W1334 part O5c: the word in any case */
+	if (form && c && kl == 5 && !strncmp(form, "enumi", 5)) {   /* the word in any case */ /*@ W1334 part O5c */
 		size_t la, lb;
 		const char *wa = enum_find(c + 1, a, true, &la), *wb = enum_find(c + 1, b, true, &lb);
 		return wa && wb ? wa == wb : !strcmp(a, b);

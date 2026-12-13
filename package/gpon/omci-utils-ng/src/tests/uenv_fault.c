@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* uenv_fault.c — fault injection into uenv_setvars (REVIEW_RT_ENV F1 regression; driven by tests/uenv_fault.py).
+/*@ uenv_fault.c — fault injection into uenv_setvars (REVIEW_RT_ENV F1 regression; driven by tests/uenv_fault.py).
  *
  * Linked against a copy of rt/uenv.c compiled with -include tests/uenv_inject.h. Once armed (just before
  * uenv_setvars), every I/O call the write path makes is one numbered OP:
@@ -66,7 +66,7 @@ static int hit(char kind)
 	return g_op == g_fail[0] || g_op == g_fail[1];
 }
 
-/* the musl-named ops fail as musl does (-1, errno EIO); the rt composites with their -EIO (W833) */
+/* the musl-named ops fail as musl does (-1, errno EIO); the rt composites with their -EIO */ /*@ W833 */
 static int eio(void) { errno = EIO; return -1; }
 int inj_open(const char *p, int f, ...)
 {
@@ -75,7 +75,7 @@ int inj_open(const char *p, int f, ...)
 	return hit('O') ? eio() : open(p, f, m);
 }
 off_t inj_lseek(int fd, off_t off, int wh) { return hit('L') ? eio() : lseek(fd, off, wh); }
-/* W1036: the torn write — part of op g_torn reaches the media, then the power is gone. off < 0: the fd's own offset (write) */
+/* the torn write — part of op g_torn reaches the media, then the power is gone. off < 0: the fd's own offset (write) */ /*@ W1036 */
 static void torn(int fd, const u8 *b, size_t n, s64 off, bool nor)
 {
 	size_t k = g_tornf == 1 ? 1 : g_tornf == 2 ? n / 2 : n - 1;
@@ -144,7 +144,7 @@ int main(int argc, char **argv, char **envp)
 	if (str_eq(mode, "die")) g_die = num(arg);
 	else if (str_eq(mode, "flip")) g_flip = num(arg);
 	else if (str_eq(mode, "failreads")) g_failreads = num(arg);
-	else if (str_eq(mode, "torn")) {                     /* W1036: torn K,F */
+	else if (str_eq(mode, "torn")) {                     /*@ W1036: torn K,F */
 		char a[32];
 		strlcpy(a, arg, sizeof a);
 		char *c = strchr(a, ',');
@@ -182,9 +182,9 @@ int main(int argc, char **argv, char **envp)
 	static const char *const bn[6] = { "ipaddr", "netmask", "gatewayip", "asc0", "mib_file", "rt_probe" };
 	static const char *const bv[6] = { "192.168.1.77", "255.255.0.0", "", "0", "data/x.ini", "NEW" };
 	bool batch = argc > 5 && str_eq(argv[5], "batch");
-	/* W844 (TASKS #637): "reset" = the shape of `omng unit_env reset`'s phase-B transaction — the serial set, the A2 image
+	/* "reset" = the shape of `omng unit_env reset`'s phase-B transaction — the serial set, the A2 image
 	 * (~900 characters) replaced, the credentials / anchors / settings / counters / leftovers deleted, the LCT default, the
-	 * marker moved to its second stage, all in ONE write (tests/uenv_fault.py BATCH_RESET holds the same values) */
+	 * marker moved to its second stage, all in ONE write (tests/uenv_fault.py BATCH_RESET holds the same values) */ /*@ W844 (TASKS #637) */
 	bool reset = argc > 5 && str_eq(argv[5], "reset");
 	static char a2new[1000];
 	if (reset) {
@@ -197,10 +197,10 @@ int main(int argc, char **argv, char **envp)
 	static const char *const rn[12] = { "nSerial", "sfp_a2_info", "nPassword", "omci_loid", "ipaddr", "netmask", "gatewayip",
 					    "nOntVersion", "mib_file", "reboottry", "swlog_0", "pp_reset" };
 	const char *rv[12] = { "FAKE00000002", a2new, "", "", "192.168.1.1", "255.255.255.0", "", "", "", "", "", "1:2" };
-	/* W846 (TASKS #638): "rebuild" = `omng unit_env rebuild`'s write — uenv_setimage(force) of the current copy's variables
+	/* "rebuild" = `omng unit_env rebuild`'s write — uenv_setimage(force) of the current copy's variables
 	 * through the terminator and zeros behind it (the area composed here like ue_rebuild_area; tests/uenv_fault.py computes the
 	 * expected NEW area independently), on a start with stale bytes behind the terminator, and on a start whose target copy is
-	 * erased and whose current copy is already clean (the rotation's second write: NEW == OLD, forced) */
+	 * erased and whose current copy is already clean (the rotation's second write: NEW == OLD, forced) */ /*@ W846 (TASKS #638) */
 	bool rebuild = argc > 5 && str_eq(argv[5], "rebuild");
 	static u8 ra[0x10000];
 	u32 rl = e.envsize - 5;

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_mcast.c — per-ME handler group: MULTICAST (TASKS #375) — Multicast GEM interworking TP (281), Multicast operations
+/*@ omcid_me_mcast.c — per-ME handler group: MULTICAST (TASKS #375) — Multicast GEM interworking TP (281), Multicast operations
  * profile (309), Extended multicast operations profile (65531, the 7.5.1 vendor class), Multicast subscriber config info (310),
  * Multicast subscriber monitor (311). Table attributes ride the framework (omcid_table.c); the multicast control core they
  * feed is omcid_mcc.c; their omci_api layer is omcid_api_mcast.c.
@@ -24,11 +24,11 @@
 #include "omcid_mcast.h"
 #include "omcid_qos.h"     /* omci_api_uni2lan, omcid_iop_isset */
 #include "omcid_equip.h"   /* omcid_omcc_supports */
-#include "omcid_vlan.h"    /* omci_olt_vendor_is (W1344: the OLT-G row) */
+#include "omcid_vlan.h"    /*@ omci_olt_vendor_is (W1344: the OLT-G row) */
 #include "omcid_kb_ids.h"   /* the OLT vendor ids, generated from src/kb/kb.json */
-#include "omcid_pool.h"     /* W874: the instances past the static part */
-#include "omcid_place.h"    /* TASKS #740: the owner's TV tags (omcid_place_mc_tags) */
-#include "omcid_alu.h"      /* W1462 A1: the G-010G-R's ALU 4.0 multicast tag (omcid_alu_mc_tags) */
+#include "omcid_pool.h"     /* the instances past the static part */ /*@ W874 */
+#include "omcid_place.h"    /* the owner's TV tags (omcid_place_mc_tags) */ /*@ TASKS #740 */
+#include "omcid_alu.h"      /*@ W1462 A1: the G-010G-R's ALU 4.0 multicast tag (omcid_alu_mc_tags) */
 #include "base/base.h"
 #include <stddef.h>
 #include <stdio.h>
@@ -36,7 +36,7 @@
 
 
 /* ======================================================================================== the group's state == */
-/* the instances: a static first part, then omcid_pool.h chunks (W874, TASKS #648 (4) — stock2 mallocs each ME's internal data
+/*@ the instances: a static first part, then omcid_pool.h chunks (W874, TASKS #648 (4) — stock2 mallocs each ME's internal data
  * with no count limit; see omcid_mcast.h) */
 static struct omci_mgi_inst  mgi_base[OMCID_MC_INST_BASE];
 static struct omci_mop_inst  mop_base[OMCID_MC_INST_BASE];
@@ -47,13 +47,13 @@ static struct omcid_pool mop_tab  = OMCID_POOL_OVER(mop_base, struct omci_mop_in
 static struct omcid_pool emop_tab = OMCID_POOL_OVER(emop_base, struct omci_emop_inst, used, "ME 65531: an instance");
 static struct omcid_pool msc_tab  = OMCID_POOL_OVER(msc_base, struct omci_msc_inst, used, "ME 310: an instance");
 
-/* ZTE ME 65282 (ZTE EMOP, record 0x47e1e0 — class id 0xff02 in the record header): stock2 keeps a 4-B malloc'd internal per ME
+/*@ ZTE ME 65282 (ZTE EMOP, record 0x47e1e0 — class id 0xff02 in the record header): stock2 keeps a 4-B malloc'd internal per ME
  * (init 0x428768: `li a0,4` @0x428788), the pending 1-s timer's id. Ours: one slot per ME, as many as the MIB has nodes (so a
  * Create never fails for want of one — stock2's only failure there is malloc's, "Memory allocation error" -4). */
 #define ZTE_CLASS 65282u
-#define ZTE_TIMER_MS 1000u   /* DATA: `li a2,1000` @0x4286e0 */
+#define ZTE_TIMER_MS 1000u   /*@ DATA: `li a2,1000` @0x4286e0 */
 struct zte_tmr { bool used; u16 inst; bool armed; u64 due; };
-static struct zte_tmr zte_base[OMCID_MIB_POOL];   /* W874: then chunks — the MIB's ME count is no longer bounded */
+static struct zte_tmr zte_base[OMCID_MIB_POOL];   /* then chunks — the MIB's ME count is no longer bounded */ /*@ W874 */
 static struct omcid_pool zte_tab = OMCID_POOL_OVER(zte_base, struct zte_tmr, used, "ME 65282: an instance");
 static struct zte_tmr *zte_at(u32 i) { return omcid_pool_at(&zte_tab, i); }
 static void zte_timers_run(struct omci_ctx *ctx, struct mib *mib, u64 now_ms);
@@ -79,7 +79,7 @@ const struct omci_mop_inst  *omci_mcast_mop(u16 me_id)  { return mop_inst(me_id)
 const struct omci_emop_inst *omci_mcast_emop(u16 me_id) { return emop_inst(me_id); }
 const struct omci_msc_inst  *omci_mcast_msc(u16 me_id)  { return msc_inst(me_id); }
 
-/* a fresh instance (stock: "Memory allocation error for 'me->internal_data'" when none: the static part full and the memory
+/*@ a fresh instance (stock: "Memory allocation error for 'me->internal_data'" when none: the static part full and the memory
  * floor refusing a chunk — OMCID-FIX(mc pools under the memory floor)) */
 #define ALLOC_INST(tab, type, id) do { \
 		type *e_ = omcid_pool_take(&(tab), NULL); \
@@ -119,7 +119,7 @@ static enum omci_result create_fail(struct mib *mib, struct me *me, struct omci_
 	return r;
 }
 
-/* the generic create's validate step (stock @0x42a850 = group 1's dp_create): a set-by-create attribute rejected -> PARAM_ERR +
+/*@ the generic create's validate step (stock @0x42a850 = group 1's dp_create): a set-by-create attribute rejected -> PARAM_ERR +
  * its bit; another -> PROC_ERR. It runs BEFORE mib_me_create (0x429ca6): the refused ME never existed, no shutdown runs. */
 static enum omci_result create_refuse(struct mib *mib, struct me *me, struct omci_rsp *rsp, enum omci_result r, u16 exec)
 {
@@ -179,7 +179,7 @@ static const struct me_attr mgi_attrs[] = {
 #define MGI_TBL_V4 0x0080u
 #define MGI_TBL_V6 0x0040u
 
-/* W874 (TASKS #648 (4)): room for row n + 1 of a list (esize bytes a row) — its mapping grown under the memory floor; 0 or -4 */
+/* room for row n + 1 of a list (esize bytes a row) — its mapping grown under the memory floor; 0 or -4 */ /*@ W874 (TASKS #648 (4)) */
 static int rows_room(struct omcid_rows *mem, u32 n, u32 esize, u16 cls, u16 id, const char *tbl)
 {
 	char what[64];
@@ -191,7 +191,7 @@ static int rows_room(struct omcid_rows *mem, u32 n, u32 esize, u16 cls, u16 id, 
 static void mgi_v4_free(struct omci_mgi_inst *in) { omcid_rows_free(&in->v4mem); in->v4 = NULL; in->n4 = 0; }
 static void mgi_v6_free(struct omci_mgi_inst *in) { omcid_rows_free(&in->v6mem); in->v6 = NULL; in->n6 = 0; }
 
-/* validate (DATA: stock2 @0x41c2fc): the default checks (attribute 2 in {0, 1, 3, 5}) + the GEM port network CTP of
+/*@ validate (DATA: stock2 @0x41c2fc): the default checks (attribute 2 in {0, 1, 3, 5}) + the GEM port network CTP of
  * attribute 1 must exist (else attribute 1 flagged) */
 static enum omci_result mgi_validate(struct mib *mib, const struct me *me, const u8 *d, u16 *exec)
 {
@@ -203,7 +203,7 @@ static enum omci_result mgi_validate(struct mib *mib, const struct me *me, const
 	return OMCI_MR_OK;
 }
 
-/* me_update (DATA: stock2 @0x41c3f8): an IPv4 row (mask 0x80) -> ipv4_mc_addr_table_entry_set; else an IPv6 row (0x40) ->
+/*@ me_update (DATA: stock2 @0x41c3f8): an IPv4 row (mask 0x80) -> ipv4_mc_addr_table_entry_set; else an IPv6 row (0x40) ->
  * ipv6_...; else the api update with attribute 1 (an error -> -13). The IPv4 row: start = stop = 0 deletes every row of that
  * (GEM port, secondary index) (the api remove first, an error -> -13; none -> -14); else the api add (an error -> -13) and the
  * row overwritten / appended (as received). The IPv6 row: start LSB, stop LSB and the 12 MSBs all zero delete (none -> -14),
@@ -241,7 +241,7 @@ static int mgi_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 				memcpy(in->v4[i], r, 12);
 				return 0;
 			}
-		/* a new row: stock2 mallocs a 20-B node (@0x41c5d2, NULL -> -4) with no count limit — ours grows the list under the
+		/*@ a new row: stock2 mallocs a 20-B node (@0x41c5d2, NULL -> -4) with no count limit — ours grows the list under the
 		 * memory floor (W874, OMCID-FIX(mc pools under the memory floor)) */
 		if (rows_room(&in->v4mem, in->n4, 12u, 281, in->me_id, "IPv4 address table") != 0)
 			return OMCID_MCAST_ERR_MEM;
@@ -272,7 +272,7 @@ static int mgi_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 				memcpy(in->v6[i], r, 24);
 				return 0;
 			}
-		/* stock2: a 32-B node (@0x41c768, NULL -> -4), no count limit — grown as the IPv4 list */
+		/*@ stock2: a 32-B node (@0x41c768, NULL -> -4), no count limit — grown as the IPv4 list */
 		if (rows_room(&in->v6mem, in->n6, 24u, 281, in->me_id, "IPv6 address table") != 0)
 			return OMCID_MCAST_ERR_MEM;
 		in->v6 = in->v6mem.p;
@@ -283,7 +283,7 @@ static int mgi_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 		? OMCID_MCAST_ERR_DRV : 0;
 }
 
-/* me_shutdown (DATA: stock2 @0x41c908): each IPv4 row through the api remove (an error only logged), the IPv6 rows dropped,
+/*@ me_shutdown (DATA: stock2 @0x41c908): each IPv4 row through the api remove (an error only logged), the IPv6 rows dropped,
  * the api destroy (an error -> -13) */
 static int mgi_teardown(struct omci_ctx *ctx, struct omci_mgi_inst *in)
 {
@@ -296,7 +296,7 @@ static int mgi_teardown(struct omci_ctx *ctx, struct omci_mgi_inst *in)
 	return omci_api_multicast_gem_interworking_tp_destroy(ctx, id) != 0 ? OMCID_MCAST_ERR_DRV : 0;
 }
 
-/* tbl_copy (DATA: stock2 @0x41c178): attribute 9 = n x 12 B, attribute 10 = n x 24 B, as stored; another -> -7 */
+/*@ tbl_copy (DATA: stock2 @0x41c178): attribute 9 = n x 12 B, attribute 10 = n x 24 B, as stored; another -> -7 */
 static enum omci_result mgi_copy(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *buf, u32 cap, u32 *size)
 {
 	const struct omci_mgi_inst *in = mgi_inst(me->instance);
@@ -320,7 +320,7 @@ static enum omci_result mgi_copy(struct omci_ctx *ctx, struct mib *mib, struct m
 	return OMCI_MR_OK;
 }
 
-/* Create = me_init (DATA: stock2 @0x41c868): instance 0xffff refused; the internal data; the update with the (OLT-create)
+/*@ Create = me_init (DATA: stock2 @0x41c868): instance 0xffff refused; the internal data; the update with the (OLT-create)
  * mask 0 -> the api update with attribute 1 */
 static enum omci_result mgi_create(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				   const struct omci_msg *req, struct omci_rsp *rsp)
@@ -331,7 +331,7 @@ static enum omci_result mgi_create(struct omci_ctx *ctx, struct mib *mib, struct
 	r = create_validate(mib, me, rsp);
 	if (r != OMCI_MR_OK)
 		return r;
-	/* stock2 @0x41c886-0x41c898: instance 0xffff -> -12, which the create worker answers 3; the internal's failed malloc
+	/*@ stock2 @0x41c886-0x41c898: instance 0xffff -> -12, which the create worker answers 3; the internal's failed malloc
 	 * (@0x41c89a-0x41c8bc) -> -4 -> 6 (0x429d44-0x429d56). Until W874 ours answered 1 for both. */
 	if (me->instance == 0xffffu)
 		return create_fail(mib, me, rsp, OMCI_MR_PARAM_ERR, 0);
@@ -352,21 +352,21 @@ static void mgi_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		(void)mgi_teardown(ctx, in);   /* an error is only logged: the delete goes on */
 }
 
-/* Get with attribute 6's hook (DATA: stock2 op_state_get @0x41bed0): the GEM port network CTP (attribute 1) -> its port id
+/*@ Get with attribute 6's hook (DATA: stock2 op_state_get @0x41bed0): the GEM port network CTP (attribute 1) -> its port id
  * (attribute 1) -> omci_api_gem_interworking_tp_op_state_get; a missing CTP or an api error fails the attribute (-13) */
 static enum omci_result mgi_get(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				const struct omci_msg *req, struct omci_rsp *rsp)
 {
 	bool failed = false;
 	u16 mask = req->content_len >= 2 ? get_be16(req->content) : 0;
-	/* the hook runs once per WHOLE-ME read, and stock2's Get makes one per requested attribute (get_handle_helper 0x429aec
+	/*@ the hook runs once per WHOLE-ME read, and stock2's Get makes one per requested attribute (get_handle_helper 0x429aec
 	 * -> 0x40acc0 -> me_data_read 0x40ab28; omcid_get_read_count) - whether or not attribute 6 is among them (#375 phase
 	 * 3: a Get of attrs 1-4, 7, 8 = six GEM_PORT_GET + DS row reads on stock2, none on ours) */
 	u32 n = omcid_get_read_count(me, mask, req->extended);
 	struct me *ctp;
-	/* W874: a Get of a TABLE attribute (9 / 10) takes stock2's table path (0x42a4bc-0x42a4e4 -> 0x429808): no attribute
+	/* a Get of a TABLE attribute (9 / 10) takes stock2's table path (0x42a4bc-0x42a4e4 -> 0x429808): no attribute
 	 * getter runs, so no op-state read (hand_w874_bounds.txt k78 / k119: ours issued GEM_PORT_GET + a DS row read, stock2
-	 * none) */
+	 * none) */ /*@ W874 */
 	if (omci_tbl_get_attr(mib, me, mask))
 		n = 0;
 	ctp = n ? mib_me_find(mib, 268, get_be16(me->data + MGI_D_CTP)) : NULL;
@@ -380,7 +380,7 @@ static enum omci_result mgi_get(struct omci_ctx *ctx, struct mib *mib, struct me
 	return hooked_get(ctx, mib, me, req, rsp, failed);
 }
 
-/* the copy's size for the framework's buffer (W874): attribute 9 = n x 12 B, 10 = n x 24 B (stock2 tbl_copy @0x41c1ac-0x41c1b4 /
+/*@ the copy's size for the framework's buffer (W874): attribute 9 = n x 12 B, 10 = n x 24 B (stock2 tbl_copy @0x41c1ac-0x41c1b4 /
  * @0x41c242-0x41c25c, mallocs it) */
 static u32 mgi_need(struct omci_ctx *ctx, const struct me *me, u8 attr)
 {
@@ -391,7 +391,7 @@ static u32 mgi_need(struct omci_ctx *ctx, const struct me *me, u8 attr)
 	return attr == 9 ? in->n4 * 12u : attr == 10 ? in->n6 * 24u : 0u;
 }
 
-/* me_data_read for the MIB-upload snapshot (and every me_attr_get): stock2 runs each attribute's get handler — attribute 6's
+/*@ me_data_read for the MIB-upload snapshot (and every me_attr_get): stock2 runs each attribute's get handler — attribute 6's
  * op_state_get @0x41bed0 issues GEM_PORT_GET + the DS row read whatever is uploaded. W874 (hand_w874_bounds.txt k1137: stock2's
  * MIB upload read the op-state of ME 281 0x0fff, ours did not — ours had no data_read): the live value into the copy. */
 static int mgi_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
@@ -448,8 +448,8 @@ static const struct me_attr emop_attrs[] = {
 #define MOP_TBL_SACL 0x0100u
 #define MOP_TBL_LGL  0x0080u
 #define MOP_RATE_BIT 0x0400u
-#define MOP_REFRESH_MASK 0x1901u   /* attributes 4, 5, 8, 16 (DATA: `li v0,6401` @0x41d7da / @0x41e5aa) */
-#define MOP_REFRESH_MS 1000u       /* DATA: `li a2,1000` @0x41d80a */
+#define MOP_REFRESH_MASK 0x1901u   /*@ attributes 4, 5, 8, 16 (DATA: `li v0,6401` @0x41d7da / @0x41e5aa) */
+#define MOP_REFRESH_MS 1000u       /*@ DATA: `li a2,1000` @0x41d80a */
 
 static enum omci_result mop_validate_common(const u8 *d, u16 *exec, bool ext)
 {
@@ -469,7 +469,7 @@ static enum omci_result mop_validate(struct mib *mib, const struct me *me, const
 static enum omci_result emop_validate(struct mib *mib, const struct me *me, const u8 *d, u16 *exec)
 { (void)mib; (void)me; return mop_validate_common(d, exec, true); }
 
-/* the forwarding-entry removal of one ACL node (DATA: stock2 dacl_fwd_rem @0x41ce10 / sacl_fwd_rem @0x41cdb4 walking ME 310
+/*@ the forwarding-entry removal of one ACL node (DATA: stock2 dacl_fwd_rem @0x41ce10 / sacl_fwd_rem @0x41cdb4 walking ME 310
  * with cb @0x41ca18 (309) / @0x41d954 (65531)): for every ME 310 whose default profile (attribute 2) is this one the client VID
  * is 0xffff, else the FIRST service package row naming this profile gives its VID (no row: that ME is skipped); the range
  * {svid = the row's ANI VID, the destination range, the source} removed through mcc static (SACL) / dynamic (DACL)
@@ -504,7 +504,7 @@ static void acl_fwd_rem(struct omci_ctx *ctx, struct mib *mib, u16 prof_id, cons
 		memcpy(r.da_s, da_s, 16);
 		memcpy(r.da_e, da_e, 16);
 		memcpy(r.sa, sa, 16);
-		/* r.ca stays all zero: OMCID-FIX(acl fwd rem client) */
+		/*@ r.ca stays all zero: OMCID-FIX(acl fwd rem client) */
 		if (is_static)
 			(void)omci_mcc_port_static_flow_range_delete(ctx, m->instance, &r);
 		else
@@ -538,7 +538,7 @@ static void emop_node_rem(struct omci_ctx *ctx, struct mib *mib, u16 prof_id, co
 
 static u32 mop_parts(const struct omci_mop_node *n) { return (u32)n->have[0] + n->have[1] + n->have[2]; }
 
-/* TASKS #648 (2), W871: room for one more node in a 309 / 65531 ACL list — stock2 mallocs the node (309: 20 B @0x41d6ba + 24 B per
+/*@ TASKS #648 (2), W871: room for one more node in a 309 / 65531 ACL list — stock2 mallocs the node (309: 20 B @0x41d6ba + 24 B per
  * part; 65531: 128 B @0x41e3de) with no count limit; ours grows the list's mapping under the memory floor (omcid_rows.h). The
  * list's pointer is re-read from the store (a growth may move it). 0, or -4 = stock2's failed malloc ("Memory allocation error
  * for 'le'", -4 @0x41d6dc / @0x41e3fe). */
@@ -560,7 +560,7 @@ static void emop_lists(struct omci_emop_inst *in)
 	in->s = (struct omci_emop_node *)in->smem.p;
 }
 
-/* any present part's 10-bit key equals key (DATA: stock2 @0x41cb4c) */
+/*@ any present part's 10-bit key equals key (DATA: stock2 @0x41cb4c) */
 static bool mop_key10(const struct omci_mop_node *n, u16 key)
 {
 	for (u32 p = 0; p < 3; p++)
@@ -569,13 +569,13 @@ static bool mop_key10(const struct omci_mop_node *n, u16 key)
 	return false;
 }
 
-/* part 0's 14-bit key equals the row's (the non-extended match, @0x41d4da / @0x41d670) */
+/*@ part 0's 14-bit key equals the row's (the non-extended match, @0x41d4da / @0x41d670) */
 static bool mop_key14(const struct omci_mop_node *n, const u8 *row)
 {
 	return n->have[0] && (u16)((n->part[0][0] & 0x3fu) << 8 | n->part[0][1]) == (u16)((row[0] & 0x3fu) << 8 | row[1]);
 }
 
-/* stock2 309 acl_tbl_entry_set @0x41d3a0 (attribute 7 = DACL, 8 = SACL). Row part = OMCC 0x300 ? row byte 0 bits 5..3 : 0.
+/*@ stock2 309 acl_tbl_entry_set @0x41d3a0 (attribute 7 = DACL, 8 = SACL). Row part = OMCC 0x300 ? row byte 0 bits 5..3 : 0.
  * Clear (0xC0): every node removed (its forwarding entries first). Delete (0x80): every node whose key matches (OMCC 0x300: any
  * present part's 10-bit key, else part 0's 14-bit key) removed; none -> -14. Set (0x40): byte 0 &= 0x3f (OMCC 0x300: also bit
  * 2 cleared — `li v1,5; neg` @0x41d5a2); the range test (stop >= start, bytes 10..13 / 14..17) for a non-extended row or
@@ -654,7 +654,7 @@ static int mop_acl_set(struct omci_ctx *ctx, struct mib *mib, struct omci_mop_in
 	return 0;
 }
 
-/* the 65531 part index of a row in a node: the row's part id (byte 0 bits 5..4) and the 9-bit key equal (DATA: @0x41d850) */
+/*@ the 65531 part index of a row in a node: the row's part id (byte 0 bits 5..4) and the 9-bit key equal (DATA: @0x41d850) */
 static int emop_key(const struct omci_emop_node *n, const u8 *row)
 {
 	u32 p = (row[0] & 0x30u) >> 4;
@@ -664,7 +664,7 @@ static int emop_key(const struct omci_emop_node *n, const u8 *row)
 	return (u16)((q[0] & 1u) << 8 | q[1]) == (get_be16(row) & 0x1ffu) ? (int)p : -1;
 }
 
-/* stock2 65531 acl_tbl_entry_set @0x41e264: clear / delete (every node whose part key matches; none -> -14) / set (byte 0 &=
+/*@ stock2 65531 acl_tbl_entry_set @0x41e264: clear / delete (every node whose part key matches; none -> -14) / set (byte 0 &=
  * 0x3f; every matching node's part overwritten (@0x41d914); none -> a new node with the four part ids 0x00/0x10/0x20/0x30 and
  * the row's 9-bit key preset, then the row copied in) / op 0 -> -14 */
 static int emop_acl_set(struct omci_ctx *ctx, struct mib *mib, struct omci_emop_inst *in, bool sacl, const u8 *row_in)
@@ -734,7 +734,7 @@ static int emop_acl_set(struct omci_ctx *ctx, struct mib *mib, struct omci_emop_
 	return 0;
 }
 
-/* the refresh timer (DATA: stock2 309 @0x41d7da-0x41d818: a pending one removed, a new 1000-ms one armed for (309, instance);
+/*@ the refresh timer (DATA: stock2 309 @0x41d7da-0x41d818: a pending one removed, a new 1000-ms one armed for (309, instance);
  * its handler @0x41cf84 refreshes every ME 310 — me_attr_refresh @0x40b620 with mask 0 = the 310 update's tail) */
 static void timer_arm(bool *on, u64 *due)
 {
@@ -742,7 +742,7 @@ static void timer_arm(bool *on, u64 *due)
 	*due = omci_mcc_now_ms() + MOP_REFRESH_MS;
 }
 
-/* OMCID-FIX(mcc unaware without dacl) — the MCC's VLAN mode. stock2 (309 @0x41ce6c / 65531 @0x41df58) makes it UNAWARE with IOP
+/*@ OMCID-FIX(mcc unaware without dacl) — the MCC's VLAN mode. stock2 (309 @0x41ce6c / 65531 @0x41df58) makes it UNAWARE with IOP
  * option 1 or an ALCL OLT, else AWARE. AWARE keys a join's forwarding row to a VLAN: a dynamic ACL row's ANI VID (the VLAN the
  * group arrives on), and with NO row the join's own outer VID (omcid_mcc.c omci_policy_wlist's `any:` arm) — the VID of the
  * report AFTER the upstream re-tag, which on MEO's PTIN profile is 808 while the TV arrives on VLAN 12 (ME 84 of the multicast
@@ -777,7 +777,7 @@ static int mcc_mode_follow(struct omci_ctx *ctx)
 	return m == omci_mcc_vlan_mode_get() ? 0 : omci_mcc_vlan_mode_set(ctx, m);
 }
 
-/* 309 me_update (DATA: stock2 @0x41d724): attribute 6 -> the ANI exception meter rate (an error -> -13); attribute 7 -> the DACL
+/*@ 309 me_update (DATA: stock2 @0x41d724): attribute 6 -> the ANI exception meter rate (an error -> -13); attribute 7 -> the DACL
  * row, attribute 8 -> the SACL row (each error returned); attributes 4/5/8/16 -> the refresh timer */
 static int mop_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
@@ -790,7 +790,7 @@ static int mop_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	if (mask & MOP_TBL_DACL) {
 		rc = mop_acl_set(ctx, mib, in, false, nd + MOP_D_DACL);
 		if (rc == 0)
-			rc = mcc_mode_follow(ctx);   /* OMCID-FIX(mcc unaware without dacl) */
+			rc = mcc_mode_follow(ctx);   /*@ OMCID-FIX(mcc unaware without dacl) */
 		if (rc != 0)
 			return rc;
 	}
@@ -804,7 +804,7 @@ static int mop_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	return 0;
 }
 
-/* 65531 me_update (DATA: stock2 @0x41e504): the rate as 309; the DACL row, ELSE the SACL row (an `else if` @0x41e584); the
+/*@ 65531 me_update (DATA: stock2 @0x41e504): the rate as 309; the DACL row, ELSE the SACL row (an `else if` @0x41e584); the
  * refresh timer.
  * OMCID-FIX(emop refresh class) — a stock2 defect NOT copied: the timer is armed for class 309 (`li v0,255; addiu v0,54`
  *   @0x41e5ca) while its handler @0x41e07c looks the ME up by that class: with no 309 of the same instance nothing is
@@ -821,17 +821,17 @@ static int emop_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	if (mask & MOP_TBL_DACL) {
 		rc = emop_acl_set(ctx, mib, in, false, nd + EMOP_D_DACL);
 		if (rc == 0)
-			rc = mcc_mode_follow(ctx);   /* OMCID-FIX(mcc unaware without dacl) */
+			rc = mcc_mode_follow(ctx);   /*@ OMCID-FIX(mcc unaware without dacl) */
 	} else if (mask & MOP_TBL_SACL)
 		rc = emop_acl_set(ctx, mib, in, true, nd + EMOP_D_SACL);
 	if (rc != 0)
 		return rc;
 	if (mask & MOP_REFRESH_MASK)
-		timer_arm(&in->timer, &in->timer_due);   /* OMCID-FIX(emop refresh class) */
+		timer_arm(&in->timer, &in->timer_due);   /*@ OMCID-FIX(emop refresh class) */
 	return 0;
 }
 
-/* 309 tbl_copy (DATA: stock2 @0x41d150): attribute 7 / 8 = rows x 24 B — per node part 0 (bytes 0..21, 22..23 zero) and, with
+/*@ 309 tbl_copy (DATA: stock2 @0x41d150): attribute 7 / 8 = rows x 24 B — per node part 0 (bytes 0..21, 22..23 zero) and, with
  * OMCC 0x300, part 1 (bytes 0..21, 22..23 zero) and part 2 (bytes 0..13, 14..23 zero); attribute 9 = the lost groups (10 B
  * rows {VLAN, source, destination LSB}); another -> -7.
  * OMCID-FIX(lgl copy advance) — a stock2 defect NOT copied: the lost-group loop @0x41d33c-0x41d376 never advances its input or
@@ -875,7 +875,7 @@ static enum omci_result mop_copy(struct omci_ctx *ctx, struct mib *mib, struct m
 		u32 num = 0;
 		if (omci_mcc_policy_lgl_get(ctx, 309, me->instance, lgl, sizeof lgl, &num) != 0 || num * 10u > cap)
 			return OMCI_MR_PROC_ERR;
-		for (u32 i = 0; i < num; i++) {   /* OMCID-FIX(lgl copy advance) */
+		for (u32 i = 0; i < num; i++) {   /*@ OMCID-FIX(lgl copy advance) */
 			const u8 *g = lgl + 22u * i;
 			memcpy(buf + 10u * i, g, 6);          /* VLAN, source */
 			memcpy(buf + 10u * i + 6, g + 18, 4); /* the destination's low 4 bytes */
@@ -886,7 +886,7 @@ static enum omci_result mop_copy(struct omci_ctx *ctx, struct mib *mib, struct m
 	return OMCI_MR_PROC_ERR;
 }
 
-/* 65531 tbl_copy (DATA: stock2 @0x41ddfc): attribute 7 / 8 = nodes x 120 B verbatim; attribute 9 = lost groups x 16 B (the
+/*@ 65531 tbl_copy (DATA: stock2 @0x41ddfc): attribute 7 / 8 = nodes x 120 B verbatim; attribute 9 = lost groups x 16 B (the
  * destination — the same never-advancing loop: OMCID-FIX(lgl copy advance)); another -> -7 */
 static enum omci_result emop_copy(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *buf, u32 cap, u32 *size)
 {
@@ -910,7 +910,7 @@ static enum omci_result emop_copy(struct omci_ctx *ctx, struct mib *mib, struct 
 		u32 num = 0;
 		if (omci_mcc_policy_lgl_get(ctx, 65531, me->instance, lgl, sizeof lgl, &num) != 0 || num * 16u > cap)
 			return OMCI_MR_PROC_ERR;
-		for (u32 i = 0; i < num; i++)   /* OMCID-FIX(lgl copy advance) */
+		for (u32 i = 0; i < num; i++)   /*@ OMCID-FIX(lgl copy advance) */
 			memcpy(buf + 16u * i, lgl + 22u * i + 6, 16);
 		*size = num * 16u;
 		return OMCI_MR_OK;
@@ -920,7 +920,7 @@ static enum omci_result emop_copy(struct omci_ctx *ctx, struct mib *mib, struct 
 
 static void mop_teardown(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 id);
 
-/* me_init (DATA: stock2 309 @0x41ce6c / 65531 @0x41df58): the internal data; the MCC VLAN mode = UNAWARE with IOP option 1 or an
+/*@ me_init (DATA: stock2 309 @0x41ce6c / 65531 @0x41df58): the internal data; the MCC VLAN mode = UNAWARE with IOP option 1 or an
  * ALCL OLT, else AWARE (mcc_vlan_mode_set, its error returned) — ours: else AWARE only while a profile holds a dynamic ACL row
  * (OMCID-FIX(mcc unaware without dacl), mcc_mode_wanted); me_data_write of the set-by-create attributes */
 static enum omci_result mop_create_common(struct omci_ctx *ctx, struct mib *mib, struct me *me,
@@ -932,13 +932,13 @@ static enum omci_result mop_create_common(struct omci_ctx *ctx, struct mib *mib,
 	r = create_validate(mib, me, rsp);
 	if (r != OMCI_MR_OK)
 		return r;
-	if (ext ? !emop_alloc(me->instance) : !mop_alloc(me->instance))   /* stock2 -4 @0x41cea8 / @0x41df96 -> 6 (W874) */
+	if (ext ? !emop_alloc(me->instance) : !mop_alloc(me->instance))   /*@ stock2 -4 @0x41cea8 / @0x41df96 -> 6 (W874) */
 		return create_fail(mib, me, rsp, OMCI_MR_DEVICE_BUSY, 0);
-	rc = omci_mcc_vlan_mode_set(ctx, mcc_mode_wanted(ctx));   /* OMCID-FIX(mcc unaware without dacl) */
+	rc = omci_mcc_vlan_mode_set(ctx, mcc_mode_wanted(ctx));   /*@ OMCID-FIX(mcc unaware without dacl) */
 	if (rc == 0)   /* (me_data_write of the attributes the Create's content carried: dp_sbc_layout) */
 		rc = ext ? emop_update(ctx, mib, me, me->data, dp_sbc_layout(me->cls))
 			 : mop_update(ctx, mib, me, me->data, dp_sbc_layout(me->cls));
-	if (rc != 0)   /* 7.5.1 mib_me_create @0x40c0a6 runs the shutdown of a failed init: mop_shutdown, in create_fail */
+	if (rc != 0)   /*@ 7.5.1 mib_me_create @0x40c0a6 runs the shutdown of a failed init: mop_shutdown, in create_fail */
 		return create_fail(mib, me, rsp, OMCI_MR_PROC_ERR, 0);
 	return create_ok(mib, rsp);
 }
@@ -957,7 +957,7 @@ static u32 class_count(struct mib *mib, u16 cls)
 	return n;
 }
 
-/* me_shutdown (DATA: stock2 309 @0x41cff8 / 65531 @0x41e0f4): the timer removed; the last instance of the class puts the MCC
+/*@ me_shutdown (DATA: stock2 309 @0x41cff8 / 65531 @0x41e0f4): the timer removed; the last instance of the class puts the MCC
  * back to VLAN mode 0; the DACL then the SACL emptied (each node's forwarding entries removed); the data freed. Ours: when it is
  * not the last, the mode follows the dynamic ACL rows left (OMCID-FIX(mcc unaware without dacl)) */
 static void mop_teardown_lists(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 id);
@@ -968,7 +968,7 @@ static void mop_teardown(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 id)
 		(void)omci_mcc_vlan_mode_set(ctx, OMCI_MCC_VLAN_UNAWARE);
 	mop_teardown_lists(ctx, mib, cls, id);
 	if (!last)
-		(void)mcc_mode_follow(ctx);   /* OMCID-FIX(mcc unaware without dacl) — (void) as stock2's own mode set above */
+		(void)mcc_mode_follow(ctx);   /*@ OMCID-FIX(mcc unaware without dacl) — (void) as stock2's own mode set above */
 }
 static void mop_teardown_lists(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 id)
 {
@@ -1008,7 +1008,7 @@ static void mop_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 	mop_teardown(ctx, mib, me->class_id, me->instance);
 }
 
-/* the copy's size for the framework's buffer (TASKS #648 (2)): attribute 7 / 8 as the copies above compute it (309 rows x 24,
+/*@ the copy's size for the framework's buffer (TASKS #648 (2)): attribute 7 / 8 as the copies above compute it (309 rows x 24,
  * stock2 @0x41d186-0x41d19c; 65531 nodes x 120); attribute 9 fits the static buffer (0) */
 static u32 mop_need(struct omci_ctx *ctx, const struct me *me, u8 attr)
 {
@@ -1047,8 +1047,8 @@ static const struct me_attr msc_attrs[] = {
 	{ .number = 7, .size = 22, .offset = 30, .readable = 1, .writable = 1, .name = "Allowed preview Gr." },
 };
 #define MSC_TBL_PKG 0x0400u
-#define MSC_TBL_PREVIEW 0x0200u   /* attribute 7 (TASKS #629): OMCID-FIX(msc preview table) at msc_copy */
-#define MSC_MOP_BIT 0x4000u   /* attribute 2: the port reset (`li v0,16384` @0x41efae) */
+#define MSC_TBL_PREVIEW 0x0200u   /*@ attribute 7 (TASKS #629): OMCID-FIX(msc preview table) at msc_copy */
+#define MSC_MOP_BIT 0x4000u   /*@ attribute 2: the port reset (`li v0,16384` @0x41efae) */
 
 static enum omci_result msc_validate(struct mib *mib, const struct me *me, const u8 *d, u16 *exec)
 {
@@ -1058,7 +1058,7 @@ static enum omci_result msc_validate(struct mib *mib, const struct me *me, const
 	return OMCI_MR_OK;
 }
 
-/* stock2 profile_sacl_apply @0x41e9ec: the subscriber's LAN port unknown -> nothing; the profile (309, else 65531; neither ->
+/*@ stock2 profile_sacl_apply @0x41e9ec: the subscriber's LAN port unknown -> nothing; the profile (309, else 65531; neither ->
  * nothing); for every SACL row its range {da_s, da_e, source} (309 range_get @0x41e650 / 65531 @0x41e6dc) and, for every
  * address a from the start's low word to the end's, one static flow {svid = the row's ANI VID, da = da_s with low word a,
  * source, client 0x0f x 16} created / deleted (each result ignored).
@@ -1089,7 +1089,7 @@ static void profile_sacl_apply(struct omci_ctx *ctx, struct mib *mib, struct omc
 		const struct omci_emop_inst *in = emop_inst(prof_id);
 		nrows = in ? in->ns : 0;
 	}
-	/* the rows (DATA): stock2 takes attribute 8's tbl_ops (@0x41ea74) through a per-class descriptor {attr 8, row size, vid,
+	/*@ the rows (DATA): stock2 takes attribute 8's tbl_ops (@0x41ea74) through a per-class descriptor {attr 8, row size, vid,
 	 * range} — 309 @0x468ebc {12, 0x41e630, 0x41e650}, 65531 @0x468eac {120, 0x41e644, 0x41e6dc} — and walks the SACL with
 	 * the ops' get: 309 sacl_get 0x41cc94 (12-B rows, list head at the internal +24, next at node +12), 65531 sacl_get
 	 * 0x41dbe8 (120-B rows, head at +132, next at node +120): list order from the head, NULL past the last = s[0 .. ns) */
@@ -1097,7 +1097,7 @@ static void profile_sacl_apply(struct omci_ctx *ctx, struct mib *mib, struct omc
 		struct omci_mcc_flow f;
 		u8 s[16] = { 0 }, e[16] = { 0 }, sa[16] = { 0 };
 		u16 vid;
-		if (prof->class_id == 309) {   /* range_get @0x41e650 + vid @0x41e630 (the same code as the MCC's @0x42eee0) */
+		if (prof->class_id == 309) {   /*@ range_get @0x41e650 + vid @0x41e630 (the same code as the MCC's @0x42eee0) */
 			const struct omci_mop_node *n = &mop_inst(prof_id)->s[i];
 			if (n->have[0]) {
 				memcpy(s + 12, n->part[0] + 10, 4);
@@ -1111,22 +1111,22 @@ static void profile_sacl_apply(struct omci_ctx *ctx, struct mib *mib, struct omc
 				memcpy(e, n->part[2] + 2, 12);
 			}
 			vid = n->have[0] ? get_be16(n->part[0] + 4) : 0;
-		} else {                       /* range_get @0x41e6dc + vid @0x41e644 */
+		} else {                       /*@ range_get @0x41e6dc + vid @0x41e644 */
 			const u8 *b = emop_inst(prof_id)->s[i].part[0];
 			if (memcmp(b + 32, zero, 12) == 0)
-				memcpy(s + 12, b + 44, 4);   /* OMCID-FIX(emop range ipv4) */
+				memcpy(s + 12, b + 44, 4);   /*@ OMCID-FIX(emop range ipv4) */
 			else
 				memcpy(s, b + 32, 16);
 			if (memcmp(b + 62, zero, 12) == 0)
-				memcpy(e + 12, b + 74, 4);   /* OMCID-FIX(emop range ipv4) */
+				memcpy(e + 12, b + 74, 4);   /*@ OMCID-FIX(emop range ipv4) */
 			else
 				memcpy(e, b + 62, 16);
 			vid = get_be16(b + 4);
 		}
-		for (u64 a = get_be32(s + 12); a <= get_be32(e + 12); a++) {   /* OMCID-FIX(sacl range end) */
+		for (u64 a = get_be32(s + 12); a <= get_be32(e + 12); a++) {   /*@ OMCID-FIX(sacl range end) */
 			int rc;
 			memset(&f, 0, sizeof f);
-			f.cvid = 0xffffu;                                 /* OMCID-FIX(sacl cvid uninit) */
+			f.cvid = 0xffffu;                                 /*@ OMCID-FIX(sacl cvid uninit) */
 			f.svid = vid;
 			memcpy(f.da, s, 16);
 			set_be32(f.da + 12, (u32)a);
@@ -1135,14 +1135,14 @@ static void profile_sacl_apply(struct omci_ctx *ctx, struct mib *mib, struct omc
 			rc = add ? omci_mcc_port_static_flow_create(ctx, msc->me_id, &f)
 				 : omci_mcc_port_static_flow_delete(ctx, msc->me_id, &f);
 			if (add && rc == OMCID_MCAST_ERR_MEM)
-				break;                                    /* OMCID-FIX(sacl range end) */
+				break;                                    /*@ OMCID-FIX(sacl range end) */
 		}
 	}
 }
 
 static void msc_pkg_free(struct omci_msc_inst *in) { omcid_rows_free(&in->pkgmem); in->pkg = NULL; in->n = 0; }
 
-/* the service package row (DATA: stock2 msp_tbl_entry_set, inlined @0x41ec4e-0x41ede2): clear (0xC0); delete (0x80: every row
+/*@ the service package row (DATA: stock2 msp_tbl_entry_set, inlined @0x41ec4e-0x41ede2): clear (0xC0); delete (0x80: every row
  * whose 10-bit key matches; none -> -14); set (0x40: byte 0 &= 0x3f; every matching row overwritten, else appended); op 0 ->
  * -14 */
 static int msc_pkg_set(struct omci_msc_inst *in, const u8 *row_in)
@@ -1154,7 +1154,7 @@ static int msc_pkg_set(struct omci_msc_inst *in, const u8 *row_in)
 	op = row[0] & 0xc0u;
 	key = (u16)((row[0] & 3u) << 8 | row[1]);
 	if (op == 0xc0u) {
-		msc_pkg_free(in);   /* every node freed (stock2 @0x41ec7a-0x41eca8): the mapping given back */
+		msc_pkg_free(in);   /*@ every node freed (stock2 @0x41ec7a-0x41eca8): the mapping given back */
 		return 0;
 	}
 	if (op == 0x80u) {
@@ -1187,7 +1187,7 @@ static int msc_pkg_set(struct omci_msc_inst *in, const u8 *row_in)
 		if (over)
 			return 0;
 	}
-	/* a new row: stock2 mallocs a 28-B node (@0x41ed90, NULL -> -4 @0x41eda6-0x41edb2) with no count limit; the 10-bit key bounds
+	/*@ a new row: stock2 mallocs a 28-B node (@0x41ed90, NULL -> -4 @0x41eda6-0x41edb2) with no count limit; the 10-bit key bounds
 	 * the list at OMCID_MSC_PKG_KEYS rows. Ours grows it under the memory floor (W874, OMCID-FIX(mc pools under the memory floor)) */
 	if (rows_room(&in->pkgmem, in->n, MSC_ROW, 310, in->me_id, "service package table") != 0)
 		return OMCID_MCAST_ERR_MEM;
@@ -1196,7 +1196,7 @@ static int msc_pkg_set(struct omci_msc_inst *in, const u8 *row_in)
 	return 0;
 }
 
-/* TASKS #842, OMCID-FIX(a non-router subscriber binds nothing): what a subscriber that HELD its LAN port's multicast pair had
+/*@ TASKS #842, OMCID-FIX(a non-router subscriber binds nothing): what a subscriber that HELD its LAN port's multicast pair had
  * programmed, undone — its static flows (each package row's profile and attribute 2's, as the shutdown removes them) and the
  * multicast ext-VLAN of its key with the LAN port's four fields (then the ZTE leg's, as the shutdown clears them): the pair is
  * free for the LAN's owner. Its data (the package rows) stays: it is still stored and answered. */
@@ -1230,7 +1230,7 @@ static void msc_unbind_others(struct omci_ctx *ctx, struct mib *mib, s32 lan, u1
 	}
 }
 
-/* TASKS #841, OMCID-FIX(tv choice) — the owner's TV delivery on a router port the OLT gave NO subscriber (ME 310): no ME is made;
+/*@ TASKS #841, OMCID-FIX(tv choice) — the owner's TV delivery on a router port the OLT gave NO subscriber (ME 310): no ME is made;
  * the LAN port's multicast EGRESS set alone is programmed, under the key an OLT subscriber of that bridge port would have (309 << 16
  * | bp), the INGRESS set left off (the channel requests cross as the port's plain VLAN rules send them). It is one more holder of
  * the LAN's one pair (TASKS #842): it takes the pair from any subscriber holding it, and gives it up before an OLT subscriber of
@@ -1267,7 +1267,7 @@ int omci_mcast_port_tv_set(struct omci_ctx *ctx, struct mib *mib, u16 bp, u16 la
 	return g_port.rc;
 }
 
-/* 310 me_update (DATA: stock2 @0x41ec24): the service package row (attribute 6); then the profile = the first row's MOP pointer,
+/*@ 310 me_update (DATA: stock2 @0x41ec24): the service package row (attribute 6); then the profile = the first row's MOP pointer,
  * else attribute 2; no such 309 / 65531 -> done (0); its SACL applied (add); the MC ext-VLAN of the LAN port (US control =
  * profile attr 5, US TCI = attr 4, DS control / TCI = attr 16 bytes 0 / 1..2 — both 0 when a ZTE ME 65282 of the profile's
  * instance exists; an error -> -13); the ZTE leg (below); attribute 2 in the mask -> mcc_port_reset (its error returned).
@@ -1323,23 +1323,23 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 		if (rc != 0)
 			return rc;
 	}
-	if (in->lan >= 0 && !omcid_place_lan_owner(ctx, me->instance)) {   /* OMCID-FIX(a non-router subscriber binds nothing) */
+	if (in->lan >= 0 && !omcid_place_lan_owner(ctx, me->instance)) {   /*@ OMCID-FIX(a non-router subscriber binds nothing) */
 		in->tags = in->owner = false;
 		return msc_unbind(ctx, mib, me, in);
 	}
 	if (in->lan >= 0) {
 		msc_unbind_others(ctx, mib, in->lan, me->instance);
-		if (g_port.held && g_port.lan == (u16)in->lan)   /* OMCID-FIX(tv choice): the OLT's subscriber takes the pair */
+		if (g_port.held && g_port.lan == (u16)in->lan)   /*@ OMCID-FIX(tv choice): the OLT's subscriber takes the pair */
 			(void)omci_mcast_port_tv_clear(ctx);
 	}
 	prof_id =in->n ? get_be16(in->pkg[0] + 10) : get_be16(nd + MSC_D_MOP);
 	prof = mib_me_find(mib, 309, prof_id);
 	if (!prof)
 		prof = mib_me_find(mib, 65531, prof_id);
-	in->tags = in->owner = false;   /* (TASKS #740: set again below when the LAN port's multicast ext-VLAN is programmed) */
+	in->tags = in->owner = false;   /*@ (TASKS #740: set again below when the LAN port's multicast ext-VLAN is programmed) */
 	if (!prof)
 		return 0;
-	in->bound = in->lan >= 0;       /* TASKS #842: from here this subscriber writes its LAN's pair and static flows */
+	in->bound = in->lan >= 0;       /* from here this subscriber writes its LAN's pair and static flows */ /*@ TASKS #842 */
 	profile_sacl_apply(ctx, mib, in, true, prof_id);
 	ext = prof->class_id != 309;
 	pd = prof->data;
@@ -1353,11 +1353,11 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 		const u8 *t = pd + (ext ? EMOP_D_DS_TCI : MOP_D_DS_TCI);
 		ds_ctrl = t[0];
 		ds_tci = get_be16(t + 1);
-		/* W1462 A1 (TASKS #862): a G-010G-R on an ISAM 4.0 — its UNI's 65297 / 65305 over the profile's controls, as its
+		/*@ W1462 A1 (TASKS #862): a G-010G-R on an ISAM 4.0 — its UNI's 65297 / 65305 over the profile's controls, as its
 		 * daemon's Alu40 filler (omcid_alu.h); the owner's TV choice below stays over both */
 		(void)omcid_alu_mc_tags(mib, me->instance, &us_ctrl, &ds_ctrl, &ds_tci, NULL, NULL);
 	}
-	/* OMCID-FIX(tv choice) — TASKS #740 (W1160), ours: the owner's TV delivery (gpon.onu.mc_vlan) is realised HERE, on the
+	/*@ OMCID-FIX(tv choice) — TASKS #740 (W1160), ours: the owner's TV delivery (gpon.onu.mc_vlan) is realised HERE, on the
 	 * LAN port's multicast ext-VLAN the profile's controls would program — the placement's last compile names the controls for
 	 * this subscriber (omcid_place.h R7's TV arm); the profile, and every OLT read of it, keep the OLT's values. Not under a
 	 * ZTE ME 65282 (its own downstream tags: the choice is refused there) */
@@ -1441,7 +1441,7 @@ void omci_mcast_lan_owner_sync(struct omci_ctx *ctx, struct mib *mib)
 	}
 }
 
-/* 310 tbl_copy (DATA: stock2 @0x41e8f8): attribute 6 = rows x 20 B, bytes 0..11 as stored, 12..19 zero; another -> -7.
+/*@ 310 tbl_copy (DATA: stock2 @0x41e8f8): attribute 6 = rows x 20 B, bytes 0..11 as stored, 12..19 zero; another -> -7.
  * OMCID-FIX(msc preview table) — attribute 7 "Allowed preview groups table" (G.988, 22-B rows, OMCC 0xA1 and later: at the
  *   default -o 160 it stays invalid, so nothing changes on the wire there). Stock2's record 0x468848 has 6 attributes. MaxLinear
  *   omcid 8.19.3 (record 0xf6938, DATA: omcid819_later.json) declares it but keeps no rows: its update (0x70db4) acts on the
@@ -1466,13 +1466,13 @@ static enum omci_result msc_copy(struct omci_ctx *ctx, struct mib *mib, struct m
 	return OMCI_MR_OK;
 }
 
-/* me_shutdown (DATA: stock2 @0x41f010): each row's profile SACL removed, then attribute 2's; a known LAN port: the MC ext-VLAN
+/*@ me_shutdown (DATA: stock2 @0x41f010): each row's profile SACL removed, then attribute 2's; a known LAN port: the MC ext-VLAN
  * cleared (@0x41f09a -> 0x43e200), then the ZTE one (@0x41f0b2 -> 0x443d48: map 40 key 0xff02 << 16 | me_id, and the LAN
  * port's egress MC ext-VLAN pair written (0, 0) again — #375 2026-10-14, the 2nd table-67 read/write the teardown harness
  * showed); either error -> -13, the rest skipped; the data freed; mcc_port_reset (its error returned) */
 static int msc_teardown(struct omci_ctx *ctx, struct mib *mib, struct me *me, struct omci_msc_inst *in)
 {
-	/* OMCID-FIX(a non-router subscriber binds nothing) — TASKS #842: a subscriber that never held its LAN's pair has nothing to
+	/*@ OMCID-FIX(a non-router subscriber binds nothing) — TASKS #842: a subscriber that never held its LAN's pair has nothing to
 	 * undo there — no static flow, no LAN write, no port reset (the joins the core holds on that LAN are the owner's) */
 	if (!in->bound) {
 		msc_pkg_free(in);
@@ -1485,13 +1485,13 @@ static int msc_teardown(struct omci_ctx *ctx, struct mib *mib, struct me *me, st
 	msc_pkg_free(in);
 	profile_sacl_apply(ctx, mib, in, false, get_be16(me->data + MSC_D_MOP));
 	if (in->lan >= 0 && (omci_api_mcast_ext_vlan_clear(ctx, me->instance, (u16)in->lan) != 0 ||
-			     omci_api_mcast_zte_ext_vlan_clear(ctx, me->instance, (u16)in->lan) != 0))   /* @0x41f09a / @0x41f0b2 */
+			     omci_api_mcast_zte_ext_vlan_clear(ctx, me->instance, (u16)in->lan) != 0))   /*@ @0x41f09a / @0x41f0b2 */
 		return OMCID_MCAST_ERR_DRV;
 	in->used = false;
 	return omci_mcc_port_reset(ctx, me->instance);
 }
 
-/* Create = me_init (DATA: stock2 @0x41f104): the internal data (36 B; ours starts with no LAN port —
+/*@ Create = me_init (DATA: stock2 @0x41f104): the internal data (36 B; ours starts with no LAN port —
  * OMCID-FIX(msc lan uninit): stock's malloc'd LAN word is unset until the checks pass, and a failed init's shutdown hands
  * that garbage to the ext-VLAN clear); ME type (attribute 1) other than 0 -> -1; the bridge port (ME 47, same instance; absent -> its error); its TP
  * type must be 1, 11 or 7 ("invalid connection" -14); the LAN port = uni2lan(TP pointer) (an error -> -1); me_data_write of the
@@ -1509,9 +1509,9 @@ static enum omci_result msc_create(struct omci_ctx *ctx, struct mib *mib, struct
 	if (r != OMCI_MR_OK)
 		return r;
 	in = msc_alloc(me->instance);
-	if (!in)   /* stock2 -4 @0x41f12c-0x41f146 -> 6 (W874) */
+	if (!in)   /*@ stock2 -4 @0x41f12c-0x41f146 -> 6 (W874) */
 		return create_fail(mib, me, rsp, OMCI_MR_DEVICE_BUSY, 0);
-	in->lan = -1;                                               /* OMCID-FIX(msc lan uninit) */
+	in->lan = -1;                                               /*@ OMCID-FIX(msc lan uninit) */
 	bp = mib_me_find(mib, 47, me->instance);
 	if (me->data[MSC_D_TYPE] != 0)
 		rc = OMCI_API_ERROR;
@@ -1525,7 +1525,7 @@ static enum omci_result msc_create(struct omci_ctx *ctx, struct mib *mib, struct
 		in->lan = lan;
 		rc = msc_update(ctx, mib, me, me->data, dp_sbc_layout(me->cls));   /* (the Create's layout) */
 	}
-	if (rc == 0 && omcid_place_lan_owner(ctx, me->instance))   /* OMCID-FIX(a non-router subscriber binds nothing): not a */
+	if (rc == 0 && omcid_place_lan_owner(ctx, me->instance))   /*@ OMCID-FIX(a non-router subscriber binds nothing): not a */
 		rc = omci_mcc_port_reset(ctx, me->instance);          /* non-owner's (the LAN's joins are the owner's) */
 	if (rc != 0)   /* the create worker's mapping (0x429d44-0x429d64): -12 / -11 -> 3, -4 -> 6, any other -> 1 */
 		return create_fail(mib, me, rsp, (rc == -11 || rc == -12) ? OMCI_MR_PARAM_ERR :
@@ -1544,7 +1544,7 @@ static void msc_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 	}
 }
 
-/* the copy's size (W874): attribute 6 = rows x 20 B (stock2 tbl_copy @0x41e8f8 mallocs it) */
+/*@ the copy's size (W874): attribute 6 = rows x 20 B (stock2 tbl_copy @0x41e8f8 mallocs it) */
 static u32 msc_need(struct omci_ctx *ctx, const struct me *me, u8 attr)
 {
 	(void)ctx;
@@ -1572,7 +1572,7 @@ static enum omci_result msm_validate(struct mib *mib, const struct me *me, const
 	return OMCI_MR_OK;
 }
 
-/* tbl_copy (DATA: stock2 @0x41f3b4): attribute 5 = the port's IPv4 active groups (24-B rows), 6 = the IPv6 ones (58 B), from
+/*@ tbl_copy (DATA: stock2 @0x41f3b4): attribute 5 = the port's IPv4 active groups (24-B rows), 6 = the IPv6 ones (58 B), from
  * mcc_port_monitor_ipv4/ipv6_agl_get (@0x42b64c / @0x42b690); another -> -7 */
 static enum omci_result msm_copy(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *buf, u32 cap, u32 *size)
 {
@@ -1589,7 +1589,7 @@ static enum omci_result msm_copy(struct omci_ctx *ctx, struct mib *mib, struct m
 	return OMCI_MR_OK;
 }
 
-/* Get with the attribute 2 / 3 / 4 hooks (DATA: stock2 @0x41f2b0 / @0x41f280 / @0x41f250 -> mcc_port_monitor_data_get type 0 /
+/*@ Get with the attribute 2 / 3 / 4 hooks (DATA: stock2 @0x41f2b0 / @0x41f280 / @0x41f250 -> mcc_port_monitor_data_get type 0 /
  * 1 / 2); a failing hook fails the Get's result */
 static enum omci_result msm_get(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				const struct omci_msg *req, struct omci_rsp *rsp)
@@ -1611,7 +1611,7 @@ static enum omci_result msm_get(struct omci_ctx *ctx, struct mib *mib, struct me
 	return hooked_get(ctx, mib, me, req, rsp, failed);
 }
 
-/* me_data_read for the read-out (meg / mib.dump / me.get / the agent / the logger's MIB) and the MIB-upload snapshot. stock2's
+/*@ me_data_read for the read-out (meg / mib.dump / me.get / the agent / the logger's MIB) and the MIB-upload snapshot. stock2's
  * me_data_read 0x40ab28 runs every attribute's get hook on each whole-ME read (W874, measured on ME 281: k1137), and the 311
  * record @0x468f68 holds hooks for attributes 2 / 3 / 4 at descriptor +0x14 (DATA: 0x41f2b1 / 0x41f281 / 0x41f251, the same
  * slot as 281's attribute 6 hook 0x41bed1 that W874's mgi_data_read mirrors). Ours had no data_read until W1138 (TASKS #728),
@@ -1630,7 +1630,7 @@ static int msm_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me 
 	return 0;
 }
 
-/* Create = me_init (DATA: stock2 @0x41f46c): ME type other than 0 -> -1; the ME 47 of the same instance must exist; the data
+/*@ Create = me_init (DATA: stock2 @0x41f46c): ME type other than 0 -> -1; the ME 47 of the same instance must exist; the data
  * written. Shutdown @0x41f444 does nothing. */
 static enum omci_result msm_create(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				   const struct omci_msg *req, struct omci_rsp *rsp)
@@ -1649,7 +1649,7 @@ static enum omci_result msm_create(struct omci_ctx *ctx, struct mib *mib, struct
 }
 
 
-/* the copy's size (W874): the port's active groups x 24 / 58 B (stock2 tbl_copy @0x41f3b4 mallocs it; the MCC's groups have no
+/*@ the copy's size (W874): the port's active groups x 24 / 58 B (stock2 tbl_copy @0x41f3b4 mallocs it; the MCC's groups have no
  * count limit since W874, so a port past 170 IPv4 groups no longer fits the static 4,096-B copy) */
 static u32 msm_need(struct omci_ctx *ctx, const struct me *me, u8 attr)
 {
@@ -1663,7 +1663,7 @@ static const struct omci_tbl_class msm_tbl = { .tbl_mask = 0x0c00u, .copy = msm_
 					      .need = msm_need };
 
 /* =============================================================================== the timers (daemon hook) ====== */
-/* stock2 refresh handlers @0x41cf84 (309) / @0x41e07c (65531): the timer cleared, then me_attr_refresh(mask 0) of every ME 310
+/*@ stock2 refresh handlers @0x41cf84 (309) / @0x41e07c (65531): the timer cleared, then me_attr_refresh(mask 0) of every ME 310
  * (@0x41ca0c) — the 310 update with an empty mask: the profile's SACL re-applied and the MC ext-VLAN re-set */
 static struct mib *timer_mib;   /* the MIB the timers refresh (the last one a Create / Set / reset saw) */
 
@@ -1736,7 +1736,7 @@ static struct zte_tmr *zte_slot(u16 inst, bool alloc)
 	return free_slot;
 }
 
-/* update 0x4286a0(ctx, me, data, mask) — the data and the mask are not read: a pending timer removed (timeout_event_remove
+/*@ update 0x4286a0(ctx, me, data, mask) — the data and the mask are not read: a pending timer removed (timeout_event_remove
  * 0x410544 @0x4286c2, its error returned — it always answers 0, `jr ra; li v0,0` @0x410326), the id cleared (@0x4286d0), then
  * timeout_event_add 0x41045c(ctx, &id, 1000 ms, handler 0x4285ec, class 65282, the ME's instance) (@0x4286ee; its error
  * returned). The init 0x428768 reaches it through me_data_write 0x40afd8 (@0x4287ca: the set-by-create mask), so a Create arms
@@ -1752,7 +1752,7 @@ static enum omci_result zte_update(struct omci_ctx *ctx, struct mib *mib, struct
 	return OMCI_MR_OK;
 }
 
-/* shutdown 0x42871c(ctx, me): the pending timer removed (@0x428734; its error returned, never), the internal freed (@0x42874a) */
+/*@ shutdown 0x42871c(ctx, me): the pending timer removed (@0x428734; its error returned, never), the internal freed (@0x42874a) */
 static void zte_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	struct zte_tmr *t = zte_slot(me->instance, false);
@@ -1761,7 +1761,7 @@ static void zte_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		memset(t, 0, sizeof *t);
 }
 
-/* the timer handler 0x4285ec(ctx, event): the MIB read-locked (FRAMEWORK), the ME found by the event's class / instance (event +12 /
+/*@ the timer handler 0x4285ec(ctx, event): the MIB read-locked (FRAMEWORK), the ME found by the event's class / instance (event +12 /
  * +14, mib_me_find 0x40bd58 @0x428600; a miss returns its error — ours cannot miss: the shutdown drops the timer); under the
  * ME's lock its timer id cleared (@0x428620); then mib_walk_by_class 0x40c5b8(ctx, 310, 0x4284b0) (@0x428630) — per ME 310,
  * in the class list's order, under its ME lock: 0x4284b0 = me_attr_refresh 0x40b620(ctx, me, mask 0): an ACTIVE ME's update
@@ -1820,8 +1820,8 @@ static const struct me_class me_mgi = {
 	.attrs = mgi_attrs, .nattr = (u8)ARRAY_LEN(mgi_attrs), .data_size = MGI_SIZE,
 	.sbc_mask = 0xF300,   /* attrs 1-4, 7, 8 (DATA: model prop 'S') */
 	.validate = mgi_validate,
-	.data_read = mgi_data_read,   /* attr 6 get handler @0x41bed0 (W874) */
-	.shutdown_ex = mgi_shutdown,   /* @0x41c908 */
+	.data_read = mgi_data_read,   /*@ attr 6 get handler @0x41bed0 (W874) */
+	.shutdown_ex = mgi_shutdown,   /*@ @0x41c908 */
 	.tbl = &mgi_tbl,
 	.actions = {
 		[OMCI_ACT_CREATE] = mgi_create, [OMCI_ACT_DELETE] = omcid_generic_delete, [OMCI_ACT_SET] = omci_tbl_set,
@@ -1834,7 +1834,7 @@ static const struct me_class me_mop = {
 	.attrs = mop_attrs, .nattr = (u8)ARRAY_LEN(mop_attrs), .data_size = MOP_SIZE,
 	.sbc_mask = 0xFC79,   /* attrs 1-6, 10-13, 16 */
 	.validate = mop_validate,
-	.shutdown_ex = mop_shutdown,   /* @0x41cff8 */
+	.shutdown_ex = mop_shutdown,   /*@ @0x41cff8 */
 	.tbl = &mop_tbl,
 	.actions = {
 		[OMCI_ACT_CREATE] = mop_create, [OMCI_ACT_DELETE] = omcid_generic_delete, [OMCI_ACT_SET] = omci_tbl_set,
@@ -1847,7 +1847,7 @@ static const struct me_class me_emop = {
 	.attrs = emop_attrs, .nattr = (u8)ARRAY_LEN(emop_attrs), .data_size = EMOP_SIZE,
 	.sbc_mask = 0xFC59,   /* attrs 1-6, 10, 12, 13, 16 */
 	.validate = emop_validate,
-	.shutdown_ex = mop_shutdown,   /* @0x41e0f4 */
+	.shutdown_ex = mop_shutdown,   /*@ @0x41e0f4 */
 	.tbl = &emop_tbl,
 	.actions = {
 		[OMCI_ACT_CREATE] = emop_create, [OMCI_ACT_DELETE] = omcid_generic_delete, [OMCI_ACT_SET] = omci_tbl_set,
@@ -1855,19 +1855,19 @@ static const struct me_class me_emop = {
 	},
 };
 
-/* OMCID-FIX(msc get next) — a stock2 defect NOT copied: 310's record @0x468848 has no Get-Next action, so the OLT can read the
+/*@ OMCID-FIX(msc get next) — a stock2 defect NOT copied: 310's record @0x468848 has no Get-Next action, so the OLT can read the
  *   service package table's size (Get) but never its rows ("command not supported"). Ours wires the framework's Get-Next. */
 static const struct me_class me_msc = {
 	.class_id = 310, .name = "Multicast subscriber conf",
 	.attrs = msc_attrs, .nattr = (u8)ARRAY_LEN(msc_attrs), .data_size = MSC_SIZE,
 	.sbc_mask = 0xF800,   /* attrs 1-5 */
 	.validate = msc_validate,
-	.shutdown_ex = msc_shutdown,   /* @0x41f010 */
+	.shutdown_ex = msc_shutdown,   /*@ @0x41f010 */
 	.tbl = &msc_tbl,
 	.actions = {
 		[OMCI_ACT_CREATE] = msc_create, [OMCI_ACT_DELETE] = omcid_generic_delete, [OMCI_ACT_SET] = omci_tbl_set,
 		[OMCI_ACT_GET] = omci_tbl_get, [OMCI_ACT_SET_TABLE] = omci_tbl_set_table,
-		[OMCI_ACT_GET_NEXT] = omci_tbl_get_next,   /* OMCID-FIX(msc get next) */
+		[OMCI_ACT_GET_NEXT] = omci_tbl_get_next,   /*@ OMCID-FIX(msc get next) */
 	},
 };
 
@@ -1876,7 +1876,7 @@ static const struct me_class me_msm = {
 	.attrs = msm_attrs, .nattr = (u8)ARRAY_LEN(msm_attrs), .data_size = MSM_SIZE,
 	.sbc_mask = 0x8000,   /* attr 1 */
 	.validate = msm_validate,
-	.data_read = msm_data_read,   /* attrs 2 / 3 / 4 get hooks @0x41f2b0 / @0x41f280 / @0x41f250 (W1138) */
+	.data_read = msm_data_read,   /*@ attrs 2 / 3 / 4 get hooks @0x41f2b0 / @0x41f280 / @0x41f250 (W1138) */
 	.tbl = &msm_tbl,
 	.actions = {
 		[OMCI_ACT_CREATE] = msm_create, [OMCI_ACT_DELETE] = omcid_generic_delete, [OMCI_ACT_SET] = omci_tbl_set,
@@ -1900,7 +1900,7 @@ static const struct me_class me_zte = {
 
 static const struct me_class *const mcast_classes[] = { &me_mgi, &me_mop, &me_msc, &me_msm, &me_emop, &me_zte };
 
-/* MIB build (ctx NULL): every multicast state empty — the ME tables, map 22 + the ANI exception meter record, the MCC (call
+/*@ MIB build (ctx NULL): every multicast state empty — the ME tables, map 22 + the ANI exception meter record, the MCC (call
  * omci_mcc_init AFTER mib_init). MIB-Reset / SIGTERM (ctx set): the driver teardown has ALREADY run — mib_destroy deleted
  * every 65531, 309, 310, 311 and 281 in stock2's class order through their shutdown hooks (mop_shutdown: the VLAN mode at the
  * class's last instance and the ACL nodes; msc_shutdown: the SACLs, the MC ext-VLAN, mcc_port_reset; mgi_shutdown: the
@@ -1910,7 +1910,7 @@ static const struct me_class *const mcast_classes[] = { &me_mgi, &me_mop, &me_ms
 static void mcast_reset(struct omci_ctx *ctx)
 {
 	if (ctx) {
-		(void)omci_mcast_port_tv_clear(ctx);   /* TASKS #841: no ME owns the router port's own TV program — cleared here */
+		(void)omci_mcast_port_tv_clear(ctx);   /* no ME owns the router port's own TV program — cleared here */ /*@ TASKS #841 */
 		timer_mib = ctx->mib;
 	} else {
 		omci_api_mcast_reset();
@@ -1918,7 +1918,7 @@ static void mcast_reset(struct omci_ctx *ctx)
 		memset(&g_port, 0, sizeof g_port);
 		timer_mib = NULL;
 	}
-	/* every list's mapping given back first (TASKS #648 (2), W874), then the grown instance chunks */
+	/*@ every list's mapping given back first (TASKS #648 (2), W874), then the grown instance chunks */
 	for (u32 i = 0; i < omcid_pool_cap(&mop_tab); i++) {
 		struct omci_mop_inst *t = omcid_pool_at(&mop_tab, i);
 		omcid_rows_free(&t->dmem);

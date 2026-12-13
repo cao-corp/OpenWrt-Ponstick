@@ -12,11 +12,11 @@
 #include "drv_optic_calc.h"
 #include "drv_optic_reg_base.h"
 #include "drv_optic_dcdc_apd.h"
-/* patch 770: optic_check_tx_alarm's callees */
+/*@ patch 770: optic_check_tx_alarm's callees */
 #include "drv_optic_bosa.h"
 #include "drv_optic_mpd.h"
 #include "drv_optic_ll_fcsi.h"
-#include "drv_optic_ll_int.h"	/* #599: optic_ll_int_lol_recheck */
+#include "drv_optic_ll_int.h"	/* optic_ll_int_lol_recheck */ /*@ #599 */
 
 
 /* 640uA a 4 slices = 2.56 mA << OPTIC_FLOAT2INTSHIFT_CURRENT
@@ -94,7 +94,7 @@ int optic_in_range (void *ptr, ulong_t start, ulong_t end )
 	return 0;
 }
 
-/* ===========================================================================================
+/*@ ===========================================================================================
    #193 / patch 910 — THE 7.5.1 CHECKED-ARITHMETIC LAYER, ported from the oracle.
 
    WHY THIS EXISTS. 7.5.1 routes essentially every optic calculation through six checked
@@ -135,7 +135,7 @@ int optic_in_range (void *ptr, ulong_t start, ulong_t end )
 
    =========================================================================================== */
 
-/* #FAITHFUL-PORT(473 ckarith print) 999zzzzzzzzzzl9997: 7.5.1's checked-arithmetic helpers print every error as
+/*@ #FAITHFUL-PORT(473 ckarith print) 999zzzzzzzzzzl9997: 7.5.1's checked-arithmetic helpers print every error as
    '<msg> in %s/%s #%d' with THREE OF THEIR OWN LITERALS -- no caller passes them:
        optic_debug_print(2, fmt, <this path>, __func__ of the helper, <line literal of the helper>)
    (oracle mod_optic.ko: $6 = .rodata.str1.4 $LC3, $7 = .rodata __func__ string, 0x10($sp) = addiu $2,$zero,<line>)
@@ -167,7 +167,7 @@ static inline uint32_t optic_abs_u32 ( const int32_t v )
 	return ((uint32_t) v ^ mask) - mask;
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_div_round_u32 @0x42b8 (176 B). Rounds half UP. */
+/*@ #FAITHFUL-PORT 7.5.1 optic_div_round_u32 @0x42b8 (176 B). Rounds half UP. */
 uint32_t optic_div_round_u32 ( const uint32_t a, const uint32_t b,
                                enum optic_errorcode *err )
 {
@@ -176,7 +176,7 @@ uint32_t optic_div_round_u32 ( const uint32_t a, const uint32_t b,
 	/* @42bc bnez $5: the divisor test is FIRST, before the frame is even used. */
 	if (b == 0) {
 		*err = OPTIC_STATUS_DIV_BY_ZERO;
-		OPTIC_DEBUG_ERR("division by zero in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 187);	/* 7.5.1 @0x42cc/@0x4338 */
+		OPTIC_DEBUG_ERR("division by zero in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 187);	/*@ 7.5.1 @0x42cc/@0x4338 */
 		return 0;
 	}
 	/* @42e4 bnez $4 with `move $2,$zero` in the delay slot: a == 0 -> (0, OK). */
@@ -191,7 +191,7 @@ uint32_t optic_div_round_u32 ( const uint32_t a, const uint32_t b,
 	/* @4304 mul $3,$2,$5 ; @4308 beq $3,$7 against a-rem. Cannot fail (see header). */
 	if ((q * b) != (a - rem)) {
 		*err = OPTIC_STATUS_DIV_OVERFLOW;
-		OPTIC_DEBUG_ERR("division overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 187);	/* 7.5.1 @0x4318/@0x4338 */
+		OPTIC_DEBUG_ERR("division overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 187);	/*@ 7.5.1 @0x4318/@0x4338 */
 		return 0;
 	}
 
@@ -204,7 +204,7 @@ uint32_t optic_div_round_u32 ( const uint32_t a, const uint32_t b,
 	return q;
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_div_round_i32 @0x40e8 (356 B). Magnitude divide, round half up,
+/*@ #FAITHFUL-PORT 7.5.1 optic_div_round_i32 @0x40e8 (356 B). Magnitude divide, round half up,
    then restore the sign and catch a negation that lost it. */
 int32_t optic_div_round_i32 ( const int32_t a, const int32_t b,
                               enum optic_errorcode *err )
@@ -214,7 +214,7 @@ int32_t optic_div_round_i32 ( const int32_t a, const int32_t b,
 
 	if (b == 0) {                           /* @40ec */
 		*err = OPTIC_STATUS_DIV_BY_ZERO;
-		OPTIC_DEBUG_ERR("division by zero in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 177);	/* 7.5.1 @0x40fc/@0x422c */
+		OPTIC_DEBUG_ERR("division by zero in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 177);	/*@ 7.5.1 @0x40fc/@0x422c */
 		return 0;
 	}
 	if (a == 0) {                           /* @4114 */
@@ -231,7 +231,7 @@ int32_t optic_div_round_i32 ( const int32_t a, const int32_t b,
 	/* @4160 mul $8,$8,$9 ; @4178/@4198 beq against ua-rem. Cannot fail (see header). */
 	if ((q * ub) != (ua - rem)) {
 		*err = OPTIC_STATUS_DIV_OVERFLOW;
-		OPTIC_DEBUG_ERR("division overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 177);	/* 7.5.1 @0x41a8/@0x422c */
+		OPTIC_DEBUG_ERR("division overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 177);	/*@ 7.5.1 @0x41a8/@0x422c */
 		return 0;
 	}
 
@@ -248,7 +248,7 @@ int32_t optic_div_round_i32 ( const int32_t a, const int32_t b,
 	/* @4200 blez: still positive after negation => the magnitude did not fit. */
 	if (res > 0) {
 		*err = OPTIC_STATUS_DIV_SIGN_LOSS;
-		OPTIC_DEBUG_ERR("div sign loss in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 177);	/* 7.5.1 @0x4204/@0x422c */
+		OPTIC_DEBUG_ERR("div sign loss in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 177);	/*@ 7.5.1 @0x4204/@0x422c */
 		return 0;
 	}
 
@@ -256,7 +256,7 @@ int32_t optic_div_round_i32 ( const int32_t a, const int32_t b,
 	return res;
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_div_unround_i32 @0x40b0 (28 B leaf). TRUNCATING signed divide.
+/*@ #FAITHFUL-PORT 7.5.1 optic_div_unround_i32 @0x40b0 (28 B leaf). TRUNCATING signed divide.
    ⛔⛔ BENCH_DEVIATION, DELIBERATE, DO NOT "FIX" BACK. The oracle sets the error and then
    DIVIDES ANYWAY — there is no branch over the `div`:
        40b0  bnez  $5, 0x40c0        ; divisor != 0 ?
@@ -285,7 +285,7 @@ int32_t optic_div_unround_i32 ( const int32_t a, const int32_t b,
 	return a / b;                   /* no *err write on success — oracle-faithful */
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_mult_u32, stub @0x408c (36 B) tail-`j`ing to its body @0x3f94.
+/*@ #FAITHFUL-PORT 7.5.1 optic_mult_u32, stub @0x408c (36 B) tail-`j`ing to its body @0x3f94.
    ⚠ The stub/body split is why the oracle symbol is 36 B; compare the UNION, not the stub. */
 uint32_t optic_mult_u32 ( const uint32_t a, const uint32_t b,
                           enum optic_errorcode *err )
@@ -299,7 +299,7 @@ uint32_t optic_mult_u32 ( const uint32_t a, const uint32_t b,
 		/* @3fa4 divu ; @3fac beq $5,$3 — the magnitude round-trip. */
 		if ((p / a) != b) {
 			*err = OPTIC_STATUS_MULT_OVERFLOW;
-			OPTIC_DEBUG_ERR("multiplication overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 147);	/* 7.5.1 @0x3fbc/@0x4010 */
+			OPTIC_DEBUG_ERR("multiplication overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 147);	/*@ 7.5.1 @0x3fbc/@0x4010 */
 			return 0;
 		}
 	}
@@ -309,7 +309,7 @@ uint32_t optic_mult_u32 ( const uint32_t a, const uint32_t b,
 	if ((a != 0) != (b != 0)) {
 		if (p != 0) {
 			*err = OPTIC_STATUS_MULT_SIGN_LOSS;
-			OPTIC_DEBUG_ERR("mult sign loss in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 147);	/* 7.5.1 @0x3fe8/@0x4010 */
+			OPTIC_DEBUG_ERR("mult sign loss in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 147);	/*@ 7.5.1 @0x3fe8/@0x4010 */
 			return 0;
 		}
 	}
@@ -318,7 +318,7 @@ uint32_t optic_mult_u32 ( const uint32_t a, const uint32_t b,
 	return p;
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_shift_u32, stub @0x404c (28 B) -> body @0x3e14.
+/*@ #FAITHFUL-PORT 7.5.1 optic_shift_u32, stub @0x404c (28 B) -> body @0x3e14.
    A ROUNDING shift: positive s shifts LEFT and checks nothing was discarded; negative s
    shifts RIGHT by -s WITH ROUNDING; s == 0 is the identity.
    ⚠ `s` IS AN int8_t: @0x4050 `seb $5,$5` sits in the stub's branch delay slot, so the
@@ -339,7 +339,7 @@ uint32_t optic_shift_u32 ( const uint32_t a, const int8_t s,
 		/* @3e24-3e30: round-trip ((r >> (s-1)) + 1) >> 1 must reproduce a. */
 		if ((((r >> (s - 1)) + 1) >> 1) != a) {
 			*err = OPTIC_STATUS_SHIFT_OVERFLOW;
-			OPTIC_DEBUG_ERR("shift overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 127);	/* 7.5.1 @0x3e38/@0x3ea8 */
+			OPTIC_DEBUG_ERR("shift overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 127);	/*@ 7.5.1 @0x3e38/@0x3ea8 */
 			return 0;
 		}
 	} else if (s == 0) {
@@ -356,7 +356,7 @@ uint32_t optic_shift_u32 ( const uint32_t a, const int8_t s,
 	return r;
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_shift_i32, stub @0x4030 (28 B) -> body @0x3d50.
+/*@ #FAITHFUL-PORT 7.5.1 optic_shift_i32, stub @0x4030 (28 B) -> body @0x3d50.
    Magnitude rounding-shift, then restore the sign and catch a lost one. */
 int32_t optic_shift_i32 ( const int32_t a, const int8_t s,
                           enum optic_errorcode *err )
@@ -377,7 +377,7 @@ int32_t optic_shift_i32 ( const int32_t a, const int8_t s,
 		   against a freshly recomputed abs(a) (@3d78-3d80). */
 		if (((int32_t) ((((int32_t) r >> (s - 1)) + 1)) >> 1) != (int32_t) ua) {
 			*err = OPTIC_STATUS_SHIFT_OVERFLOW;
-			OPTIC_DEBUG_ERR("shift overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 117);	/* 7.5.1 @0x3d88/@0x3df4 */
+			OPTIC_DEBUG_ERR("shift overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 117);	/*@ 7.5.1 @0x3d88/@0x3df4 */
 			return 0;
 		}
 	} else if (s == 0) {
@@ -396,7 +396,7 @@ int32_t optic_shift_i32 ( const int32_t a, const int8_t s,
 	res = -(int32_t) r;                     /* @3dc4 negu */
 	if (res > 0) {                          /* @3dc8 blez */
 		*err = OPTIC_STATUS_SHIFT_SIGN_LOSS;
-		OPTIC_DEBUG_ERR("shift sign loss in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 117);	/* 7.5.1 @0x3dcc/@0x3df4 */
+		OPTIC_DEBUG_ERR("shift sign loss in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 117);	/*@ 7.5.1 @0x3dcc/@0x3df4 */
 		return 0;
 	}
 
@@ -404,7 +404,7 @@ int32_t optic_shift_i32 ( const int32_t a, const int8_t s,
 	return res;
 }
 
-/* ------------------------------------------------------------------------------------------
+/*@ ------------------------------------------------------------------------------------------
    The two 4.5.0 spellings, kept as thin delegations.
 
 	   ⚠ THIS IS NOT THE FINISHED SHAPE AND THE RESIDUE IS STATED, NOT HIDDEN. The oracle has no
@@ -437,7 +437,7 @@ int32_t optic_int_div_rounded ( int32_t divident, int32_t divisor )
 
 uint16_t optic_shift_temp_back ( const uint16_t temperature )
 {
-	/* 🔴 #FAITHFUL-PORT(999zzzzzzzzzz1 / W169 §Q2): W169: THE ROUNDING INTERMEDIATE MUST BE 32-BIT.
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzzzz1 / W169 §Q2): W169: THE ROUNDING INTERMEDIATE MUST BE 32-BIT.
 	   This local was `uint16_t`, so `temperature + 8` WRAPPED and the function returned 0
 	   where the oracle returns 4096.
 	   The oracle @0x4398 (48 B, 12 instructions) is
@@ -477,7 +477,7 @@ enum optic_errorcode optic_float2int ( int32_t float_val,
 	if ((ib == NULL) || (fb == NULL))
 		return OPTIC_STATUS_ERR;
 
-	/* #FAITHFUL-PORT(473 float2int magnitude) — 999zzzzzzzzzzl91, W600 §0x43c8: 7.5.1 stores
+	/*@ #FAITHFUL-PORT(473 float2int magnitude) — 999zzzzzzzzzzl91, W600 §0x43c8: 7.5.1 stores
 	   |v| >> shift (@0x43f4) and the carry (@0x4454) and NEVER negates *ib; the sign goes to an
 	   optional 6th out-argument that all 22 oracle callers pass as NULL. Ours negated *ib for a
 	   negative input (visible in /proc gainsettings). */
@@ -652,7 +652,7 @@ enum optic_errorcode optic_rangecheck_etemp_nom ( const struct
 			return sret;
 	}
 
-	/* #FAITHFUL-999zzzb: write the out-param on the error paths, exactly as 7.5.1 does.
+	/*@ #FAITHFUL-999zzzb: write the out-param on the error paths, exactly as 7.5.1 does.
 	   ORACLE optic_rangecheck_etemp_nom @0x45d4 — byte-for-byte the same shape as
 	   optic_rangecheck_etemp_corr, reading the range pair at +0x04/+0x06 instead of
 	   +0x00/+0x02. ⇒ The instruction-level evidence, and the reason this matters for one of
@@ -660,7 +660,7 @@ enum optic_errorcode optic_rangecheck_etemp_nom ( const struct
 	if (etemp_nom < etemp_nom_min) {
 		if (temp_index != NULL)
 			*temp_index = 0;
-		/* #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§15): oracle @0x46ec, level 2 ($LC10 fmt, $LC11 msg), AFTER the out-param
+		/*@ #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§15): oracle @0x46ec, level 2 ($LC10 fmt, $LC11 msg), AFTER the out-param
 		   store @0x4684; the K values are optic_div_round_i32(raw, 16), which on a u16 equals our
 		   (raw + 8) >> 4 helper (the oracle's div-error arm substitutes 0 and is unreachable here). */
 		OPTIC_DEBUG_ERR("%s (%d --> %dK), use %d --> %dK",
@@ -674,7 +674,7 @@ enum optic_errorcode optic_rangecheck_etemp_nom ( const struct
 		if (temp_index != NULL)
 			*temp_index = range->tabletemp_extnom_max -
 			              range->tabletemp_extnom_min;
-		/* #FAITHFUL-999zzzzzzzzzzh1: oracle @0x4780, $LC12, after the store @0x4718 */
+		/*@ #FAITHFUL-999zzzzzzzzzzh1: oracle @0x4780, $LC12, after the store @0x4718 */
 		OPTIC_DEBUG_ERR("%s (%d --> %dK), use %d --> %dK",
 				"ext temperature is too high!", etemp_nom,
 				optic_shift_temp_back ( etemp_nom ), etemp_nom_max,
@@ -695,7 +695,7 @@ enum optic_errorcode optic_rangecheck_etemp_corr ( const struct
 					           const uint16_t etemp_corr,
 					           uint16_t *temp_index )
 {
-	/* 999zzzzm rangecheck_checked_shift — THE BOUND SHIFT GOES THROUGH THE CHECKED HELPER IN
+	/*@ 999zzzzm rangecheck_checked_shift — THE BOUND SHIFT GOES THROUGH THE CHECKED HELPER IN
 	   7.5.1 AND WAS A BARE `<<' HERE (for a u16 bound the check can never fail — see below).
 	   All four optic_rangecheck_*temp_* functions share one shape in the oracle, and each bound
 	   goes through the CHECKED helper with its own zero-guard and its own error return. Decoded
@@ -751,7 +751,7 @@ enum optic_errorcode optic_rangecheck_etemp_corr ( const struct
 			return sret;
 	}
 
-	/* #FAITHFUL-999zzzb: 7.5.1 WRITES THE OUT-PARAM ON BOTH ERROR PATHS. We returned without
+	/*@ #FAITHFUL-999zzzb: 7.5.1 WRITES THE OUT-PARAM ON BOTH ERROR PATHS. We returned without
 	   touching it, leaving the caller holding whatever was already in that variable.
 	       ORACLE optic_rangecheck_etemp_corr @0x47ec (range pair at +0x00/+0x02):
 	         4894  beqz $18, 0x48a0      ; out == NULL -> skip the store
@@ -779,7 +779,7 @@ enum optic_errorcode optic_rangecheck_etemp_corr ( const struct
 	if (etemp_corr < etemp_corr_min) {
 		if (temp_index != NULL)
 			*temp_index = 0;
-		/* #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§14): oracle @0x4904 ($LC10/$LC11, level 2), after the store @0x489c */
+		/*@ #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§14): oracle @0x4904 ($LC10/$LC11, level 2), after the store @0x489c */
 		OPTIC_DEBUG_ERR("%s (%d --> %dK), use %d --> %dK",
 				"ext temperature is too low!", etemp_corr,
 				optic_shift_temp_back ( etemp_corr ), etemp_corr_min,
@@ -791,7 +791,7 @@ enum optic_errorcode optic_rangecheck_etemp_corr ( const struct
 		if (temp_index != NULL)
 			*temp_index = range->tabletemp_extcorr_max -
 			              range->tabletemp_extcorr_min;
-		/* #FAITHFUL-999zzzzzzzzzzh1: oracle @0x4998 ($LC12), after the store @0x4930 */
+		/*@ #FAITHFUL-999zzzzzzzzzzh1: oracle @0x4998 ($LC12), after the store @0x4930 */
 		OPTIC_DEBUG_ERR("%s (%d --> %dK), use %d --> %dK",
 				"ext temperature is too high!", etemp_corr,
 				optic_shift_temp_back ( etemp_corr ), etemp_corr_max,
@@ -849,7 +849,7 @@ enum optic_errorcode optic_calc_pn_gain_sel ( struct optic_control *p_ctrl )
 	shift = OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE -
 	        OPTIC_FLOAT2INTSHIFT_RESISTOR_FINE;
 
-	/* #FAITHFUL (W52 PART 2, oracle optic_calc_pn_gain_sel @0x4a04): SEVEN checked calls,
+	/*@ #FAITHFUL (W52 PART 2, oracle optic_calc_pn_gain_sel @0x4a04): SEVEN checked calls,
 	   alternating div_round_i32 / shift_u32, with TWO 16-BIT TRUNCATIONS between them. Ours
 	   made four UNSIGNED wrapper divides, wrote every shift as `* (1 << k)`, and dropped both
 	   truncations. All four shift amounts were confirmed against our own constants before
@@ -869,7 +869,7 @@ enum optic_errorcode optic_calc_pn_gain_sel ( struct optic_control *p_ctrl )
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* 🔴 TRUNCATION 1 of 2 -- oracle 4a90 `andi $4,$4,0xffff`, in the DELAY SLOT of the
+	/*@ 🔴 TRUNCATION 1 of 2 -- oracle 4a90 `andi $4,$4,0xffff`, in the DELAY SLOT of the
 	   4a8c `bnez`, so it executes on the way to the shift regardless. Without it the <<3
 	   operand is the full 32-bit A. */
 	temp = temp & 0xffff;
@@ -899,7 +899,7 @@ enum optic_errorcode optic_calc_pn_gain_sel ( struct optic_control *p_ctrl )
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* 🔴 TRUNCATION 2 of 2 -- oracle 4b1c `andi $4,$3,0xffff`, again in a `bnez` delay slot.
+	/*@ 🔴 TRUNCATION 2 of 2 -- oracle 4b1c `andi $4,$3,0xffff`, again in a `bnez` delay slot.
 	   W52 measured the consequence: E legitimately reaches 1,073,725 and 7.5.1 keeps 51,325.
 	   ⚠ For OUR realistic inputs it is benign -- tabletemp_extnom_max is a temperature in K
 	   (~350), so E is about 5,866 and no bits are lost -- but the truncation is what stock
@@ -910,7 +910,7 @@ enum optic_errorcode optic_calc_pn_gain_sel ( struct optic_control *p_ctrl )
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* Step 7: the divisor is a FIELD, not a literal (oracle 4b48 `lhu $5,0x658($16)`), so
+	/*@ Step 7: the divisor is a FIELD, not a literal (oracle 4b48 `lhu $5,0x658($16)`), so
 	   this is the one site in the chain where -4701 is genuinely reachable -- tscal_ref is
 	   config-supplied and an unprogrammed 0 lands here. */
 	temp = optic_div_round_i32 ( (int32_t) temp,
@@ -1070,7 +1070,7 @@ static bool optic_calc_fixsetting_need ( struct optic_control *p_ctrl,
 	struct optic_table_temperature_corr *table_corr = NULL;
 	struct optic_table_temperature_nom *table_nom = NULL;
 
-	/* #FAITHFUL-PORT(999zzzzzzzz1): THE ORACLE'S PREDICATE HAS **NO TYPE SWITCH**, and
+	/*@ #FAITHFUL-PORT(999zzzzzzzz1): THE ORACLE'S PREDICATE HAS **NO TYPE SWITCH**, and
 	   ours had one whose single arm is unreachable — so this returned false for every
 	   caller and GCC deleted the whole body of optic_fill_table_const (ours 208 B vs
 	   the oracle's 456).
@@ -1152,7 +1152,7 @@ static enum optic_errorcode optic_calc_write ( uint8_t size,
 		}
 	}
 
-	/* #FAITHFUL-PORT(999zzzzzzzzzzj6), W404 CAL-12: every width writes, with or without a source — the
+	/*@ #FAITHFUL-PORT(999zzzzzzzzzzj6), W404 CAL-12: every width writes, with or without a source — the
 	   oracle's 1-byte arm with a source is `lbu $2,0x0($6)` @0x3b8c then `addu`/`sb $7,0x0($5)`
 	   @0x3bbc-0x3bc0. Until r551 the 1-byte case stored only when addr_src == 0, so table completion
 	   never border-filled or interpolated vapd.sat. */
@@ -1221,7 +1221,7 @@ static enum optic_errorcode optic_calc_ipol ( uint8_t size,
 		return OPTIC_STATUS_POOR;
 	}
 
-	/* #FAITHFUL-FIX(ipol remainder) — W404 CAL-13, user D9 2026-09-24.  Oracle anon@0x37c0,
+	/*@ #FAITHFUL-FIX(ipol remainder) — W404 CAL-13, user D9 2026-09-24.  Oracle anon@0x37c0,
 	   0x38c4-0x38f4 / 0x3900-0x3918: falling arm k*d - (r*k)/n, then -1 when 2|r| >= n; rising arm
 	   k*d + (r*k)/n, then +1 when 2r >= n (d, r = (next-last) / % n, k = index - index_last).  With C's
 	   truncating divide r carries the dividend's sign, so on a FALLING segment the remainder term was
@@ -1492,7 +1492,7 @@ enum optic_errorcode optic_calc_ibiasimod ( struct optic_control *p_ctrl )
 	tabletemp_min = range->tabletemp_extcorr_min;
 	tabletemp_max = range->tabletemp_extcorr_max;
 
-	/* ⭐⭐ 999zzzzzzz1 (W99 re-derived from the binary) — THIS FUNCTION HAS NO `pth' TERM.
+	/*@ ⭐⭐ 999zzzzzzz1 (W99 re-derived from the binary) — THIS FUNCTION HAS NO `pth' TERM.
 	   The formulas are, verbatim from the oracle `optic_calc_ibiasimod' @0x5060 (612 B):
 
 	       ibias[pl] = optic_div_round_u32 ( p0[pl], se ) + ith
@@ -1576,12 +1576,12 @@ enum optic_errorcode optic_calc_ibiasimod ( struct optic_control *p_ctrl )
 		int16_t raw_p0 = p_ctrl->config.bosa.p0[pl];
 		int16_t raw_p1 = p_ctrl->config.bosa.p1[pl];
 
-		/* @0x50c8 bgez -- RAW, sign-extended, UNMASKED */
+		/*@ @0x50c8 bgez -- RAW, sign-extended, UNMASKED */
 		if (raw_p0 < 0) {
 			OPTIC_DEBUG_ERR("optic_calc_ibiasimod(): p0 < 0");
 			valid = false;
 		} else if (raw_p0 == 0) {
-			/* @0x50e8 bnez / @0x50f8 sw $zero: no shift call */
+			/*@ @0x50e8 bnez / @0x50f8 sw $zero: no shift call */
 			p0[pl] = 0;
 		} else {
 			p0[pl] = optic_shift_u32 ( (uint32_t) (int32_t) raw_p0,
@@ -1590,12 +1590,12 @@ enum optic_errorcode optic_calc_ibiasimod ( struct optic_control *p_ctrl )
 				return ret;
 		}
 
-		/* @0x5120 slt on the RAW values -- BEFORE the p1 mask */
+		/*@ @0x5120 slt on the RAW values -- BEFORE the p1 mask */
 		if (raw_p0 >= raw_p1) {
 			OPTIC_DEBUG_ERR("optic_calc_ith_se: p1 <= p0");
 			valid = false;
 		} else if ((uint16_t) raw_p1 == 0) {
-			/* @0x5140 bnez / @0x5150 sw $zero */
+			/*@ @0x5140 bnez / @0x5150 sw $zero */
 			p1[pl] = 0;
 		} else {
 			p1[pl] = optic_shift_u32 ( (uint32_t) (uint16_t) raw_p1,
@@ -1608,7 +1608,7 @@ enum optic_errorcode optic_calc_ibiasimod ( struct optic_control *p_ctrl )
 	for (i=tabletemp_min; i<=tabletemp_max; i++) {
 		temp_index = i - tabletemp_min;
 
-		/* @0x518c bnez $23 -- one test, whole-table invalidation */
+		/*@ @0x518c bnez $23 -- one test, whole-table invalidation */
 		if (!valid) {
 			table[temp_index].quality[t] = OPTIC_TABLEQUAL_UNKNOWN;
 			continue;
@@ -1624,19 +1624,19 @@ enum optic_errorcode optic_calc_ibiasimod ( struct optic_control *p_ctrl )
 			table[temp_index].quality[t] = OPTIC_TABLEQUAL_CALC;
 
 		for (pl=OPTIC_POWERLEVEL_0; pl<OPTIC_POWERLEVEL_MAX; pl++) {
-			/* ibias = p0/SE + ith   (@0x51ec div, @0x5218 addu ith) */
+			/*@ ibias = p0/SE + ith   (@0x51ec div, @0x5218 addu ith) */
 			temp = optic_div_round_u32 ( p0[pl], p_laserref->se,
 						     &ret );
 			if (ret != OPTIC_STATUS_OK)
 				return ret;
 			temp += p_laserref->ith;
 
-			/* @0x521c sltu / @0x5220 movz = min(ibias, ibias_max) */
+			/*@ @0x521c sltu / @0x5220 movz = min(ibias, ibias_max) */
 			if (temp > range->ibias_max)
 				temp = range->ibias_max;
 			p_ibiasimod->ibias[pl] = (uint16_t) temp;
 
-			/* imod = (p1-p0)/SE  (@0x5230 subu in the delay slot).
+			/*@ imod = (p1-p0)/SE  (@0x5230 subu in the delay slot).
 			   The flag proves p1[pl] > p0[pl] here, so the unsigned
 			   subtraction cannot wrap. */
 			temp = optic_div_round_u32 ( p1[pl] - p0[pl],
@@ -1644,16 +1644,16 @@ enum optic_errorcode optic_calc_ibiasimod ( struct optic_control *p_ctrl )
 			if (ret != OPTIC_STATUS_OK)
 				return ret;
 
-			/* @0x5248 sltu / @0x524c movn = min(imod, imod_max) */
+			/*@ @0x5248 sltu / @0x524c movn = min(imod, imod_max) */
 			if (temp > range->imod_max)
 				temp = range->imod_max;
 			p_ibiasimod->imod[pl] = (uint16_t) temp;
 
-			/* @0x525c slt (SIGNED) against the STORED, clamped ibias
+			/*@ @0x525c slt (SIGNED) against the STORED, clamped ibias
 			   reloaded @0x5244 -- ours reads the same member. */
 			if ((p_ibiasimod->ibias[pl] + p_ibiasimod->imod[pl]) >
 			     range->ibiasimod_max) {
-				/* #FAITHFUL-FIX(ibiasimod limit floor) — W404 CAL-02 (b), user D9 2026-09-24.
+				/*@ #FAITHFUL-FIX(ibiasimod limit floor) — W404 CAL-02 (b), user D9 2026-09-24.
 				   Oracle @0x5254-0x5268: `slt` then `subu $3,$4,$3` (delay slot) and `sh` — imod =
 				   ibiasimod_max - ibias stored as u16, so a clamped bias above ibiasimod_max (possible
 				   when ibias_max > ibiasimod_max: goi_range_cfg_set cross-checks neither) wrapped the row's
@@ -2064,7 +2064,7 @@ enum optic_errorcode optic_check_predriver ( uint8_t dd_loadn,
 }
 #endif
 
-/* #FAITHFUL-PORT 7.5.1 optic_check_rx_alarm @0x13650 (492 B). Callees: optic_alarm x6,
+/*@ #FAITHFUL-PORT 7.5.1 optic_check_rx_alarm @0x13650 (492 B). Callees: optic_alarm x6,
    optic_gpio_set x2, one jalr (the registered LOS-pin callback).
 
    REPLACES the 4.5.0 "GPONSW-588" codeword block that used to live in optic_thread_measure.
@@ -2083,9 +2083,11 @@ enum optic_errorcode optic_check_predriver ( uint8_t dd_loadn,
    ⚠ The oracle RE-READS meas_power and the state word after each call; nothing in this
    function writes meas_power, but the callback in [4] is external, so the reads after it
    are kept fresh deliberately. */
+bool optic_rx_power_measured;	/*@ #FAITHFUL-FIX(rx alarm on a measured power): see drv_optic_calc.h */
+
 void optic_check_rx_alarm ( struct optic_control *p_ctrl )
 {
-	/* oracle .bss+0x980 — an unnamed 4-byte module static, NOT part of optic_control.
+	/*@ oracle .bss+0x980 — an unnamed 4-byte module static, NOT part of optic_control.
 	   Latches "is RX_LOS currently floated", so the pin is only driven on a CHANGE.
 	   ⚠ Separate from the bit29 alarm latch and they can legitimately disagree (a state
 	   reset clears bit29 without touching this). Do not merge them. */
@@ -2094,14 +2096,14 @@ void optic_check_rx_alarm ( struct optic_control *p_ctrl )
 	struct optic_config_bosa *bosa = &(p_ctrl->config.bosa);
 	uint32_t power = p_ctrl->calibrate.meas_power_1490_rssi;
 
-	/* [1] LEVEL flag, announces NOTHING (oracle 0x1365c-0x1368c). */
+	/*@ [1] LEVEL flag, announces NOTHING (oracle 0x1365c-0x1368c). */
 	irq->signal_overload = (bosa->rx_overload_threshold < power) ? true : false;
 
 	/* [2] LOS ASSERT — independent if. */
 	if (power < bosa->los_threshold_set) {
 		if (los_pin_floated == 0) {
 			los_pin_floated = 1;
-			/* #FAITHFUL-DEVIATION(user: lan-link-mode) #369 999zzzzzzzzzzf6 —
+			/*@ #FAITHFUL-DEVIATION(user: lan-link-mode) #369 999zzzzzzzzzzf6 —
 			   the oracle materialises 1 here (`addiu $5,$zero,0x1`
 			   @.text+0x136b4, feeding `jal optic_gpio_set` @.text+0x136b8),
 			   which RELEASES pin 3 and therefore ASSERTS LOS toward the SFP
@@ -2121,7 +2123,7 @@ void optic_check_rx_alarm ( struct optic_control *p_ctrl )
 	if (bosa->los_threshold_clear < power) {
 		if (los_pin_floated != 0) {
 			los_pin_floated = 0;
-			/* #FAITHFUL-DEVIATION(user: lan-link-mode) #369 999zzzzzzzzzzf6 —
+			/*@ #FAITHFUL-DEVIATION(user: lan-link-mode) #369 999zzzzzzzzzzf6 —
 			   the oracle's CLEAR arm, @.text+0x13708/0x1370c/0x13710
 			   (`addiu $4,$zero,0x3` / `move $5,$zero` / `jal optic_gpio_set`).
 			   It is routed through the same entry point ONLY so the policy layer
@@ -2134,7 +2136,7 @@ void optic_check_rx_alarm ( struct optic_control *p_ctrl )
 			optic_alarm ( p_ctrl, OPTIC_ALARM_LOS, 0 );
 		}
 
-		/* #FAITHFUL-FIX(lol live in bosa mode) — #599, W772 items 4+3, DEVIATIONS §C `lol live
+		/*@ #FAITHFUL-FIX(lol live in bosa mode) — #599, W772 items 4+3, DEVIATIONS §C `lol live
 		   in bosa mode`.  Signal is present (RSSI above the clear threshold), so the receiver
 		   can re-lock: re-check the INTRX LOL capture and self-clear rx_lock_lost (INTRX enable
 		   only, under irq_lock, no timer, no pma_inttx write).  7.5.1 does nothing here — its
@@ -2142,9 +2144,20 @@ void optic_check_rx_alarm ( struct optic_control *p_ctrl )
 		optic_ll_int_lol_recheck ( irq );
 	}
 
-	/* [4] registered callback, only when non-NULL (oracle lw 0x904 / beqz / jalr). */
+	/*@ [4] registered callback, only when non-NULL (oracle lw 0x904 / beqz / jalr). */
 	if (p_ctrl->los_pin_update != NULL)
 		p_ctrl->los_pin_update ( irq->signal_lost ? 1 : 0 );
+
+	/*@ #FAITHFUL-FIX(rx alarm on a measured power) — DEVIATIONS §C (TASKS #872). 7.5.1 runs the two threshold arms below on every
+	   pass (optic_mm_calculate @0xa460, whatever optic_mm_power_get returned: only a negative result is even printed, `bgez`
+	   @0xa3e8), and optic_mm_power_get stores the VOLTAGE on its first pass but returns 4012 BEFORE the power computation until
+	   the two 1550 channels hold 20 samples each (count bytes 0x4a9 / 0x4aa, `sltiu …,0x14` @0xa0ec) — so for the first seconds
+	   after a start the arms compare the thresholds with the zero optic_mm_init wrote (@0x9594), and "low received power" is
+	   announced on a reading that is not one (on a line: raised about 27 s after the start, cleared about 11 s later). Ours
+	   waits for the first COMPUTED power. In real darkness the alarm still rises, one computation later. Arms [1]-[4] — the
+	   overload level, LOS and the RX_LOS pin — are untouched: with no reading yet the pin says "no signal", as in stock. */
+	if (!optic_rx_power_measured)
+		return;
 
 	/* [5] rx power HIGH — if/else, both edges announced. */
 	power = p_ctrl->calibrate.meas_power_1490_rssi;
@@ -2174,7 +2187,7 @@ void optic_check_rx_alarm ( struct optic_control *p_ctrl )
 	}
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_check_tx_alarm @0x1383c (332 B). Callees: optic_alarm x4,
+/*@ #FAITHFUL-PORT 7.5.1 optic_check_tx_alarm @0x1383c (332 B). Callees: optic_alarm x4,
    optic_ll_fcsi_predriver_switch_get, optic_mpd_bias_get, optic_mpd_mod_get,
    optic_bosa_ith_se_get. Sole caller: optic_mm_calculate @0xa468, immediately after
    optic_check_rx_alarm @0xa460, return value DISCARDED (hence void, like its sibling).
@@ -2222,7 +2235,7 @@ void optic_check_tx_alarm ( struct optic_control *p_ctrl )
 	struct optic_interrupts *irq = &(p_ctrl->state.interrupts);
 	struct optic_config_bosa *bosa = &(p_ctrl->config.bosa);
 	enum optic_activation predriver;
-	/* #FAITHFUL-DEVIATION(tx alarm defined inputs) — DEVIATIONS A65 (999zzzzzzzzzzl991, W608
+	/*@ #FAITHFUL-DEVIATION(tx alarm defined inputs) — DEVIATIONS A65 (999zzzzzzzzzzl991, W608
 	   §0x1383c): 7.5.1 hands the getters uninitialised stack slots (@0x13870/0x1387c) and, when
 	   one fails without storing, compares the residue against the thresholds; ours compares 0. */
 	uint16_t bias = 0, mod = 0, ith = 0;
@@ -2270,7 +2283,7 @@ enum optic_errorcode optic_check_temperature_alarm ( struct optic_control
 						     *p_ctrl )
 {
 	struct optic_interrupts *irq = &(p_ctrl->state.interrupts);
-	/* 🔴🔴 996 — THIS COMPARED THE WRONG SENSOR. It read `temperature_int` (the DIE
+	/*@ 🔴🔴 996 — THIS COMPARED THE WRONG SENSOR. It read `temperature_int` (the DIE
 	   temperature) against thresholds that are the LASER's. The oracle's
 	   optic_temperature_alarm_check reads `optic_control+0x578` @0x134f8, and 0x578 is the
 	   EXTERNAL/LASER sensor — established from ABI VERB NAMES on the oracle side alone, with no
@@ -2287,7 +2300,7 @@ enum optic_errorcode optic_check_temperature_alarm ( struct optic_control
 	   exactly the case the alarm exists for, and it would not have fired. */
 	uint16_t temp_laser = optic_shift_temp_back (p_ctrl->calibrate.
 					             temperature_ext);
-	/* 7.5.1 alarm id + edge flag; see optic_alarm() and
+	/*@ 7.5.1 alarm id + edge flag; see optic_alarm() and
 	   port_scoping/OPTIC_ALARM_ABI_FINDING_2026-08-09.md.
 	   PROVEN from the oracle's optic_temperature_alarm_check @0x134c0:
 	     jal @0x13548 -> (5,1)   jal @0x13588 -> (5,0)
@@ -2296,7 +2309,7 @@ enum optic_errorcode optic_check_temperature_alarm ( struct optic_control
 	   argument -- not a following statement. */
 	enum optic_errorcode ret;
 
-	/* #FAITHFUL-PORT(999zzzzzzzzzzg4) task #379, W302 §1.1/§4 — FOUR INDEPENDENT ARMS, EACH ITS OWN
+	/*@ #FAITHFUL-PORT(999zzzzzzzzzzg4) task #379, W302 §1.1/§4 — FOUR INDEPENDENT ARMS, EACH ITS OWN
 	   EVENT, EACH RC CHECKED. The oracle @0x134e0 (368 B) is four sequential `if`s that each re-read
 	   the alarm shadow (lw 0x8f4 @0x13558/0x135fc) and each call optic_alarm on their own:
 	     arm 1  bit14 clear && temp >= yellow_set   -> set bit14,  optic_alarm(5,1) @0x13548, bnez rc -> return @0x13550
@@ -2355,7 +2368,7 @@ enum optic_errorcode optic_calc_gain_correct ( struct optic_control *p_ctrl,
 					       uint16_t *gain_correct )
 
 {
-	/* #FAITHFUL-999zzzzzzzzzzi0 (W377 item 6; W329 O1-§8) -- THE 7.5.1 BODY, oracle optic_calc_gain_correct @0x559c (316 B).
+	/*@ #FAITHFUL-999zzzzzzzzzzi0 (W377 item 6; W329 O1-§8) -- THE 7.5.1 BODY, oracle optic_calc_gain_correct @0x559c (316 B).
 	   ⚠ LATENT: no caller in EITHER module (0 relocations of any kind to 0x559c in the oracle, section-relative
 	     included; ours has only .debug_info, .debug_frame and .pdr metadata). Ported because it is in the driver.
 	   Oracle shape, all DATA:
@@ -2382,7 +2395,7 @@ enum optic_errorcode optic_calc_gain_correct ( struct optic_control *p_ctrl,
 	int32_t coarse_term = 0, fine_term = 0, shifted;
 
 	if (gain_correct == NULL)
-		return OPTIC_STATUS_ERR;			/* -1, oracle @0x56b8 */
+		return OPTIC_STATUS_ERR;			/*@ -1, oracle @0x56b8 */
 
 	if (p_ctrl->config.debug_mode == true) {
 		ratio = (p0 == true) ? p_ctrl->calibrate.dbg_ratio_p0 :
@@ -2396,24 +2409,24 @@ enum optic_errorcode optic_calc_gain_correct ( struct optic_control *p_ctrl,
 						    p_ctrl->config.monitor.dcal_ref_p1[pl]);
 	}
 
-	if (ratio != 0) {					/* oracle @0x5614 */
-		shifted = optic_shift_i32 ( (int32_t) ratio, 2, &ret );	/* @0x561c */
+	if (ratio != 0) {					/*@ oracle @0x5614 */
+		shifted = optic_shift_i32 ( (int32_t) ratio, 2, &ret );	/*@ @0x561c */
 		if (ret != OPTIC_STATUS_OK)
 			return ret;
-		if ((dac_coarse != 0) && (shifted != 0)) {	/* @0x5634 / @0x563c */
-			coarse_term = optic_mult_i32 ( dac_coarse, shifted, &ret );	/* @0x5650 */
+		if ((dac_coarse != 0) && (shifted != 0)) {	/*@ @0x5634 / @0x563c */
+			coarse_term = optic_mult_i32 ( dac_coarse, shifted, &ret );	/*@ @0x5650 */
 			if (ret != OPTIC_STATUS_OK)
 				return ret;
 		}
 	}
 
-	if (dac_fine != 0) {					/* oracle @0x5668 */
-		fine_term = (int16_t) optic_shift_i32 ( dac_fine, 11, &ret );	/* @0x5680, seh @0x5698 */
+	if (dac_fine != 0) {					/*@ oracle @0x5668 */
+		fine_term = (int16_t) optic_shift_i32 ( dac_fine, 11, &ret );	/*@ @0x5680, seh @0x5698 */
 		if (ret != OPTIC_STATUS_OK)
 			return ret;
 	}
 
-	/* @0x56a4: the checked divide; @0x56ac stores BEFORE the error is returned, as before this patch. */
+	/*@ @0x56a4: the checked divide; @0x56ac stores BEFORE the error is returned, as before this patch. */
 	*gain_correct = (uint16_t) optic_div_round_i32 ( fine_term + coarse_term, dcal_ref, &ret );
 
 	return ret;
@@ -2459,7 +2472,7 @@ enum optic_errorcode optic_calc_bias2reg ( const uint8_t gain_dac_bias,
 
 	*/
 
-	/* 991 (#193) — ORACLE_FAITHFUL, oracle optic_calc_bias2reg @0x5db8, 256 B:
+	/*@ 991 (#193) — ORACLE_FAITHFUL, oracle optic_calc_bias2reg @0x5db8, 256 B:
 	     reg = clamp( rnd( rnd((gain+64)*(ibias-653)/80) * 8 / 78 ), 1, 2047 )
 	   and every constant below already matched it before this patch — LD_BIAS_DAC_OFFSET is
 	   653, the divisor is 80, `shift` is 11 - OPTIC_FLOAT2INTSHIFT_CURRENT = 3 which IS the
@@ -2481,7 +2494,7 @@ enum optic_errorcode optic_calc_bias2reg ( const uint8_t gain_dac_bias,
 	else /* we can not produce currents below bias offset value */
 		ibias_without_offset = 0;
 
-	/* #FAITHFUL (oracle optic_calc_bias2reg @0x5db8, 4 checked calls). The constants were
+	/*@ #FAITHFUL (oracle optic_calc_bias2reg @0x5db8, 4 checked calls). The constants were
 	   already confirmed by the earlier analysis above; this converts the CALL SHAPES only:
 	     0x5e00 `addiu $4,$4,0x40`    -> (gain + 64) is the FIRST argument of the multiply
 	     0x5e04 `jal 0x3f94`          -> optic_mult_u32(gain + 64, ibias - 653)
@@ -2555,7 +2568,7 @@ enum optic_errorcode optic_calc_reg2bias ( const uint8_t gain_dac_bias,
 
 	*/
 
-	/* #FAITHFUL (oracle optic_calc_reg2bias @0x5eb8, 4 checked calls). Every constant on our
+	/*@ #FAITHFUL (oracle optic_calc_reg2bias @0x5eb8, 4 checked calls). Every constant on our
 	   side already matched the oracle, verified before converting:
 	     0x5eec `addiu $5,$zero,0x4e` = 78  == OPTIC_CALC_BIASMAX, which is what both callers
 	                                          pass as `bias_max` (drv_optic_goi.c:1058,
@@ -2644,7 +2657,7 @@ enum optic_errorcode optic_calc_mod2reg ( const uint8_t gain_dac_drive,
 
 	*/
 
-	/* 991 (#193) — ORACLE_FAITHFUL, oracle optic_calc_mod2reg @0x5f90, 304 B:
+	/*@ 991 (#193) — ORACLE_FAITHFUL, oracle optic_calc_mod2reg @0x5f90, 304 B:
 	     reg = clamp( rnd( rnd( rnd((gain+64)*(imod-727)/80) * sf / 256 ) / 95 ), 1, 2047 )
 	   LD_MOD_DAC_OFFSET is already 727 and the /80 already matches. The A12 arm is removed on
 	   the same evidence as bias2reg above (9 `R_MIPS_26` and nothing else in the oracle's
@@ -2665,7 +2678,7 @@ enum optic_errorcode optic_calc_mod2reg ( const uint8_t gain_dac_drive,
 	else
 		imod_without_offset = 0;
 
-	/* #FAITHFUL: call shapes only. The oracle's constants (gain+64, /80, *sf, /256, /95) were
+	/*@ #FAITHFUL: call shapes only. The oracle's constants (gain+64, /80, *sf, /256, /95) were
 	   already confirmed by the analysis above, and the COMBINED divide is kept deliberately --
 	   see the 586,000-sample equivalence note. So this function keeps FOUR checked calls where
 	   the oracle makes five, on purpose, and the missing one is a divide the sweep above proved
@@ -2742,7 +2755,7 @@ enum optic_errorcode optic_calc_reg2mod ( const uint8_t gain_dac_drive,
 
 	*/
 
-	/* #FAITHFUL (oracle optic_calc_reg2mod @0x60c0, 5 checked calls -- one MORE than reg2bias
+	/*@ #FAITHFUL (oracle optic_calc_reg2mod @0x60c0, 5 checked calls -- one MORE than reg2bias
 	   because the shift is checked too). Constants verified first, all already matching:
 	     0x6104 `addiu $5,$zero,0x5f` = 95 == OPTIC_CALC_MODMAX (what both callers pass)
 	     0x6120 `addiu $5,$zero,0x8`  = 8  == CORRFACTOR(11) + CURRENT(8) - 11
@@ -2813,7 +2826,7 @@ enum optic_errorcode optic_calc_voltage ( const enum optic_measure_type type,
 
 	/* automatic gain correction */
 	switch (type) {
-	/* 🔴 #FAITHFUL-999zzzzzzzzzzd7 (A) -- THE AUTORANGE SET IS ORACLE TYPES 16..19 AND OURS WAS
+	/*@ 🔴 #FAITHFUL-999zzzzzzzzzzd7 (A) -- THE AUTORANGE SET IS ORACLE TYPES 16..19 AND OURS WAS
 	   17..19, SO THE DDMI CHANNEL NEVER AUTORANGED. Two binaries, one instruction pair:
 	     ORACLE optic_calc_voltage @0x61cc          OURS (r484 mod_optic.ko @0x5c5c)
 	       6204 addiu $3,$4,-0x10                     5c84 addiu $2,$4,-0x11
@@ -2846,7 +2859,7 @@ enum optic_errorcode optic_calc_voltage ( const enum optic_measure_type type,
 	case OPTIC_MEASURE_POWER_RF_1550:
 	case OPTIC_MEASURE_POWER_RSSI_1550:
 		/** automatic gain correction */
-		/* #FAITHFUL-999zzzzzzzzzzd7 (B) -- the DECREMENT threshold is 90% of full scale, not
+		/*@ #FAITHFUL-999zzzzzzzzzzd7 (B) -- the DECREMENT threshold is 90% of full scale, not
 		   80%. ORACLE `slti $4,$3,0x7334' @0x622c = 29492 = (1<<15) - (1<<15)/10, taken with
 		   `bnez $4,0x6250' @0x6230 so the step-down fires on abs(raw) >= 29492. OURS emitted
 		   `sltiu $4,$2,0x6667' @0x5d34 = 26215, i.e. `> (4<<15)/5' = 26214. The INCREMENT half
@@ -2928,7 +2941,7 @@ enum optic_errorcode optic_calc_voltage ( const enum optic_measure_type type,
 			OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE;
 	}
 
-	/* 🔴 #FAITHFUL (W48 D8): THE SHIFT AND THE DIVIDE BOTH REPORT, AND BOTH ERRORS ARE
+	/*@ 🔴 #FAITHFUL (W48 D8): THE SHIFT AND THE DIVIDE BOTH REPORT, AND BOTH ERRORS ARE
 	   RETURNED. Same class as W40 D7 one function over, and found the same way -- by the
 	   return-set instrument rather than by reading the code.
 	     ORACLE optic_calc_voltage, the denominator chain @0x62c0-0x630c:
@@ -3038,7 +3051,7 @@ enum optic_errorcode optic_calc_temperature_int ( const uint16_t voltage_vdd,
 	    ( 4487 + ln ( -------------------------------------- ) )* 100 << shift
 					VDD-VBE1
 	*/
-	/* #FAITHFUL: THESE TWO GUARDS ARE IN THE ORACLE AND WE HAD THEM COMMENTED OUT.
+	/*@ #FAITHFUL: THESE TWO GUARDS ARE IN THE ORACLE AND WE HAD THEM COMMENTED OUT.
 	   oracle 0x6f9c-0x6fa8, and the code is -4001 = OPTIC_STATUS_POOR, not ERR:
 	     6f9c  sltu $2, $18, $16     ; $2 = (vbe1 < vbe2)
 	     6fa0  beqz $2, 0x707c       ; NOT(vbe1 < vbe2)  -> 0x707c
@@ -3064,7 +3077,7 @@ enum optic_errorcode optic_calc_temperature_int ( const uint16_t voltage_vdd,
 	if (voltage_vdd < voltage_vbe2)
 		return OPTIC_STATUS_POOR;
 
-	/* #FAITHFUL: the <<10 is optic_shift_u32(x, OPTIC_FLOAT2INTSHIFT_LOG) -- oracle
+	/*@ #FAITHFUL: the <<10 is optic_shift_u32(x, OPTIC_FLOAT2INTSHIFT_LOG) -- oracle
 	   0x6fbc `jal 0x3e14` (the shift_u32 body) with $5 = 0xa = 10 set at 0x6fb8, then the
 	   `lw`/`bnez` error test at 0x6fc8/0x6fcc. ⚠ Do NOT hand-write a zero-operand test to
 	   match the oracle's `beqz $4, 0x6fdc` at 0x6fb0: that IS shift_u32's own early-out,
@@ -3094,7 +3107,7 @@ enum optic_errorcode optic_calc_temperature_int ( const uint16_t voltage_vdd,
 	if (ln < 0)
 		ln = -ln;
 
-	/* #FAITHFUL: the *100 is INLINE (oracle 0x7014-0x7024: sll 2 / sll 4 / addu = x20, then
+	/*@ #FAITHFUL: the *100 is INLINE (oracle 0x7014-0x7024: sll 2 / sll 4 / addu = x20, then
 	   sll 2 / addu = x100 -- shifts, no helper), and only the << shift is checked (0x7038
 	   `jal 0x3e14` with $5 = 0 from 0x702c). shift == VOLTAGE_FINE(14) - LOG(10) -
 	   TEMPERATURE(4) == 0, so this call is a no-op TODAY; it is written as the helper call
@@ -3104,13 +3117,13 @@ enum optic_errorcode optic_calc_temperature_int ( const uint16_t voltage_vdd,
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* #FAITHFUL: the x1147819 is a RAW `mul` in the oracle too (0x705c, constant built by
+	/*@ #FAITHFUL: the x1147819 is a RAW `mul` in the oracle too (0x705c, constant built by
 	   `lui 0x11` + `ori 0x83ab` at 0x7050/0x7054 = 0x1183ab = 1147819), so it wraps
 	   identically on both sides for a large vbe2-vbe1. */
 	diff = voltage_vbe2 - voltage_vbe1;
 	z = diff * 1147819;
 
-	/* #FAITHFUL: NO abs() on the quotient -- the oracle stores it straight (0x7068
+	/*@ #FAITHFUL: NO abs() on the quotient -- the oracle stores it straight (0x7068
 	   `sh $2,0x0($19)`), and the arithmetic err is the return value, loaded at 0x7070 in
 	   the delay slot of `j 0x7080`. Ours wrapped this in abs() and returned OK regardless. */
 	*t_nom = (uint16_t) optic_div_round_u32 ( z, n, &ret );
@@ -3142,7 +3155,7 @@ enum optic_errorcode optic_calc_temperature_ext ( const uint16_t
 	shift = (OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE + OPTIC_FLOAT2INTSHIFT_TSCALREF) - OPTIC_FLOAT2INTSHIFT_TEMPERATURE
 	temperature(nominal) = V * tscal_ref [K/mV] * 1000 >> shift */
 
-	/* 🔴🔴 THE OFFSET IS SUBTRACTED, NOT ADDED. #200, patch 999b.
+	/*@ 🔴🔴 THE OFFSET IS SUBTRACTED, NOT ADDED. #200, patch 999b.
 	   This read `u_corr = voltage - voltage_offset_pn;` and then `(temp - u_corr)`, which
 	   expands to `temp - voltage + voltage_offset_pn` — the offset ADDED BACK. The oracle
 	   subtracts BOTH terms:
@@ -3229,7 +3242,7 @@ enum optic_errorcode optic_calc_temperature_ext ( const uint16_t
 	     bracket, which at this unit's tscal_ref == 1004 is +901 * 0.478745 = +431 in K x 16,
 	     i.e. +27 K. That is the OPPOSITE direction from W40 D4's -245 K, which is why neither
 	     defect could be diagnosed from the reported value alone while the other stood. */
-	/* 🔴 #FAITHFUL (W40 D7): ALL THREE DIVISIONS GO THROUGH THE CHECKED LAYER, and each
+	/*@ 🔴 #FAITHFUL (W40 D7): ALL THREE DIVISIONS GO THROUGH THE CHECKED LAYER, and each
 	   one's error is TESTED IMMEDIATELY and RETURNED. We were using the 4.5.0 two-argument
 	   `optic_int_div_rounded', which cannot report anything, so three failure modes the oracle
 	   propagates to userland were silently swallowed here and the function returned
@@ -3309,7 +3322,7 @@ enum optic_errorcode optic_search_apd_saturation ( struct optic_control *p_ctrl,
 	                             OPTIC_TABLETYPE_INTERN_MIN] == false)
 		return OPTIC_STATUS_APD_TBL;
 #endif
-	/* 999g / #192 — 7.5.1 PARITY FOR THE APD RANGE FAILURE, both halves observable.
+	/*@ 999g / #192 — 7.5.1 PARITY FOR THE APD RANGE FAILURE, both halves observable.
 	   The oracle FACTORS this check into optic_rangecheck_apd_dcdc @0x12b64 (76 B, a
 	   2-arg APD-only checker) and has NO generalised optic_rangecheck_dcdc at all; its
 	   rangecheck family is {itemp_nom, itemp_corr, etemp_nom, etemp_corr, apd_dcdc}.
@@ -3449,7 +3462,7 @@ enum optic_errorcode optic_calc_current_offset ( const uint16_t
 		  (R_diff_low + R_diff_high + rssi_1490_shunt_res) << shift
 	*/
 
-	/* #FAITHFUL (W51 SEQ-DIFFERS, oracle @0x6634 size 0xe8, 3 jal / 0 jalr):
+	/*@ #FAITHFUL (W51 SEQ-DIFFERS, oracle @0x6634 size 0xe8, 3 jal / 0 jalr):
 	   the oracle's chain is mult_u32 -> div_round_u32 -> div_round_u32 and ours was
 	   raw-mult -> wrapper -> wrapper, so this is the one row in the cluster where a
 	   CALL IS ADDED rather than a report re-wired. Ordered sequence now matches 3/3.
@@ -3496,7 +3509,7 @@ enum optic_errorcode optic_calc_current_1490 ( const enum optic_rssi_1490_mode
 					       const uint16_t current_offset,
 					       struct optic_fuses *fuses,
 					       uint16_t *current_1490 )
-{	/* #FAITHFUL-PORT(446) W455: the ours-only `bool *is_positive` 8th parameter is gone -- the oracle's
+{	/*@ #FAITHFUL-PORT(446) W455: the ours-only `bool *is_positive` 8th parameter is gone -- the oracle's
 	   optic_calc_current_1490 @0x671c takes 7 (stack args at sp+0x38 current_offset / 0x3c fuses / 0x40
 	   current_1490, frame 0x28). */
 	enum optic_errorcode ret = OPTIC_STATUS_OK;
@@ -3528,7 +3541,7 @@ enum optic_errorcode optic_calc_current_1490 ( const enum optic_rssi_1490_mode
 		        OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE;
 		temp = (voltage_1490 << shift) * ext_att;
 
-		/* #FAITHFUL (W51 CONVERT-SAFE): the oracle calls optic_div_round_u32 directly here
+		/*@ #FAITHFUL (W51 CONVERT-SAFE): the oracle calls optic_div_round_u32 directly here
 		   and propagates. Verdict CONVERT-SAFE = our EFFECTIVE sequence already matches the
 		   oracle's (div_round_u32 x2), so only the report was missing -- no reordering.
 		   ⚠ THE SHIFTS IN THIS FUNCTION STAY RAW. W51 measured every shift here as an inline
@@ -3551,7 +3564,7 @@ enum optic_errorcode optic_calc_current_1490 ( const enum optic_rssi_1490_mode
 		if (temp > current_offset) {
 			*current_1490 = (uint16_t) (temp - current_offset);
 		} else {
-			/* #FAITHFUL-999zzzzzzzzzzh8 (W350 §G; W51 §2, W19 §4.4): 7.5.1 SATURATES a below-offset current at 0
+			/*@ #FAITHFUL-999zzzzzzzzzzh8 (W350 §G; W51 §2, W19 §4.4): 7.5.1 SATURATES a below-offset current at 0
 			   (`sltu` @0x6794 / `sh $zero` @0x67ac) -- no magnitude, no sign. Ours returned |v - D| with
 			   an ours-only sign flag, so the OCAL average and meas_current_1490_rssi were non-zero where
 			   stock's are 0. (The ours-only sign flag this arm also set is deleted -- #FAITHFUL-PORT(446).) */
@@ -3580,7 +3593,7 @@ enum optic_errorcode optic_calc_current_1490 ( const enum optic_rssi_1490_mode
 	                    OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE;
 		temp = (voltage_1490 << shift) * 1000;
 
-		/* #FAITHFUL (W51 CONVERT-SAFE), mode 1. ⚠ W51 records that this arm's
+		/*@ #FAITHFUL (W51 CONVERT-SAFE), mode 1. ⚠ W51 records that this arm's
 		   `sll $4,$4,0x3` WRAPS for A >= 33,555 (A*128000 vs 2^32/128000 = 33,554.4), i.e.
 		   silently, across the top ~49%% of the declared u16 domain -- and the oracle does NOT
 		   check it (raw `sll`, not optic_shift_u32). That is an ORACLE property to reproduce,
@@ -3606,7 +3619,7 @@ enum optic_errorcode optic_calc_current_1490 ( const enum optic_rssi_1490_mode
 	/note: meas_value is current for RSSI_1490
 		and voltage for RF_1550 and RSSI 1550
 */
-/* #FAITHFUL-PORT 7.5.1 optic_mult_i32 @0x4068 (36 B stub) + its body @0x3ec8.
+/*@ #FAITHFUL-PORT 7.5.1 optic_mult_i32 @0x4068 (36 B stub) + its body @0x3ec8.
    ⭐⭐ A STUB/BODY SPLIT, and the stub half is load-bearing. @0x4068:
        4068  beqz $4, 0x4080          a == 0 ?
        406c  move $2, $6              (DELAY SLOT) $2 = the err out-ptr
@@ -3638,7 +3651,7 @@ int32_t optic_mult_i32 ( const int32_t a, const int32_t b,
 {
 	uint32_t ua, ub, p;
 
-	/* stub half @0x4068: either operand zero -> (0, no error), no overflow checks. */
+	/*@ stub half @0x4068: either operand zero -> (0, no error), no overflow checks. */
 	if ((a == 0) || (b == 0)) {
 		*err = OPTIC_STATUS_OK;
 		return 0;
@@ -3648,20 +3661,20 @@ int32_t optic_mult_i32 ( const int32_t a, const int32_t b,
 	ub = (b < 0) ? (uint32_t)(-b) : (uint32_t) b;
 	p  = ua * ub;
 
-	/* body @0x3efc: the divu magnitude check. */
+	/*@ body @0x3efc: the divu magnitude check. */
 	if ((p / ua) != ub) {
 		*err = OPTIC_STATUS_MULT_OVERFLOW;
-		OPTIC_DEBUG_ERR("multiplication overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 137);	/* 7.5.1 @0x3f1c/@0x3f74 */
+		OPTIC_DEBUG_ERR("multiplication overflow in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 137);	/*@ 7.5.1 @0x3f1c/@0x3f74 */
 		return 0;
 	}
 
-	/* body @0x3f34-0x3f48: sign restore, and catch a negation that overflowed. */
+	/*@ body @0x3f34-0x3f48: sign restore, and catch a negation that overflowed. */
 	if ((a > 0) != (b > 0)) {
 		int32_t n = -(int32_t) p;
 
 		if (n > 0) {
 			*err = OPTIC_STATUS_MULT_SIGN_LOSS;
-			OPTIC_DEBUG_ERR("mult sign loss in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 137);	/* 7.5.1 @0x3f4c/@0x3f74 */
+			OPTIC_DEBUG_ERR("mult sign loss in %s/%s #%d", OPTIC_CALC_SRC_751, __func__, 137);	/*@ 7.5.1 @0x3f4c/@0x3f74 */
 			return 0;
 		}
 		*err = OPTIC_STATUS_OK;
@@ -3672,7 +3685,7 @@ int32_t optic_mult_i32 ( const int32_t a, const int32_t b,
 	return (int32_t) p;
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_calc_power @0x6824 (80 B). THREE arguments and no table access.
+/*@ #FAITHFUL-PORT 7.5.1 optic_calc_power @0x6824 (80 B). THREE arguments and no table access.
    Oracle body, complete:
        683c  beqz  $6, ...            out-ptr NULL -> -1  (OPTIC_STATUS_ERR)
        6844  mul   $4, $5, $4         a * b
@@ -3695,7 +3708,7 @@ enum optic_errorcode optic_calc_power ( const uint16_t a,
 	if (power == NULL)
 		return OPTIC_STATUS_ERR;
 
-	/* #FAITHFUL (oracle optic_calc_power @0x6824, 1 jal): the multiply STAYS RAW --
+	/*@ #FAITHFUL (oracle optic_calc_power @0x6824, 1 jal): the multiply STAYS RAW --
 	   0x6844 `mul $4,$5,$4` with no helper -- and the single divide is checked.
 	   ⭐ THE RETURN SHAPE IS THE POINT AND IT IS EASY TO GET WRONG. The oracle does NOT
 	   branch on the error: it stores the quotient first (0x6854 `sw $2,0x0($16)`) and only
@@ -3709,7 +3722,7 @@ enum optic_errorcode optic_calc_power ( const uint16_t a,
 	return ret;
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_calc_power_rssi1490 @0x6874 (476 B). ABSENT from our tree before
+/*@ #FAITHFUL-PORT 7.5.1 optic_calc_power_rssi1490 @0x6874 (476 B). ABSENT from our tree before
    this patch; the 4.5.0 generic optic_calc_power was doing this job with the wrong arithmetic.
    Oracle argument map ($4,$5,$6,$7 then the stack at +0x48..+0x54 of a -0x38 frame):
        $4          range              68b8 jal optic_rangecheck_etemp_corr($4,$5,&idx)
@@ -3802,7 +3815,7 @@ enum optic_errorcode optic_calc_power_rssi1490 (
 				     &mret );
 		if (mret != OPTIC_STATUS_OK)
 			return mret;
-		/* #FAITHFUL C2 @0x6920: /16384 is a POWER OF TWO AND IS NOT A SHIFT. The helper
+		/*@ #FAITHFUL C2 @0x6920: /16384 is a POWER OF TWO AND IS NOT A SHIFT. The helper
 		   rounds half AWAY FROM ZERO on the magnitude, so `>> 14` is a different function
 		   for every operand whose remainder reaches half the divisor, and systematically
 		   different for negatives -- and it would delete the -4701/-4702/-4703 report.
@@ -3829,14 +3842,14 @@ enum optic_errorcode optic_calc_power_rssi1490 (
 			return mret;
 		p += lin;
 	}
-	/* #FAITHFUL C5 @0x69ac: same power-of-two-is-not-a-shift argument as C2. Note the
+	/*@ #FAITHFUL C5 @0x69ac: same power-of-two-is-not-a-shift argument as C2. Note the
 	   additive term: the linear term is added UNDIVIDED and this single /256 follows it, so
 	   the `+` lands after both multiplies and before the divide (oracle 0x69a0 `addu`). */
 	p = optic_div_round_i32 ( p, 0x100, &mret );
 	if (mret != OPTIC_STATUS_OK)
 		return mret;
 
-	/* the temperature-correction factor is factor[0] — the row's FIRST slot, read at a FIXED
+	/*@ the temperature-correction factor is factor[0] — the row's FIRST slot, read at a FIXED
 	   offset with no index arithmetic (oracle @69d4 `lhu $5,0x0($20)` where $20 = base+idx*32).
 	   ⚠ 7.5.1 has only TWO factor slots and index 0 is the one this path consumes; there is no
 	   RSSI1550/RF1550 factor at all. See the spec's D2 section. */
@@ -3852,12 +3865,12 @@ enum optic_errorcode optic_calc_power_rssi1490 (
 	/* explicit absolute value, THEN an unsigned divide by 1<<CORRFACTOR. Oracle @6a04-6a1c. */
 	if (p < 0)
 		p = -p;
-	/* #FAITHFUL C7 @0x6a14: the abs() is what makes the UNSIGNED helper legal here -- the
+	/*@ #FAITHFUL C7 @0x6a14: the abs() is what makes the UNSIGNED helper legal here -- the
 	   sign of the whole chain is discarded before this divide, and the oracle switches from
 	   _i32 to _u32 at exactly this point. */
 	*power = optic_div_round_u32 ( (uint32_t) p, 0x800, &mret );
 
-	/* ⭐ THE ARITHMETIC err IS THE RETURN VALUE, NOT the rangecheck rc: oracle 0x6a24
+	/*@ ⭐ THE ARITHMETIC err IS THE RETURN VALUE, NOT the rangecheck rc: oracle 0x6a24
 	   `lw $2,0x10($sp)` sits in the DELAY SLOT of `j 0x6a2c` and is taken on EVERY success
 	   path, so this exit is simultaneously C7's error path and the `return 0`. Returning
 	   `ret` here would re-introduce the -4008/-4009 leak that deleting the abort above
@@ -3883,7 +3896,7 @@ enum optic_errorcode optic_calc_thresh_current ( const uint16_t
 	I: [mA] << OPTIC_FLOAT2INTSHIFT_CURRENT_FINE
 	*/
 
-	/* 🔴 #FAITHFUL-PORT(999zzzzzzzz2): THE SHIFT IS 8, AND OURS WAS 11 — an 8x SCALE ERROR on
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzz2): THE SHIFT IS 8, AND OURS WAS 11 — an 8x SCALE ERROR on
 	   the received-power threshold current.
 	   ORACLE @0x6a50: `jal 0x3e14` @0x6a84 is `optic_shift_u32` (the shared body — a `jal` to
 	   the BODY under `R_MIPS_26 .text`, not to the named stub, which is why a name-keyed
@@ -3907,7 +3920,7 @@ enum optic_errorcode optic_calc_thresh_current ( const uint16_t
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* #FAITHFUL (checked-arith CONVERT-SAFE, checked_arith_sweep.py): the oracle calls
+	/*@ #FAITHFUL (checked-arith CONVERT-SAFE, checked_arith_sweep.py): the oracle calls
 	   optic_div_round_u32 DIRECTLY here and propagates its error; we reached it through the
 	   4.5.0 wrapper optic_uint_div_rounded, which discards the out-param. Verdict CONVERT-SAFE
 	   means our EFFECTIVE helper sequence already matches the oracle's, so only the report
@@ -4027,7 +4040,7 @@ enum optic_errorcode optic_calc_thresh_voltage_1490 ( const enum
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    #FAITHFUL-PORT(473 calc offset) — 999zzzzzzzzzzl7, W602 §0x6c88: 7.5.1 optic_calc_offset @0x6c88 (120 B).
      6c98  jal optic_dcdc_apd_get(ctrl, &rb)   rc != 0 -> return it (@0x6ca0), current_offset NOT updated
      6cac  rb != 0 -> v = vapd_target (lhu 0x5ac @0x6cd0)
@@ -4048,17 +4061,17 @@ enum optic_errorcode optic_calc_offset ( struct optic_control *p_ctrl )
 	uint16_t vapd;
 	int16_t regulation_error;
 
-	ret = optic_dcdc_apd_get ( p_ctrl, &mode );		/* oracle @0x6c98 */
+	ret = optic_dcdc_apd_get ( p_ctrl, &mode );		/*@ oracle @0x6c98 */
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	if (mode == OPTIC_DISABLE) {				/* oracle @0x6cac `bnez` on rb */
+	if (mode == OPTIC_DISABLE) {				/*@ oracle @0x6cac `bnez` on rb */
 		/* GPONSW-686: read back VAPD voltage before calculation */
 		ret = optic_dcdc_apd_voltage_get ( p_ctrl, &vapd, &regulation_error);
 		if (ret != OPTIC_STATUS_OK)
 			return ret;
 	} else {
-		vapd = p_ctrl->calibrate.vapd_target;		/* oracle @0x6cd0 */
+		vapd = p_ctrl->calibrate.vapd_target;		/*@ oracle @0x6cd0 */
 	}
 
 	return optic_calc_current_offset (
@@ -4092,7 +4105,7 @@ enum optic_errorcode optic_calc_lol_thresh ( const uint32_t base,
 	low  = abs(temp) * limit_low;
 	high = abs(temp) * limit_high;
 
-	/* #FAITHFUL: oracle optic_calc_lol_thresh @0x6d00 makes exactly TWO checked calls, both
+	/*@ #FAITHFUL: oracle optic_calc_lol_thresh @0x6d00 makes exactly TWO checked calls, both
 	   UNSIGNED (`jal optic_div_round_u32` at 0x6d38 and 0x6d60, each with
 	   `addiu $5,$zero,0x64` = 100), and leaves both MULTIPLIES RAW (`mul $4,$4,$16` at 0x6d14
 	   and `mul $4,$19,$16` at 0x6d58) -- so converting the multiplies would ADD calls 7.5.1
@@ -4203,7 +4216,7 @@ int32_t optic_ln_lookuptable ( uint32_t value )
 	if ((i) && (i < OPTIC_LN_LOOKUP_VALUES)) {
 		ret = (int32_t) LN[i-1];
 		split = value - (i<<OPTIC_LN_LOOKUP_SHIFT);
-		/* #FAITHFUL (W51/W52 CONVERT-SAFE): this function returns a VALUE, not an errorcode,
+		/*@ #FAITHFUL (W51/W52 CONVERT-SAFE): this function returns a VALUE, not an errorcode,
 		   so it cannot propagate -- and the oracle does not either. It SIGNALS with a
 		   SENTINEL: `optic_ln_lookuptable` @0x6f5c materialises `addiu $3,$zero,-0x1` and
 		   returns it (`move $2,$3` in the `jr`'s delay slot), and it DOES consume the error
@@ -4223,7 +4236,7 @@ int32_t optic_ln_lookuptable ( uint32_t value )
 
 
 
-/* #FAITHFUL-PORT 7.5.1 optic_float_init @0x424c (108 B) — #192, patch 950.
+/*@ #FAITHFUL-PORT 7.5.1 optic_float_init @0x424c (108 B) — #192, patch 950.
    `(a << s) / b`, both steps through the checked-arithmetic layer patch 910 added.
 
    Oracle control flow, and the two things that are easy to get wrong:
@@ -4263,7 +4276,7 @@ int32_t optic_float_init ( const int32_t a, const int32_t b, const int8_t s )
 	return v;
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_tiagain_to_cfratio @0x85d4 (204 B) -- #192, patch 997.
+/*@ #FAITHFUL-PORT 7.5.1 optic_tiagain_to_cfratio @0x85d4 (204 B) -- #192, patch 997.
    A pure function: TIA gain code (4 bits) -> coarse/fine ratio in Q11. Touches NO
    optic_control state at all -- a0 is a scalar and a1 is the out-pointer.
 
@@ -4329,10 +4342,10 @@ enum optic_errorcode optic_tiagain_to_cfratio ( const uint8_t gain,
 					     57, 140, 194, 290 };
 
 	if (cfratio == NULL)
-		return OPTIC_STATUS_INVAL;		/* -4014, @0x8688 */
+		return OPTIC_STATUS_INVAL;		/*@ -4014, @0x8688 */
 
 	if (gain >= 16)
-		return OPTIC_STATUS_POOR;		/* -4001, @0x868c */
+		return OPTIC_STATUS_POOR;		/*@ -4001, @0x868c */
 
 	*cfratio = (uint16_t) optic_float_init ( (int32_t) tia_cf[gain] << 2,
 						 10, 9 );
@@ -4340,7 +4353,7 @@ enum optic_errorcode optic_tiagain_to_cfratio ( const uint8_t gain,
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_init_mpdcf @0x2258 (272 B) -- #192, patch 997.
+/*@ #FAITHFUL-PORT 7.5.1 optic_init_mpdcf @0x2258 (272 B) -- #192, patch 997.
    Recomputes the MPD coarse/fine ratio(s) from the FCSI gain-value selector. Zero
    locks, zero anon callees, zero jalr, one bounded 3-iteration loop.
 
@@ -4390,12 +4403,12 @@ enum optic_errorcode optic_init_mpdcf ( struct optic_control *p_ctrl,
 	uint8_t sel;
 
 	if (p_ctrl->state.config_read[OPTIC_CONFIGTYPE_FCSI] == false)
-		return OPTIC_STATUS_CAL_CONFIG_INCOMPLETE;	/* -4802, @0x2348 */
+		return OPTIC_STATUS_CAL_CONFIG_INCOMPLETE;	/*@ -4802, @0x2348 */
 	if (p_ctrl->state.config_read[OPTIC_CONFIGTYPE_MPD] == false)
-		return OPTIC_STATUS_CAL_CONFIG_INCOMPLETE;	/* -4802, @0x2348 */
+		return OPTIC_STATUS_CAL_CONFIG_INCOMPLETE;	/*@ -4802, @0x2348 */
 
 	if (mode == (uint8_t) OPTIC_POWERLEVEL_MAX) {
-		/* @0x2294-0x22c4: refresh ALL power levels, then fall into the
+		/*@ @0x2294-0x22c4: refresh ALL power levels, then fall into the
 		   debug-shadow test below (trap 1). */
 		for (pl = OPTIC_POWERLEVEL_0; pl < OPTIC_POWERLEVEL_MAX; pl++) {
 			sel = p_ctrl->config.monitor.tia_gain_selector[pl];
@@ -4406,7 +4419,7 @@ enum optic_errorcode optic_init_mpdcf ( struct optic_control *p_ctrl,
 		}
 	} else if (mode < (uint8_t) OPTIC_POWERLEVEL_MAX) {
 		if (p_ctrl->config.debug_mode == false) {
-			/* @0x2308-0x2330: the single indexed write. Reached ONLY
+			/*@ @0x2308-0x2330: the single indexed write. Reached ONLY
 			   with debug OFF, so the test below cannot fire (trap 2). */
 			sel = p_ctrl->config.monitor.tia_gain_selector[mode];
 			(void) optic_tiagain_to_cfratio (
@@ -4417,10 +4430,10 @@ enum optic_errorcode optic_init_mpdcf ( struct optic_control *p_ctrl,
 	}
 	/* mode > 3 arrives here directly, and that is not an error (trap 3). */
 
-	if (p_ctrl->config.debug_mode == false)			/* @0x2334/0x2338 */
+	if (p_ctrl->config.debug_mode == false)			/*@ @0x2334/0x2338 */
 		return OPTIC_STATUS_OK;
 
-	/* @0x22e4-0x22fc: the debug shadow. Indexed by config.debug's SCALAR
+	/*@ @0x22e4-0x22fc: the debug shadow. Indexed by config.debug's SCALAR
 	   selector, never by mode. */
 	sel = p_ctrl->config.debug.tia_gain_selector;
 	(void) optic_tiagain_to_cfratio (
@@ -4430,7 +4443,7 @@ enum optic_errorcode optic_init_mpdcf ( struct optic_control *p_ctrl,
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-FIX(tx status power model) 7.5.1 optic_calc_mpd_tx_power — #599 (W772 item 1,
+/*@ #FAITHFUL-FIX(tx status power model) 7.5.1 optic_calc_mpd_tx_power — #599 (W772 item 1,
    DEVIATIONS §C `tx status power model`). The oracle's 7.5.1 form (@0x5c70, 328 B) divides the
    two mpd_actual readings (ctrl+0x5b4/0x5b6) by the digit codewords (ctrl+0x5b0/0x5b2). But the
    ONLY writer of the actuals, optic_calc_mpd_current_variation, has ZERO relocations naming it
@@ -4474,13 +4487,13 @@ enum optic_errorcode optic_calc_mpd_tx_power ( struct optic_control *p_ctrl,
 	(void) optic_mpd_mod_get ( p_ctrl, false, &mod );
 	optic_bosa_ith_se_get ( p_ctrl, &ith, &se );
 
-	/* bracket -- Nokia's two arms (BGCB22 @0x5e70-0x5ec4) */
+	/*@ bracket -- Nokia's two arms (BGCB22 @0x5e70-0x5ec4) */
 	if (ith < bias) {
 		int32_t half = optic_div_round_i32 ( (int32_t) mod, 2, &ret );
 		if (ret != OPTIC_STATUS_OK)
 			return ret;
 		bracket = (int32_t) bias
-			+ (int32_t) (uint16_t) half		/* andi 0xffff @0x5ea4 */
+			+ (int32_t) (uint16_t) half		/*@ andi 0xffff @0x5ea4 */
 			- (int32_t) ith;
 	} else {
 		bracket = optic_div_round_i32 (
@@ -4489,7 +4502,7 @@ enum optic_errorcode optic_calc_mpd_tx_power ( struct optic_control *p_ctrl,
 			return ret;
 	}
 
-	/* raw = SE * bracket, 0 when either factor is 0 (BGCB22 @0x5ed4-0x5ef4) */
+	/*@ raw = SE * bracket, 0 when either factor is 0 (BGCB22 @0x5ed4-0x5ef4) */
 	if ((se != 0) && (bracket != 0)) {
 		raw = optic_mult_i32 ( (int32_t) se, bracket, &ret );
 		if (ret != OPTIC_STATUS_OK)
@@ -4498,7 +4511,7 @@ enum optic_errorcode optic_calc_mpd_tx_power ( struct optic_control *p_ctrl,
 		raw = 0;
 	}
 
-	/* scale: rnd(raw/1000) then << 3 (BGCB22 @0x5f0c divisor 0x3e8, @0x5f38 shift 3) */
+	/*@ scale: rnd(raw/1000) then << 3 (BGCB22 @0x5f0c divisor 0x3e8, @0x5f38 shift 3) */
 	scaled = optic_div_round_i32 ( raw, 1000, &ret );
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
@@ -4510,7 +4523,7 @@ enum optic_errorcode optic_calc_mpd_tx_power ( struct optic_control *p_ctrl,
 
 	return ret;
 }
-/**
+/*@*
 	Calculate a target level, applying the modulation-crosstalk correction and the gain scale.
 
 	#FAITHFUL-PORT 7.5.1 `optic_calc_target` @0x56d8 (396 B), decoded in
@@ -4581,7 +4594,7 @@ enum optic_errorcode optic_calc_target ( struct optic_control *p_ctrl,
 	int16_t coef;
 	int32_t v, p, r;
 
-	/* oracle 0x5710 (DELAY SLOT) vs 0x5720: the debug path takes the SCALAR, the
+	/*@ oracle 0x5710 (DELAY SLOT) vs 0x5720: the debug path takes the SCALAR, the
 	   normal path the powerlevel-indexed cell. */
 	if (cfg->debug_mode)
 		coef = cfg->debug.mpd_xt;
@@ -4590,9 +4603,9 @@ enum optic_errorcode optic_calc_target ( struct optic_control *p_ctrl,
 
 	v = base;
 
-	/* oracle 0x5728 / 0x5730 -- BOTH must hold. */
+	/*@ oracle 0x5728 / 0x5730 -- BOTH must hold. */
 	if ((p_ctrl->calibrate.p0_mpdxt_cal != 0) && (apply_mod_corr != 0)) {
-		/* #FAITHFUL-DEVIATION(calc target mod seed) — DEVIATIONS A66 (999zzzzzzzzzzl991, W601
+		/*@ #FAITHFUL-DEVIATION(calc target mod seed) — DEVIATIONS A66 (999zzzzzzzzzzl991, W601
 		   §19): 7.5.1 reads sp+0x14 (`lhu` @0x574c) whether or not optic_mpd_mod_get stored it. */
 		uint16_t mod = 0;
 		int32_t d;
@@ -4600,7 +4613,7 @@ enum optic_errorcode optic_calc_target ( struct optic_control *p_ctrl,
 		/* return DISCARDED by 7.5.1 -- see note 1 above. */
 		(void) optic_mpd_mod_get ( p_ctrl, false, &mod );
 
-		/* ⚠ the reference cell is read INDEXED on both paths, even in debug
+		/*@ ⚠ the reference cell is read INDEXED on both paths, even in debug
 		   mode: the oracle has no `0x726' twin for it (spec §3, grepped). */
 		d = (int32_t) mod - (int32_t) cfg->monitor.imodref[pl];
 
@@ -4637,7 +4650,7 @@ enum optic_errorcode optic_calc_target ( struct optic_control *p_ctrl,
 	if ((uint16_t) ((int16_t) r + 5355) < 10711)
 		return OPTIC_STATUS_OK;
 
-	/* ⚠ LEVEL 2 IS *ERR*, NOT WRN.  enum optic_debug_levels is
+	/*@ ⚠ LEVEL 2 IS *ERR*, NOT WRN.  enum optic_debug_levels is
 	   MSG=0, WRN=1, ERR=2, OFF=3 (drv_optic_debug.h), so the oracle's
 	   optic_debug_print(2, ...) @0x5828 is OPTIC_DEBUG_ERR.  Getting this wrong
 	   would also change VISIBILITY, not just faithfulness. */

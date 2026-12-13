@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_wire.h — the OMCI message's wire constants omci-utils-ng shares (TASKS #632 step 3, W830: moved VERBATIM out of lib_hook's
+/*@ omci_wire.h — the OMCI message's wire constants omci-utils-ng shares (TASKS #632 step 3, W830: moved VERBATIM out of lib_hook's
  * src/omci_io/omio.h when that directory was deleted — the names keep their OMIO_ prefix, which every user knows them by).
  * Header fields: tci m[0..1] · message type m[2] (AR 0x40, AK 0x20, action & 0x1f) · device id m[3] (0x0A baseline, 0x0B
  * extended) · class m[4..5] · instance m[6..7]. The OMCI ioctl ids are mod_onu's (OUR omcid's dev_ioctl, omcid_api.c). The
@@ -34,8 +34,8 @@
 #define OMIO_ACT_MIB_UPLOAD 13u
 #define OMIO_ACT_MIB_UPLOAD_NEXT 14u
 #define OMIO_ACT_RESET 15u
-#define OMIO_ACT_SYNC_TIME 24u       /* Synchronize time (ME 256): the start of the PM intervals (W695) */
-#define OMIO_ACT_GET_CURRENT 28u     /* Get current data: a PM history data ME's current interval (W695) */
+#define OMIO_ACT_SYNC_TIME 24u       /* Synchronize time (ME 256): the start of the PM intervals */ /*@ W695 */
+#define OMIO_ACT_GET_CURRENT 28u     /* Get current data: a PM history data ME's current interval */ /*@ W695 */
 #define OMIO_CLASS_DATA 2u
 #define OMIO_CLASS_SW   7u
 #define OMIO_CLASS_OLT  131u
@@ -55,20 +55,20 @@
 
 #define OMIO_TRACE_MSG     48u
 #define OMIO_TRF_TRUNC     0x01u   /* len > what the record keeps (omcid's log: OLOG_MSG_MAX bytes) */
-#define OMIO_TRF_SECRET    0x02u   /* NEVER SET BY A WRITER since W815 (D38): a parsed recording's mark (src/trace/rec_parse.c,
+#define OMIO_TRF_SECRET    0x02u   /*@ NEVER SET BY A WRITER since W815 (D38): a parsed recording's mark (src/trace/rec_parse.c,
                                     * a line that said [secret]); omci_trace drops it on read and marks by the rule alone */
 #define OMIO_TRF_EXT       0x04u   /* device id 0x0B (extended message) */
-/* (0x08u was OMIO_TRF_CHANGED — an answer the policy stage's rules rewrote; no writer since TASKS #672, removed W1099. A
+/*@ (0x08u was OMIO_TRF_CHANGED — an answer the policy stage's rules rewrote; no writer since TASKS #672, removed W1099. A
  *  recording from an image that still had the rules shows such a record without the mark.) */
 #define OMIO_TRF_DROPPED   0x10u   /* upstream, always with INTERNAL: not sent — omcid was told it was sent, nothing reached
                                     * the driver (a notification rule's drop, DROPPED alone, went with the rules engine) */
-#define OMIO_TRF_INTERNAL  0x20u   /* upstream, with DROPPED: an answer to a message that did not come from the OLT: an
+#define OMIO_TRF_INTERNAL  0x20u   /*@ upstream, with DROPPED: an answer to a message that did not come from the OLT: an
                                     * `rmr` frame of omcid's command pipe with an injection id (0xB3DD-0xB3DF / 0xFE00-0xFEFF;
                                     * omcid_core.c, OMCID-FIX(rmr injection answers held) since TASKS #632 N2.4 — lib_hook's
                                     * K40 hold-back until then) and ubus `simulate`. The recipe executor's own injections are
                                     * internal since N2.4 and never reach the recording */
 
-/* the injection ids (DESIGN_K40_DS_SPLIT §3): 0xB3DD-0xB3DF (vlan_injector's ME 171 template) and 0xFE00-0xFEFF (omci-utils-ng's).
+/*@ the injection ids (DESIGN_K40_DS_SPLIT §3): 0xB3DD-0xB3DF (vlan_injector's ME 171 template) and 0xFE00-0xFEFF (omci-utils-ng's).
  * ONE definition: omcid holds the answer to an `rmr` frame with one of them (omcid_core.c, OMCID-FIX(rmr injection answers held)) */
 static inline bool omio_injection_tci(u16 tci)
 {

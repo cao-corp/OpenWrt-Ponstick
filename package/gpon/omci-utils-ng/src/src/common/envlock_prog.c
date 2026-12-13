@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* envlock_prog.c — omng_env.c's bounded lock wait (lock_take: silent for OMNG_UENV_LOCK_NOTICE_MS, then a notice naming the
+/*@ envlock_prog.c — omng_env.c's bounded lock wait (lock_take: silent for OMNG_UENV_LOCK_NOTICE_MS, then a notice naming the
  * holder, a warning when the bound runs out) run once from the command line, inside src/common/envlock_test.py's box (a
  * FILE-backed env, /etc/fw_env.config naming it; the host's /proc, so /proc/locks names the test's holder). TASKS #732, W1147.
  * Never shipped.

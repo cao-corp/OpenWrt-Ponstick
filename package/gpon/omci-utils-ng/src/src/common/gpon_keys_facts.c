@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gpon_keys_facts.c — THE FACTS OF ONE OPTION as JSON (W1334 part R4): what `omng agent get key:` (and `get uci:`'s `key`)
+/*@ gpon_keys_facts.c — THE FACTS OF ONE OPTION as JSON (W1334 part R4): what `omng agent get key:` (and `get uci:`'s `key`)
  * answers and what `config_onu key_facts` prints — ONE printer, so the agent API's callers and the module's own journal
  * (agent.uc: its plan reads an option's effect, owner, judge class and credential flag through `config_onu key_facts`, never
  * through the agent API's own door, which the API's switch closes) read the same bytes. Every column of the option's row of
@@ -11,7 +11,7 @@
 #include "str/str.h"
 #include <string.h>
 
-/* AN OPTION THE REGISTRY DOES NOT KNOW is said, never guessed (W1001 F3: an invented option read as a `live` change). The packages
+/*@ AN OPTION THE REGISTRY DOES NOT KNOW is said, never guessed (W1001 F3: an invented option read as a `live` change). The packages
  * whose every reader the registry lists — gpon_keys_check.py K3 proves "every key a reader reads has a row" over the sources —
  * are gpon and sfp_eeprom's section default: an option of theirs without a row is read by nothing. Any other package (network,
  * firewall, …) has readers outside the registry (netifd, …): there the answer is "not known here". */
@@ -37,7 +37,7 @@ static void put_guide_text(strbuf *sb, const char *t)
 	omng_json_str(sb, b);
 }
 
-/* the facts of a key: {effect, owner, trigger, secret, owner_only, judge, note, format, meaning, default, unchanged[], also[],
+/*@ the facts of a key: {effect, owner, trigger, secret, owner_only, judge, note, format, meaning, default, unchanged[], also[],
  * side, detail, when, verify, risk, bits[]} — every column of its row of the option table (gpon_keys.h, W1280: one row). An
  * unknown key's effect is `none` (a covered package) or `unknown`, with the note that says so. owner_only: GK_OWNER (an agent
  * never changes it); judge: how a trial of it is judged (gk_judge_name); default: gk_def_value (the default value, null when the
@@ -57,8 +57,8 @@ void gk_key_facts_json(strbuf *sb, const struct gpon_key *k, const char *key)
 	if (k) omng_json_str(sb, gk_judge_name(k->judge)); else sb_puts(sb, "null");
 	sb_puts(sb, ",\"note\":");
 	if (k) sb_puts(sb, "null"); else omng_json_str(sb, gk_registry_covers(key) ? GK_NOTE_NONE : GK_NOTE_UNKNOWN);
-	/* W1024 (W1022 14, 15): what the option means and which values it takes — the row's form and its ONE formatter,
-	 * gk_format_text; the validator that refuses a value is the same row (try's dry run asks it) */
+	/* what the option means and which values it takes — the row's form and its ONE formatter,
+	 * gk_format_text; the validator that refuses a value is the same row (try's dry run asks it) */ /*@ W1024 (W1022 14, 15) */
 	char fmt[256], dv[64];
 	sb_puts(sb, ",\"format\":");
 	if (k) { gk_format_text(k, fmt, sizeof fmt); omng_json_str(sb, fmt); } else sb_puts(sb, "null");
@@ -95,7 +95,7 @@ void gk_key_facts_json(strbuf *sb, const struct gpon_key *k, const char *key)
 	put_guide_text(sb, k ? k->verify : NULL);
 	sb_puts(sb, ",\"risk\":");
 	put_guide_text(sb, k ? k->risk : NULL);
-	/* the bits of a value: since W1334 step 6 (part O3) the IOP mask's alone, an item `iop_mask=N` of the custom profile's
+	/*@ the bits of a value: since W1334 step 6 (part O3) the IOP mask's alone, an item `iop_mask=N` of the custom profile's
 	 * `list policy` — the reply of that list's key carries them (gpon_keys.h GK_IOP_BITS) */
 	const struct gpon_key_bit *b0 = k && !strcmp(k->key, "gpon.@profile.policy") ? GK_IOP_BITS : NULL;
 	sb_puts(sb, ",\"bits\":[");

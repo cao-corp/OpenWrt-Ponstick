@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_strip.h — the omci-ng/1 personal-data stripper (D12) as a library: libomng_strip.a (W891, TASKS #657).
+/*@ omng_strip.h — the omci-ng/1 personal-data stripper (D12) as a library: libomng_strip.a (W891, TASKS #657).
  *
  * The SAME rule and verdicts as the program `omng_strip [--keep-personal] <schema> <tool> <doc>` (omng_strip.c, whose header
  * is the contract): the program and this library are one source file. The logger (gpon-pon-watch) links it to strip each

@@ -36,7 +36,7 @@
 DEFINE_SPINLOCK(irq_lock);
 #endif
 
-/* #FAITHFUL-PORT(646 write-only removed) — TASKS #646, W864 §4.2: the ours-only rogue-interrupt counters `int_cnt[4]` are gone.
+/*@ #FAITHFUL-PORT(646 write-only removed) — TASKS #646, W864 §4.2: the ours-only rogue-interrupt counters `int_cnt[4]` are gone.
    They were 4.5.0 bookkeeping incremented in the BP0BA / BP0IBA arms below and read only by
    optic_ll_int_counter_get, which had no caller (.rel.pdr only, not exported); 7.5.1 has neither
    (its optic_ll_int_bosa_handle @0x1a13c stores only to the caller's alarm word and the PMA
@@ -64,7 +64,7 @@ static enum optic_errorcode optic_ll_int_reset ( struct optic_interrupts *irq )
 	irq->temp_alarm_yellow = false;
 	irq->temp_alarm_red = false;
 
-	/* 7.5.1: the four THRESHOLD alarms are part of the same reset.
+	/*@ 7.5.1: the four THRESHOLD alarms are part of the same reset.
 	   The oracle's optic_alarm_state_reset (mod_optic.ko @0x13368) does NOT clear
 	   per-tested-bit: after announcing each set bit it wipes the WHOLE 32-bit alarm
 	   word at ctrl+0x8f4 unconditionally, with four byte stores
@@ -91,7 +91,7 @@ static enum optic_errorcode optic_ll_int_reset ( struct optic_interrupts *irq )
 	return OPTIC_STATUS_OK;
 }
 
-/** One row of the oracle's compile-time-unrolled announce table.
+/*@* One row of the oracle's compile-time-unrolled announce table.
     7.5.1 builds a 12-entry `{u8 flag; u32 code}` array on the STACK (`sp+0x10..sp+0x70`, stride 8)
     from the single 32-bit shadow word at `ctrl+0x8f4`; there is no `.rodata` table, so the map can
     only be read off the twelve `ext`/`li` pairs.  W73 re-derived all twelve individually and
@@ -101,7 +101,7 @@ struct optic_alarm_announce {
 	unsigned int member_off;
 	/** the alarm code 7.5.1 announces for it */
 	uint32_t code;
-	/** the oracle's bit position in ctrl+0x8f4, for the record */
+	/*@* the oracle's bit position in ctrl+0x8f4, for the record */
 	unsigned int bit;
 };
 
@@ -123,7 +123,7 @@ static const struct optic_alarm_announce optic_alarm_table[] = {
 	OPTIC_ALARM_ROW(tx_p0_intraburst_alarm, 1, 20),
 };
 
-/**
+/*@*
 	Announce every latched alarm, then clear the whole latch set.
 
 	#FAITHFUL-PORT 7.5.1 `optic_alarm_state_reset` @0x13368 (376 B).  Ours was a 68-byte
@@ -169,11 +169,11 @@ enum optic_errorcode optic_alarm_state_reset ( struct optic_control *p_ctrl )
 		if (*flag == false)
 			continue;
 
-		/* oracle @0x13464-0x1346c: val = 0 (`move $6,$zero'), a1 = the row's code in the
+		/*@ oracle @0x13464-0x1346c: val = 0 (`move $6,$zero'), a1 = the row's code in the
 		   jal's DELAY SLOT.  The stack element is NOT written back. */
 		ret = optic_alarm ( p_ctrl, optic_alarm_table[i].code, 0 );
 		if (ret != OPTIC_STATUS_OK) {
-			/* #FAITHFUL-999zzzzzzzzzzc3 oracle @0x13478-0x1348c: level 2,
+			/*@ #FAITHFUL-999zzzzzzzzzzc3 oracle @0x13478-0x1348c: level 2,
 			   a2 = this row's alarm code, a3 = optic_alarm's return.  The
 			   format carries no percent-s, so unlike most of its neighbours
 			   in this module it takes NO __func__ argument. */
@@ -191,7 +191,7 @@ enum optic_errorcode optic_ll_int_all_set ( const enum optic_activation mode )
 #if defined(LINUX) && !defined(OPTIC_SIMULATION)
 	unsigned long flags;
 #endif
-	/* 7.5.1 REWRITES THE MASKS ON EVERY CALL -- the oracle has NO such guard.
+	/*@ 7.5.1 REWRITES THE MASKS ON EVERY CALL -- the oracle has NO such guard.
 	 * 4.5.0 memoised on a `static mode_old` and returned OPTIC_STATUS_OK without
 	 * touching hardware when the mode repeated. The oracle's optic_ll_int_all_set
 	 * (mod_optic.ko 0x1a050, 0x60 bytes, a leaf) is two arms and nothing else: on
@@ -244,7 +244,7 @@ enum optic_errorcode optic_ll_int_omu_handle ( const enum optic_irq_type type,
 {
 	switch (type) {
 	case OPTIC_IRQ_TYPE_GPIO_SD:
-		/* #FAITHFUL-PORT(473 sd sample) — 999zzzzzzzzzzl95, W610 §0x1a0b0: 7.5.1 samples the pin
+		/*@ #FAITHFUL-PORT(473 sd sample) — 999zzzzzzzzzzl95, W610 §0x1a0b0: 7.5.1 samples the pin
 		   with optic_gpio_get(port) (@0x1a0c0) — no port validation and no error return — and
 		   always updates the flags, the CDR BPD and the print. Ours went through
 		   optic_ll_gpio_signaldetect_get, whose port check returned -0xfa1 BEFORE any of that for
@@ -313,7 +313,7 @@ enum optic_errorcode optic_ll_int_bosa_handle ( const enum optic_irq_type type,
 	uint32_t reg, mask;
 
 	switch (type) {
-	/* pma_int200 (0xBDD00700) REMOVED — stock never maps this page. Three independent
+	/*@ pma_int200 (0xBDD00700) REMOVED — stock never maps this page. Three independent
 	 * witnesses on the ORACLE mod_optic: (1) it has 9 register bases and pma_int200 is
 	 * not among them; (2) its __request_region windows are [0x000,0x400) [0x600,0x620)
 	 * [0x720,0x730) [0x740,0x750), leaving 0x620..0x71F a HOLE; (3) its optic_probe
@@ -334,7 +334,7 @@ enum optic_errorcode optic_ll_int_bosa_handle ( const enum optic_irq_type type,
 			OPTIC_DEBUG_WRN("IRQ INTRX: Loss Of Lock");
 		}
 		pma_intrx_w32 ( reg, irncr );
-		/* #FAITHFUL-DEVIATION(rx event counters) — W954: count the loss-of-lock interrupt (7.5.1's print is level 1,
+		/*@ #FAITHFUL-DEVIATION(rx event counters) — W954: count the loss-of-lock interrupt (7.5.1's print is level 1,
 		   silent by default). After the acknowledge: the mask / ack writes are unchanged. */
 		if (reg & PMA_INTRX_IRNCR_LOL)
 			optic_rx_event_note ( OPTIC_RXEV_INTRX_LOL, (int32_t)reg, 0, 0, 0 );
@@ -422,7 +422,7 @@ enum optic_errorcode optic_ll_int_bosa_handle ( const enum optic_irq_type type,
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-FIX(lol live in bosa mode) — #599 (W772 items 4+3, DEVIATIONS §C `lol live in bosa
+/*@ #FAITHFUL-FIX(lol live in bosa mode) — #599 (W772 items 4+3, DEVIATIONS §C `lol live in bosa
    mode`; OMU-mode precedent W333 §5).  7.5.1's BOSA-mode loss-of-lock is a one-way latch: the ISR
    (optic_ll_int_bosa_handle, INTRX arm above) sets rx_lock_lost, MASKS the INTRX LOL enable and
    never clears either in service, so after any dark boot or fibre pull LOL reads "lost" on a
@@ -467,7 +467,7 @@ enum optic_errorcode optic_ll_int_lol_recheck ( struct optic_interrupts *irq )
 #if defined(LINUX) && !defined(OPTIC_SIMULATION)
 	spin_unlock_irqrestore(&irq_lock, flags);
 #endif
-	/* #FAITHFUL-DEVIATION(rx event counters) — W954: LOL captured again while the interrupt was masked (outside
+	/*@ #FAITHFUL-DEVIATION(rx event counters) — W954: LOL captured again while the interrupt was masked (outside
 	   irq_lock: memory only; this function's one caller is the measure thread) */
 	if (reg & PMA_INTRX_IRNCR_LOL)
 		optic_rx_event_note ( OPTIC_RXEV_LOL_RECHECK, (int32_t)reg, 0, 0, 0 );
@@ -475,7 +475,7 @@ enum optic_errorcode optic_ll_int_lol_recheck ( struct optic_interrupts *irq )
 }
 
 
-/* ⬜ THERE IS DELIBERATELY NO optic_ll_int_poll HERE — #249, patch 999zzq.
+/*@ ⬜ THERE IS DELIBERATELY NO optic_ll_int_poll HERE — #249, patch 999zzq.
    4.5.0 re-armed the pma_rx/pma_tx enable masks by POLLING from the measurement thread:
    once per mm_interval it re-enabled every source whose latched bool was false. The 7.5.1
    oracle has no such function (readelf: its only optic_ll_int_* symbols are

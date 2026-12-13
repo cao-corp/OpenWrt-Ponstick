@@ -193,7 +193,7 @@ enum onu_errorcode {
 	LAN_STATUS_ALREADY_INITIALIZED = -6013,
 	/** Traffic stuck */
 	LAN_STATUS_TRAFFIC_STUCK = -6014,
-	/** #FAITHFUL-999zzzzgj, RENAMED by 999zzzzgl: the requested LAN configuration
+	/*@* #FAITHFUL-999zzzzgj, RENAMED by 999zzzzgl: the requested LAN configuration
 	    conflicts with the port's current state. Our family stopped at -6014, so
 	    the oracle had a code past the end of our enum.
 	    ⛔ THE NAME IS DELIBERATELY GENERIC BECAUSE 7.5.1 USES THIS ONE VALUE FOR

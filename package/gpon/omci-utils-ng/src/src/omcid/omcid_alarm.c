@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_alarm.c — alarms, AVCs, ARC and Get-all-alarms for OUR omcid (TASKS #375). PURE tier (host + mips).
+/*@ omcid_alarm.c — alarms, AVCs, ARC and Get-all-alarms for OUR omcid (TASKS #375). PURE tier (host + mips).
  *
  * Every behaviour below is stock2's (omcid md5 5a40144b), decoded from the stripped MIPS16e with mips16_dis.py; the VA
  * at each site is where it was read. 4.5.0 (gpon_omci_onu-4.5.0) is cited only where it agrees (CONFIRMED) or where
@@ -16,21 +16,21 @@
  * The group's reset hook empties it at MIB build (ctx NULL) and applies stock2's MIB-Reset rules (ctx set).
  */
 #include "omcid_alarm.h"
-#include "omcid_present.h"   /* W1440 S4c: a bound entity's notifications, an internal one's silence */
-#include "omcid_pool.h"      /* W874: the Get-all-alarms snapshot past its static part */
+#include "omcid_present.h"   /*@ W1440 S4c: a bound entity's notifications, an internal one's silence */
+#include "omcid_pool.h"      /* the Get-all-alarms snapshot past its static part */ /*@ W874 */
 #include "omcid_loopdet.h"   /* ME 65528: its timers ride on this group's tick, its event 21 on the switch below */
 #include "omcid_equip.h"     /* the U-Boot env write hook: the PLOAM emergency-stop state (driver event 3) */
 #include "omcid_mcc.h"       /* omci_mcc_port_reset: leaving O5 resets every ME 310's MCC port (driver event 3) */
 #include "omcid_powershed.h" /* ME 133's AC-power timers ride on this group's tick (acoff / acon) */
 #include "omcid_pots.h"      /* ME 53's shutting-down step (stock2's "pots_sd" thread) rides on this group's tick */
-#include "omcid_ubusapi.h"   /* TASKS #632 N1.0: bump site B4 + the session.state event */
+#include "omcid_ubusapi.h"   /*@ TASKS #632 N1.0: bump site B4 + the session.state event */
 #include "omcid_qos.h"       /* omci_api_lport2port: the driver's port map (ctx->portmap) */
-#include "omcid_persona.h"   /* W1334 part O10b: omcid_persona_class_denied — a class the OLT holds no copy of */
+#include "omcid_persona.h"   /* omcid_persona_class_denied — a class the OLT holds no copy of */ /*@ W1334 part O10b */
 #include "base/base.h"
 #include <string.h>
 #include <errno.h>
 
-/* ======================================================================== the class table (DATA)
+/*@ ======================================================================== the class table (DATA)
  * prop = stock2 class record +0x628 (= the model's "flags"; omci-utils-ng/src/omcid/me_desc/omcid751_me.json); avc = the
  * model's attribute prop position 3 'A' (bit 0x8000 >> (n-1)); arc/arci = the attribute numbers stock2's me_init writes
  * into the ARC context (ANI-G @0x410c3a/@0x410c46 = 8/9, PPTP-Eth-UNI @0x421ef0/@0x421ef6 = 12/13, POTS-UNI
@@ -115,7 +115,7 @@ struct alarm_rec {
 };
 
 _Static_assert(sizeof(struct alarm_rec) <= sizeof(((struct mib_node *)0)->alarm), "the alarm record fits its MIB node's room");
-/* the armed ARC timers, {record, deadline} per armed record: what omcid_alarm_next_deadline reads without touching a MIB
+/*@ the armed ARC timers, {record, deadline} per armed record: what omcid_alarm_next_deadline reads without touching a MIB
  * (W874 — the records live in the MIB's nodes now). It mirrors every record's arc_armed (arc_note / arc_drop at each site that
  * changes it) and is emptied with the records at every MIB build and destroy (alarm_reset). */
 struct arc_ent { bool used; const struct alarm_rec *r; u64 due; };
@@ -139,7 +139,7 @@ static void arc_note(const struct alarm_rec *r)
 		e->due = r->arc_deadline;
 	}
 }
-/* the Get-all-alarms snapshot: stock2 alarm_copy_init 0x428fb0 (omci_init: memset ctx+1308 40 B, list_init(ctx+1312,
+/*@ the Get-all-alarms snapshot: stock2 alarm_copy_init 0x428fb0 (omci_init: memset ctx+1308 40 B, list_init(ctx+1312,
  * 32-B entries) = an empty list) and alarm_copy_shutdown 0x428ff8 (list_delete). Ours: a static array of OMCID_MIB_POOL
  * entries, then omcid_pool.h chunks under the memory floor (W874: stock2 mallocs one 32-B entry per ME, 0x42954d @0x41fffc,
  * with no count limit — a failed malloc skips that ME, @0x420006-0x42000c); empty (n = 0) from the start; the process exit
@@ -226,7 +226,7 @@ int omcid_notify_issue(struct omci_ctx *ctx, const u8 *frame, u32 len)
 
 void omcid_notify_rx(const struct omci_msg *m)
 {
-	/* DATA: stock2 @0x409600-0x409636 — device id 11 whose content length (bytes 8..9) is < 1967 latches ctx+4420 = 11;
+	/*@ DATA: stock2 @0x409600-0x409636 — device id 11 whose content length (bytes 8..9) is < 1967 latches ctx+4420 = 11;
 	 * nothing in the RX path ever writes 10 back (only mib_reset @0x40c6f8). */
 	if (m && m->dev_id == OMCI_DEV_EXTENDED && m->content_len < 1967u)
 		g_ext = true;
@@ -237,7 +237,7 @@ void omcid_notify_format_reset(void) { g_ext = false; }
 void omcid_notify_enable(bool on) { g_enabled = on; }
 bool omcid_notify_enabled(void) { return g_enabled; }
 
-/* frame one autonomous notification (TCI 0, the given MT, no AR/AK/DB — stock2 @0x40a160-0x40a166 / @0x40a394-0x40a3a0)
+/*@ frame one autonomous notification (TCI 0, the given MT, no AR/AK/DB — stock2 @0x40a160-0x40a166 / @0x40a394-0x40a3a0)
  * in the latched format and push it through the seam */
 static int notify_emit(struct omci_ctx *ctx, u8 mt, u16 class_id, u16 instance, const u8 *content, u32 clen)
 {
@@ -253,7 +253,7 @@ static int notify_emit(struct omci_ctx *ctx, u8 mt, u16 class_id, u16 instance, 
 	r.extended = g_ext;
 	r.dev_id = g_ext ? OMCI_DEV_EXTENDED : OMCI_DEV_BASELINE;
 	omci_rsp_put_bytes(&r, content, clen);
-	omcid_present_rsp_out(ctx ? ctx->mib : NULL, &r);   /* W1440 S4c: a bound entity's alarm / AVC names its shown id (its value too) */
+	omcid_present_rsp_out(ctx ? ctx->mib : NULL, &r);   /*@ W1440 S4c: a bound entity's alarm / AVC names its shown id (its value too) */
 	rc = omci_rsp_finalize(&r, frame, sizeof frame, &n);
 	if (rc < 0)
 		return rc;
@@ -271,15 +271,15 @@ bool omcid_alarm_me_suppressed(const struct me *me)
 	return c && c->admin && attr_u8(me, c->admin, &v) && v == 1;
 }
 
-/* stock2 me+56 & 0x10001: bit 0 is the NO_UPLOAD create flag (mib_me_create @0x40be20; ours OMCI_ME_F_NO_UPLOAD, set by
+/*@ stock2 me+56 & 0x10001: bit 0 is the NO_UPLOAD create flag (mib_me_create @0x40be20; ours OMCI_ME_F_NO_UPLOAD, set by
  * mib_me_create_ex from OMCID_MECREATE_HIDDEN — a template '?' line, the placement overlay's LOCAL instances), bit 16 the
  * ADMIN_LOCK half (omcid_alarm_me_suppressed). W978: until then the NO_UPLOAD half read a per-record copy only a test set,
  * so a hidden instance sent its Alarms and AVCs. */
-/* W1334 part O10b: AN INSTANCE OF A CLASS THE OLT IS TOLD DOES NOT EXIST — the stock ONT's class set leaves it out (the owner's
+/* AN INSTANCE OF A CLASS THE OLT IS TOLD DOES NOT EXIST — the stock ONT's class set leaves it out (the owner's
  * class row, a model's set) and the policy answers such a class by its own word, its upload holding none of it: the ONE predicate
  * the upload reads (omcid_persona_class_denied: the dispatcher's own decision, with its exception of a class the model's rows give,
  * which the upload carries) — announces nothing: no AVC, no alarm or TCA here, no sequence number in omcid_alarm_set, no entry in
- * Get all alarms. The module's own state stays the module's (the bitmap, the ARC, the stored values): shown again, it is whole */
+ * Get all alarms. The module's own state stays the module's (the bitmap, the ARC, the stored values): shown again, it is whole */ /*@ W1334 part O10b */
 static bool me_quiet(struct omci_ctx *ctx, const struct me *me)
 {
 	(void)ctx;
@@ -287,22 +287,22 @@ static bool me_quiet(struct omci_ctx *ctx, const struct me *me)
 	       omcid_persona_class_denied(me->class_id);   /* request-mutant:quiet_denied */
 }
 
-/* ======================================================================== Alarm message (stock2 alarm_send @0x40a2f0) */
+/*@ ======================================================================== Alarm message (stock2 alarm_send @0x40a2f0) */
 int omcid_alarm_send(struct omci_ctx *ctx, const struct me *me, const u8 bitmap[OMCID_ALARM_BITMAP_SIZE], u8 seq)
 {
 	u8 c[32];
 	if (!me || !bitmap)
-		return -EINVAL;   /* stock2 @0x40a316: a NULL bitmap -> -3 */
+		return -EINVAL;   /*@ stock2 @0x40a316: a NULL bitmap -> -3 */
 	if (me_quiet(ctx, me))
-		return 0;            /* stock2 @0x40a346-0x40a358: me+56 & 0x10001 -> return 0, nothing sent */
+		return 0;            /*@ stock2 @0x40a346-0x40a358: me+56 & 0x10001 -> return 0, nothing sent */
 	memset(c, 0, sizeof c);
 	memcpy(c, bitmap, OMCID_ALARM_BITMAP_SIZE);
 	if (g_ext) {
-		/* extended: content = bitmap(28) + seq; length 29 (stock2 @0x40a3be-0x40a3d8) */
+		/*@ extended: content = bitmap(28) + seq; length 29 (stock2 @0x40a3be-0x40a3d8) */
 		c[OMCID_ALARM_BITMAP_SIZE] = seq;
 		return notify_emit(ctx, OMCID_MT_ALARM, me->class_id, me->instance, c, OMCID_ALARM_MSG_EXT_LEN);
 	}
-	/* baseline: bitmap at 8..35, bytes 36..38 zero, seq at byte 39 = content[31] (stock2 @0x40a3de-0x40a3f8) */
+	/*@ baseline: bitmap at 8..35, bytes 36..38 zero, seq at byte 39 = content[31] (stock2 @0x40a3de-0x40a3f8) */
 	c[OMCI_BASELINE_CONTENT - 1] = seq;
 	return notify_emit(ctx, OMCID_MT_ALARM, me->class_id, me->instance, c, OMCI_BASELINE_CONTENT);
 }
@@ -313,7 +313,7 @@ void omcid_alarm_seq_reset(void) { g_seq = 0; }
 /* ======================================================================== the bitmap (stock2 alarm_set/alarm_get) */
 static bool has_bitmap(const struct me *me)
 {
-	return (omcid_class_prop(me->class_id) & OMCID_ME_PROP_HAS_ALARMS) != 0;   /* stock2 mib_me_create @0x40bf3c */
+	return (omcid_class_prop(me->class_id) & OMCID_ME_PROP_HAS_ALARMS) != 0;   /*@ stock2 mib_me_create @0x40bf3c */
 }
 
 int omcid_alarm_get(struct omci_ctx *ctx, const struct me *me, u8 alarm, bool *active)
@@ -322,9 +322,9 @@ int omcid_alarm_get(struct omci_ctx *ctx, const struct me *me, u8 alarm, bool *a
 	if (!me || !active || !has_bitmap(me))
 		return -EINVAL;
 	if (alarm >= OMCID_ALARMS_NUM)
-		return -ERANGE;   /* stock2 alarm_get @0x4290da `sltiu a1,224` -> -2 */
+		return -ERANGE;   /*@ stock2 alarm_get @0x4290da `sltiu a1,224` -> -2 */
 	r = rec_peek(ctx, me);
-	/* MSB first: bit (7 - alarm % 8) of byte alarm / 8 (stock2 @0x4290de-0x4290ee: srl 3, not & 7, srav) */
+	/*@ MSB first: bit (7 - alarm % 8) of byte alarm / 8 (stock2 @0x4290de-0x4290ee: srl 3, not & 7, srav) */
 	*active = r && (r->bitmap[alarm / 8u] & (u8)(1u << (7u - alarm % 8u)));
 	return 0;
 }
@@ -351,7 +351,7 @@ static void bit_put(u8 *b, u8 alarm, bool on)
 		b[alarm / 8u] &= (u8)~m;
 }
 
-/* ======================================================================== me_alarm_set (stock2 @0x40b2bc) */
+/*@ ======================================================================== me_alarm_set (stock2 @0x40b2bc) */
 int omcid_alarm_set(struct omci_ctx *ctx, struct me *me, u8 alarm, bool active)
 {
 	struct alarm_rec *r;
@@ -359,24 +359,24 @@ int omcid_alarm_set(struct omci_ctx *ctx, struct me *me, u8 alarm, bool active)
 	int rc;
 	if (!ctx || !me)
 		return -EINVAL;
-	rc = omcid_alarm_get(ctx, me, alarm, &cur);   /* stock2 @0x40b2ee alarm_get; an error returns it */
+	rc = omcid_alarm_get(ctx, me, alarm, &cur);   /*@ stock2 @0x40b2ee alarm_get; an error returns it */
 	if (rc < 0)
 		return rc;
 	if (cur == active)
-		return 0;                                  /* stock2 @0x40b302: already in that state -> 0 */
+		return 0;                                  /*@ stock2 @0x40b302: already in that state -> 0 */
 	r = rec_of(ctx, me);
 	if (!r)
 		return -ENOENT;
 	bit_put(r->bitmap, alarm, active);
 
-	/* ARC (raise only — a CLEAR is always reported, stock2 @0x40b38e takes no ARC branch; = 4.5.0 me_alarm_set) */
+	/*@ ARC (raise only — a CLEAR is always reported, stock2 @0x40b38e takes no ARC branch; = 4.5.0 me_alarm_set) */
 	if (active) {
 		const struct alarm_class *c = class_info(me->class_id);
 		u8 arc = 0, arci = 0;
 		bool have = false;
 		if (c && c->arc && (c->prop & OMCID_ME_PROP_HAS_ARC)) {
 			if (ctx->mib) {
-				/* stock2 @0x40b32c / @0x40b346: ARC, then ARC interval, each through me_attr_get 0x40ad70 — a
+				/*@ stock2 @0x40b32c / @0x40b346: ARC, then ARC interval, each through me_attr_get 0x40ad70 — a
 				 * whole-ME read that runs every getter first (a PPTP UNI: two FIO_LAN_PORT_CFG_GET each, ANI-G:
 				 * its BOSA / GTC reads); an error returns at once (@0x40b33e / @0x40b356 -> 0x40b426), the bit
 				 * already set and nothing sent. Until W923 ours read the stored bytes: cli_xdiff `meas 11 257 0 1`,
@@ -392,7 +392,7 @@ int omcid_alarm_set(struct omci_ctx *ctx, struct me *me, u8 alarm, bool active)
 			}
 		}
 		if (have && arc == OMCID_ARC_ENABLED) {
-			/* stock2 @0x40b35e-0x40b38a: ARC on -> the alarm is not sent; with ARC interval 0 the ARC is first
+			/*@ stock2 @0x40b35e-0x40b38a: ARC on -> the alarm is not sent; with ARC interval 0 the ARC is first
 			 * switched off through the internal write (which AVCs the ARC attribute) — still not sent. */
 			quiet = true;
 			if (arci == 0) {
@@ -405,7 +405,7 @@ int omcid_alarm_set(struct omci_ctx *ctx, struct me *me, u8 alarm, bool active)
 	}
 
 	if (omcid_class_prop(me->class_id) & OMCID_ME_PROP_PM) {
-		/* the PM arm = a TCA (stock2 @0x40b3a4-0x40b3cc): a bitmap with ONLY this alarm, sent with sequence number 0
+		/*@ the PM arm = a TCA (stock2 @0x40b3a4-0x40b3cc): a bitmap with ONLY this alarm, sent with sequence number 0
 		 * (tca_send @0x40a448 -> alarm_send(..., 0)), regardless of ARC, never touching g_seq.
 		 * OMCID-FIX(tca clear bit): stock2 sets the bit on a CLEAR too (@0x40b3b8 alarm_set(tca, alarm, 1) on both
 		 * edges) — the OLT would read a clear as a fresh crossing. Ours carries the bit as it now is: set on a raise,
@@ -418,7 +418,7 @@ int omcid_alarm_set(struct omci_ctx *ctx, struct me *me, u8 alarm, bool active)
 	}
 	if (quiet || omcid_persona_class_denied(me->class_id))   /* request-mutant:seq_denied */
 		return 0;   /* (part O10b: a class the OLT holds no copy of has no alarm: no number either) */
-	/* the sequence number: 1..255, wrapping 255 -> 1, incremented before every non-ARC-suppressed send
+	/*@ the sequence number: 1..255, wrapping 255 -> 1, incremented before every non-ARC-suppressed send
 	 * (stock2 @0x40b3e8-0x40b406; = 4.5.0). A send alarm_send then suppresses (hidden / admin-locked ME) still
 	 * consumes a number — a stock quirk kept faithfully: the OLT sees a gap and resynchronises with Get all alarms,
 	 * which DOES report the alarm (get_all_alarms does not test me+56). */
@@ -431,13 +431,13 @@ int omcid_alarm_set_by_id(struct omci_ctx *ctx, u16 class_id, u16 instance, u8 a
 	struct me *me;
 	if (!ctx || !ctx->mib)
 		return -EINVAL;
-	me = mib_me_find(ctx->mib, class_id, instance);   /* stock2 omci_me_alarm_set @0x4070f8: find, lock, me_alarm_set */
+	me = mib_me_find(ctx->mib, class_id, instance);   /*@ stock2 omci_me_alarm_set @0x4070f8: find, lock, me_alarm_set */
 	if (!me)
 		return -ENOENT;
 	return omcid_alarm_set(ctx, me, alarm, active);
 }
 
-/* ======================================================================== AVC (stock2 avc_send @0x40a0c4) */
+/*@ ======================================================================== AVC (stock2 avc_send @0x40a0c4) */
 int omcid_avc_send(struct omci_ctx *ctx, const struct me *me, u8 attr)
 {
 	const struct me_attr *a;
@@ -446,18 +446,18 @@ int omcid_avc_send(struct omci_ctx *ctx, const struct me *me, u8 attr)
 	if (!me)
 		return -EINVAL;
 	if (me_quiet(ctx, me))
-		return 0;                       /* stock2 @0x40a0ee-0x40a102: me+56 & 0x10001 -> 0, nothing sent */
+		return 0;                       /*@ stock2 @0x40a0ee-0x40a102: me+56 & 0x10001 -> 0, nothing sent */
 	a = attr_find(me->cls, attr);
 	if (!a || attr < 1 || attr > 16)
-		return -EINVAL;              /* stock2 @0x40a13e is_me_attr_exist -> -7 */
+		return -EINVAL;              /*@ stock2 @0x40a13e is_me_attr_exist -> -7 */
 	size = a->size;
 	if ((u32)a->offset + size > OMCID_ME_DATA_MAX)
 		return -EINVAL;
 	if (!g_ext && size > OMCID_AVC_BASELINE_VALUES)
-		return -ERANGE;              /* stock2 @0x40a1e8 `sltiu v1,31` else -2 */
+		return -ERANGE;              /*@ stock2 @0x40a1e8 `sltiu v1,31` else -2 */
 	if (size + 2u > sizeof c)
 		return -ERANGE;
-	/* content = attribute mask (1 << (16 - attr)) + the value. Baseline: mask at bytes 8..9, value from byte 10, the
+	/*@ content = attribute mask (1 << (16 - attr)) + the value. Baseline: mask at bytes 8..9, value from byte 10, the
 	 * rest zero (stock2 @0x40a1c0-0x40a1f4); extended: length = size + 2, mask at 10..11, value at 12 (@0x40a188-0x40a1bc).
 	 * The value is read through me_attr_get 0x40ad70 (@0x40a1aa extended / @0x40a1f4 baseline): the WHOLE ME's getters run
 	 * first (a PPTP UNI's LAN_PORT_CFG_GETs — cli_xdiff `meads 11 257 12 01`: stock2 two calls more than ours until
@@ -472,14 +472,14 @@ int omcid_avc_send(struct omci_ctx *ctx, const struct me *me, u8 attr)
 		memcpy(c + 2, me->data + a->offset, size);   /* no MIB to read through (a unit test's bare ME) */
 	}
 	if (!g_enabled)
-		return 0;                       /* stock2 @0x40a218-0x40a250: processing disabled -> not sent, 0 */
+		return 0;                       /*@ stock2 @0x40a218-0x40a250: processing disabled -> not sent, 0 */
 	{
-		/* W1334 part O6j: an AVC names only an attribute the OLT is SHOWN (omcid_mib.c omcid_attr_shown, `defined`). To the OLT
+		/* an AVC names only an attribute the OLT is SHOWN (omcid_mib.c omcid_attr_shown, `defined`). To the OLT
 		 * an attribute it is not shown does not exist — one the stock ONT's record lacks or holds unsupported, or one an
 		 * owner's `=absent` row hides —, and the stock ONT that lacks it never announces it: nothing is sent, 0, as for
 		 * processing disabled above. The write that changed it stands (the value is the module's), and the read above ran,
 		 * so what the driver is asked does not depend on what the OLT is shown. Every AVC names one attribute (the mask
-		 * above): a write over a shown and a hidden one sends the shown one's alone */
+		 * above): a write over a shown and a hidden one sends the shown one's alone */ /*@ W1334 part O6j */
 		struct omcid_attr_shown sh;
 		omcid_attr_shown(ctx ? ctx->mib : NULL, me->cls, attr, &sh);
 		if (!sh.defined)   /* request-mutant:avc_shown */
@@ -500,7 +500,7 @@ int omcid_avc_send_empty(struct omci_ctx *ctx, const struct me *me)
 	return notify_emit(ctx, OMCID_MT_AVC, me->class_id, me->instance, c, g_ext ? 2u : OMCI_BASELINE_CONTENT);
 }
 
-/* the internal write (stock2 me_attr_write @0x40b1d8 -> me_data_write @0x40afd8): the AVC loop @0x40b154-0x40b1a4 sends
+/*@ the internal write (stock2 me_attr_write @0x40b1d8 -> me_data_write @0x40afd8): the AVC loop @0x40b154-0x40b1a4 sends
  * an AVC for each AVC-flagged attribute that CHANGED, gated by (avc & attr_mask & upd & ~suppress); for one attribute
  * that is exactly "changed, AVC-flagged, not suppressed". */
 int omcid_attr_write(struct omci_ctx *ctx, struct me *me, u8 attr, const void *buf, u32 size, u16 suppress_avc)
@@ -511,7 +511,7 @@ int omcid_attr_write(struct omci_ctx *ctx, struct me *me, u8 attr, const void *b
 		return -EINVAL;
 	a = attr_find(me->cls, attr);
 	if (!a || a->size != size || (u32)a->offset + size > OMCID_ME_DATA_MAX)
-		return -EINVAL;              /* stock2 me_attr_write @0x40b226-0x40b238 asserts attr_size == buff_size */
+		return -EINVAL;              /*@ stock2 me_attr_write @0x40b226-0x40b238 asserts attr_size == buff_size */
 	bit = (u16)(0x8000u >> (attr - 1u));
 	if (!ctx || !ctx->mib) {
 		/* a unit test's bare ME (no MIB, no class handlers to run): store and announce */
@@ -523,7 +523,7 @@ int omcid_attr_write(struct omci_ctx *ctx, struct me *me, u8 attr, const void *b
 		return 0;
 	}
 	{
-		/* stock2 me_attr_write @0x40b1d8 (DATA, W923): me_data_read 0x40ab28 of the WHOLE ME into an image (every getter
+		/*@ stock2 me_attr_write @0x40b1d8 (DATA, W923): me_data_read 0x40ab28 of the WHOLE ME into an image (every getter
 		 * runs: a PPTP UNI's two FIO_LAN_PORT_CFG_GET), the value put in, then me_data_write 0x40afd8 with mask = this
 		 * attribute's bit: is_data_updated 0x40af44 (unchanged -> 0, nothing else); the class's validate (class+1544) —
 		 * its execution mask meeting the write's mask -> -7 (@0x40b076-0x40b0a0); an ACTIVE ME (me+56 & 0x4000) runs the
@@ -559,7 +559,7 @@ int omcid_attr_write(struct omci_ctx *ctx, struct me *me, u8 attr, const void *b
 		} else if (omcid_me_update(ctx, mib, me, local, bit) != OMCI_MR_OK) {   /* commits the image on success */
 			return -EIO;             /* stock2 returns the update handler's own error */
 		}
-		omcid_mib_event(mib, OMCID_CHG_SET, me->class_id, me->instance, bit);   /* TASKS #632 N1.0: B4 */
+		omcid_mib_event(mib, OMCID_CHG_SET, me->class_id, me->instance, bit);   /*@ TASKS #632 N1.0: B4 */
 		if ((omcid_class_avc_mask(me->class_id) & upd & bit) && !(suppress_avc & bit))
 			return omcid_avc_send(ctx, me, attr);
 		return 0;
@@ -584,20 +584,20 @@ int omcid_arc_interval_set(struct omci_ctx *ctx, struct me *me, u8 interval)
 	r = rec_of(ctx, me);
 	if (!r)
 		return -ENOENT;
-	r->arc_armed = 0;                   /* stock2 @0x4291e0-0x4291f4: remove the old timer, id = 0 */
+	r->arc_armed = 0;                   /*@ stock2 @0x4291e0-0x4291f4: remove the old timer, id = 0 */
 	r->arc_deadline = 0;
-	/* stock2 @0x429210-0x42923e: ARC == 1 and (interval - 1) & 0xff < 254, i.e. 1..254 -> a timer of interval * 60000 ms
+	/*@ stock2 @0x429210-0x42923e: ARC == 1 and (interval - 1) & 0xff < 254, i.e. 1..254 -> a timer of interval * 60000 ms
 	 * (= 4.5.0 `*data > 0 && *data != 255`); 0 and 255 arm nothing */
 	if (arc == OMCID_ARC_ENABLED && (u8)(interval - 1u) < 254u) {
 		r->arc_armed = 1;
 		r->arc_deadline = g_now + (u64)interval * 60000u;
 	}
 	arc_note(r);
-	me->data[ai->offset] = interval;    /* stock2 @0x42924e-0x429270: store the ARC interval */
+	me->data[ai->offset] = interval;    /*@ stock2 @0x42924e-0x429270: store the ARC interval */
 	return 0;
 }
 
-/* ARC expiry (stock2 arc_interval_exp_timeout_handler @0x428f00): find the ME, write ARC = 0 through the internal write
+/*@ ARC expiry (stock2 arc_interval_exp_timeout_handler @0x428f00): find the ME, write ARC = 0 through the internal write
  * (me_attr_write @0x428f5e) — which AVCs the ARC attribute. CORRECTED vs 4.5.0: 4.5.0 then called avc_send AGAIN
  * (omci_alarm.c:242), a duplicate AVC; stock2 has no second call (the handler's only calls after the write are
  * me_unlock / mib_unlock / dbg_out @0x428f6e-0x428f7c). */
@@ -610,7 +610,7 @@ static void arc_expire(struct omci_ctx *ctx, struct me *me)
 }
 
 /* ======================================================================== Get all alarms (ONU-Data 11 / 12) */
-/* the snapshot emptied (stock2 list_clear): its grown entries given back (W874) */
+/* the snapshot emptied (stock2 list_clear): its grown entries given back */ /*@ W874 */
 static void snapshot_clear(void)
 {
 	for (u32 i = 0; i < g_copy_n; i++)
@@ -626,16 +626,16 @@ u16 omcid_alarm_snapshot(struct omci_ctx *ctx, struct mib *mib, u8 mode)
 	struct alarm_copy_ent *e;
 	if (!mib)
 		return 0;
-	/* stock2 @0x41ff9a-0x41ffaa: an existing snapshot's timer is removed and the list cleared */
+	/*@ stock2 @0x41ff9a-0x41ffaa: an existing snapshot's timer is removed and the list cleared */
 	snapshot_clear();
-	/* every class in class-array order, every instance in list order (stock2 @0x41ffb8-0x420046: ctx+16 + 12*i, 100
+	/*@ every class in class-array order, every instance in list order (stock2 @0x41ffb8-0x420046: ctx+16 + 12*i, 100
 	 * entries; me->next at +60) — ours: the MIB's class array, sorted by class id, instances sorted */
 	for (u32 i = 0; i < mib->nclass; i++) {
 		for (int node = mib->classes[i].head; node >= 0; node = mib_node_at(mib, (u32)node)->next) {
 			struct me *me = &mib_node_at(mib, (u32)node)->me;
 			const struct alarm_rec *r;
 			if (mode == OMCID_GAA_MODE_NO_ARC) {
-				/* stock2 @0x41ffca-0x41ffea: an ME with an ARC context whose ARC reads 1 is skipped. The read is
+				/*@ stock2 @0x41ffca-0x41ffea: an ME with an ARC context whose ARC reads 1 is skipped. The read is
 				 * me_attr_get 0x40ad70 (@0x41ffd8) — the WHOLE ME's getters run (ANI-G: BOSA RX / GTC status / BOSA
 				 * TX; a PPTP UNI: LAN_PORT_CFG_GET), its error = not skipped (#375 2026-10-14, the differential
 				 * fuzzer's GetAllAlarms mode 1: stock2 five driver reads, ours the stored byte) */
@@ -646,18 +646,18 @@ u16 omcid_alarm_snapshot(struct omci_ctx *ctx, struct mib *mib, u8 mode)
 					continue;
 			}
 			if (!has_bitmap(me))
-				continue;       /* stock2 @0x41ffc4: no alarm bitmap */
+				continue;       /*@ stock2 @0x41ffc4: no alarm bitmap */
 			if (omcid_persona_class_denied(me->class_id))   /* request-mutant:gaa_denied */
 				continue;       /* (part O10b: a class the OLT holds no copy of is listed by no Get all alarms) */
 			if (omcid_present_internal(me))
-				continue;       /* (W1440 S4c: an engine-internal QoS instance is no instance of the OLT's) */
+				continue;       /*@ (W1440 S4c: an engine-internal QoS instance is no instance of the OLT's) */
 			if (omcid_class_prop(me->class_id) & OMCID_ME_PROP_PM)
-				continue;       /* stock2 @0x41ffec 0x40fe60 (prop & 24): PM classes (TCAs) excluded */
+				continue;       /*@ stock2 @0x41ffec 0x40fe60 (prop & 24): PM classes (TCAs) excluded */
 			r = rec_peek(ctx, me);
 			if (!r || bitmap_empty(r->bitmap))
-				continue;       /* stock2 @0x41fff4 is_alarm_bitmap_empty */
+				continue;       /*@ stock2 @0x41fff4 is_alarm_bitmap_empty */
 			if (n >= omcid_pool_cap(&g_copy) && omcid_pool_grow(&g_copy) != 0)
-				continue;       /* stock2's failed entry malloc: that ME is skipped (@0x420006 -> 0x420039) */
+				continue;       /*@ stock2's failed entry malloc: that ME is skipped (@0x420006 -> 0x420039) */
 			e = omcid_pool_at(&g_copy, n);
 			e->class_id = me->class_id;
 			e->instance = me->instance;
@@ -667,8 +667,8 @@ u16 omcid_alarm_snapshot(struct omci_ctx *ctx, struct mib *mib, u8 mode)
 		}
 	}
 	g_copy_n = n;
-	g_seq = 0;                      /* stock2 @0x420090-0x420092: ctx+1216 = 0 (= 4.5.0) */
-	g_copy_deadline = g_now + OMCID_ALARM_COPY_TIMEOUT_MS;   /* stock2 @0x4200a8 armed even for an empty list */
+	g_seq = 0;                      /*@ stock2 @0x420090-0x420092: ctx+1216 = 0 (= 4.5.0) */
+	g_copy_deadline = g_now + OMCID_ALARM_COPY_TIMEOUT_MS;   /*@ stock2 @0x4200a8 armed even for an empty list */
 	return (u16)n;
 }
 
@@ -681,19 +681,19 @@ u32 omcid_alarm_snapshot_read(struct omci_ctx *ctx, u16 seq, u32 per, u8 *out, u
 	if (!out || !per)
 		return 0;
 	if (g_copy_n == 0)
-		return 0;                       /* stock2 @0x41fca0-0x41fcb2: "Get all alarms next timeout", nothing written */
-	start = (u32)seq * per;             /* stock2 @0x41fc92 mult */
+		return 0;                       /*@ stock2 @0x41fca0-0x41fcb2: "Get all alarms next timeout", nothing written */
+	start = (u32)seq * per;             /*@ stock2 @0x41fc92 mult */
 	for (u32 i = start; i < g_copy_n && i < start + per; i++, k++) {
 		u8 *o = out + k * OMCID_ALARM_REC_SIZE;
 		if ((k + 1u) * OMCID_ALARM_REC_SIZE > cap)
 			break;
-		/* stock2 @0x41fce6-0x41fd06: bitmap at +4, class at +0, instance at +2 (big-endian) */
+		/*@ stock2 @0x41fce6-0x41fd06: bitmap at +4, class at +0, instance at +2 (big-endian) */
 		const struct alarm_copy_ent *e = omcid_pool_at(&g_copy, i);
 		set_be16(o, e->class_id);
 		set_be16(o + 2, e->instance);
 		memcpy(o + 4, e->bitmap, OMCID_ALARM_BITMAP_SIZE);
 	}
-	/* stock2 @0x41fd28-0x41fd54: the cleanup timer is removed and re-armed for 60 s on EVERY next with a live list,
+	/*@ stock2 @0x41fd28-0x41fd54: the cleanup timer is removed and re-armed for 60 s on EVERY next with a live list,
 	 * matched or not (4.5.0 re-armed only on a match) */
 	g_copy_deadline = g_now + OMCID_ALARM_COPY_TIMEOUT_MS;
 	return k;
@@ -708,9 +708,9 @@ enum omci_result omcid_alarm_action_get_all_alarms(struct omci_ctx *ctx, struct 
 	if (!req || !rsp)
 		return OMCI_MR_PROC_ERR;
 	if (!req->extended) {
-		mode = req->content_len ? req->content[0] : 0;   /* stock2 @0x41ff4a: mode = message byte 8 */
+		mode = req->content_len ? req->content[0] : 0;   /*@ stock2 @0x41ff4a: mode = message byte 8 */
 	} else {
-		/* stock2 @0x41ff50-0x41ff86: the extended content length must be exactly 1 (mode at byte 10); otherwise the
+		/*@ stock2 @0x41ff50-0x41ff86: the extended content length must be exactly 1 (mode at byte 10); otherwise the
 		 * response length is 0 and the handler fails (-9) — no snapshot, the sequence number untouched */
 		if (req->content_len != 1)
 			return OMCI_MR_PARAM_ERR;
@@ -718,9 +718,9 @@ enum omci_result omcid_alarm_action_get_all_alarms(struct omci_ctx *ctx, struct 
 	}
 	n = omcid_alarm_snapshot(ctx, mib, mode);
 	if (!req->extended) {
-		omci_rsp_put_be16(rsp, n);      /* stock2 @0x420050-0x420088: bytes 8..9 = the ME count */
+		omci_rsp_put_be16(rsp, n);      /*@ stock2 @0x420050-0x420088: bytes 8..9 = the ME count */
 	} else {
-		/* stock2 @0x42005c-0x420088: content length 2, the number of next commands = ceil(n / 61) */
+		/*@ stock2 @0x42005c-0x420088: content length 2, the number of next commands = ceil(n / 61) */
 		u16 cmds = (u16)((n + OMCID_ALARM_NEXT_PER_EXT - 1u) / OMCID_ALARM_NEXT_PER_EXT);
 		omci_rsp_put_be16(rsp, cmds);
 	}
@@ -736,27 +736,27 @@ enum omci_result omcid_alarm_action_get_all_alarms_next(struct omci_ctx *ctx, st
 	(void)mib; (void)me;
 	if (!req || !rsp)
 		return OMCI_MR_PROC_ERR;
-	/* the command sequence number: baseline bytes 8..9, extended 10..11 (stock2 @0x41feb8 / @0x41fee4). INFERENCE
+	/*@ the command sequence number: baseline bytes 8..9, extended 10..11 (stock2 @0x41feb8 / @0x41fee4). INFERENCE
 	 * (hardening): a request too short to carry it is answered like an expired snapshot; stock2 reads the bytes
 	 * regardless of the length. */
 	if (req->content_len < 2)
 		return OMCI_MR_OK;              /* baseline: 32 zero bytes (the codec pads); extended: length 0 */
 	seq = (u16)((u32)req->content[0] << 8 | req->content[1]);
 	if (!req->extended) {
-		/* one 32-byte record, or nothing written (the content stays zero) — stock2 @0x41feb6-0x41fede */
+		/*@ one 32-byte record, or nothing written (the content stays zero) — stock2 @0x41feb6-0x41fede */
 		k = omcid_alarm_snapshot_read(ctx, seq, 1, out, OMCID_ALARM_REC_SIZE);
 		if (k)
 			omci_rsp_put_bytes(rsp, out, OMCID_ALARM_REC_SIZE);
 	} else {
-		/* up to 61 records; content length = records * 32 (stock2 @0x41fee2-0x41ff12) */
+		/*@ up to 61 records; content length = records * 32 (stock2 @0x41fee2-0x41ff12) */
 		k = omcid_alarm_snapshot_read(ctx, seq, OMCID_ALARM_NEXT_PER_EXT, out, sizeof out);
 		omci_rsp_put_bytes(rsp, out, k * OMCID_ALARM_REC_SIZE);
 	}
 	return OMCI_MR_OK;
 }
 
-/* ======================================================================== driver events (stock2 @0x4339e0 + @0x408890) */
-/* UNI index u is on LAN port lport: stock2's uni count @0x4333a8 and uni2port @0x4333b0 — the driver's port map, ctx->portmap,
+/*@ ======================================================================== driver events (stock2 @0x4339e0 + @0x408890) */
+/*@ UNI index u is on LAN port lport: stock2's uni count @0x4333a8 and uni2port @0x4333b0 — the driver's port map, ctx->portmap,
  * through its one reader omci_api_lport2port (W906, #658: until then this group kept a copy pushed at start and the PM group
  * another, never set) */
 static bool uni_on(struct omci_ctx *ctx, u8 u, u8 lport)
@@ -765,7 +765,7 @@ static bool uni_on(struct omci_ctx *ctx, u8 u, u8 lport)
 	return omci_api_lport2port(ctx, u, &port) == OMCI_API_SUCCESS && port == lport;
 }
 
-/* the PPTP-Ethernet-UNI MEs of LAN port lport: every UNI index whose LAN port matches (stock2 @0x433e3c-0x433f04, the
+/*@ the PPTP-Ethernet-UNI MEs of LAN port lport: every UNI index whose LAN port matches (stock2 @0x433e3c-0x433f04, the
  * uni count @0x4333a8, uni2port @0x4333b0) -> the ME id the mapper holds for that UNI index (type 27 = our
  * OMCI_MAP_PPTPETHUNI, @0x434f40) */
 typedef void (*uni_fn)(struct omci_ctx *ctx, struct me *me, const void *arg);
@@ -777,10 +777,10 @@ static void for_each_uni(struct omci_ctx *ctx, u8 lport, uni_fn fn, const void *
 		if (!uni_on(ctx, u, lport))
 			continue;
 		if (omci_map_id_get(ctx, OMCI_MAP_PPTPETHUNI, &id, u) != OMCI_API_SUCCESS)
-			continue;       /* stock2 @0x433e72: "Can't get lport #%d id on link state event" -> next UNI */
+			continue;       /*@ stock2 @0x433e72: "Can't get lport #%d id on link state event" -> next UNI */
 		me = mib_me_find(ctx->mib, 11, (u16)id);
 		if (!me)
-			continue;       /* stock2 event_cb @0x408a5a: mib_me_find failed -> skip */
+			continue;       /*@ stock2 event_cb @0x408a5a: mib_me_find failed -> skip */
 		fn(ctx, me, arg);
 	}
 }
@@ -789,7 +789,7 @@ struct link_arg { u8 up, cfg; };
 static void link_apply(struct omci_ctx *ctx, struct me *me, const void *arg)
 {
 	const struct link_arg *l = arg;
-	/* stock2 event_cb type 5 @0x408a34-0x408a96: Configuration ind (attr 7) <- cfg through me_attr_write, and only if
+	/*@ stock2 event_cb type 5 @0x408a34-0x408a96: Configuration ind (attr 7) <- cfg through me_attr_write, and only if
 	 * that succeeded, alarm 0 (LAN-LOS) <- !up */
 	if (omcid_attr_write(ctx, me, 7, &l->cfg, 1, 0) < 0)
 		return;
@@ -798,12 +798,12 @@ static void link_apply(struct omci_ctx *ctx, struct me *me, const void *arg)
 
 static void init_apply(struct omci_ctx *ctx, struct me *me, const void *arg)
 {
-	/* stock2 event_cb type 9 @0x408b06-0x408ad2: Operational state (attr 6) <- 0 enabled when initialised, 1 disabled */
+	/*@ stock2 event_cb type 9 @0x408b06-0x408ad2: Operational state (attr 6) <- 0 enabled when initialised, 1 disabled */
 	u8 op = *(const u8 *)arg ? 0u : 1u;
 	(void)omcid_attr_write(ctx, me, 6, &op, 1, 0);
 }
 
-/* ---- the PLOAM state change (driver event 3) — coverage wave S1, 2026-10-15 ------------------------------------------
+/*@ ---- the PLOAM state change (driver event 3) — coverage wave S1, 2026-10-15 ------------------------------------------
  * DATA (mips16_dis, stock2 md5 5a40144b): the event thread's arm for driver event 3 (@0x433bea, jump table 0x433b08 slot 2)
  * posts internal event 2 with event[8] = payload word 0 (@0x433bf0-0x433c08, the driver's CURRENT state) and event[4] =
  * payload word 1 (@0x433c0c-0x433c24, the PREVIOUS state); the driver's payload is {current, previous, ms} (W762 §1.3,
@@ -834,9 +834,9 @@ static int emergency_stop_state(struct omci_ctx *ctx, u8 state)
 {
 	const struct omcid_equip_hooks *h = omcid_equip_hooks_get();
 	if (ctx->run.emerg_stop == state)
-		return 0;                                           /* @0x4066fe: already that state */
+		return 0;                                           /*@ @0x4066fe: already that state */
 	if (h && h->estop_set && h->estop_set(h->user, state) != 0)
-		return -1;                                          /* "%s command failed, ret=%d" @0x406722 */
+		return -1;                                          /*@ "%s command failed, ret=%d" @0x406722 */
 	ctx->run.emerg_stop = state;                                /* 0x43211c */
 	return 0;
 }
@@ -848,7 +848,7 @@ static void ploam_state_change(struct omci_ctx *ctx, u32 cur, u32 prev)
 			return;
 		g_o7_deadline = g_now + 2000u;                      /* re-armed: the old one removed first (0x410544) */
 	} else if (cur == 2u && prev == 7u) {
-		g_o7_deadline = 0;                                  /* OMCID-FIX(o7 timer on leave) */
+		g_o7_deadline = 0;                                  /*@ OMCID-FIX(o7 timer on leave) */
 		(void)emergency_stop_state(ctx, 0);                 /* "PLOAM O7 leave handling failed" is only logged */
 	}
 	if (prev == 5u && cur != 5u && ctx->mib) {
@@ -874,7 +874,7 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 		return -EINVAL;
 	switch (id) {
 	case OMCID_ONU_EV_ALARM: {
-		/* stock2 @0x433b32-0x433b96: word 0 = 0 -> ANI-G alarm 3 (SD), 1 -> alarm 2 (SF), anything else -> "ONU ALARM
+		/*@ stock2 @0x433b32-0x433b96: word 0 = 0 -> ANI-G alarm 3 (SD), 1 -> alarm 2 (SF), anything else -> "ONU ALARM
 		 * #%u (0x%x)" printed and dropped; word 1 != 0 = active; class 263 instance 0x8001; -> omci_me_alarm_set */
 		u32 kind;
 		if (!data || len < 8)
@@ -888,7 +888,7 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 		return 1;
 	}
 	case OMCID_ONU_EV_LINK_STATE_CHANGE: {
-		/* stock2 @0x433cbc-0x433f04 (payload = OUR struct onu_link_state {port, old, new, speed, duplex}):
+		/*@ stock2 @0x433cbc-0x433f04 (payload = OUR struct onu_link_state {port, old, new, speed, duplex}):
 		 * FIO_LAN_PORT_CFG_GET(port) first — a failure drops the event (@0x433d26); up = new != 0; when up, the
 		 * Configuration ind = speed {1:1, 2:2, 4:3, 5:3, else 0} (@0x433d96 jump table; 2.5 G reported as GbE — a stock
 		 * quirk kept) | 0x10 when duplex == 2 (HALF, @0x433ddc); down -> 0 */
@@ -900,12 +900,12 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 		port = get_be32(data);
 		memset(cfgbuf, 0, sizeof cfgbuf);
 		{
-			/* the request word: the port as a native u32 at buffer offset 0 (stock2 @0x433d14-0x433d16
+			/*@ the request word: the port as a native u32 at buffer offset 0 (stock2 @0x433d14-0x433d16
 			 * `zeb a0; sw a0,32(sp)`, a3 = sp+32, size 52 @0x433d10) */
 			u32 w = (u32)(u8)port;
 			memcpy(cfgbuf, &w, sizeof w);
 		}
-		/* the result is used only as a gate (the 52 bytes it returns are never read again — @0x433d26) */
+		/*@ the result is used only as a gate (the 52 bytes it returns are never read again — @0x433d26) */
 		if (omci_api_issue(ctx, OMCID_IOC_LAN_PORT_CFG_GET, cfgbuf, sizeof cfgbuf) != 0)
 			return 1;
 		l.up = get_be32(data + 8) != 0;
@@ -927,7 +927,7 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 		return 1;
 	}
 	case OMCID_ONU_EV_LAN_PORT_INIT: {
-		/* stock2 @0x433f06-0x43400c: payload {port, flag}; initialised = flag != 0 */
+		/*@ stock2 @0x433f06-0x43400c: payload {port, flag}; initialised = flag != 0 */
 		u8 init;
 		if (!data || len < 8)
 			return 1;
@@ -938,7 +938,7 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 		return 1;
 	}
 	case OMCID_ONU_EV_LAN_LOOP_DETECT: {
-		/* stock2 @0x434030-0x4340fe: lport = payload word 0, low byte; for every UNI index (count @0x4333a8) whose LAN
+		/*@ stock2 @0x434030-0x4340fe: lport = payload word 0, low byte; for every UNI index (count @0x4333a8) whose LAN
 		 * port (uni2port @0x4333b0) is lport, the ME id map 27 holds for it (@0x4340a8; a miss -> the next UNI) is
 		 * posted as internal event 10 -> event_cb @0x408b54 -> ME 65528's handler @0x428318(ctx, 0, id) (omcid_me_loopdet.c) */
 		u8 lport;
@@ -954,10 +954,10 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 		return 1;
 	}
 	case OMCID_ONU_EV_PLOAM_STATE:
-		/* stock2 @0x433bea -> event_cb case 2 (ploam_state_change above): payload {current, previous, ms} */
+		/*@ stock2 @0x433bea -> event_cb case 2 (ploam_state_change above): payload {current, previous, ms} */
 		if (!data || len < 8)
 			return 1;
-		omcid_api_ev_session(get_be32(data), get_be32(data + 4));   /* TASKS #632 N1.0: session.state */
+		omcid_api_ev_session(get_be32(data), get_be32(data + 4));   /*@ TASKS #632 N1.0: session.state */
 		ploam_state_change(ctx, get_be32(data), get_be32(data + 4));
 		return 1;
 	default:
@@ -975,12 +975,12 @@ int omcid_alarm_optic_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 le
 	if (!ctx || !ctx->mib)
 		return -EINVAL;
 	if (id != OMCID_OPTIC_EV_ALARM)
-		return 0;                       /* stock2 @0x4341a6 `cmpi v0,4` -> any other element is ignored */
+		return 0;                       /*@ stock2 @0x4341a6 `cmpi v0,4` -> any other element is ignored */
 	if (!data || len < 8)
 		return 1;
 	code = get_be32(data);
-	active = get_be32(data + 4) != 0;       /* stock2 @0x434218-0x434224 */
-	/* stock2 @0x4341ac-0x434208 (jump table @0x4341c0 over code - 5 < 8). Codes: OUR driver's 7.5.1 alarm id space
+	active = get_be32(data + 4) != 0;       /*@ stock2 @0x434218-0x434224 */
+	/*@ stock2 @0x4341ac-0x434208 (jump table @0x4341c0 over code - 5 < 8). Codes: OUR driver's 7.5.1 alarm id space
 	 * (drv_optic_common.h OPTIC_ALARM_*): 5 temp yellow, 6 temp red, 7 bias overload, 8/9 TX high/low, 10/11 RX high/low,
 	 * 12 LOS */
 	switch (code) {
@@ -992,7 +992,7 @@ int omcid_alarm_optic_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 le
 	case 10: alarm = 1; break;   /* ANI-G high received optical power */
 	case 11: alarm = 0; break;   /* ANI-G low received optical power */
 	default:
-		/* 12 (LOS) jumps straight to the loop tail @0x43426e — no alarm; 1, 3, 13, 14 and the rest print "GOI ALARM #%u
+		/*@ 12 (LOS) jumps straight to the loop tail @0x43426e — no alarm; 1, 3, 13, 14 and the rest print "GOI ALARM #%u
 		 * (0x%x)" @0x434232 and are dropped */
 		return 1;
 	}
@@ -1019,7 +1019,7 @@ void omcid_alarm_tick(struct omci_ctx *ctx, u64 now_ms)
 	struct mib *mib = ctx ? ctx->mib : NULL;
 	g_now = now_ms;
 	if (g_copy_deadline && now_ms >= g_copy_deadline) {
-		/* stock2 alarm_copy_clean_timeout_handle @0x41fc1c: list_clear, timeout id = 0 */
+		/*@ stock2 alarm_copy_clean_timeout_handle @0x41fc1c: list_clear, timeout id = 0 */
 		snapshot_clear();
 	}
 	omcid_loopdet_tick(ctx, now_ms);   /* ME 65528's send / recovery timers (omcid_me_loopdet.c) */
@@ -1038,7 +1038,7 @@ void omcid_alarm_tick(struct omci_ctx *ctx, u64 now_ms)
 		r->arc_deadline = 0;
 		arc_drop(r);
 		if (!n->used || !(me->flags & OMCI_ME_F_ALARM))
-			continue;   /* the ME is gone (stock2 @0x428f42: mib_me_find fails -> nothing) */
+			continue;   /*@ the ME is gone (stock2 @0x428f42: mib_me_find fails -> nothing) */
 		mib_lock(mib);
 		arc_expire(ctx, me);
 		mib_unlock(mib);
@@ -1073,18 +1073,18 @@ static void alarm_reset(struct omci_ctx *ctx)
 	 * drop the ARC timers */
 	memset(g_arc_base, 0, sizeof g_arc_base);
 	omcid_pool_release(&g_arc);
-	g_ext = false;                      /* stock2 mib_reset @0x40c6f8: ctx+4420 = 10 (baseline) */
+	g_ext = false;                      /*@ stock2 mib_reset @0x40c6f8: ctx+4420 = 10 (baseline) */
 	if (!ctx) {
 		/* MIB build = daemon start: everything empty */
 		g_seq = 0;
 		snapshot_clear();
-		/* (the processing switch is NOT touched — stock2's ctx+1872 is 0 from omci_init's memset to omci_processing_enable,
+		/*@ (the processing switch is NOT touched — stock2's ctx+1872 is 0 from omci_init's memset to omci_processing_enable,
 		 * and no MIB create / reset writes it; TASKS #634: an in-process re-registration switches it off for its teardown and
 		 * build, as during a start, and this hook re-enabled it in the middle of the build) */
 		g_now = 0;
 		g_o7_deadline = 0;          /* the PLOAM O7 timer (it survives a MIB reset, as stock2's timeout list does) */
 		omcid_powershed_reset();    /* ME 133's AC-power timers (the same) */
-		/* (the UNI -> LAN-port map is NOT reset here: it is omci_api_init's — stock2 keeps the port map in its api ctx
+		/*@ (the UNI -> LAN-port map is NOT reset here: it is omci_api_init's — stock2 keeps the port map in its api ctx
 		 * (api+15173, @0x432772), which no MIB create touches — and omci_api_init_seq sets it BEFORE every MIB build, so
 		 * resetting it here threw the driver's port map away at every start; TASKS #634) */
 	}

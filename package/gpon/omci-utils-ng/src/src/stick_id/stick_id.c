@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* stick_id.c — `omng stick_id [--json]`: which FALC ON SFP stick is this (TASKS #640, W847; the verdicts: sid.h; the document:
+/*@ stick_id.c — `omng stick_id [--json]`: which FALC ON SFP stick is this (TASKS #640, W847; the verdicts: sid.h; the document:
  * STATUS_SCHEMA.md §33). Without --json a short summary that carries DIAGNOSTIC values only (the logger stores it as printed).
  *
  * READ-ONLY by construction: every input is opened O_RDONLY — the U-Boot partition (the mtd /proc/mtd names "uboot", else
@@ -59,8 +59,8 @@ int main(int argc, char **argv, char **envp)
 		else if (str_eq(a, "--root") && i + 1 < argc) g_root = argv[++i];
 		else if (str_eq(a, "--env-config") && i + 1 < argc) envcfg = argv[++i];
 		else if (str_eq(a, "--env-lock") && i + 1 < argc) envlock = argv[++i];
-		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }   /* W855 */
-		else {                                                                        /* W855: named */
+		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }   /*@ W855 */
+		else {                                                                        /*@ W855: named */
 			dprintf(2, "stick_id: %s '%s'\n", a[0] == '-' ? "unknown option (or it needs a value)" : "unexpected argument",
 				a);
 			usage();
@@ -79,7 +79,7 @@ int main(int argc, char **argv, char **envp)
 	sid_read_uboot(&in, m, g_dev, g_release, sizeof g_release);
 	/* S2 */
 	sid_read_cmdline(&in, g_root, g_cmdline, sizeof g_cmdline);
-	/* S3: mod_sfp_i2c's census of the router's bus and the chip's A0h it read (W1291; never the bus itself) */
+	/*@ S3: mod_sfp_i2c's census of the router's bus and the chip's A0h it read (W1291; never the bus itself) */
 	long n = rd("/proc/driver/sfp_i2c/stats", g_sfp, sizeof g_sfp);
 	if (n > 0) { in.sfp_stats = g_sfp; in.sfp_stats_len = (u32)n; }
 	n = rd("/proc/driver/sfp_i2c/chip_a0", (char *)g_chip, sizeof g_chip);
@@ -89,8 +89,8 @@ int main(int argc, char **argv, char **envp)
 	sid_read_env(&in, &x, envcfg, envlock, g_kv);
 	sid_eval(&in, &o);
 
-	/* W1291: the ONE writer of the system's model — OpenWrt's /tmp/sysinfo/model (02_sysinfo put the device tree's family name
-	 * there at preinit). Only a detected model replaces it; the boot runs this once (config_onu boot early, step M). */
+	/* the ONE writer of the system's model — OpenWrt's /tmp/sysinfo/model (02_sysinfo put the device tree's family name
+	 * there at preinit). Only a detected model replaces it; the boot runs this once (config_onu boot early, step M). */ /*@ W1291 */
 	if (write_model) {
 		omng_uenv_release(&x);
 		if (!o.model) return 0;

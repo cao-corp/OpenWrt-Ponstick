@@ -39,7 +39,7 @@ enum optic_errorcode fcsi_cfg_set ( struct optic_device *p_dev,
 
 	p_ctrl->config.fcsi.gvs = param->gvs;
 
-	/* #FAITHFUL-PORT(473 chip leftovers) 999zzzzzzzzzzl997, W605: 7.5.1
+	/*@ #FAITHFUL-PORT(473 chip leftovers) 999zzzzzzzzzzl997, W605: 7.5.1
 	   @0x84f8-0x8530 stores ONE predriver set, {0x1f,0xf,0x1f,8,5,3,3,6} into ctrl+0x63c..0x643, with no
 	   chip-version test (the module's only chip_version relocations are @0x202c and @0x7c9c). Those are
 	   these _A21 values; the 4.5.0 A12 arm is gone. One byte per field in 7.5.1, [OPTIC_POWERLEVEL_MAX]
@@ -74,7 +74,7 @@ enum optic_errorcode fcsi_cfg_set ( struct optic_device *p_dev,
 	/* ready to read tables & read configs */
 	p_ctrl->state.config_read[OPTIC_CONFIGTYPE_FCSI] = true;
 
-	/* #FAITHFUL-999zzzzff -- WE NEVER PROGRAMMED THE FCSI TIA GAIN. We stored param->gvs into
+	/*@ #FAITHFUL-999zzzzff -- WE NEVER PROGRAMMED THE FCSI TIA GAIN. We stored param->gvs into
 	   config.fcsi.gvs (top of this function) and stopped; the oracle ALSO writes it to the
 	   hardware here. That is the analog receive front-end gain, so the config verb appeared to
 	   succeed while the TIA stayed at whatever the last writer left.
@@ -100,7 +100,7 @@ enum optic_errorcode fcsi_cfg_set ( struct optic_device *p_dev,
 	   instructions are the argument setup for optic_init_mpdcf. Same convention as the
 	   optic_init_mpdcf call below. */
 	(void) optic_ll_fcsi_tia_gain_set ( param->gvs );
-	/* 7.5.1 fcsi_cfg_set @0x84d4: `jal optic_init_mpdcf` @0x8550 with
+	/*@ 7.5.1 fcsi_cfg_set @0x84d4: `jal optic_init_mpdcf` @0x8550 with
 	   `addiu $5,$zero,0x3` in the delay slot => mode 3 == OPTIC_POWERLEVEL_MAX, i.e.
 	   refresh the coarse/fine ratio for ALL power levels. #192, patch 998.
 	   🔴 THE ORDER IS LOAD-BEARING AND IT IS NOT COSMETIC: optic_init_mpdcf GATES on
@@ -142,7 +142,7 @@ enum optic_errorcode fcsi_cfg_get ( struct optic_device *p_dev,
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT 7.5.1 `fcsi_tia_gain_set` @.text 0x8460, size 0x74 (116 B) -- fcsi slot 2,
+/*@ #FAITHFUL-PORT 7.5.1 `fcsi_tia_gain_set` @.text 0x8460, size 0x74 (116 B) -- fcsi slot 2,
    #192, patch 999f.  Spec:
    port_scoping/OPTIC_UNSPECCED_LEAVES_ORACLE_SPEC_2026-08-12.md sections 0-6.
 
@@ -185,7 +185,7 @@ enum optic_errorcode fcsi_tia_gain_set ( struct optic_device *p_dev,
 
 	ret = optic_ll_fcsi_tia_gain_set ( gvs );
 
-	/* The shadow at oracle ctrl+0x63a, `sh $2,0x63a($18)` @0x84a8 -- ONLY on success.
+	/*@ The shadow at oracle ctrl+0x63a, `sh $2,0x63a($18)` @0x84a8 -- ONLY on success.
 	   Same field fcsi_cfg_set writes (`sh $6,0x63a($16)` @0x8528). */
 	if (ret == OPTIC_STATUS_OK)
 		p_ctrl->config.fcsi.gvs = gvs;

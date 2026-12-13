@@ -166,7 +166,7 @@ int octrll_counter_get(const uint32_t uni_port_id,
 	counter->tx_frames =
 			(uint64_t) octrll_r32_table(txpcnt,
 						    port_offset[uni_port_id]);
-	/* #FAITHFUL-999zzzzt3 (W325 salvage wave): ORACLE octrll_counter_get adds FOUR BYTES PER TRANSMITTED
+	/*@ #FAITHFUL-999zzzzt3 (W325 salvage wave): ORACLE octrll_counter_get adds FOUR BYTES PER TRANSMITTED
 	   FRAME to the byte count -- `addiu $3,$zero,4' @0x5bbf0, HI:LO preloaded from the
 	   tx_bytes just stored (@0x5bbe8/@0x5bbec), `maddu $2,$3' @0x5bc0c with $2 = txpcnt
 	   still live, written back @0x5bc14/@0x5bc1c. The TX byte counters exclude the FCS and
@@ -245,7 +245,7 @@ void octrll_dump(struct seq_file *s)
 {
 	int32_t i;
 
-	/* #FAITHFUL-999zzzzgb: 7.5.1's octrll_dump @0x5be0c prints SEVENTEEN
+	/*@ #FAITHFUL-999zzzzgb: 7.5.1's octrll_dump @0x5be0c prints SEVENTEEN
 	   columns where ours printed sixteen, and its 4th data column is
 	   octrll+0x4C (state), NOT octrll+0x18 (dctrl).  Header verified
 	   byte-for-byte against the oracle's own $LC0 at .rodata.str1.4+0x16618;

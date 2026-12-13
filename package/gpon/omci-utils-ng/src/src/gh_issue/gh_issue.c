@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gh_issue.c — the GitHub issue backend (TASKS #764, W1274; design port_scoping/a4_specs/W1274_github_issue_backend.md).
+/*@ gh_issue.c — the GitHub issue backend (TASKS #764, W1274; design port_scoping/a4_specs/W1274_github_issue_backend.md).
  *
  *   gh_issue status                      the login (logged in, the GitHub account, a login waiting for its code), the repository
  *   gh_issue reachable [--timeout S]     can the module reach api.github.com: route, DNS, TCP, TLS with the pinned roots, GET /
@@ -251,8 +251,8 @@ static bool lock_take(void)
 	return g_lock >= 0 && io_flock_timeout(g_lock, LOCK_EX, 20000) == 0;
 }
 
-/* ------------------------------------------------------------------------------------------- THE JOB (TASKS #777 R2) */
-/* one send at a time for the whole module (LuCI and the agent alike): the lock is held for the whole send, by this process or —
+/*@ ------------------------------------------------------------------------------------------- THE JOB (TASKS #777 R2) */
+/*@ one send at a time for the whole module (LuCI and the agent alike): the lock is held for the whole send, by this process or —
  * --detach — by the child that inherited it; the state file says what runs and, at the end, its answer */
 static int g_job_fd = -1;
 static bool g_job_active;
@@ -585,7 +585,7 @@ static int cmd_login_poll(void)
 	now = mono_ms();
 	if (!strcmp(err, "authorization_pending") || !strcmp(err, "slow_down")) {
 		if (!strcmp(err, "slow_down")) {
-			p.interval = (iv > p.interval && iv <= 300) ? iv : p.interval + 5;   /* RFC 8628 §3.5: +5 s unless told */
+			p.interval = (iv > p.interval && iv <= 300) ? iv : p.interval + 5;   /*@ RFC 8628 §3.5: +5 s unless told */
 		}
 		p.next_ms = (s64)(now + (u64)p.interval * 1000u);
 		if (pend_write(&p)) return refuse(GH_FAILED, "failed", "the pending login could not be stored");
@@ -637,7 +637,7 @@ static void module_read(struct gh_module *m, const struct cfg *c)
 	omng_release_get(gh_p(OMNG_RELEASE), "PETERPON_REVISION", m->rev, sizeof m->rev);
 	omng_release_get(gh_p(OMNG_RELEASE), "PETERPON_BUILD_DATE", m->built, sizeof m->built);
 	strlcpy(m->repo, c->repo, sizeof m->repo);
-	/* the board as `omng stick_id` identifies it (W1135: the one DTB names every stick "Huawei MA5671A"), else the DTB's model */
+	/*@ the board as `omng stick_id` identifies it (W1135: the one DTB names every stick "Huawei MA5671A"), else the DTB's model */
 	struct stat st;
 	if (!gh_root()[0] && !stat(OMNG_PROGRAM_PATH, &st)) {
 		static char sid[16 * 1024];
@@ -661,9 +661,9 @@ static bool pid_alive(s64 pid)
 	return pid > 0 && !stat(p, &st);
 }
 
-/* ⛔ THE report rule (D12/D38): only a pack the logger made WITHOUT the owner's consent to personal data goes to GitHub — judged
+/* ⛔ THE report rule: only a pack the logger made WITHOUT the owner's consent to personal data goes to GitHub — judged
  * by the ARCHIVE'S OWN BYTES (omng_report.h, report_get). The running logger's flag below is NOT that judge: it only spares a
- * logger recording with consent a pack the judge would refuse (and says at once what to do) */
+ * logger recording with consent a pack the judge would refuse (and says at once what to do) */ /*@ D12/D38 */
 static bool logger_no_consent(struct jv d)
 {
 	return d.n && jv_get_s64(d, "personal", -1) == 0;
@@ -772,7 +772,7 @@ static void report_get(const struct gh_input *in, u32 wait_s, struct gh_report *
 }
 
 
-/* ------------------------------------------------------------------------------------------- W1446 part RP: the helpers */
+/*@ ------------------------------------------------------------------------------------------- W1446 part RP: the helpers */
 /* a child's environment: the minimal one (NULL) on the unit; in the tests' sandbox ($OMNG_GH_ROOT) the root handed on to the
  * programs that read the unit's files (omng profile: OMNG_PROFILE_ROOT) and qemu's own variables (a child under binfmt) */
 static const char *const *child_env(void)
@@ -841,7 +841,7 @@ static bool session_masked(const char *t, size_t n)
 	return false;
 }
 
-/* ------------------------------------------------------------------------------------------- W1446 part RP: THE FOREIGN SESSION
+/*@ ------------------------------------------------------------------------------------------- W1446 part RP: THE FOREIGN SESSION
  * (R695 I5) — the original ONT's OMCI frames, extracted from its log by the page (part LU) and handed over in chunks:
  *   gh_issue foreign put  --input FILE|-   {id, seq, frames:["<hex 44-48 B>", …], dir?:"olt"|"ont"|null}
  *   gh_issue foreign done --input FILE|-   {id}
@@ -1045,7 +1045,7 @@ static int cmd_foreign_clear(void)
 	return done(GH_OK);
 }
 
-/* ------------------------------------------------------------------------------------------- W1446 part RP: THE SEALED BLOCK (I6) */
+/*@ ------------------------------------------------------------------------------------------- W1446 part RP: THE SEALED BLOCK (I6) */
 static int cmd_seal(const char *in_path, const char *out_path, const char *key_path)
 {
 	if (!in_path || !out_path) return refuse(GH_USAGE, "usage", "seal needs --in FILE and --out FILE (gh_issue --help)");
@@ -1129,7 +1129,7 @@ static void words_hash(const struct gh_input *in, char hex[65])
 	sha256_update(&h, in->kind, strlen(in->kind));
 	sha256_update(&h, "\n", 1);
 	sha256_update(&h, in->comment, strlen(in->comment));
-	if (gh_model_kind(in)) {                               /* W1446 RP: what a model report carries, not its (optional) words */
+	if (gh_model_kind(in)) {                               /*@ W1446 RP: what a model report carries, not its (optional) words */
 		const char *v[] = { in->device, in->original, in->model_report, in->session, in->sealed };
 		for (u32 i = 0; i < ARRAY_LEN(v); i++) { sha256_update(&h, "\n", 1); sha256_update(&h, v[i], strlen(v[i])); }
 		const char *f[] = { in->session, in->sealed };
@@ -1214,7 +1214,7 @@ static void gist_member(strbuf *sb, bool first, const char *name, const char *te
 }
 
 
-/* ------------------------------------------------------------------------------------------- W1446 part RP: the model reports (I4) */
+/*@ ------------------------------------------------------------------------------------------- W1446 part RP: the model reports (I4) */
 /* model_works' document: the input's (until part RU's command lands, the page hands it in: said by source "input"), else
  * `omng agent model_report --json` (source "omng"); NULL and why when neither gives one */
 static const char *model_doc(struct gh_input *in, const char **source, char *why, u32 cap)
@@ -1512,7 +1512,7 @@ static int cmd_submit(const char *self, const char *src, bool dry, bool detach, 
 	}
 	struct gh_module m;
 	module_read(&m, &c);
-	if (gh_model_kind(in)) return cmd_submit_model(in, &c, &m, &t, dry, whash);   /* W1446 RP: no archive, its own texts */
+	if (gh_model_kind(in)) return cmd_submit_model(in, &c, &m, &t, dry, whash);   /*@ W1446 RP: no archive, its own texts */
 	u32 wait_s = 12;
 	{
 		struct jv d = jv_at(g_in, g_in + strlen(g_in));
@@ -1712,7 +1712,7 @@ static int cmd_fallback(const char *self, const char *src, bool detach, int job_
 	struct gh_module m;
 	module_read(&m, &c);
 	if (gh_model_kind(in)) {
-		/* W1446 RP: the by-hand route of a model report — the prefilled issue (never the document or the data in a URL), and
+		/*@ W1446 RP: the by-hand route of a model report — the prefilled issue (never the document or the data in a URL), and
 		 * what the owner adds himself: the document's text, or the files to attach */
 		char why[300];
 		const char *source = NULL;

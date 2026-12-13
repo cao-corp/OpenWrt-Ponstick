@@ -19,10 +19,10 @@
 #include "drv_onu_event_api.h"
 /* task #35: 7.5.1 CLI-verb parity — new enums + param structs (cli.c-local) */
 #include "drv_onu_cli_751.h"
-/* #164 (patch 999t): the 8 CLI verbs stock's init scripts call are declared here, not in
+/* the 8 CLI verbs stock's init scripts call are declared here, not in
    the per-subsystem *_api.h headers this file already pulls in. Without it every wrapper
    compiles as an implicit declaration -- which on this toolchain is a hard error, and on a
-   permissive one would silently assume int-returning and pass the args unchecked. */
+   permissive one would silently assume int-returning and pass the args unchecked. */ /*@ #164 (patch 999t) */
 #include "drv_onu_abi751.h"
 
 #ifdef INCLUDE_CLI_SUPPORT
@@ -43,7 +43,7 @@ extern int onu_cli_check_help(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/* #FAITHFUL-999zzzzl2: gtc_total_counter_get (gtctcg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: gtc_total_counter_get (gtctcg) — oracle CLI wrapper
    @0x10b58 (88 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=168, slot p1). */
@@ -119,13 +119,13 @@ static int cli_gtc_total_counter_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gtc_total_counter_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d bip=%llu hec_error_corr=%llu hec_error_uncorr=%llu bwmap_error_corr=%llu bwmap_error_uncorr=%llu fec_error_corr=%llu fec_words_corr=%llu fec_words_uncorr=%llu fec_words_total=%llu fec_seconds=%llu tx_gem_frames_total=%llu tx_gem_bytes_total=%llu tx_gem_idle_frames_total=%llu rx_gem_frames_total=%llu rx_gem_bytes_total=%llu rx_gem_frames_dropped=%llu omci_drop=%llu drop=%llu rx_oversized_frames=%llu allocations_total=%llu allocations_lost=%llu " ONU_CRLF,
 		       (int)fct_ret, (unsigned long long)out.bip, (unsigned long long)out.hec_error_corr, (unsigned long long)out.hec_error_uncorr, (unsigned long long)out.bwmap_error_corr, (unsigned long long)out.bwmap_error_uncorr, (unsigned long long)out.fec_error_corr, (unsigned long long)out.fec_words_corr, (unsigned long long)out.fec_words_uncorr, (unsigned long long)out.fec_words_total, (unsigned long long)out.fec_seconds, (unsigned long long)out.tx_gem_frames_total, (unsigned long long)out.tx_gem_bytes_total, (unsigned long long)out.tx_gem_idle_frames_total, (unsigned long long)out.rx_gem_frames_total, (unsigned long long)out.rx_gem_bytes_total, (unsigned long long)out.rx_gem_frames_dropped, (unsigned long long)out.omci_drop, (unsigned long long)out.drop, (unsigned long long)out.rx_oversized_frames, (unsigned long long)out.allocations_total, (unsigned long long)out.allocations_lost);
 }
 
-/* #FAITHFUL-999zzzzl2: gtc_total_counter_reset (gtctcr) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: gtc_total_counter_reset (gtctcr) — oracle CLI wrapper
    @0x108f8 (608 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=4 out=0, slot p1). */
@@ -173,7 +173,7 @@ static int cli_gtc_total_counter_reset(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: gtc_watchdog_get (gtcwg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: gtc_watchdog_get (gtcwg) — oracle CLI wrapper
    @0x107bc (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=4, slot p1). */
@@ -209,13 +209,13 @@ static int cli_gtc_watchdog_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gtc_watchdog_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d enable=%u " ONU_CRLF,
 		       (int)fct_ret, out.enable);
 }
 
-/* #FAITHFUL-999zzzzl2: lan_pause_mac_cfg_get (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: lan_pause_mac_cfg_get (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
    @0x1268 (164 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=7, slot p1). */
@@ -253,13 +253,13 @@ static int cli_lan_pause_mac_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = lan_pause_mac_cfg_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d individual_macsa_enable=%u mac=\"%u %u %u %u %u %u\" " ONU_CRLF,
 		       (int)fct_ret, out.individual_macsa_enable, out.mac[0], out.mac[1], out.mac[2], out.mac[3], out.mac[4], out.mac[5]);
 }
 
-/* #FAITHFUL-999zzzzl2: lan_port_802_1x_auth_cfg_set (lanp8021acs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: lan_port_802_1x_auth_cfg_set (lanp8021acs) — oracle CLI wrapper
    @0x1740 (1112 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=8 out=0, slot p1). */
@@ -311,7 +311,7 @@ static int cli_lan_port_802_1x_auth_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: lan_port_common_led_cfg_set (lanpclcs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: lan_port_common_led_cfg_set (lanpclcs) — oracle CLI wrapper
    @0x2260 (236 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=24 out=0, slot p1). */
@@ -401,7 +401,7 @@ static int cli_lan_port_common_led_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: lan_port_individual_led_cfg_set (lanpilcs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: lan_port_individual_led_cfg_set (lanpilcs) — oracle CLI wrapper
    @0x2078 (236 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=24 out=0, slot p1). */
@@ -508,7 +508,7 @@ static int cli_lan_port_individual_led_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: lan_port_lct_vlan_cfg_set (lanplvcs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: lan_port_lct_vlan_cfg_set (lanplvcs) — oracle CLI wrapper
    @0xe90 (212 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=10 out=0, slot p1). */
@@ -560,7 +560,7 @@ static int cli_lan_port_lct_vlan_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: lan_port_loop_detection_cfg_set (lanpldcs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: lan_port_loop_detection_cfg_set (lanpldcs) — oracle CLI wrapper
    @0x1590 (212 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=12 out=0, slot p1). */
@@ -612,7 +612,7 @@ static int cli_lan_port_loop_detection_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: lan_port_loop_detection_packet_send (lanpldps) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: lan_port_loop_detection_packet_send (lanpldps) — oracle CLI wrapper
    @0x13d8 (212 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=8 out=0, slot p1). */
@@ -664,7 +664,7 @@ static int cli_lan_port_loop_detection_packet_send(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: lan_port_mac_disable (lanpmd) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: lan_port_mac_disable (lanpmd) — oracle CLI wrapper
    @0x1c18 (200 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=4 out=0, slot p1). */
@@ -712,7 +712,7 @@ static int cli_lan_port_mac_disable(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: lan_port_mac_enable (lanpme) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: lan_port_mac_enable (lanpme) — oracle CLI wrapper
    @0x1ce0 (200 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=4 out=0, slot p1). */
@@ -760,7 +760,7 @@ static int cli_lan_port_mac_enable(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: onu_asc0_pin_cfg_get (onua0pcg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: onu_asc0_pin_cfg_get (onua0pcg) — oracle CLI wrapper
    @0x8e8c (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=4, slot p1). */
@@ -801,13 +801,13 @@ static int cli_onu_asc0_pin_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = onu_asc0_pin_cfg_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d function=%u " ONU_CRLF,
 		       (int)fct_ret, out.function);
 }
 
-/* #FAITHFUL-999zzzzl2: onu_portmap_get (onupg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: onu_portmap_get (onupg) — oracle CLI wrapper
    @0x8cf4 (204 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=12, slot p1). */
@@ -845,13 +845,13 @@ static int cli_onu_portmap_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = onu_portmap_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d cnt_lport=%u map=\"%u %u %u %u %u %u %u %u %u %u %u\" " ONU_CRLF,
 		       (int)fct_ret, out.cnt_lport, out.map[0], out.map[1], out.map[2], out.map[3], out.map[4], out.map[5], out.map[6], out.map[7], out.map[8], out.map[9], out.map[10]);
 }
 
-/* #FAITHFUL-999zzzzl2: onu_portmap_set (onups) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: onu_portmap_set (onups) — oracle CLI wrapper
    @0x8dc0 (204 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=12 out=0, slot p1). */
@@ -893,7 +893,7 @@ static int cli_onu_portmap_set(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%bu %bu[11]", &in.cnt_lport, &in.map[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 12. ORACLE onu_portmap_set wrapper compares
 	   against exactly that: addiu $3,$zero,0xc at 0x8e1c / beq $2,$3 at 0x8e20. The old 2 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
@@ -905,7 +905,7 @@ static int cli_onu_portmap_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: ploam_fsm_active_get (ploamfag) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: ploam_fsm_active_get (ploamfag) — oracle CLI wrapper
    @0x7bc (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=4, slot p1). */
@@ -941,13 +941,13 @@ static int cli_ploam_fsm_active_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = ploam_fsm_active_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d enable=%u " ONU_CRLF,
 		       (int)fct_ret, out.enable);
 }
 
-/* #FAITHFUL-999zzzzl2: ploam_fsm_active_set (ploamfas) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: ploam_fsm_active_set (ploamfas) — oracle CLI wrapper
    @0x830 (200 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=4 out=0, slot p1). */
@@ -995,7 +995,7 @@ static int cli_ploam_fsm_active_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: sce_dbg_session_start (scedss) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: sce_dbg_session_start (scedss) — oracle CLI wrapper
    @0xaf98 (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=0, slot p0). */
@@ -1030,7 +1030,7 @@ static int cli_sce_dbg_session_start(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl2: sce_dbg_session_stop (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl2: sce_dbg_session_stop (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
    @0xaf24 (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (no ioctl row - the oracle reaches it ONLY through the CLI long form, in=0 out=0, slot p0). */
@@ -1153,7 +1153,7 @@ static int cli_gtc_cfg_set(
 #define usage ""
 #endif
 
-	/* 7.5.1 gtc_cfg_set / gtccs = 22 sscanf tokens (12 u32 + 10 password bytes).
+	/*@ 7.5.1 gtc_cfg_set / gtccs = 22 sscanf tokens (12 u32 + 10 password bytes).
 	 * ⚠ HISTORY WORTH KEEPING (patch 680, divergence D61): the usage[] text above has
 	 * been the correct 7.5.1 13-field list since task #35, but the DESTINATIONS were
 	 * 4.5.0's — the two device-reset fields were parsed into locals and thrown away
@@ -1219,7 +1219,7 @@ static int cli_gtc_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d bip_error_interval=%u sf_threshold=%u sd_threshold=%u serial_number_request_threshold=%u rogue_msg_id_upstream_reset=%u rogue_msg_repeat_upstream_reset=%u rogue_msg_id_device_reset=%u rogue_msg_repeat_device_reset=%u rogue_msg_enable=%u ploam_timeout_1=%u ploam_timeout_2=%u emergency_stop_state=%u password=\"%u %u %u %u %u %u %u %u %u %u\" " ONU_CRLF, (int)fct_ret, param.bip_error_interval, param.sf_threshold, param.sd_threshold, param.serial_number_request_threshold, param.rogue_msg_id_upstream_reset, param.rogue_msg_repeat_upstream_reset, param.rogue_msg_id_device_reset, param.rogue_msg_repeat_device_reset, param.rogue_msg_enable, param.ploam_timeout_1, param.ploam_timeout_2, param.emergency_stop_state, param.password[0], param.password[1], param.password[2], param.password[3], param.password[4], param.password[5], param.password[6], param.password[7], param.password[8], param.password[9]);
 }
@@ -1238,7 +1238,7 @@ static int cli_gtc_counter_threshold_set(
 {
 	int ret = 0;
 
-	/* #FAITHFUL-PORT (patch 999zs) — `fec_seconds` is wire slot 9 of
+	/*@ #FAITHFUL-PORT (patch 999zs) — `fec_seconds` is wire slot 9 of
 	   struct gtc_cnt_value and we were not scanning it.
 	   ORACLE EVIDENCE, two independent sources agreeing:
 	     (a) usage[] text  : "- uint64_t fec_seconds" sits between fec_words_total
@@ -1356,7 +1356,7 @@ static int cli_gtc_counter_threshold_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_counter_threshold_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d bip=%llu hec_error_corr=%llu hec_error_uncorr=%llu bwmap_error_corr=%llu bwmap_error_uncorr=%llu fec_error_corr=%llu fec_words_corr=%llu fec_words_uncorr=%llu fec_words_total=%llu fec_seconds=%llu tx_gem_frames_total=%llu tx_gem_bytes_total=%llu tx_gem_idle_frames_total=%llu rx_gem_frames_total=%llu rx_gem_bytes_total=%llu rx_gem_frames_dropped=%llu omci_drop=%llu drop=%llu rx_oversized_frames=%llu allocations_total=%llu allocations_lost=%llu " ONU_CRLF, (int)fct_ret, param.bip, param.hec_error_corr, param.hec_error_uncorr, param.bwmap_error_corr, param.bwmap_error_uncorr, param.fec_error_corr, param.fec_words_corr, param.fec_words_uncorr, param.fec_words_total, param.fec_seconds, param.tx_gem_frames_total, param.tx_gem_bytes_total, param.tx_gem_idle_frames_total, param.rx_gem_frames_total, param.rx_gem_bytes_total, param.rx_gem_frames_dropped, param.omci_drop, param.drop, param.rx_oversized_frames, param.allocations_total, param.allocations_lost);
 }
@@ -1414,7 +1414,7 @@ static int cli_gtc_tca_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_tca_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d bip=%llu hec_error_corr=%llu hec_error_uncorr=%llu bwmap_error_corr=%llu bwmap_error_uncorr=%llu fec_error_corr=%llu fec_words_corr=%llu fec_words_uncorr=%llu fec_words_total=%llu fec_seconds=%llu tx_gem_frames_total=%llu tx_gem_bytes_total=%llu tx_gem_idle_frames_total=%llu rx_gem_frames_total=%llu rx_gem_bytes_total=%llu rx_gem_frames_dropped=%llu omci_drop=%llu drop=%llu rx_oversized_frames=%llu allocations_total=%llu allocations_lost=%llu " ONU_CRLF, (int)fct_ret, param.bip, param.hec_error_corr, param.hec_error_uncorr, param.bwmap_error_corr, param.bwmap_error_uncorr, param.fec_error_corr, param.fec_words_corr, param.fec_words_uncorr, param.fec_words_total, param.fec_seconds, param.tx_gem_frames_total, param.tx_gem_bytes_total, param.tx_gem_idle_frames_total, param.rx_gem_frames_total, param.rx_gem_bytes_total, param.rx_gem_frames_dropped, param.omci_drop, param.drop, param.rx_oversized_frames, param.allocations_total, param.allocations_lost);
 }
@@ -1453,7 +1453,7 @@ static int cli_gtc_us_header_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_us_header_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d us_pattern=\"0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u\" us_header_len=%u " ONU_CRLF, (int)fct_ret, param.us_pattern[0], param.us_pattern[1], param.us_pattern[2], param.us_pattern[3], param.us_pattern[4], param.us_pattern[5], param.us_pattern[6], param.us_pattern[7], param.us_pattern[8], param.us_pattern[9], param.us_pattern[10], param.us_pattern[11], param.us_pattern[12], param.us_pattern[13], param.us_pattern[14], param.us_pattern[15], param.us_pattern[16], param.us_pattern[17], param.us_pattern[18], param.us_pattern[19], param.us_pattern[20], param.us_pattern[21], param.us_pattern[22], param.us_pattern[23], param.us_pattern[24], param.us_pattern[25], param.us_pattern[26], param.us_pattern[27], param.us_pattern[28], param.us_pattern[29], param.us_pattern[30], param.us_pattern[31], param.us_header_len);
 }
@@ -1522,7 +1522,7 @@ static int cli_gtc_counter_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d reset_mask=%u curr=%u bip=%llu hec_error_corr=%llu hec_error_uncorr=%llu bwmap_error_corr=%llu bwmap_error_uncorr=%llu fec_error_corr=%llu fec_words_corr=%llu fec_words_uncorr=%llu fec_words_total=%llu fec_seconds=%llu tx_gem_frames_total=%llu tx_gem_bytes_total=%llu tx_gem_idle_frames_total=%llu rx_gem_frames_total=%llu rx_gem_bytes_total=%llu rx_gem_frames_dropped=%llu omci_drop=%llu drop=%llu rx_oversized_frames=%llu allocations_total=%llu allocations_lost=%llu " ONU_CRLF, (int)fct_ret, out.interval.reset_mask, out.interval.curr, out.val.bip, out.val.hec_error_corr, out.val.hec_error_uncorr, out.val.bwmap_error_corr, out.val.bwmap_error_uncorr, out.val.fec_error_corr, out.val.fec_words_corr, out.val.fec_words_uncorr, out.val.fec_words_total, out.val.fec_seconds, out.val.tx_gem_frames_total, out.val.tx_gem_bytes_total, out.val.tx_gem_idle_frames_total, out.val.rx_gem_frames_total, out.val.rx_gem_bytes_total, out.val.rx_gem_frames_dropped, out.val.omci_drop, out.val.drop, out.val.rx_oversized_frames, out.val.allocations_total, out.val.allocations_lost);
 }
@@ -1620,7 +1620,7 @@ static int cli_gtc_status_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d ds_fec_enable=%u us_fec_enable=%u ds_ploam_waiting=%u ds_ploam_overflow=%u ds_state=%u ds_sf_state=%u ds_physical_equipment_error=%u onu_id=%u gtc_ds_delay=%u onu_response_time=%u start_offset_enable=%u " ONU_CRLF, (int)fct_ret, param.ds_fec_enable, param.us_fec_enable, param.ds_ploam_waiting, param.ds_ploam_overflow, param.ds_state, param.ds_sf_state, param.ds_physical_equipment_error, param.onu_id, param.gtc_ds_delay, param.onu_response_time, param.start_offset_enable);
 }
@@ -1678,7 +1678,7 @@ static int cli_gtc_alarm_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_alarm_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d alarm=%u sig_fail=%u sig_degrade=%u loss_of_signal=%u loss_of_gem_frame=%u gem_frame_starvation=%u loss_of_gtc_frame=%u loss_of_gtc_superframe=%u ploam_rx_error=%u ploam_rx_buffer_error=%u ploam_tx_buffer_error=%u counter_overflow=%u plen_warning=%u plen_error=%u physical_equipment_error=%u loss_of_allocation=%u ploam_dis=%u ploam_dact=%u ploam_mis=%u ploam_mem=%u ploam_suf=%u " ONU_CRLF, (int)fct_ret, param.alarm, param.sig_fail, param.sig_degrade, param.loss_of_signal, param.loss_of_gem_frame, param.gem_frame_starvation, param.loss_of_gtc_frame, param.loss_of_gtc_superframe, param.ploam_rx_error, param.ploam_rx_buffer_error, param.ploam_tx_buffer_error, param.counter_overflow, param.plen_warning, param.plen_error, param.physical_equipment_error, param.loss_of_allocation, param.ploam_dis, param.ploam_dact,
 		param.ploam_mis, param.ploam_mem, param.ploam_suf);
@@ -1720,7 +1720,7 @@ static int cli_gtc_ranging_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_ranging_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d ranged_delay_enable=%u random_delay=%u preassigned_delay=%u ranged_delay=%u " ONU_CRLF, (int)fct_ret, param.ranged_delay_enable, param.random_delay, param.preassigned_delay, param.ranged_delay);
 }
@@ -1808,7 +1808,7 @@ static int cli_gtc_dying_gasp_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_dying_gasp_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d dying_gasp_enable=%u dying_gasp_hyst=%u dying_gasp_msg=\"%u %u %u %u %u %u %u %u %u %u %u %u\" " ONU_CRLF, (int)fct_ret, param.dying_gasp_enable, param.dying_gasp_hyst, param.dying_gasp_msg[0], param.dying_gasp_msg[1], param.dying_gasp_msg[2], param.dying_gasp_msg[3], param.dying_gasp_msg[4], param.dying_gasp_msg[5], param.dying_gasp_msg[6], param.dying_gasp_msg[7], param.dying_gasp_msg[8], param.dying_gasp_msg[9], param.dying_gasp_msg[10], param.dying_gasp_msg[11]);
 }
@@ -1891,7 +1891,7 @@ static int cli_gtc_no_message_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_no_message_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d no_msg_is_scrambled=%u no_msg=\"%u %u %u %u %u %u %u %u %u %u %u %u\" " ONU_CRLF, (int)fct_ret, param.no_msg_is_scrambled, param.no_msg[0], param.no_msg[1], param.no_msg[2], param.no_msg[3], param.no_msg[4], param.no_msg[5], param.no_msg[6], param.no_msg[7], param.no_msg[8], param.no_msg[9], param.no_msg[10], param.no_msg[11]);
 }
@@ -1944,7 +1944,7 @@ static int cli_gtc_power_saving_mode_set(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-999zzzzp8 (#318): ORACLE cli_gtc_power_saving_mode_set @0x113ec scans TEN
+	/*@ #FAITHFUL-999zzzzp8 (#318): ORACLE cli_gtc_power_saving_mode_set @0x113ec scans TEN
 	   tokens — format .rodata.str1.4+0x3928 "%u %u %u %u %u %u %u %u %u %u", ten pointers
 	   sp+0x30..sp+0x54 (@0x11430-0x11484), and the accept test is `addiu $3,$zero,0xa' /
 	   `beq $2,$3,0x114b0' @0x11488. Ours took ONE, so a stock script or LuCI call passing the
@@ -2015,9 +2015,9 @@ static int cli_gtc_power_saving_mode_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_power_saving_mode_get(p_dev, &param);
-	/* #FAITHFUL-999zzzzp8 (#318, string_diff OPEN row): ORACLE reply literal
+	/*@ #FAITHFUL-999zzzzp8 (#318, string_diff OPEN row): ORACLE reply literal
 	   .rodata.str1.4+0x3e04, emitted by cli_gtc_power_saving_mode_get @0x11330 —
 	   sprintf(buf, $LC187, errorcode, TEN values read back from sp+0x38..sp+0x5c, $LC4).
 	   ⚠ AND THE VERB IS **NOT** AN ALIAS OF psmcg: gtcpsmg is registered on its own handler
@@ -2090,7 +2090,7 @@ static int cli_gtc_ploam_send(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/* #FAITHFUL-999zzzzhn `cli_gtc_ploam_receive' REMOVED — an OURS-ONLY CLI VERB.
+/*@ #FAITHFUL-999zzzzhn `cli_gtc_ploam_receive' REMOVED — an OURS-ONLY CLI VERB.
    7.5.1 registers no such command: `strings' on the oracle finds 0 occurrences of the short
    form `gtcpr' against three positive controls at 1/1 in BOTH modules (`psmcs', `gtccg',
    `gtcps'), and the stock spare answers `errorcode=-1 (unknown command)'. 4.5.0 scaffolding
@@ -2136,7 +2136,7 @@ static int cli_gtc_serial_number_set(
 #define usage ""
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli) (W457 §3.1): 7.5.1's gtcsns decode, oracle wrapper [0x1a0,0x514), op for op.
+	/*@ #FAITHFUL-PORT(hollow cli) (W457 §3.1): 7.5.1's gtcsns decode, oracle wrapper [0x1a0,0x514), op for op.
 	   (task #35's hand-written decode it replaces agreed only for a >= 12-character token.)
 	     1e0   memset(sn, 0, 0x100)            -- the token buffer is 256 B at sp+0x10
 	     240   onu_cli_sscanf("%s", sn) == 1
@@ -2155,8 +2155,8 @@ static int cli_gtc_serial_number_set(
 	{
 		char sn[256];
 		char pair[3];
-		char prefix[6] = "RSISO";	/* the oracle's stack copy @sp+0x118 (`lui 0x5253; addiu 0x4953' + `0x4f00') */
-		char vendor[5] = "PMAC";	/* @sp+0x120 (`lui 0x504d; addiu 0x4143', `sb $zero' @0x228) */
+		char prefix[6] = "RSISO";	/*@ the oracle's stack copy @sp+0x118 (`lui 0x5253; addiu 0x4953' + `0x4f00') */
+		char vendor[5] = "PMAC";	/*@ @sp+0x120 (`lui 0x504d; addiu 0x4143', `sb $zero' @0x228) */
 		int i, len, cnt;
 		unsigned int hi, lo;
 
@@ -2166,7 +2166,7 @@ static int cli_gtc_serial_number_set(
 		if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 			return ret;
 		}
-		/* #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun sn. */
+		/*@ #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun sn. */
 		if (!onu_cli_str_token_fits(p_cmd, sizeof(sn)))
 			return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 		ret = onu_cli_sscanf(p_cmd, "%s", sn);
@@ -2254,9 +2254,9 @@ static int cli_gtc_serial_number_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_serial_number_get(p_dev, &param);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x3db8 "errorcode=%d serial_number=%c%c%c%c%02x%02x%02x%02x\n";
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x3db8 "errorcode=%d serial_number=%c%c%c%c%02x%02x%02x%02x\n";
 	   emitted by cli_gtc_serial_number_get @.text+0x111b4 (eight lbu of sp+0x30..0x37 @0x111f0-0x1120c,
 	   sprintf @0x11238). The four vendor-ID bytes print as CHARACTERS and the four ONU-ID bytes as
 	   two-digit hex -- the GPON serial form stock userland parses (e.g. HWTC00000001). */
@@ -2278,7 +2278,7 @@ static int cli_gtc_password_set(
 	int ret = 0;
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
 	struct gtc_password param;
-	/* #FAITHFUL-999zzzzo6 (task #363, W272 §5.3): the ORACLE wrapper (.text+0x50, 320 B) takes the
+	/*@ #FAITHFUL-999zzzzo6 (task #363, W272 §5.3): the ORACLE wrapper (.text+0x50, 320 B) takes the
 	   password as ONE string token — memset(sp+0x10, 0, 0x100) @0xcc, onu_cli_sscanf(p_cmd, "%s", buf)
 	   @0xfc with ret compared against 1 (@0x104/0x108), strlen(buf) compared against 10 (@0x12c-0x138),
 	   then the first 10 bytes copied into param.password (lw/sw @0x140-0x154 + lhu/sh @0x158/0x160).
@@ -2305,7 +2305,7 @@ static int cli_gtc_password_set(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-DEVIATION(gtc_password_set %s bound) — DEVIATIONS §A: the oracle's "%s" copies the token
+	/*@ #FAITHFUL-DEVIATION(gtc_password_set %s bound) — DEVIATIONS §A: the oracle's "%s" copies the token
 	   into a 256-byte stack buffer with NO bound (onu_cli_sscanf's 's' arm stops only at whitespace), so a
 	   command token of 256+ characters overruns the oracle's stack. We refuse a command longer than the
 	   buffer before parsing; a token that fits behaves byte-identically. Same class as the six sfp_i2c
@@ -2313,15 +2313,15 @@ static int cli_gtc_password_set(
 	if (strlen(p_cmd) >= sizeof(pw_buf)) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(pw_buf, 0, sizeof(pw_buf));				/* oracle @0xcc: memset(buf, 0, 0x100) */
-	ret = onu_cli_sscanf(p_cmd, "%s", pw_buf);			/* #FAITHFUL-999zzzzo6 oracle @0xfc, $LC1 "%s" */
-	if (ret != 1) {							/* oracle @0x104/0x108: compare against 1 */
+	memset(pw_buf, 0, sizeof(pw_buf));				/*@ oracle @0xcc: memset(buf, 0, 0x100) */
+	ret = onu_cli_sscanf(p_cmd, "%s", pw_buf);			/*@ #FAITHFUL-999zzzzo6 oracle @0xfc, $LC1 "%s" */
+	if (ret != 1) {							/*@ oracle @0x104/0x108: compare against 1 */
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	if (strlen(pw_buf) != 10) {					/* oracle @0x12c-0x138: strlen == 10 or usage */
+	if (strlen(pw_buf) != 10) {					/*@ oracle @0x12c-0x138: strlen == 10 or usage */
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memcpy(&param.password[0], pw_buf, 10);			/* oracle @0x140-0x160: 4+4+2 bytes into param */
+	memcpy(&param.password[0], pw_buf, 10);			/*@ oracle @0x140-0x160: 4+4+2 bytes into param */
 	fct_ret = gtc_password_set(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d " ONU_CRLF, (int)fct_ret);
 }
@@ -2341,7 +2341,7 @@ static int cli_gtc_password_get(
 	int ret = 0;
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
 	struct gtc_password param;
-	/* #FAITHFUL-999zzzzo8: the oracle's NUL-terminated 11-byte copy, see the reply below. */
+	/*@ #FAITHFUL-999zzzzo8: the oracle's NUL-terminated 11-byte copy, see the reply below. */
 	char pw[sizeof(param.password) + 1];
 
 #ifndef ONU_DEBUG_DISABLE
@@ -2361,7 +2361,7 @@ static int cli_gtc_password_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x0 "errorcode=%d password=%s\n"; cli_gtc_password_get is the FIRST
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x0 "errorcode=%d password=%s\n"; cli_gtc_password_get is the FIRST
 	   function in the oracle .text (@0x0). It zeroes an 11-byte stack slot (sw sp+0x10, sw sp+0x14,
 	   sh sp+0x18, sb sp+0x1a @0x24-0x2c/0x74), calls gtc_password_get into sp+0x1c, copies 4+4+2 = 10
 	   bytes back into it (lw/sw 0x1c->0x10 @0x50/0x5c, lw/sw 0x20->0x14 @0x60/0x6c, lhu/sh 0x24->0x18
@@ -2369,7 +2369,7 @@ static int cli_gtc_password_get(
 	   FOUR arguments, so the \n is embedded and there is no CRLF argument. The %s is therefore NOT
 	   an unbounded read in stock and is not one here: pw is our own NUL-terminated copy.
 	   999zzzzo6 already made the SET side take the same one-token string form. */
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_password_get(p_dev, &param);
 	memcpy(pw, param.password, sizeof(param.password));
 	pw[sizeof(param.password)] = '\0';
@@ -2460,7 +2460,7 @@ static int cli_gtc_forced_alloc_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_forced_alloc_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d enable=%u start_time=%u stop_time=%u alloc_id=%u flags=%u " ONU_CRLF, (int)fct_ret, param.enable, param.start_time, param.stop_time, param.alloc_id, param.flags);
 }
@@ -2561,7 +2561,7 @@ static int cli_gtc_bwmt_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_bwmt_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d trace_enable=%u overhead_size_enable=%u data_size_enable=%u parity_size_enable=%u start_time_enable=%u stop_time_enable=%u start_stop_enable=%u plou_enable=%u overlap_enable=%u no_gem_enable=%u sw_trigger=%u " ONU_CRLF, (int)fct_ret, param.trace_enable, param.overhead_size_enable, param.data_size_enable, param.parity_size_enable, param.start_time_enable, param.stop_time_enable, param.start_stop_enable, param.plou_enable, param.overlap_enable, param.no_gem_enable, param.sw_trigger);
 }
@@ -2651,7 +2651,7 @@ static int cli_gtc_bwmt_status_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_bwmt_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d overhead_size_enable=%u data_size_enable=%u parity_size_enable=%u start_time_enable=%u stop_time_enable=%u start_stop_enable=%u plou_enable=%u overlap_enable=%u no_gem_enable=%u sw_trigger=%u " ONU_CRLF, (int)fct_ret, param.overhead_size_enable, param.data_size_enable, param.parity_size_enable, param.start_time_enable, param.stop_time_enable, param.start_stop_enable, param.plou_enable, param.overlap_enable, param.no_gem_enable, param.sw_trigger);
 }
@@ -2689,7 +2689,7 @@ static int cli_gtc_last_change_time_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_last_change_time_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d time=%u " ONU_CRLF, (int)fct_ret, param.time);
 }
@@ -2730,7 +2730,7 @@ static int cli_gtc_pon_id_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gtc_pon_id_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d reach_extender_present=%u odn_class=%u olt_tx_power=%hu pon_id=\"%u %u %u %u %u %u %u\" " ONU_CRLF, (int)fct_ret, param.reach_extender_present, param.odn_class, param.olt_tx_power, param.pon_id[0], param.pon_id[1], param.pon_id[2], param.pon_id[3], param.pon_id[4], param.pon_id[5], param.pon_id[6]);
 }
@@ -2741,7 +2741,7 @@ static int cli_gtc_pon_id_get(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/* #FAITHFUL-999zzzzl1: gpe_acl_filter_cfg_set (gpeafcs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_acl_filter_cfg_set (gpeafcs) — oracle CLI wrapper
    @0x60cc (212 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=12 out=0, slot p1). */
@@ -2793,7 +2793,7 @@ static int cli_gpe_acl_filter_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_acl_init (gpeai) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_acl_init (gpeai) — oracle CLI wrapper
    @0x61a0 (660 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=4 out=0, slot p1). */
@@ -2841,7 +2841,7 @@ static int cli_gpe_acl_init(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_acl_layout_cfg_set (gpealcs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_acl_layout_cfg_set (gpealcs) — oracle CLI wrapper
    @0x6590 (204 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=8 out=0, slot p1). */
@@ -2891,7 +2891,7 @@ static int cli_gpe_acl_layout_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_acl_rule_add (gpeara) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_acl_rule_add (gpeara) — oracle CLI wrapper
    @0x6434 (128 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=124 out=0, slot p1). */
@@ -3007,7 +3007,7 @@ static int cli_gpe_acl_rule_add(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %u %bu[6] %hu %bu[6] %hu %bu[4] %u %bu[4] %u %hu[8] %u %hu[8] %u %hu %hu %bu %bu %bu %bu %hu %hu %hu %hu %hu %hu %bu %bu %bu %bu %bu %bu %bu %bu %hu %hu", &in.lport, &in.action, &in.exception_enable, &in.ecxeption_flag_mask, &in.non_ip, &in.mac_sa[0], &in.mac_sa_mask, &in.mac_da[0], &in.mac_da_mask, &in.ipv4_sa[0], &in.ipv4_sa_mask, &in.ipv4_da[0], &in.ipv4_da_mask, &in.ipv6_sa[0], &in.ipv6_sa_mask, &in.ipv6_da[0], &in.ipv6_da_mask, &in.ethertype, &in.ethertype_enable, &in.pcp, &in.pcp_enable, &in.fid, &in.fid_enable, &in.l4_dp, &in.l4_dp_enable, &in.l4_sp, &in.l4_sp_enable, &in.ip_prot, &in.ip_prot_enable, &in.tcp_flag, &in.tcp_enable, &in.tcp_or_udp_flag, &in.tcp_or_udp_enable, &in.ipv4_flag, &in.ipv4_enable, &in.ipv6_flag, &in.ipv6_enable, &in.dscp, &in.dscp_enable);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 69. ORACLE gpe_acl_rule_add wrapper compares
 	   against exactly that: addiu $3,$zero,0x45 at 0x63c8 / beq $2,$3 at 0x63cc. The old 39 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
@@ -3019,7 +3019,7 @@ static int cli_gpe_acl_rule_add(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_enqueue_enable_set (gpeees) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_enqueue_enable_set (gpeees) — oracle CLI wrapper
    @0x4a10 (204 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=8 out=0, slot p1). */
@@ -3069,7 +3069,7 @@ static int cli_gpe_enqueue_enable_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_fwd_tables_cleanup (gpeftc) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_fwd_tables_cleanup (gpeftc) — oracle CLI wrapper
    @0x847c (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=0, slot p0). */
@@ -3104,7 +3104,7 @@ static int cli_gpe_fwd_tables_cleanup(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_gem_loop_cfg_set (gpeglcs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_gem_loop_cfg_set (gpeglcs) — oracle CLI wrapper
    @0x803c (220 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=16 out=0, slot p1). */
@@ -3158,7 +3158,7 @@ static int cli_gpe_gem_loop_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_ipv6_reduction_unuse (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_ipv6_reduction_unuse (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
    @0x87fc (220 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=16 out=8, slot p2). */
@@ -3207,20 +3207,20 @@ static int cli_gpe_ipv6_reduction_unuse(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%hu[8]", &in.ip[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 8. ORACLE gpe_ipv6_reduction_unuse wrapper compares
 	   against exactly that: addiu $3,$zero,0x8 at 0x8854 / beq $2,$3 at 0x8858. The old 1 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
 	if (ret != 8) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_ipv6_reduction_unuse(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d reduced_address=%u usage_counter=%u " ONU_CRLF,
 		       (int)fct_ret, out.reduced_address, out.usage_counter);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_ipv6_reduction_use (gpei6ru) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_ipv6_reduction_use (gpei6ru) — oracle CLI wrapper
    @0x88d8 (220 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=16 out=8, slot p2). */
@@ -3269,24 +3269,24 @@ static int cli_gpe_ipv6_reduction_use(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%hu[8]", &in.ip[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 8. ORACLE gpe_ipv6_reduction_use wrapper compares
 	   against exactly that: addiu $3,$zero,0x8 at 0x8930 / beq $2,$3 at 0x8934. The old 1 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
 	if (ret != 8) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_ipv6_reduction_use(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d reduced_address=%u usage_counter=%u " ONU_CRLF,
 		       (int)fct_ret, out.reduced_address, out.usage_counter);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_iqueue_write_debug (gpeiwd) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_iqueue_write_debug (gpeiwd) — oracle CLI wrapper
    @0x9ee0 (220 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=28 out=0, slot p1). */
-/* #FAITHFUL-999zzzzm8 (task #361): the ORACLE's wrapper @0x9ee0 parses into ONE 28-byte
+/*@ #FAITHFUL-999zzzzm8 (task #361): the ORACLE's wrapper @0x9ee0 parses into ONE 28-byte
    struct on its own stack at sp+0x18 and hands that address straight to the ioctl-layer
    function (jal gpe_iqueue_write_debug @0x9f78 with a1 = addiu $5,$sp,0x18 @0x9f74).
    `struct ictrlc_write' now carries data[16] inline, so it IS the wire layout: no second
@@ -3327,7 +3327,7 @@ static int cli_gpe_iqueue_write_debug(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %bu[16]", &in.qid, &in.pdu_type, &in.plen, &in.data[0]);
-	/* #FAITHFUL-999zzzzm8 (task #361): onu_cli_sscanf counts array ELEMENTS, not specifiers
+	/*@ #FAITHFUL-999zzzzm8 (task #361): onu_cli_sscanf counts array ELEMENTS, not specifiers
 	   (drv_onu_cli_core.c increments ret inside the per-element loop of every width arm), so
 	   this format yields 3 + 16 = 19. The ORACLE compares against exactly that:
 	   addiu $3,$zero,0x13 @0x9f4c / beq $2,$3 @0x9f50. The previous 4 could never match, so
@@ -3340,7 +3340,7 @@ static int cli_gpe_iqueue_write_debug(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_long_fwd_ipv6_mc_port_activity_get (gpelfi6mpag) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_long_fwd_ipv6_mc_port_activity_get (gpelfi6mpag) — oracle CLI wrapper
    @0x74cc (328 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=32 out=32, slot p2). */
@@ -3403,20 +3403,20 @@ static int cli_gpe_long_fwd_ipv6_mc_port_activity_get(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %hu[8]", &in.dir, &in.fid, &in.lport, &in.mld, &in.ip[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 12. ORACLE gpe_long_fwd_ipv6_mc_port_activity_get wrapper compares
 	   against exactly that: addiu $3,$zero,0xc at 0x7540 / beq $2,$3 at 0x7544. The old 5 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
 	if (ret != 12) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_long_fwd_ipv6_mc_port_activity_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d fid=%u lan_port_index=%u igmp=%u ip=\"%hu %hu %hu %hu %hu %hu %hu %hu\" activity=%u " ONU_CRLF,
 		       (int)fct_ret, out.fid, out.lan_port_index, out.igmp, out.ip[0], out.ip[1], out.ip[2], out.ip[3], out.ip[4], out.ip[5], out.ip[6], out.ip[7], out.activity);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_long_fwd_ipv6_mc_port_add (gpelfi6mpa) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_long_fwd_ipv6_mc_port_add (gpelfi6mpa) — oracle CLI wrapper
    @0x77e4 (228 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=32 out=0, slot p1). */
@@ -3464,7 +3464,7 @@ static int cli_gpe_long_fwd_ipv6_mc_port_add(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %hu[8]", &in.dir, &in.fid, &in.lport, &in.mld, &in.ip[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 12. ORACLE gpe_long_fwd_ipv6_mc_port_add wrapper compares
 	   against exactly that: addiu $3,$zero,0xc at 0x7858 / beq $2,$3 at 0x785c. The old 5 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
@@ -3476,7 +3476,7 @@ static int cli_gpe_long_fwd_ipv6_mc_port_add(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_long_fwd_ipv6_mc_port_delete (gpelfi6mpd) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_long_fwd_ipv6_mc_port_delete (gpelfi6mpd) — oracle CLI wrapper
    @0x7700 (228 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=32 out=0, slot p1). */
@@ -3524,7 +3524,7 @@ static int cli_gpe_long_fwd_ipv6_mc_port_delete(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %hu[8]", &in.dir, &in.fid, &in.lport, &in.mld, &in.ip[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 12. ORACLE gpe_long_fwd_ipv6_mc_port_delete wrapper compares
 	   against exactly that: addiu $3,$zero,0xc at 0x7774 / beq $2,$3 at 0x7778. The old 5 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
@@ -3536,7 +3536,7 @@ static int cli_gpe_long_fwd_ipv6_mc_port_delete(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_long_fwd_ipv6_mc_port_modify (gpelfi6mpm) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_long_fwd_ipv6_mc_port_modify (gpelfi6mpm) — oracle CLI wrapper
    @0x7614 (236 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=36 out=0, slot p1). */
@@ -3586,7 +3586,7 @@ static int cli_gpe_long_fwd_ipv6_mc_port_modify(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %u %hu[8]", &in.dir, &in.bridge_index, &in.port_map_index, &in.fid, &in.mld, &in.ip[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 13. ORACLE gpe_long_fwd_ipv6_mc_port_modify wrapper compares
 	   against exactly that: addiu $3,$zero,0xd at 0x7690 / beq $2,$3 at 0x7694. The old 6 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
@@ -3598,7 +3598,7 @@ static int cli_gpe_long_fwd_ipv6_mc_port_modify(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_mac_filter_add (gpemfa) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_mac_filter_add (gpemfa) — oracle CLI wrapper
    @0x5274 (224 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=10 out=8, slot p2). */
@@ -3649,20 +3649,20 @@ static int cli_gpe_mac_filter_add(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %bu[6]", &in.base_index, &in.mac[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 7. ORACLE gpe_mac_filter_add wrapper compares
 	   against exactly that: addiu $3,$zero,0x7 at 0x52d0 / beq $2,$3 at 0x52d4. The old 2 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
 	if (ret != 7) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_mac_filter_add(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d base_index=%u entry_index=%u " ONU_CRLF,
 		       (int)fct_ret, out.base_index, out.entry_index);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_mac_filter_delete (gpemfd) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_mac_filter_delete (gpemfd) — oracle CLI wrapper
    @0x5194 (224 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=10 out=8, slot p2). */
@@ -3713,20 +3713,20 @@ static int cli_gpe_mac_filter_delete(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %bu[6]", &in.base_index, &in.mac[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 7. ORACLE gpe_mac_filter_delete wrapper compares
 	   against exactly that: addiu $3,$zero,0x7 at 0x51f0 / beq $2,$3 at 0x51f4. The old 2 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
 	if (ret != 7) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_mac_filter_delete(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d base_index=%u entry_index=%u " ONU_CRLF,
 		       (int)fct_ret, out.base_index, out.entry_index);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_mac_filter_set (gpemfs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_mac_filter_set (gpemfs) — oracle CLI wrapper
    @0x50c8 (204 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=10 out=0, slot p1). */
@@ -3768,7 +3768,7 @@ static int cli_gpe_mac_filter_set(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %bu[6]", &in.base_index, &in.mac[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 7. ORACLE gpe_mac_filter_set wrapper compares
 	   against exactly that: addiu $3,$zero,0x7 at 0x5124 / beq $2,$3 at 0x5128. The old 2 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
@@ -3780,7 +3780,7 @@ static int cli_gpe_mac_filter_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_ntr_pin_cfg_get (gpenpcg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_ntr_pin_cfg_get (gpenpcg) — oracle CLI wrapper
    @0x96d0 (124 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=8, slot p1). */
@@ -3825,13 +3825,13 @@ static int cli_gpe_ntr_pin_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_ntr_pin_cfg_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d ntr_enable=%u ntr_frequency=%u " ONU_CRLF,
 		       (int)fct_ret, out.ntr_enable, out.ntr_frequency);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_ntr_pin_cfg_set (gpenpcs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_ntr_pin_cfg_set (gpenpcs) — oracle CLI wrapper
    @0x974c (204 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=8 out=0, slot p1). */
@@ -3888,7 +3888,7 @@ static int cli_gpe_ntr_pin_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_short_fwd_ipv4_mc_port_activity_get (gpesfi4mpag) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_short_fwd_ipv4_mc_port_activity_get (gpesfi4mpag) — oracle CLI wrapper
    @0x78c8 (296 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=20 out=20, slot p2). */
@@ -3951,24 +3951,24 @@ static int cli_gpe_short_fwd_ipv4_mc_port_activity_get(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %bu[4]", &in.dir, &in.fid, &in.lport, &in.igmp, &in.ip[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 8. ORACLE gpe_short_fwd_ipv4_mc_port_activity_get wrapper compares
 	   against exactly that: addiu $3,$zero,0x8 at 0x793c / beq $2,$3 at 0x7940. The old 5 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
 	if (ret != 8) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_short_fwd_ipv4_mc_port_activity_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d fid=%u lport=%u igmp=%u ip=\"%u %u %u %u\" activity=%u " ONU_CRLF,
 		       (int)fct_ret, out.fid, out.lport, out.igmp, out.ip[0], out.ip[1], out.ip[2], out.ip[3], out.activity);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_table_raw_do (gpetrd) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_table_raw_do (gpetrd) — oracle CLI wrapper
    @0x47fc (312 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (include/drv_onu_gpe_tables.h _Static_assert(sizeof(struct gpe_table_raw)==44), in=44 out=44, slot p2). */
-/* #FAITHFUL-999zzzzl4 -- the in/out payload of gpe_table_raw_do IS `struct gpe_table_raw'
+/*@ #FAITHFUL-999zzzzl4 -- the in/out payload of gpe_table_raw_do IS `struct gpe_table_raw'
    (drv_onu_gpe_tables.h, 44 B, its own _Static_assert); the generated local copies of that
    layout were removed so the wrapper passes the function's declared type. */
 typedef char cli_gpe_table_raw_is_44[(sizeof(struct gpe_table_raw) == 44) ? 1 : -1];
@@ -3981,7 +3981,7 @@ static int cli_gpe_table_raw_do(
 {
 	int ret = 0;
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
-	struct gpe_table_raw in;	/* #FAITHFUL-999zzzzl4 */
+	struct gpe_table_raw in;	/*@ #FAITHFUL-999zzzzl4 */
 	struct gpe_table_raw out;
 
 #ifndef ONU_DEBUG_DISABLE
@@ -4012,20 +4012,20 @@ static int cli_gpe_table_raw_do(
 	}
 	memset(&in, 0, sizeof(in));
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u[8]", &in.id, &in.index, &in.label_id, &in.tbl_raw_data[0]);
-	/* #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
+	/*@ #FAITHFUL-999zzzzn2 (task #361 follow-up, W272 section 5): onu_cli_sscanf counts array
 	   ELEMENTS, not specifiers, so this format yields 11. ORACLE gpe_table_raw_do wrapper compares
 	   against exactly that: addiu $3,$zero,0xb at 0x4868 / beq $2,$3 at 0x486c. The old 4 was the
 	   ARGUMENT count and could never match, so the verb only ever printed its usage text. */
 	if (ret != 11) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_table_raw_do(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d id=%u index=%u label_id=%u tbl_raw_data=\"0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x\" " ONU_CRLF,
 		       (int)fct_ret, out.id, out.index, out.label_id, out.tbl_raw_data[0], out.tbl_raw_data[1], out.tbl_raw_data[2], out.tbl_raw_data[3], out.tbl_raw_data[4], out.tbl_raw_data[5], out.tbl_raw_data[6], out.tbl_raw_data[7]);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_tod_nmea_cfg_get (gpetncg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_tod_nmea_cfg_get (gpetncg) — oracle CLI wrapper
    @0xbbcc (124 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=8, slot p1). */
@@ -4065,13 +4065,13 @@ static int cli_gpe_tod_nmea_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_tod_nmea_cfg_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d format=%u time_offset=%d " ONU_CRLF,
 		       (int)fct_ret, out.format, out.time_offset);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_tod_pin_cfg_get (gpetpcg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_tod_pin_cfg_get (gpetpcg) — oracle CLI wrapper
    @0x9b34 (148 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=20, slot p1). */
@@ -4135,13 +4135,13 @@ static int cli_gpe_tod_pin_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_tod_pin_cfg_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d pps_pin_mode=%u ser_pin_mode=%u asc1_baud_rate=%u asc1_parity=%u asc1_data_bits=%u " ONU_CRLF,
 		       (int)fct_ret, out.pps_pin_mode, out.ser_pin_mode, out.asc1_baud_rate, out.asc1_parity, out.asc1_data_bits);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_tod_status_get (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_tod_status_get (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
    @0xbd14 (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=4, slot p1). */
@@ -4180,13 +4180,13 @@ static int cli_gpe_tod_status_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_tod_status_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d tod_quality=%u " ONU_CRLF,
 		       (int)fct_ret, out.tod_quality);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_tod_sync_status_get (gpetssg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_tod_sync_status_get (gpetssg) — oracle CLI wrapper
    @0xbd88 (148 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=0 out=20, slot p1). */
@@ -4230,13 +4230,13 @@ static int cli_gpe_tod_sync_status_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_tod_sync_status_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d multiframe_count=%u tod_seconds=%u tod_extended_seconds=%u tod_nano_seconds=%u tod_offset_pico_seconds=%d " ONU_CRLF,
 		       (int)fct_ret, out.multiframe_count, out.tod_seconds, out.tod_extended_seconds, out.tod_nano_seconds, out.tod_offset_pico_seconds);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_vlan_meter_disable (gpevmd) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_vlan_meter_disable (gpevmd) — oracle CLI wrapper
    @0x6a10 (212 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=12 out=0, slot p1). */
@@ -4288,7 +4288,7 @@ static int cli_gpe_vlan_meter_disable(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_vlan_meter_enable (gpevme) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_vlan_meter_enable (gpevme) — oracle CLI wrapper
    @0x6ae4 (212 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=12 out=0, slot p1). */
@@ -4340,7 +4340,7 @@ static int cli_gpe_vlan_meter_enable(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_vlan_segment_delete (gpevsd) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_vlan_segment_delete (gpevsd) — oracle CLI wrapper
    @0x4f2c (200 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=4 out=0, slot p1). */
@@ -4388,7 +4388,7 @@ static int cli_gpe_vlan_segment_delete(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_vlan_segment_map_set (gpevsms) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_vlan_segment_map_set (gpevsms) — oracle CLI wrapper
    @0x4bc0 (212 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=12 out=0, slot p1). */
@@ -4440,7 +4440,7 @@ static int cli_gpe_vlan_segment_map_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl1: gpe_vlan_tagging_filter_delete (gpevtfd) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl1: gpe_vlan_tagging_filter_delete (gpevtfd) — oracle CLI wrapper
    @0x4c94 (200 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_abi751_tables.c, in=4 out=0, slot p1). */
@@ -4532,13 +4532,13 @@ static int cli_gpe_init(
 #define usage ""
 #endif
 
-	/* D59 (ABI_DRIFT_COMPLETION.md): gpe_init_data now carries llt_min/llt_max/
+	/*@ D59 (ABI_DRIFT_COMPLETION.md): gpe_init_data now carries llt_min/llt_max/
 	 * olt_type (7.5.1, 19 tokens) — parse directly into the struct (task #35
 	 * previously parsed+discarded them for lack of a struct home). */
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.fw_name. */
+	/*@ #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.fw_name. */
 	if (!onu_cli_str_token_fits(p_cmd, sizeof(param.fw_name)))
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	ret = onu_cli_sscanf(p_cmd, "%s%u %u %u %u[4] %u[4] %u %u %u %u %u %u %u", &param.fw_name, &param.ll_mod_sel.fsqm, &param.ll_mod_sel.iqm, &param.ll_mod_sel.tmu, &param.ll_mod_sel.ictrll[0], &param.ll_mod_sel.octrll[0], &param.ll_mod_sel.ictrlg, &param.ll_mod_sel.octrlg, &param.arb_mode, &param.num_pe, &param.llt_min, &param.llt_max, &param.olt_type);
@@ -4602,10 +4602,10 @@ static int cli_gpe_debug_init(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.fw_name. */
+	/*@ #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.fw_name. */
 	if (!onu_cli_str_token_fits(p_cmd, sizeof(param.fw_name)))
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
-	/* #FAITHFUL-PORT(hollow cli) (W457 §3.2, W402 CLI-12): 7.5.1's gpedi parses gpei's 19 elements — the same
+	/*@ #FAITHFUL-PORT(hollow cli) (W457 §3.2, W402 CLI-12): 7.5.1's gpedi parses gpei's 19 elements — the same
 	   `$LC169' "%s%u %u %u %u[4] %u[4] %u %u %u %u %u %u %u", `ret == 0x13' @0xfb28 — so llt_min / llt_max /
 	   olt_type come from the command, not from zeroes ("D59: this debug form doesn't take them" is REFUTED). */
 	ret = onu_cli_sscanf(p_cmd, "%s%u %u %u %u[4] %u[4] %u %u %u %u %u %u %u", &param.fw_name, &param.ll_mod_sel.fsqm, &param.ll_mod_sel.iqm, &param.ll_mod_sel.tmu, &param.ll_mod_sel.ictrll[0], &param.ll_mod_sel.octrll[0], &param.ll_mod_sel.ictrlg, &param.ll_mod_sel.octrlg, &param.arb_mode, &param.num_pe, &param.llt_min, &param.llt_max, &param.olt_type);
@@ -4755,7 +4755,7 @@ static int cli_gpe_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d gem_blk_len=%u gem_payload_size_max=%u pdu_size_max_eth=%u pdu_size_max_omci=%u pdu_size_max_ip=%u pdu_size_max_mpls=%u dbru_dbg_mode=%u aging_time=%u " ONU_CRLF, (int)fct_ret, param.gem_blk_len, param.gem_payload_size_max, param.pdu_size_max_eth, param.pdu_size_max_omci, param.pdu_size_max_ip, param.pdu_size_max_mpls, param.dbru_dbg_mode, param.aging_time);
 }
@@ -4774,7 +4774,7 @@ static int cli_gpe_status_get(
 {
 	int ret = 0;
 
-	/* #FAITHFUL-PORT (patch 999zs) — the oracle prints 5 fields here, we printed 3.
+	/*@ #FAITHFUL-PORT (patch 999zs) — the oracle prints 5 fields here, we printed 3.
 	   Oracle .rodata literal:
 	     "errorcode=%d dbru_mode=%u ssb_size=%u num_pe=%u misc_feature_mask=%u olt_type=%u %s"
 	   ⚠ THE LABEL IS THE ORACLE'S, THE FIELD NAME IS OURS. Stock userland parses
@@ -4809,7 +4809,7 @@ static int cli_gpe_status_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d dbru_mode=%u ssb_size=%u num_pe=%u misc_feature_mask=%u olt_type=%u " ONU_CRLF, (int)fct_ret, param.dbru_mode, param.ssb_size, param.num_pe, param.flags, param.olt_type);
 }
@@ -4873,7 +4873,7 @@ static int cli_gpe_gem_port_add(
 	if (ret != 7) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_gem_port_add(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d gem_port_id=%u gem_port_index=%u gem_port_is_omci=%u gem_port_is_mc=%u data_direction=%u gem_port_enable=%u encryption_enable=%u " ONU_CRLF, (int)fct_ret, out.gem_port_id, out.gem_port_index, out.gem_port_is_omci, out.gem_port_is_mc, out.data_direction, out.gem_port_enable, out.encryption_enable);
 }
@@ -4971,7 +4971,7 @@ static int cli_gpe_gem_port_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_gem_port_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d gem_port_id=%u gem_port_index=%u gem_port_is_omci=%u gem_port_is_mc=%u data_direction=%u gem_port_enable=%u encryption_enable=%u " ONU_CRLF, (int)fct_ret, out.gem_port_id, out.gem_port_index, out.gem_port_is_omci, out.gem_port_is_mc, out.data_direction, out.gem_port_enable, out.encryption_enable);
 }
@@ -5162,7 +5162,7 @@ static int cli_gpe_tcont_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_tcont_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d tcont_idx=%u alloc_id=%u reg_egress_port=%u pre_egress_port=%u " ONU_CRLF, (int)fct_ret, out.tcont_idx, out.alloc_id, out.reg_egress_port, out.pre_egress_port);
 }
@@ -5304,7 +5304,7 @@ static int cli_gpe_egress_port_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_egress_port_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u is_uni=%u regular_epn=%u regular_sbid=%u preempting_epn=%u preempting_sbid=%u " ONU_CRLF, (int)fct_ret, out.index, out.is_uni, out.regular_epn, out.regular_sbid, out.preempting_epn, out.preempting_sbid);
 }
@@ -5356,7 +5356,7 @@ static int cli_gpe_port_index_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_port_index_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u is_uni=%u regular_epn=%u regular_sbid=%u preempting_epn=%u preempting_sbid=%u " ONU_CRLF, (int)fct_ret, out.index, out.is_uni, out.regular_epn, out.regular_sbid, out.preempting_epn, out.preempting_sbid);
 }
@@ -5499,9 +5499,9 @@ static int cli_gpe_egress_port_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_egress_port_cfg_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x32fc names this reply field egress_port_threshold_unassigned;
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x32fc names this reply field egress_port_threshold_unassigned;
 	   ours printed the 4.5.0 name _max. Text only -- the struct member keeps its name. */
 	return sprintf(p_out, "errorcode=%d epn=%u enable=%u egress_port_threshold_unassigned=%u egress_port_threshold_green=%u egress_port_threshold_yellow=%u egress_port_threshold_red=%u " ONU_CRLF, (int)fct_ret, out.epn, out.enable, out.egress_port_threshold_max, out.egress_port_threshold_green, out.egress_port_threshold_yellow, out.egress_port_threshold_red);
 }
@@ -5551,7 +5551,7 @@ static int cli_gpe_egress_port_status_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_egress_port_status_get(p_dev, &in, &param);
 	return sprintf(p_out, "errorcode=%d epn=%u egress_port_occupancy_max=%u egress_port_occupancy_green=%u egress_port_occupancy_yellow=%u egress_port_occupancy_red=%u " ONU_CRLF, (int)fct_ret, param.epn, param.egress_port_occupancy_max, param.egress_port_occupancy_green, param.egress_port_occupancy_yellow, param.egress_port_occupancy_red);
 }
@@ -5636,7 +5636,7 @@ static int cli_gpe_backpressure_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_backpressure_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d free_segment_threshold=\"%u %u %u %u %u\" lan_queue_backpressure_high=\"%u %u %u %u\" lan_queue_backpressure_low=\"%u %u %u %u\" " ONU_CRLF, (int)fct_ret, param.free_segment_threshold[0], param.free_segment_threshold[1], param.free_segment_threshold[2], param.free_segment_threshold[3], param.free_segment_threshold[4], param.lan_queue_backpressure_high[0], param.lan_queue_backpressure_high[1], param.lan_queue_backpressure_high[2], param.lan_queue_backpressure_high[3], param.lan_queue_backpressure_low[0], param.lan_queue_backpressure_low[1], param.lan_queue_backpressure_low[2], param.lan_queue_backpressure_low[3]);
 }
@@ -5739,7 +5739,7 @@ static int cli_gpe_ingress_queue_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_ingress_queue_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u qe=%u qdth=%u qrth=%u qb=%u qbth=%u qbtl=%u tmask=0x%x " ONU_CRLF, (int)fct_ret, out.index, out.qe, out.qdth, out.qrth, out.qb, out.qbth, out.qbtl, out.tmask);
 }
@@ -5791,7 +5791,7 @@ static int cli_gpe_ingress_queue_status_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_ingress_queue_status_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u qf=%u bp=%u qocc=%u pocc=%u qdc=%u tick=%u " ONU_CRLF, (int)fct_ret, out.index, out.qf, out.bp, out.qocc, out.pocc, out.qdc, out.tick);
 }
@@ -5927,7 +5927,7 @@ static int cli_gpe_egress_queue_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_egress_queue_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u egress_port_number=%u scheduler_input=%u " ONU_CRLF, (int)fct_ret, out.index, out.egress_port_number, out.scheduler_input);
 }
@@ -6062,9 +6062,9 @@ static int cli_gpe_egress_queue_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_egress_queue_cfg_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x2f64 names the field after avg_weight drop_threshold_unassigned;
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x2f64 names the field after avg_weight drop_threshold_unassigned;
 	   ours printed the 4.5.0 name size. Same position, same value, text only. */
 	return sprintf(p_out, "errorcode=%d index=%u enable=%u sbin_enable=%u weight=%u wred_enable=%u avg_weight=%u drop_threshold_unassigned=%u reservation_threshold=%u drop_threshold_red=%u drop_threshold_green_max=%u drop_threshold_green_min=%u drop_threshold_yellow_max=%u drop_threshold_yellow_min=%u drop_probability_green=%u drop_probability_yellow=%u coloring_mode=%u " ONU_CRLF, (int)fct_ret, out.index, out.enable, out.sbin_enable, out.weight, out.wred_enable, out.avg_weight, out.size, out.reservation_threshold, out.drop_threshold_red, out.drop_threshold_green_max, out.drop_threshold_green_min, out.drop_threshold_yellow_max, out.drop_threshold_yellow_min, out.drop_probability_green, out.drop_probability_yellow, out.coloring_mode);
 }
@@ -6116,7 +6116,7 @@ static int cli_gpe_egress_queue_status_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_egress_queue_status_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u config_opt=%u fill_max=%u fill=%u fill_avg=%u frames=%u iwgt=%u " ONU_CRLF, (int)fct_ret, out.index, out.config_opt, out.fill_max, out.fill, out.fill_avg, out.frames, out.iwgt);
 }
@@ -6175,7 +6175,7 @@ static int cli_gpe_egress_queue_path_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_egress_queue_path_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d lvl=%u sbid=%u qe=%u epn=%u omid=%u epe=%u sbid=%u leaf=%u sie=%u sit=%u iwgt=%u qsid=%u soe=%u lvl=%u " ONU_CRLF, (int)fct_ret, out.lvl, out.sbid, out.qe, out.epn, out.omid, out.epe, out.info[0].sbid, out.info[0].leaf, out.info[0].sie, out.info[0].sit, out.info[0].iwgt, out.info[0].qsid, out.info[0].soe, out.info[0].lvl);
 }
@@ -6329,7 +6329,7 @@ static int cli_gpe_scheduler_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_scheduler_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u use_tcont=%u level=%u scheduler_id=%u port_idx=%u connected_scheduler_index=%u use_regular=%u scheduler_policy=%u priority_weight=%u " ONU_CRLF, (int)fct_ret, out.index, out.use_tcont, out.level, out.scheduler_id, out.port_idx, out.connected_scheduler_index, out.use_regular, out.scheduler_policy, out.priority_weight);
 }
@@ -6422,7 +6422,7 @@ static int cli_gpe_scheduler_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_scheduler_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u output_enable=%u weight=%u " ONU_CRLF, (int)fct_ret, out.index, out.output_enable, out.weight);
 }
@@ -6471,7 +6471,7 @@ static int cli_gpe_scheduler_status_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_scheduler_status_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u sof=%u wl=%u wqid=%u " ONU_CRLF, (int)fct_ret, out.index, out.sof, out.wl, out.wqid);
 }
@@ -6606,7 +6606,7 @@ static int cli_gpe_token_bucket_shaper_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_token_bucket_shaper_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u tbs_scheduler_block_input=%u " ONU_CRLF, (int)fct_ret, out.index, out.tbs_scheduler_block_input);
 }
@@ -6707,7 +6707,7 @@ static int cli_gpe_token_bucket_shaper_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_token_bucket_shaper_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u enable=%u mode=%u cir=%u pir=%u cbs=%u pbs=%u " ONU_CRLF, (int)fct_ret, out.index, out.enable, out.mode, out.cir, out.pir, out.cbs, out.pbs);
 }
@@ -6762,7 +6762,7 @@ static int cli_gpe_token_bucket_shaper_status_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_token_bucket_shaper_status_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u pass0=%u pass1=%u src0=%u src1=%u tbc0=%u tbc1=%u col=%u qosl=%u ts_tacc=%u " ONU_CRLF, (int)fct_ret, out.index, out.pass0, out.pass1, out.src0, out.src1, out.tbc0, out.tbc1, out.col, out.qosl, out.ts_tacc);
 }
@@ -6800,7 +6800,7 @@ static int cli_gpe_meter_create(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_meter_create(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d index=%u " ONU_CRLF, (int)fct_ret, param.index);
 }
@@ -6950,7 +6950,7 @@ static int cli_gpe_meter_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_meter_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u cir=%u pir=%u cbs=%u pbs=%u color_aware=%u mode=%u " ONU_CRLF, (int)fct_ret, out.index, out.cir, out.pir, out.cbs, out.pbs, out.color_aware, out.mode);
 }
@@ -7000,7 +7000,7 @@ static int cli_gpe_meter_status_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_meter_status_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u tbc=%u lts=%u ets=%u vts=%u " ONU_CRLF, (int)fct_ret, out.index, out.tbc, out.lts, out.ets, out.vts);
 }
@@ -7089,7 +7089,7 @@ static int cli_gpe_shared_buffer_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_shared_buffer_cfg_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d iqm_global_segments_max=%u tmu_global_segments_max=%u tmu_global_segments_green=%u tmu_global_segments_yellow=%u tmu_global_segments_red=%u " ONU_CRLF, (int)fct_ret, out.iqm_global_segments_max, out.tmu_global_segments_max, out.tmu_global_segments_green, out.tmu_global_segments_yellow, out.tmu_global_segments_red);
 }
@@ -7140,7 +7140,7 @@ static int cli_gpe_bridge_counter_get(
 	if (ret != 3) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_bridge_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d bridge_index=%u reset_mask=%u curr=%u learning_discard=%llu " ONU_CRLF, (int)fct_ret, out.cnt_ctrl.bridge_index, out.cnt_ctrl.reset_mask, out.cnt_ctrl.curr, out.cnt_val.learning_discard);
 }
@@ -7195,7 +7195,7 @@ static int cli_gpe_bridge_port_counter_get(
 	if (ret != 3) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_bridge_port_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u reset_mask=%u curr=%u learning_discard=%llu ibp_good=%llu ibp_discard=%llu ebp_good=%llu ebp_discard=%llu " ONU_CRLF, (int)fct_ret, out.ctrl.index, out.ctrl.reset_mask, out.ctrl.curr, out.val.learning_discard, out.val.ibp_good, out.val.ibp_discard, out.val.ebp_good, out.val.ebp_discard);
 }
@@ -7334,7 +7334,7 @@ static int cli_gpe_bridge_counter_threshold_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_bridge_counter_threshold_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d bridge_index=%u learning_discard=%llu " ONU_CRLF, (int)fct_ret, out.bridge_index, out.threshold.learning_discard);
 }
@@ -7385,7 +7385,7 @@ static int cli_gpe_bridge_port_counter_threshold_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_bridge_port_counter_threshold_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u learning_discard=%llu ibp_good=%llu ibp_discard=%llu ebp_good=%llu ebp_discard=%llu " ONU_CRLF, (int)fct_ret, out.index, out.threshold.learning_discard, out.threshold.ibp_good, out.threshold.ibp_discard, out.threshold.ebp_good, out.threshold.ebp_discard);
 }
@@ -7432,7 +7432,7 @@ static int cli_gpe_bridge_tca_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_bridge_tca_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d bridge_index=%u learning_discard=%llu " ONU_CRLF, (int)fct_ret, out.bridge_index, out.threshold.learning_discard);
 }
@@ -7483,7 +7483,7 @@ static int cli_gpe_bridge_port_tca_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_bridge_port_tca_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u learning_discard=%llu ibp_good=%llu ibp_discard=%llu ebp_good=%llu ebp_discard=%llu " ONU_CRLF, (int)fct_ret, out.index, out.threshold.learning_discard, out.threshold.ibp_good, out.threshold.ibp_discard, out.threshold.ebp_good, out.threshold.ebp_discard);
 }
@@ -7656,7 +7656,7 @@ static int cli_gpe_parser_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_parser_cfg_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d tpid=\"%u %u %u %u\" special_tag=%u " ONU_CRLF, (int)fct_ret, out.tpid[0], out.tpid[1], out.tpid[2], out.tpid[3], out.special_tag);
 }
@@ -7753,7 +7753,7 @@ static int cli_gpe_ethertype_filter_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_ethertype_filter_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d lanport_index=%u ethertype_filter_pointer=%u ethertype=\"%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u\" num_valid_ethertypes=%u whitelist_mode=%u " ONU_CRLF, (int)fct_ret, out.lanport_index, out.ethertype_filter_pointer, out.ethertype[0], out.ethertype[1], out.ethertype[2], out.ethertype[3], out.ethertype[4], out.ethertype[5], out.ethertype[6], out.ethertype[7], out.ethertype[8], out.ethertype[9], out.ethertype[10], out.ethertype[11], out.ethertype[12], out.ethertype[13], out.ethertype[14], out.ethertype[15], out.ethertype[16], out.ethertype[17], out.ethertype[18], out.ethertype[19], out.ethertype[20], out.ethertype[21], out.ethertype[22], out.ethertype[23], out.ethertype[24], out.ethertype[25], out.ethertype[26], out.ethertype[27], out.ethertype[28], out.ethertype[29], out.ethertype[30], out.ethertype[31], out.num_valid_ethertypes, out.whitelist_mode);
 }
@@ -7764,7 +7764,7 @@ static int cli_gpe_ethertype_filter_cfg_get(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/* #STACK-FIX(999zzzzf6): the payload below is taken from p_dev->io_buf, so pin the bound at
+/*@ #STACK-FIX(999zzzzf6): the payload below is taken from p_dev->io_buf, so pin the bound at
    compile time, in the idiom this file already uses for its cli_* in/out structs. */
 typedef char omci_msg_fits_io_buf[(sizeof(struct gpe_omci_msg) <= ONU_IO_BUF_SIZE) ? 1 : -1];
 
@@ -7776,7 +7776,7 @@ static int cli_gpe_omci_send(
 {
 	int ret = 0;
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
-	/* #STACK-FIX(999zzzzf6): `struct gpe_omci_msg param` is 1984 B (uint8_t message[1980]) and
+	/*@ #STACK-FIX(999zzzzf6): `struct gpe_omci_msg param` is 1984 B (uint8_t message[1980]) and
 	   was the whole 1992-byte frame -- ~24% of an 8 KB MIPS kernel stack in a userland-reachable
 	   CLI handler. It is now taken from p_dev->io_buf, WHICH IS WHAT THE IOCTL PATH ALREADY
 	   PASSES THIS SAME HANDLER (drv_onu_linux.c:725 / devio.c:269 / base.c:255 all call
@@ -7855,7 +7855,7 @@ static int cli_gpe_tod_init(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(999zzzzy1), W402 CLI-11: three values, as the oracle ($LC26 "%u %u %u" @0xc090,
+	/*@ #FAITHFUL-PORT(999zzzzy1), W402 CLI-11: three values, as the oracle ($LC26 "%u %u %u" @0xc090,
 	   compare 3); the third lands in frm_enable (the usage calls it tod_debug). Stock's load_ocal.sh
 	   runs `onu gpeti 4095 100 1`. Until r551 ours took two and forced frm_enable = 0. */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u", &param.pps_pulse_width, &param.interrupt_delay,
@@ -7881,7 +7881,7 @@ static int cli_gpe_tod_sync_set(
 {
 	int ret = 0;
 
-	/* #FAITHFUL-PORT (patch 999zs) — REVERSES patch 920's deliberate zeroing of
+	/*@ #FAITHFUL-PORT (patch 999zs) — REVERSES patch 920's deliberate zeroing of
 	   tod_offset_pico_seconds. ⚠ DO NOT RE-ZERO IT: 920's stated premise was
 	   "to keep gpetss's 4-argument syntax identical to stock's", and that premise
 	   is FALSE. Measured 2026-08-08:
@@ -7972,7 +7972,7 @@ static int cli_gpe_tod_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_tod_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d sec=%u min=%u hour=%u mday=%u mon=%u year=%u wday=%u yday=%u sec_tai=%u " ONU_CRLF, (int)fct_ret, param.sec, param.min, param.hour, param.mday, param.mon, param.year, param.wday, param.yday, param.sec_tai);
 }
@@ -8014,7 +8014,7 @@ static int cli_gpe_tod_sync_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_tod_sync_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d multiframe_count=%u tod_seconds=%u tod_extended_seconds=%u tod_nano_seconds=%u tod_offset_pico_seconds=%d " ONU_CRLF, (int)fct_ret, param.multiframe_count, param.tod_seconds, param.tod_extended_seconds, param.tod_nano_seconds, param.tod_offset_pico_seconds);
 }
@@ -8099,7 +8099,7 @@ static int cli_gpe_iqm_global_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_iqm_global_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d goth=%u wrrper=%u wrrq=\"%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u\" " ONU_CRLF, (int)fct_ret, param.goth, param.wrrper, param.wrrq[0], param.wrrq[1], param.wrrq[2], param.wrrq[3], param.wrrq[4], param.wrrq[5], param.wrrq[6], param.wrrq[7], param.wrrq[8], param.wrrq[9], param.wrrq[10], param.wrrq[11], param.wrrq[12], param.wrrq[13], param.wrrq[14], param.wrrq[15], param.wrrq[16], param.wrrq[17], param.wrrq[18], param.wrrq[19], param.wrrq[20], param.wrrq[21], param.wrrq[22], param.wrrq[23], param.wrrq[24], param.wrrq[25], param.wrrq[26], param.wrrq[27], param.wrrq[28], param.wrrq[29], param.wrrq[30], param.wrrq[31], param.wrrq[32], param.wrrq[33], param.wrrq[34], param.wrrq[35]);
 }
@@ -8140,7 +8140,7 @@ static int cli_gpe_iqm_global_status_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_iqm_global_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d gocc=%u gpdc=%u sfree0=0x%x sfree1=0x%x " ONU_CRLF, (int)fct_ret, param.gocc, param.gpdc, param.sfree0, param.sfree1);
 }
@@ -8184,7 +8184,7 @@ static int cli_gpe_tmu_global_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_tmu_global_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d rps=%u dta=%u maxtb=%u lfsr=%u cp=%u erd=%u tacp=%u " ONU_CRLF, (int)fct_ret, param.rps, param.dta, param.maxtb, param.lfsr, param.cp, param.erd, param.tacp);
 }
@@ -8226,7 +8226,7 @@ static int cli_gpe_tmu_global_status_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_tmu_global_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d fpcr=%u gocc=%u gpdc=\"%u %u %u %u\" qfill=\"0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x\" epf=\"0x%x 0x%x 0x%x\" " ONU_CRLF, (int)fct_ret, param.fpcr, param.gocc, param.gpdc[0], param.gpdc[1], param.gpdc[2], param.gpdc[3], param.qfill[0], param.qfill[1], param.qfill[2], param.qfill[3], param.qfill[4], param.qfill[5], param.qfill[6], param.qfill[7], param.epf[0], param.epf[1], param.epf[2]);
 }
@@ -8285,12 +8285,12 @@ static int cli_gpe_tmu_counter_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_tmu_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d cnt_type=%u index=%u dropped_frames=\"%u %u %u %u\" " ONU_CRLF, (int)fct_ret, out.cnt_type, out.index, out.dropped_frames[0], out.dropped_frames[1], out.dropped_frames[2], out.dropped_frames[3]);
 }
 
-/* #FAITHFUL-999zzzzl3 (task #356): 9 CLI verbs REMOVED — they are 4.5.0 scaffolding the
+/*@ #FAITHFUL-999zzzzl3 (task #356): 9 CLI verbs REMOVED — they are 4.5.0 scaffolding the
    ORACLE does not have.  Measured: each long name appears 0x in `strings` over
    port_scoping/oracle_751/ko/mod_onu.ko and has 0 symbols there, and none of the nine
    short names appears anywhere in the stock userland (unpacked/, device_backup/) or in
@@ -8375,7 +8375,7 @@ static int cli_gpe_sce_counter_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_sce_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d cnt_type=%u index=%u counter=%u " ONU_CRLF, (int)fct_ret, out.cnt_type, out.index, out.counter);
 }
@@ -8430,7 +8430,7 @@ static int cli_gpe_gem_counter_get(
 	if (ret != 3) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_gem_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d gem_port_index=%u reset_mask=%u curr=%u rx_frames=%llu rx_bytes=%llu tx_frames=%llu tx_bytes=%llu " ONU_CRLF, (int)fct_ret, out.cnt_ctrl.gem_port_index, out.cnt_ctrl.reset_mask, out.cnt_ctrl.curr, out.cnt_val.rx.rx_frames, out.cnt_val.rx.rx_bytes, out.cnt_val.tx.tx_frames, out.cnt_val.tx.tx_bytes);
 }
@@ -8526,7 +8526,7 @@ static int cli_gpe_gem_counter_threshold_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_gem_counter_threshold_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d rx_frames=%llu rx_bytes=%llu tx_frames=%llu tx_bytes=%llu " ONU_CRLF, (int)fct_ret, out.rx.rx_frames, out.rx.rx_bytes, out.tx.tx_frames, out.tx.tx_bytes);
 }
@@ -8576,7 +8576,7 @@ static int cli_gpe_gem_tca_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_gem_tca_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d val=%u rx_frames=%llu rx_bytes=%llu tx_frames=%llu tx_bytes=%llu " ONU_CRLF, (int)fct_ret, out.index.val, out.cnt_val.rx.rx_frames, out.cnt_val.rx.rx_bytes, out.cnt_val.tx.tx_frames, out.cnt_val.tx.tx_bytes);
 }
@@ -8757,9 +8757,9 @@ static int cli_sce_break_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = sce_break_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x25e4 "errorcode=%d tid=%u addr=%u %s" -- DECIMAL, not hex. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x25e4 "errorcode=%d tid=%u addr=%u %s" -- DECIMAL, not hex. */
 	return sprintf(p_out, "errorcode=%d tid=%u addr=%u " ONU_CRLF, (int)fct_ret, out.tid, out.addr);
 }
 
@@ -8848,9 +8848,9 @@ static int cli_sce_break(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = sce_break(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x25cc "errorcode=%d addr=%u %s" -- DECIMAL, not hex. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x25cc "errorcode=%d addr=%u %s" -- DECIMAL, not hex. */
 	return sprintf(p_out, "errorcode=%d addr=%u " ONU_CRLF, (int)fct_ret, out.addr);
 }
 
@@ -8895,9 +8895,9 @@ static int cli_sce_single_step(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = sce_single_step(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x25cc "errorcode=%d addr=%u %s" -- DECIMAL, not hex. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x25cc "errorcode=%d addr=%u %s" -- DECIMAL, not hex. */
 	return sprintf(p_out, "errorcode=%d addr=%u " ONU_CRLF, (int)fct_ret, out.addr);
 }
 
@@ -9112,9 +9112,9 @@ static int cli_sce_status_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = sce_status_get(p_dev, &param);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x2528 prints all seven SCE status words DECIMAL. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x2528 prints all seven SCE status words DECIMAL. */
 	return sprintf(p_out, "errorcode=%d tstat0=%u terr=%u tctrl0=%u tdebug0=%u bctrl0=%u bstat0=%u bdis0=%u " ONU_CRLF, (int)fct_ret, param.tstat0, param.terr, param.tctrl0, param.tdebug0, param.bctrl0, param.bstat0, param.bdis0);
 }
 
@@ -9207,9 +9207,9 @@ static int cli_sce_reg_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = sce_reg_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x25a4 "errorcode=%d tid=%u reg=%u val=%u %s". */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x25a4 "errorcode=%d tid=%u reg=%u val=%u %s". */
 	return sprintf(p_out, "errorcode=%d tid=%u reg=%u val=%u " ONU_CRLF, (int)fct_ret, out.tid, out.reg, out.val);
 }
 
@@ -9302,9 +9302,9 @@ static int cli_sce_mem_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = sce_mem_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x257c "errorcode=%d tid=%u addr=%u val=%u %s". */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x257c "errorcode=%d tid=%u addr=%u val=%u %s". */
 	return sprintf(p_out, "errorcode=%d tid=%u addr=%u val=%u " ONU_CRLF, (int)fct_ret, out.tid, out.addr, out.val);
 }
 
@@ -9345,7 +9345,7 @@ static int cli_gpe_sce_download(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.fw_name. */
+	/*@ #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.fw_name. */
 	if (!onu_cli_str_token_fits(p_cmd, sizeof(param.fw_name)))
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	ret = onu_cli_sscanf(p_cmd, "%u %s", &param.pid, &param.fw_name);
@@ -9398,7 +9398,7 @@ static int cli_gpe_sce_version_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_sce_version_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d pid=%u data=\"%u %u %u %u\" " ONU_CRLF, (int)fct_ret, out.pid, out.data[0], out.data[1], out.data[2], out.data[3]);
 }
@@ -9529,7 +9529,7 @@ static int cli_gpe_cop_download(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.mc_name. */
+	/*@ #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.mc_name. */
 	if (!onu_cli_str_token_fits(p_cmd, sizeof(param.mc_name)))
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	ret = onu_cli_sscanf(p_cmd, "%u %s", &param.cop_id, &param.mc_name);
@@ -9579,7 +9579,7 @@ static int cli_gpe_lan_exception_cfg_set(
 		return ret;
 	}
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u", &param.lan_port_index, &param.exception_profile, &param.uni_except_meter_id, &param.uni_except_meter_enable);
-	/* #FAITHFUL-PORT (999zr) D1 — FUNCTIONAL BREAK for stock userland. The ORACLE's
+	/*@ #FAITHFUL-PORT (999zr) D1 — FUNCTIONAL BREAK for stock userland. The ORACLE's
 	   gpelecs takes FOUR inputs and FIO_GPE_LAN_EXCEPTION_CFG_SET declares in=16 =
 	   4x uint32. We parsed SIX and rejected anything else, so the oracle's own
 	   4-argument form scored ret==4, failed this check and got usage text back —
@@ -9636,9 +9636,9 @@ static int cli_gpe_lan_exception_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_lan_exception_cfg_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x156c calls the first field lport, not lan_port_index. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x156c calls the first field lport, not lan_port_index. */
 	return sprintf(p_out, "errorcode=%d lport=%u exception_profile=%u uni_except_meter_id=%u uni_except_meter_enable=%u " ONU_CRLF, (int)fct_ret, out.lan_port_index, out.exception_profile, out.uni_except_meter_id, out.uni_except_meter_enable);
 }
 
@@ -9730,7 +9730,7 @@ static int cli_gpe_ani_exception_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_ani_exception_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d gem_port_index=%u ds_exception_profile=%u us_exception_profile=%u " ONU_CRLF, (int)fct_ret, out.gem_port_index, out.ds_exception_profile, out.us_exception_profile);
 }
@@ -9775,7 +9775,7 @@ static int cli_gpe_exception_queue_cfg_set(
 		return ret;
 	}
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %u", &param.exception_index, &param.exception_queue, &param.snooping_enable, &param.no_exception_policer, &param.remove_meta_data_header);
-	/* #FAITHFUL-PORT (999zr) D4 — 🔴🔴 A REAL UNINITIALISED-STACK READ, and the worst
+	/*@ #FAITHFUL-PORT (999zr) D4 — 🔴🔴 A REAL UNINITIALISED-STACK READ, and the worst
 	   of this wave. gpe_exception_queue_cfg_set() READS param->no_exception_policer
 	   and param->remove_meta_data_header (drv_onu_gpe.c: redirection bits 10 and 9),
 	   but this wrapper parsed only THREE inputs — so both were whatever was on the
@@ -9836,7 +9836,7 @@ static int cli_gpe_exception_queue_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_exception_queue_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d exception_index=%u exception_queue=%u snooping_enable=%u no_exception_policer=%u remove_meta_data_header=%u " ONU_CRLF, (int)fct_ret, out.exception_index, out.exception_queue, out.snooping_enable, out.no_exception_policer, out.remove_meta_data_header);
 }
@@ -9891,7 +9891,7 @@ static int cli_gpe_capability_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_capability_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d max_meter=%u max_gpix=%u max_eth_uni=%u max_pots_uni=%u max_bridge_port=%u hw_version=%u device_type=%u " ONU_CRLF, (int)fct_ret, param.max_meter, param.max_gpix, param.max_eth_uni, param.max_pots_uni, param.max_bridge_port, param.hw_version, param.device_type);
 }
@@ -9984,7 +9984,7 @@ static int cli_gpe_exception_profile_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_exception_profile_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d exception_profile=%u ingress_exception_mask=%u egress_exception_mask=%u " ONU_CRLF, (int)fct_ret, out.exception_profile, out.ingress_exception_mask, out.egress_exception_mask);
 }
@@ -10113,7 +10113,7 @@ static int cli_gpe_short_fwd_mac_mc_port_add(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC85 "%u %u %u %bu[6]", compared with 9
+	/*@ #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC85 "%u %u %u %bu[6]", compared with 9
 	   @0x7ee0) and its usage text; the members follow the 7.5.1 struct (unchanged layout; the member is renamed to the oracle's lport). */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %bu[6]", &in.fid, &in.lport, &in.igmp, &in.mc_mac[0]);
 	if (ret != 9) {
@@ -10161,7 +10161,7 @@ static int cli_gpe_short_fwd_mac_mc_port_delete(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC85 "%u %u %u %bu[6]", compared with 9
+	/*@ #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC85 "%u %u %u %bu[6]", compared with 9
 	   @0x7e04) and its usage text; the members follow the 7.5.1 struct (unchanged layout; the member is renamed to the oracle's lport). */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %bu[6]", &in.fid, &in.lport, &in.igmp, &in.mc_mac[0]);
 	if (ret != 9) {
@@ -10211,7 +10211,7 @@ static int cli_gpe_short_fwd_mac_mc_port_modify(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC84 "%u %u %u %u %u %bu[6]", compared with 11
+	/*@ #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC84 "%u %u %u %u %u %bu[6]", compared with 11
 	   @0x7d28) and its usage text; the members follow the 7.5.1 struct (port_add @+0x8: 0 removes the port). */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %u %bu[6]", &in.bridge_index, &in.port_map_index, &in.port_add,
 			     &in.fid, &in.igmp, &in.mc_mac[0]);
@@ -10261,7 +10261,7 @@ static int cli_gpe_short_fwd_ipv4_mc_port_add(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC81 "%u %u %u %u %bu[4]", compared with 8
+	/*@ #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC81 "%u %u %u %u %bu[4]", compared with 8
 	   @0x7c3c) and its usage text; the members follow the 7.5.1 struct (dir @+0x0, never read by the driver). */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %bu[4]", &in.dir, &in.fid, &in.lport, &in.igmp, &in.ip[0]);
 	if (ret != 8) {
@@ -10310,7 +10310,7 @@ static int cli_gpe_short_fwd_ipv4_mc_port_delete(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC81 "%u %u %u %u %bu[4]", compared with 8
+	/*@ #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC81 "%u %u %u %u %bu[4]", compared with 8
 	   @0x7b58) and its usage text; the members follow the 7.5.1 struct (dir @+0x0, never read by the driver). */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %bu[4]", &in.dir, &in.fid, &in.lport, &in.igmp, &in.ip[0]);
 	if (ret != 8) {
@@ -10361,7 +10361,7 @@ static int cli_gpe_short_fwd_ipv4_mc_port_modify(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC83 "%u %u %u %u %u %u %bu[4]", compared with 10
+	/*@ #FAITHFUL-PORT(999zzzzy4), W402 CLI-13: the oracle's format and count ($LC83 "%u %u %u %u %u %u %bu[4]", compared with 10
 	   @0x7a74) and its usage text; the members follow the 7.5.1 struct (dir @+0x0 never read; port_add @+0xc: 0 removes the port). */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %u %u %bu[4]", &in.dir, &in.bridge_index, &in.port_map_index,
 			     &in.port_add, &in.fid, &in.igmp, &in.ip[0]);
@@ -10448,7 +10448,7 @@ static int cli_gpe_aging_time_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_aging_time_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d aging_time=%u " ONU_CRLF, (int)fct_ret, out.aging_time);
 }
@@ -10575,7 +10575,7 @@ static int cli_gpe_sce_constants_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_sce_constants_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d packet_processing_enable=%u eapol_transparent_enable=%u default_outer_vid=%hu default_inner_vid=%hu default_dscp=%u vlan_unaware_l3_mc=%u fwd_table_size=%u tpid_a=%hu tpid_b=%hu tpid_c=%hu tpid_d=%hu global_timer=%u added_latency=%u pcp_max_prio=%u pcp_max_prio_enable=%u unused2=%u tci_disable=%u dual_if_enable=%u ani_exception_meter_id=%u ani_exception_enable=%u drop_mask=%u transparent_mask=%u extraction_mask=%u meter_l2_only_enable=%u vinax_tag=%u l4_disable=%u l3_disable=%u common_ip_handling_en=%u lrn_full_fwd=%u default_outer_pbit_enable=%u default_outer_pbit=%u ani_pcp_en=%u uxc_meter_id=%u uxc_meter_enable=%u vlan_meter_offset=%u trunking_enable=%u triple_trunking=%u tcp_pingpong=%u vlan_trunking=%u traffic_class_map_0=%u traffic_class_map_1=%u traffic_class_map_2=%u traffic_class_map_3=%u traffic_class_map_4=%u traffic_class_map_5=%u traffic_class_map_6=%u traffic_class_map_7=%u " ONU_CRLF, (int)fct_ret, param.packet_processing_enable, param.eapol_transparent_enable, param.default_outer_vid, param.default_inner_vid, param.default_dscp, param.vlan_unaware_l3_mc, param.fwd_table_size, param.tpid_a, param.tpid_b, param.tpid_c, param.tpid_d, param.global_timer, param.added_latency, param.pcp_max_prio, param.pcp_max_prio_enable, param.unused2, param.tci_disable, param.dual_if_enable, param.ani_exception_meter_id, param.ani_exception_enable, param.drop_mask, param.transparent_mask, param.extraction_mask, param.meter_l2_only_enable, param.vinax_tag, param.l4_disable, param.l3_disable, param.common_ip_handling_en, param.lrn_full_fwd, param.default_outer_pbit_enable, param.default_outer_pbit, param.ani_pcp_en, param.uxc_meter_id, param.uxc_meter_enable, param.vlan_meter_offset, param.trunking_enable, param.triple_trunking, param.tcp_pingpong, param.vlan_trunking, param.traffic_class_map[0], param.traffic_class_map[1], param.traffic_class_map[2], param.traffic_class_map[3], param.traffic_class_map[4], param.traffic_class_map[5], param.traffic_class_map[6], param.traffic_class_map[7]);
 }
@@ -10708,14 +10708,14 @@ static int cli_gpe_vlan_fid_add(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(hollow cli) (W457 §3.3, W402 CLI-14): oracle gpevfa @0x6d54 parses ONE vlan, `$LC9' "%u",
+	/*@ #FAITHFUL-PORT(hollow cli) (W457 §3.3, W402 CLI-14): oracle gpevfa @0x6d54 parses ONE vlan, `$LC9' "%u",
 	   `ret == 1' — the FIO_GPE_VLAN_FID_* wire is 4 B and the handler reads in+0 only (#FAITHFUL-510), so
 	   stock's one-argument command was rejected here with the usage text. */
 	ret = onu_cli_sscanf(p_cmd, "%u", &in.vlan_1);
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_vlan_fid_add(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d fid=%u " ONU_CRLF, (int)fct_ret, out.fid);
 }
@@ -10757,14 +10757,14 @@ static int cli_gpe_vlan_fid_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(hollow cli) (W457 §3.3, W402 CLI-14): oracle gpevfg @0x6c80 parses ONE vlan, `$LC9' "%u",
+	/*@ #FAITHFUL-PORT(hollow cli) (W457 §3.3, W402 CLI-14): oracle gpevfg @0x6c80 parses ONE vlan, `$LC9' "%u",
 	   `ret == 1' — the FIO_GPE_VLAN_FID_* wire is 4 B and the handler reads in+0 only (#FAITHFUL-510), so
 	   stock's one-argument command was rejected here with the usage text. */
 	ret = onu_cli_sscanf(p_cmd, "%u", &in.vlan_1);
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_vlan_fid_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d fid=%u " ONU_CRLF, (int)fct_ret, out.fid);
 }
@@ -10804,7 +10804,7 @@ static int cli_gpe_vlan_fid_delete(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(hollow cli) (W457 §3.3, W402 CLI-14): oracle gpevfd @0x6bb8 parses ONE vlan, `$LC9' "%u",
+	/*@ #FAITHFUL-PORT(hollow cli) (W457 §3.3, W402 CLI-14): oracle gpevfd @0x6bb8 parses ONE vlan, `$LC9' "%u",
 	   `ret == 1' — the FIO_GPE_VLAN_FID_* wire is 4 B and the handler reads in+0 only (#FAITHFUL-510), so
 	   stock's one-argument command was rejected here with the usage text. */
 	ret = onu_cli_sscanf(p_cmd, "%u", &in.vlan_1);
@@ -10891,9 +10891,9 @@ static int cli_gpe_bridge_port_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_bridge_port_cfg_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzha the ORACLE'S OWN REPLY, byte for byte — a THIRD independent
+	/*@ #FAITHFUL-999zzzzha the ORACLE'S OWN REPLY, byte for byte — a THIRD independent
 	   derivation of the word-3 field order, after the proc decoder's bit extractions and
 	   the live capture. Note it ends in `%s' taking ONU_CRLF as an ARGUMENT, not as a
 	   concatenation: that idiom is what makes the .rodata literal match. */
@@ -11026,7 +11026,7 @@ static int cli_lan_gphy_firmware_download(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.fw_name. */
+	/*@ #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.fw_name. */
 	if (!onu_cli_str_token_fits(p_cmd, sizeof(param.fw_name)))
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	ret = onu_cli_sscanf(p_cmd, "%s", &param.fw_name);
@@ -11086,7 +11086,7 @@ static int cli_lan_cfg_set(
 {
 	int ret = 0;
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
-	struct lan_cfg_751 param;		/* #FAITHFUL-999zzzzu2: the 7.5.1 wire */
+	struct lan_cfg_751 param;		/*@ #FAITHFUL-999zzzzu2: the 7.5.1 wire */
 
 #ifndef ONU_DEBUG_DISABLE
 	static const char usage[] =
@@ -11117,7 +11117,7 @@ static int cli_lan_cfg_set(
 #define usage ""
 #endif
 
-	/* task #35: 7.5.1 lan_cfg_set / lancs = 4 tokens
+	/*@ task #35: 7.5.1 lan_cfg_set / lancs = 4 tokens
 	 *   fw_mode  mdio_data_rate  mdio_short_preamble_en  mdio_en
 	 * = struct lan_cfg_751, the 7.5.1 wire (#FAITHFUL-999zzzzu2, W326). The SGMII host mux and the
 	 * ONU_LAN_MDIO_ADDR_NULL dev_addrs that #14/#35 forced here now live in lan_cfg_set_751,
@@ -11147,9 +11147,9 @@ static int cli_lan_cfg_get(
 {
 	int ret = 0;
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
-	struct lan_cfg_751 param;		/* #FAITHFUL-999zzzzu2: the 7.5.1 wire */
+	struct lan_cfg_751 param;		/*@ #FAITHFUL-999zzzzu2: the 7.5.1 wire */
 
-	/* #FAITHFUL-999zzzzzzzz3 (#457, W512): the ORACLE's usage[] for lan_cfg_get, taken verbatim from
+	/*@ #FAITHFUL-999zzzzzzzz3 (#457, W512): the ORACLE's usage[] for lan_cfg_get, taken verbatim from
 	   `./fn_literals.py port_scoping/oracle_751/ko/mod_onu.ko 0x4550+140` (wrapper @0x4550, 140 B;
 	   .rodata@0x10da0). 999zzzzu2 (r529) ported the REPLY (fw_mode + the three mdio words, the 16-B
 	   lan_cfg_751 wire) but left the 4.5.0 help text: `mux_mode` + its LAN_MUX_* list,
@@ -11186,9 +11186,9 @@ static int cli_lan_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = lan_cfg_get_751(p_dev, &param);
-	/* #FAITHFUL-999zzzzu2: the oracle's own reply format (.rodata: errorcode, then wire words 0..3, then a trailing %s). */
+	/*@ #FAITHFUL-999zzzzu2: the oracle's own reply format (.rodata: errorcode, then wire words 0..3, then a trailing %s). */
 	return sprintf(p_out, "errorcode=%d fw_mode=%u mdio_data_rate=%u mdio_short_preamble_en=%u mdio_en=%u %s", (int)fct_ret, param.fw_mode, param.mdio_data_rate, param.mdio_short_preamble_en, param.mdio_en, ONU_CRLF);
 }
 
@@ -11281,7 +11281,7 @@ static int cli_lan_port_cfg_set(
 #define usage ""
 #endif
 
-	/* #FAITHFUL-PORT(477 lanpcs wire) — 999zzzzzzzzz8892: 7.5.1's wrapper (anon@0x441c) scans the 15 tokens straight
+	/*@ #FAITHFUL-PORT(477 lanpcs wire) — 999zzzzzzzzz8892: 7.5.1's wrapper (anon@0x441c) scans the 15 tokens straight
 	   into the 52-byte wire struct, in wire order, and hands it to the handler the ioctl dispatches — ours is
 	   lan_port_cfg_set_751 (ABI nr 3). mdio_dev_addr / invtx / invrx / gmux_mode go in with the record there. */
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
@@ -11310,7 +11310,7 @@ static int cli_lan_port_cfg_get(
 	int ret = 0;
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
 	struct lan_port_index in;
-	/* #FAITHFUL-999zzzzp8 (#318, string_diff OPEN row): the ORACLE's lanpcg reads a
+	/*@ #FAITHFUL-999zzzzp8 (#318, string_diff OPEN row): the ORACLE's lanpcg reads a
 	   52-BYTE struct and prints FIFTEEN fields — cli_lan_port_cfg_get @0x42d8 calls
 	   lan_port_cfg_get(dev, sp+0x84, sp+0x50) @0x4360 and then loads sp+0x50..sp+0x83:
 	   +0x00 pport, +0x04 enable, +0x08 mdio_dev_addr (printed %d), +0x0c gmux_mode,
@@ -11412,9 +11412,9 @@ static int cli_lan_port_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = lan_port_cfg_get_751(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzp8: reply literal .rodata.str1.4+0x1150, argument order taken from the
+	/*@ #FAITHFUL-999zzzzp8: reply literal .rodata.str1.4+0x1150, argument order taken from the
 	   loads at 0x4368-0x43e4. mdio_dev_addr is int32_t and the oracle prints %d, so a -1 (no
 	   PHY) reads as -1 and not 4294967295; max_frame_size keeps %hu. */
 	return sprintf(p_out, "errorcode=%d pport=%u enable=%u mdio_dev_addr=%d gmux_mode=%u mode=%u duplex_mode=%u flow_control_mode=%u speed_mode=%u tx_clk_dly=%u rx_clk_dly=%u max_frame_size=%hu lpi_enable=%u autoneg_mode=%u invtx=%u invrx=%u " ONU_CRLF,
@@ -11550,7 +11550,7 @@ static int cli_lan_loop_cfg_set(
 #define usage ""
 #endif
 
-	/* #FAITHFUL-999zzzzhq 7.5.1's lan_loop_cfg_set / lanlcs takes 8 tokens, appending
+	/*@ #FAITHFUL-999zzzzhq 7.5.1's lan_loop_cfg_set / lanlcs takes 8 tokens, appending
 	 * lan_port_ingress_loop_en + mac_swap_en. This block used to parse them into LOCALS and
 	 * DISCARD them, on the ground that "the 4.5.0 struct has neither trailing field" -- which
 	 * is no longer true: struct lan_loop_cfg carries them at +0x18 and +0x1c, the oracle's own
@@ -11584,7 +11584,7 @@ static int cli_lan_loop_cfg_get(
 {
 	int ret = 0;
 
-	/* #FAITHFUL-PORT (patch 999zs) — the oracle prints 8 output fields, we printed 6.
+	/*@ #FAITHFUL-PORT (patch 999zs) — the oracle prints 8 output fields, we printed 6.
 	   Oracle .rodata literal:
 	     "errorcode=%d pport=%u mac_egress_loop_en=%u mii_ingress_loop_en=%u
 	      sgmii_ingress_loop_en=%u phy_ingress_loop_en=%u phy_egress_loop_en=%u
@@ -11633,7 +11633,7 @@ static int cli_lan_loop_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = lan_loop_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d pport=%u mac_egress_loop_en=%u mii_ingress_loop_en=%u sgmii_ingress_loop_en=%u phy_ingress_loop_en=%u phy_egress_loop_en=%u lan_port_ingress_loop_en=%u mac_swap_en=%u " ONU_CRLF, (int)fct_ret, out.index, out.mac_egress_loop_en, out.mii_ingress_loop_en, out.sgmii_ingress_loop_en, out.phy_ingress_loop_en, out.phy_egress_loop_en, out.lan_port_ingress_loop_en, out.mac_swap_en);
 }
@@ -11711,9 +11711,9 @@ static int cli_lan_port_status_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = lan_port_status_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x1038 -- index -> pport, uni_port_en -> enable. Text only. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x1038 -- index -> pport, uni_port_en -> enable. Text only. */
 	return sprintf(p_out, "errorcode=%d pport=%u mode=%u enable=%u link_status=%u phy_duplex=%u " ONU_CRLF, (int)fct_ret, out.index, out.mode, out.uni_port_en, out.link_status, out.phy_duplex);
 }
 
@@ -11808,13 +11808,13 @@ static int cli_lan_counter_get(
 	if (ret != 3) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A67 (999zzzzzzzzz882, W584; A21/A33's shape): 7.5.1's handler
+	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A67 (999zzzzzzzzz882, W584; A21/A33's shape): 7.5.1's handler
 	   leaves `out' untouched on a bad port and its wrapper (call @0x3a90) has no memset, so stock's
 	   `onu lan_counter_get 9 0 0' formats this stack struct into userspace. Zero it here; the handler writes every
 	   byte on success, so a good reply is identical. The HANDLER stays byte-faithful — do not memset there. */
 	memset(&out, 0, sizeof(out));
 	fct_ret = lan_counter_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0xd34 names the port field lport. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0xd34 names the port field lport. */
 	return sprintf(p_out, "errorcode=%d lport=%u reset_mask=%llu curr=%u rx_frames=%llu rx_bytes=%llu rx_undersized_frames=%llu rx_oversized_frames=%llu rx64=%llu rx65=%llu rx128=%llu rx256=%llu rx512=%llu rx1024=%llu rx1519=%llu buffer_overflow=%llu dma_write_error=%llu mac_error=%llu rx_bc_frames=%llu rx_mc_frames=%llu rx_uc_frames=%llu rx_non_pppoe_frames=%llu tx_egruni_mc=%llu tx_egruni_bc=%llu tx_egruni_uc=%llu tx_frames=%llu tx_bytes=%llu tx64=%llu tx65=%llu tx128=%llu tx256=%llu tx512=%llu tx1024=%llu tx1519=%llu rx_fcs_err=%llu algn_err=%llu rx_frag=%llu tx_frag=%llu tx_jabber_frames=%llu tx_buff_overflow_events=%llu tx_mac_err=%llu delay_exceeded=%llu exc_col=%llu late_col=%llu sgl_col=%llu mul_col=%llu def_trans=%llu carrier_sense_err=%llu sqe_test=%llu tx_drop_events=%llu " ONU_CRLF, (int)fct_ret, out.interval.index, out.interval.reset_mask, out.interval.curr, out.val.rx.rx_frames, out.val.rx.rx_bytes, out.val.rx.rx_undersized_frames, out.val.rx.rx_oversized_frames, out.val.rx.rx64, out.val.rx.rx65, out.val.rx.rx128, out.val.rx.rx256, out.val.rx.rx512, out.val.rx.rx1024, out.val.rx.rx1519, out.val.rx.buffer_overflow, out.val.rx.dma_write_error, out.val.rx.mac_error, out.val.sce.rx_bc_frames, out.val.sce.rx_mc_frames, out.val.sce.rx_uc_frames, out.val.sce.rx_non_pppoe_frames, out.val.sce.tx_egruni_mc, out.val.sce.tx_egruni_bc, out.val.sce.tx_egruni_uc, out.val.tx.tx_frames, out.val.tx.tx_bytes, out.val.tx.tx64, out.val.tx.tx65, out.val.tx.tx128, out.val.tx.tx256, out.val.tx.tx512, out.val.tx.tx1024, out.val.tx.tx1519, out.val.mac.rx_fcs_err, out.val.mac.algn_err, out.val.mac.rx_frag, out.val.mac.tx_frag, out.val.mac.tx_jabber_frames, out.val.mac.tx_buff_overflow_events, out.val.mac.tx_mac_err, out.val.mac.delay_exceeded, out.val.mac.exc_col, out.val.mac.late_col, out.val.mac.sgl_col, out.val.mac.mul_col, out.val.mac.def_trans, out.val.mac.carrier_sense_err, out.val.mac.sqe_test, out.val.tx_drop_events);
 }
 
@@ -11945,7 +11945,7 @@ static int cli_lan_counter_threshold_set(
 		return ret;
 	}
 	ret = onu_cli_sscanf(p_cmd, "%u %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu", &param.index, &param.threshold.rx.rx_frames, &param.threshold.rx.rx_bytes, &param.threshold.rx.rx_undersized_frames, &param.threshold.rx.rx_oversized_frames, &param.threshold.rx.rx64, &param.threshold.rx.rx65, &param.threshold.rx.rx128, &param.threshold.rx.rx256, &param.threshold.rx.rx512, &param.threshold.rx.rx1024, &param.threshold.rx.rx1519, &param.threshold.rx.buffer_overflow, &param.threshold.rx.dma_write_error, &param.threshold.rx.mac_error, &param.threshold.sce.rx_bc_frames, &param.threshold.sce.rx_mc_frames, &param.threshold.sce.rx_uc_frames, &param.threshold.sce.rx_non_pppoe_frames, &param.threshold.sce.tx_egruni_mc, &param.threshold.sce.tx_egruni_bc, &param.threshold.sce.tx_egruni_uc, &param.threshold.tx.tx_frames, &param.threshold.tx.tx_bytes, &param.threshold.tx.tx64, &param.threshold.tx.tx65, &param.threshold.tx.tx128, &param.threshold.tx.tx256, &param.threshold.tx.tx512, &param.threshold.tx.tx1024, &param.threshold.tx.tx1519, &param.threshold.mac.rx_fcs_err, &param.threshold.mac.algn_err, &param.threshold.mac.rx_frag, &param.threshold.mac.tx_frag, &param.threshold.mac.tx_jabber_frames, &param.threshold.mac.tx_buff_overflow_events, &param.threshold.mac.tx_mac_err, &param.threshold.mac.delay_exceeded, &param.threshold.mac.exc_col, &param.threshold.mac.late_col, &param.threshold.mac.sgl_col, &param.threshold.mac.mul_col, &param.threshold.mac.def_trans, &param.threshold.mac.carrier_sense_err, &param.threshold.mac.sqe_test, &param.threshold.tx_drop_events);
-	/* #FAITHFUL-999zzzzn7 (found by cli_argcount_check.py, 2026-09-09): the format above has
+	/*@ #FAITHFUL-999zzzzn7 (found by cli_argcount_check.py, 2026-09-09): the format above has
 	   47 specifiers (1x %u + 46x %llu) and onu_cli_sscanf returns the number of elements
 	   stored, so the ORACLE's lancts wrapper compares against 0x2f = 47 (addiu $3,$zero,0x2f
 	   @0x385c / beq $2,$3 @0x3860, call site @0x388c). Ours compared against 45 — a value the
@@ -12044,14 +12044,14 @@ static int cli_lan_counter_threshold_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(cli out zero) #FAITHFUL-999zzzzt7 (W325 W4-§23, DEVIATIONS A33 -- A21's shape): the
+	/*@ #FAITHFUL-DEVIATION(cli out zero) #FAITHFUL-999zzzzt7 (W325 W4-§23, DEVIATIONS A33 -- A21's shape): the
 	   oracle's handler leaves `out` untouched on an out-of-range port, so stock's `onu lanctg 9`
 	   formats 368 B of KERNEL STACK into a userspace buffer. Zero it here instead: the handler
 	   overwrites all 372 B on success, so this is unobservable to stock userland. The HANDLER
 	   stays byte-faithful -- do not "fix" it to memset. */
 	memset(&out, 0, sizeof(out));
 	fct_ret = lan_counter_threshold_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: the oracle`s lan-counter THRESHOLD reply also names the port field lport. */
+	/*@ #FAITHFUL-999zzzzo8: the oracle`s lan-counter THRESHOLD reply also names the port field lport. */
 	return sprintf(p_out, "errorcode=%d lport=%u rx_frames=%llu rx_bytes=%llu rx_undersized_frames=%llu rx_oversized_frames=%llu rx64=%llu rx65=%llu rx128=%llu rx256=%llu rx512=%llu rx1024=%llu rx1519=%llu buffer_overflow=%llu dma_write_error=%llu mac_error=%llu rx_bc_frames=%llu rx_mc_frames=%llu rx_uc_frames=%llu rx_non_pppoe_frames=%llu tx_egruni_mc=%llu tx_egruni_bc=%llu tx_egruni_uc=%llu tx_frames=%llu tx_bytes=%llu tx64=%llu tx65=%llu tx128=%llu tx256=%llu tx512=%llu tx1024=%llu tx1519=%llu rx_fcs_err=%llu algn_err=%llu rx_frag=%llu tx_frag=%llu tx_jabber_frames=%llu tx_buff_overflow_events=%llu tx_mac_err=%llu delay_exceeded=%llu exc_col=%llu late_col=%llu sgl_col=%llu mul_col=%llu def_trans=%llu carrier_sense_err=%llu sqe_test=%llu tx_drop_events=%llu " ONU_CRLF, (int)fct_ret, out.index, out.threshold.rx.rx_frames, out.threshold.rx.rx_bytes, out.threshold.rx.rx_undersized_frames, out.threshold.rx.rx_oversized_frames, out.threshold.rx.rx64, out.threshold.rx.rx65, out.threshold.rx.rx128, out.threshold.rx.rx256, out.threshold.rx.rx512, out.threshold.rx.rx1024, out.threshold.rx.rx1519, out.threshold.rx.buffer_overflow, out.threshold.rx.dma_write_error, out.threshold.rx.mac_error, out.threshold.sce.rx_bc_frames, out.threshold.sce.rx_mc_frames, out.threshold.sce.rx_uc_frames, out.threshold.sce.rx_non_pppoe_frames, out.threshold.sce.tx_egruni_mc, out.threshold.sce.tx_egruni_bc, out.threshold.sce.tx_egruni_uc, out.threshold.tx.tx_frames, out.threshold.tx.tx_bytes, out.threshold.tx.tx64, out.threshold.tx.tx65, out.threshold.tx.tx128, out.threshold.tx.tx256, out.threshold.tx.tx512, out.threshold.tx.tx1024, out.threshold.tx.tx1519, out.threshold.mac.rx_fcs_err, out.threshold.mac.algn_err, out.threshold.mac.rx_frag, out.threshold.mac.tx_frag, out.threshold.mac.tx_jabber_frames, out.threshold.mac.tx_buff_overflow_events, out.threshold.mac.tx_mac_err, out.threshold.mac.delay_exceeded, out.threshold.mac.exc_col, out.threshold.mac.late_col, out.threshold.mac.sgl_col, out.threshold.mac.mul_col, out.threshold.mac.def_trans, out.threshold.mac.carrier_sense_err, out.threshold.mac.sqe_test, out.threshold.tx_drop_events);
 }
 
@@ -12146,7 +12146,7 @@ static int cli_lan_total_counter_get(
 #define usage ""
 #endif
 
-	/* #FAITHFUL-DEVIATION(unmarked-census 2026-09-05) — marker added; the prose below was
+	/*@ #FAITHFUL-DEVIATION(unmarked-census 2026-09-05) — marker added; the prose below was
 	   already complete and is unchanged.
 	   DELIBERATE DIVERGENCE from the oracle's generated wrapper, and the ONLY one in
 	   this patch. lan_total_counter_get() returns -5 on an out-of-range port WITHOUT
@@ -12157,7 +12157,7 @@ static int cli_lan_total_counter_get(
 	   zero it instead: on the success path the handler overwrites all 372 bytes, so
 	   this is unobservable to stock userland, and no caller can depend on garbage.
 	   The HANDLER itself stays byte-faithful -- do not "fix" it to memset. */
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
@@ -12257,7 +12257,7 @@ static int cli_lan_tca_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = lan_tca_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d pport=%u rx_frames=%llu rx_bytes=%llu rx_undersized_frames=%llu rx_oversized_frames=%llu rx64=%llu rx65=%llu rx128=%llu rx256=%llu rx512=%llu rx1024=%llu rx1519=%llu buffer_overflow=%llu dma_write_error=%llu mac_error=%llu rx_bc_frames=%llu rx_mc_frames=%llu rx_uc_frames=%llu rx_non_pppoe_frames=%llu tx_egruni_mc=%llu tx_egruni_bc=%llu tx_egruni_uc=%llu tx_frames=%llu tx_bytes=%llu tx64=%llu tx65=%llu tx128=%llu tx256=%llu tx512=%llu tx1024=%llu tx1519=%llu rx_fcs_err=%llu algn_err=%llu rx_frag=%llu tx_frag=%llu tx_jabber_frames=%llu tx_buff_overflow_events=%llu tx_mac_err=%llu delay_exceeded=%llu exc_col=%llu late_col=%llu sgl_col=%llu mul_col=%llu def_trans=%llu carrier_sense_err=%llu sqe_test=%llu tx_drop_events=%llu " ONU_CRLF, (int)fct_ret, out.pport, out.tca.rx.rx_frames, out.tca.rx.rx_bytes, out.tca.rx.rx_undersized_frames, out.tca.rx.rx_oversized_frames, out.tca.rx.rx64, out.tca.rx.rx65, out.tca.rx.rx128, out.tca.rx.rx256, out.tca.rx.rx512, out.tca.rx.rx1024, out.tca.rx.rx1519, out.tca.rx.buffer_overflow, out.tca.rx.dma_write_error, out.tca.rx.mac_error, out.tca.sce.rx_bc_frames, out.tca.sce.rx_mc_frames, out.tca.sce.rx_uc_frames, out.tca.sce.rx_non_pppoe_frames, out.tca.sce.tx_egruni_mc, out.tca.sce.tx_egruni_bc, out.tca.sce.tx_egruni_uc, out.tca.tx.tx_frames, out.tca.tx.tx_bytes, out.tca.tx.tx64, out.tca.tx.tx65, out.tca.tx.tx128, out.tca.tx.tx256, out.tca.tx.tx512, out.tca.tx.tx1024, out.tca.tx.tx1519, out.tca.mac.rx_fcs_err, out.tca.mac.algn_err, out.tca.mac.rx_frag, out.tca.mac.tx_frag, out.tca.mac.tx_jabber_frames, out.tca.mac.tx_buff_overflow_events, out.tca.mac.tx_mac_err, out.tca.mac.delay_exceeded, out.tca.mac.exc_col, out.tca.mac.late_col, out.tca.mac.sgl_col, out.tca.mac.mul_col, out.tca.mac.def_trans, out.tca.mac.carrier_sense_err, out.tca.mac.sqe_test, out.tca.tx_drop_events);
 }
@@ -12354,9 +12354,9 @@ static int cli_wol_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = wol_cfg_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x8b8 names the port field pport. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x8b8 names the port field pport. */
 	return sprintf(p_out, "errorcode=%d pport=%u wol_addr=\"%u %u %u %u %u %u\" wol_password=\"%u %u %u %u %u %u\" wol_password_en=%u wol_interrupt_en=%u " ONU_CRLF, (int)fct_ret, out.index, out.wol_addr[0], out.wol_addr[1], out.wol_addr[2], out.wol_addr[3], out.wol_addr[4], out.wol_addr[5], out.wol_password[0], out.wol_password[1], out.wol_password[2], out.wol_password[3], out.wol_password[4], out.wol_password[5], out.wol_password_en, out.wol_interrupt_en);
 }
 
@@ -12402,9 +12402,9 @@ static int cli_wol_status_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = wol_status_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x894 names the port field pport. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x894 names the port field pport. */
 	return sprintf(p_out, "errorcode=%d pport=%u wol_sts=%u " ONU_CRLF, (int)fct_ret, out.index, out.wol_sts);
 }
 
@@ -12450,7 +12450,7 @@ static int cli_mdio_data_read(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = mdio_data_read(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d data=%hu " ONU_CRLF, (int)fct_ret, out.data);
 }
@@ -12633,7 +12633,7 @@ static int cli_mmd_data_read(
 	if (ret != 3) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = mmd_data_read(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d data=%hu " ONU_CRLF, (int)fct_ret, out.data);
 }
@@ -12727,7 +12727,7 @@ static int cli_lan_port_capability_cfg_set(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* D14/D34: fields widened bool->uint32_t, so %bu (8-bit va_arg store) had to become a 32-bit specifier.
+	/*@ D14/D34: fields widened bool->uint32_t, so %bu (8-bit va_arg store) had to become a 32-bit specifier.
 	   #FAITHFUL-PORT(hollow cli) (W457 §3.6): the oracle spells it "%u" (lanpccs `$LC' "%u %u %u %u %u %u %u %u %u");
 	   in onu_cli_sscanf `%lu' and `%u' are the same 32-bit arm, so this is the literal only. */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %u %u %u %u %u", &param.index, &param.full_duplex, &param.half_duplex, &param.mbit_10, &param.mbit_100, &param.mbit_1000, &param.sym_pause, &param.asym_pause, &param.eee);
@@ -12787,9 +12787,9 @@ static int cli_lan_port_capability_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = lan_port_capability_cfg_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x7b8 names the port field pport. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x7b8 names the port field pport. */
 	return sprintf(p_out, "errorcode=%d pport=%u full_duplex=%u half_duplex=%u mbit_10=%u mbit_100=%u mbit_1000=%u sym_pause=%u asym_pause=%u eee=%u " ONU_CRLF, (int)fct_ret, out.index, out.full_duplex, out.half_duplex, out.mbit_10, out.mbit_100, out.mbit_1000, out.sym_pause, out.asym_pause, out.eee);
 }
 
@@ -12922,7 +12922,7 @@ static int cli_ploam_state_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = ploam_state_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d curr_state=%u previous_state=%u elapsed_msec=%u " ONU_CRLF, (int)fct_ret, param.curr_state, param.previous_state, param.elapsed_msec);
 }
@@ -13054,7 +13054,7 @@ static int cli_onu_event_enable_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = onu_event_enable_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d val=%u " ONU_CRLF, (int)fct_ret, param.val);
 }
@@ -13095,7 +13095,7 @@ static int cli_onu_debug_level_set(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* D56: form/level widened uint8_t->uint32_t; %bu (8-bit va_arg store) would
+	/*@ D56: form/level widened uint8_t->uint32_t; %bu (8-bit va_arg store) would
 	   write 1 byte + leave 3 stack-garbage bytes. A 32-bit specifier matches the 4-byte field; #FAITHFUL-PORT(hollow
 	   cli) (W457 §3.6): the oracle's is "%u" (onudls @0x9608), the same 32-bit arm of onu_cli_sscanf as `%lu'. */
 	ret = onu_cli_sscanf(p_cmd, "%u", &param.level);
@@ -13139,7 +13139,7 @@ static int cli_onu_debug_level_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = onu_debug_level_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d level=%u " ONU_CRLF, (int)fct_ret, param.level);
 }
@@ -13183,7 +13183,7 @@ static int cli_onu_version_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = onu_version_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d onu_version=\"%s\" fw_version=\"%s\" cop_version=\"%s\" sce_interface_version=\"%s\" chip_id=\"%s\" device_type=\"%s\" " ONU_CRLF, (int)fct_ret, param.onu_version, param.fw_version, param.cop_version, param.sce_interface_version, param.chip_id, param.device_type);
 }
@@ -13225,7 +13225,7 @@ static int cli_onu_register_set(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* D55: form widened uint8_t->uint32_t; %bu -> a 32-bit specifier (see D56 note). #FAITHFUL-PORT(hollow cli)
+	/*@ D55: form widened uint8_t->uint32_t; %bu -> a 32-bit specifier (see D56 note). #FAITHFUL-PORT(hollow cli)
 	   (W457 §3.6): the oracle's literal is "%u %lu %u" (onurs @0x93f4) — `%u' and `%lu' are one arm. */
 	ret = onu_cli_sscanf(p_cmd, "%u %lu %u", &param.form, &param.address, &param.value);
 	if (ret != 3) {
@@ -13274,13 +13274,13 @@ static int cli_onu_register_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* D55: form widened uint8_t->uint32_t; %bu -> a 32-bit specifier (see D56 note). #FAITHFUL-PORT(hollow cli)
+	/*@ D55: form widened uint8_t->uint32_t; %bu -> a 32-bit specifier (see D56 note). #FAITHFUL-PORT(hollow cli)
 	   (W457 §3.6): the oracle's literal is "%u %lu" (onurg @0x9314) — `%u' and `%lu' are one arm. */
 	ret = onu_cli_sscanf(p_cmd, "%u %lu", &param_in.form, &param_in.address);
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&param_out, 0, sizeof(param_out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param_out, 0, sizeof(param_out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = onu_register_get(p_dev, &param_in, &param_out);
 	return sprintf(p_out, "errorcode=%d form=%u value=0x%x " ONU_CRLF, (int)fct_ret, param_out.form, param_out.value);
 }
@@ -13320,7 +13320,7 @@ static int cli_onu_test_mode_set(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.mode. */
+	/*@ #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A: an over-long token would overrun param.mode. */
 	if (!onu_cli_str_token_fits(p_cmd, sizeof(param.mode)))
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	ret = onu_cli_sscanf(p_cmd, "%s", &param.mode);
@@ -13407,7 +13407,7 @@ static int cli_onu_line_enable_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = onu_line_enable_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d enable=%u " ONU_CRLF, (int)fct_ret, param.enable);
 }
@@ -13490,7 +13490,7 @@ static int cli_onu_sync_time_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = onu_sync_time_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d interval_enable=%u interval_supervision_ext=%u " ONU_CRLF, (int)fct_ret, param.interval_enable, param.interval_supervision_ext);
 }
@@ -13571,7 +13571,7 @@ static int cli_onu_counters_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = onu_counters_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d disable_update=%u " ONU_CRLF, (int)fct_ret, param.disable_update);
 }
@@ -13669,7 +13669,7 @@ static int cli_gpe_tod_nmea_cfg_set(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
+	/*@ #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
 	   errorcode=0 — a silent no-op. lct.sh/onu.sh drive these verbs at boot, so the
 	   config never reached the driver (LAN_PORT row-0 MAC stayed 0 => punt filter
 	   never matched => zero RX). Invoke the real handler, as every other wrapper does. */
@@ -13711,7 +13711,7 @@ static int cli_gpe_vinax_tag_cfg_set(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL task #70: this wrapper was HOLLOW — it parsed its two arguments, discarded them
+	/*@ #FAITHFUL task #70: this wrapper was HOLLOW — it parsed its two arguments, discarded them
 	   with (void)param;(void)p_dev;, printed errorcode=0 and NEVER called the handler. Exactly
 	   the shape of cli_lan_port_mac_cfg_set, the bug that gated RX for weeks (#96): reports
 	   success while doing nothing. The oracle's wrapper does `jal gpe_vinax_tag_cfg_set` @0x827c
@@ -13756,7 +13756,7 @@ static int cli_gtc_watchdog_set(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
+	/*@ #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
 	   errorcode=0 — a silent no-op. lct.sh/onu.sh drive these verbs at boot, so the
 	   config never reached the driver (LAN_PORT row-0 MAC stayed 0 => punt filter
 	   never matched => zero RX). Invoke the real handler, as every other wrapper does. */
@@ -13799,7 +13799,7 @@ static int cli_lan_netdev_init_cfg_set(
 	if (ret != 3) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-PORT(441): the oracle's lannics wrapper sscanf's "%u %d %d" ($LC14) into three contiguous words at
+	/*@ #FAITHFUL-PORT(441): the oracle's lannics wrapper sscanf's "%u %d %d" ($LC14) into three contiguous words at
 	   $sp+0x18/0x1c/0x20 (@0xd1c-0xd38), requires 3 (@0xd3c), then `jal lan_netdev_init_cfg_set` @0xd68 with
 	   (p_dev, $sp+0x18) and prints its rc (@0xd80). Ours parsed and dropped the arguments (hollow since patch 320).
 	   struct lan_netdev_init_cfg_751 is the same three u32/s32 words the handler reads as i[0..2]. */
@@ -13832,7 +13832,7 @@ static int cli_lan_netdev_os_init(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(441): the oracle's lannoi wrapper @0xb80 is onu_cli_check_help (@0xba0) then
+	/*@ #FAITHFUL-PORT(441): the oracle's lannoi wrapper @0xb80 is onu_cli_check_help (@0xba0) then
 	   `jal lan_netdev_os_init` @0xbb0 with p_dev, and prints ITS rc (`move $6,$2` @0xbd4 -> sprintf). Ours never
 	   called the handler (hollow since patch 320; DRIVER_DEBT_LEDGER [hollow-wrappers]) and printed 0 — and lan.sh's
 	   `onu lannoi` comes through HERE (/opt/lantiq/bin/onu forwards the command string; it carries no CLI table), so
@@ -13876,7 +13876,7 @@ static int cli_lan_pause_mac_cfg_set(
 	if (ret != 7) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
+	/*@ #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
 	   errorcode=0 — a silent no-op. lct.sh/onu.sh drive these verbs at boot, so the
 	   config never reached the driver (LAN_PORT row-0 MAC stayed 0 => punt filter
 	   never matched => zero RX). Invoke the real handler, as every other wrapper does. */
@@ -13918,7 +13918,7 @@ static int cli_lan_port_mac_cfg_set(
 	if (ret != 7) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
+	/*@ #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
 	   errorcode=0 — a silent no-op. lct.sh/onu.sh drive these verbs at boot, so the
 	   config never reached the driver (LAN_PORT row-0 MAC stayed 0 => punt filter
 	   never matched => zero RX). Invoke the real handler, as every other wrapper does. */
@@ -13926,7 +13926,7 @@ static int cli_lan_port_mac_cfg_set(
 	return sprintf(p_out, "errorcode=%d " ONU_CRLF, (int)fct_ret);
 }
 
-/* The five SyncE handlers live in drv_onu_gpe.c and are declared in drv_onu_abi751.h:91-95, which
+/*@ The five SyncE handlers live in drv_onu_gpe.c and are declared in drv_onu_abi751.h:91-95, which
    this file does not include — same local-extern idiom as lan_total_counter_get above.
    #FAITHFUL-960 (task #143): all five are reachable in stock ONLY through these CLI verbs. Their
    ioctl ids are DEAD ON ARRIVAL because all five carry GPE_MAGIC(4) instead of LAN_MAGIC(7) and so
@@ -13975,7 +13975,7 @@ static int cli_lan_synce_cfg_set(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-960 (task #143): this wrapper was HOLLOW — it parsed its two tokens, threw them
+	/*@ #FAITHFUL-960 (task #143): this wrapper was HOLLOW — it parsed its two tokens, threw them
 	   away and printed errorcode=0, i.e. patch 570's defect exactly. Stock lan.sh drives it every
 	   boot (`onu lan_synce_cfg_set $nSyncE_Mode $bSyncE_SGMII_Squelch`, line 488, long form), so
 	   the config never reached the driver. The ORACLE's wrapper is at .text+0x1054 and does
@@ -14025,7 +14025,7 @@ static int cli_lan_synce_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = lan_synce_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d synce_mode=%u sgmii_squelch_enable=%u " ONU_CRLF,
 		       (int)fct_ret, param.synce_mode, param.sgmii_squelch_enable);
@@ -14065,7 +14065,7 @@ static int cli_lan_synce_pin_cfg_set(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-960 (task #143): was HOLLOW, same shape as cli_lan_synce_cfg_set above. Stock
+	/*@ #FAITHFUL-960 (task #143): was HOLLOW, same shape as cli_lan_synce_cfg_set above. Stock
 	   lan.sh line 495 calls it every boot (`onu lan_synce_pin_cfg_set -1 -1` when /etc/config/
 	   synce_pins is empty, which it is on stock AND on ours — both files are byte-identical).
 	   ORACLE wrapper .text+0x119c, `jal lan_synce_pin_cfg_set` at 0x1224.
@@ -14111,7 +14111,7 @@ static int cli_lan_synce_pin_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = lan_synce_pin_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d gpio_fx700_ld=%d gpio_fx700_ts=%d " ONU_CRLF,
 		       (int)fct_ret, param.gpio_fx700_ld, param.gpio_fx700_ts);
@@ -14153,13 +14153,13 @@ static int cli_lan_synce_status_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = lan_synce_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d synce_lock_status=%u " ONU_CRLF,
 		       (int)fct_ret, param.synce_lock_status);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_cfg_get (psmcg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_cfg_get (psmcg) — oracle CLI wrapper
    @0x105f4 (188 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=0 out=40, slot p1). */
@@ -14217,13 +14217,13 @@ static int cli_psm_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = psm_cfg_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d mode=%u max_sleep_interval=%u max_rx_off_interval=%u min_aware_interval=%u min_active_held_interval=%u max_sleep_interval_doze_ext=%u max_sleep_interval_cyclic_sleep_ext=%u enable_ack=%u enable_sleep_indication=%u enable_early_wakeup=%u " ONU_CRLF,
 		       (int)fct_ret, out.mode, out.max_sleep_interval, out.max_rx_off_interval, out.min_aware_interval, out.min_active_held_interval, out.max_sleep_interval_doze_ext, out.max_sleep_interval_cyclic_sleep_ext, out.enable_ack, out.enable_sleep_indication, out.enable_early_wakeup);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_counter_get (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_counter_get (CLI_EMPTY_CMD, long form only) — oracle CLI wrapper
    @0xfefc (272 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=8 out=32, slot p2). */
@@ -14283,13 +14283,13 @@ static int cli_psm_counter_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = psm_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d reset_mask=%u curr=%u doze_time=%llu cyclic_time=%llu watchful_time=%llu " ONU_CRLF,
 		       (int)fct_ret, out.reset_mask, out.curr, (unsigned long long)out.doze_time, (unsigned long long)out.cyclic_time, (unsigned long long)out.watchful_time);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_counter_reset (psmcr) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_counter_reset (psmcr) — oracle CLI wrapper
    @0xfe30 (204 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=8 out=0, slot p1). */
@@ -14339,7 +14339,7 @@ static int cli_psm_counter_reset(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_cfg_get (psmfcg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_cfg_get (psmfcg) — oracle CLI wrapper
    @0x1000c (124 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=0 out=8, slot p1). */
@@ -14377,13 +14377,13 @@ static int cli_psm_fsm_cfg_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = psm_fsm_cfg_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d watch_poll_time=%u active_free_poll_time=%u " ONU_CRLF,
 		       (int)fct_ret, out.watch_poll_time, out.active_free_poll_time);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_cfg_set (psmfcs) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_cfg_set (psmfcs) — oracle CLI wrapper
    @0x10088 (204 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=8 out=0, slot p1). */
@@ -14433,7 +14433,7 @@ static int cli_psm_fsm_cfg_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_disable (psmfd) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_disable (psmfd) — oracle CLI wrapper
    @0x1050c (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=0 out=0, slot p0). */
@@ -14468,7 +14468,7 @@ static int cli_psm_fsm_disable(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_enable (psmfe) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_enable (psmfe) — oracle CLI wrapper
    @0x10580 (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=0 out=0, slot p0). */
@@ -14503,7 +14503,7 @@ static int cli_psm_fsm_enable(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_event_get (psmfeg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_event_get (psmfeg) — oracle CLI wrapper
    @0x10354 (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=0 out=4, slot p1). */
@@ -14539,13 +14539,13 @@ static int cli_psm_fsm_event_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = psm_fsm_event_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d event=%u " ONU_CRLF,
 		       (int)fct_ret, out.event);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_event_mask_get (psmfemg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_event_mask_get (psmfemg) — oracle CLI wrapper
    @0x10218 (116 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=0 out=4, slot p1). */
@@ -14581,13 +14581,13 @@ static int cli_psm_fsm_event_mask_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = psm_fsm_event_mask_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d event=%u " ONU_CRLF,
 		       (int)fct_ret, out.event);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_event_mask_set (psmfems) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_event_mask_set (psmfems) — oracle CLI wrapper
    @0x1028c (200 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=4 out=0, slot p1). */
@@ -14635,7 +14635,7 @@ static int cli_psm_fsm_event_mask_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_event_set (psmfes) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_event_set (psmfes) — oracle CLI wrapper
    @0x103c8 (200 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=4 out=0, slot p1). */
@@ -14683,7 +14683,7 @@ static int cli_psm_fsm_event_set(
 		       (int)fct_ret);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_state_get (psmfsg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_state_get (psmfsg) — oracle CLI wrapper
    @0x10490 (124 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=0 out=8, slot p1). */
@@ -14743,13 +14743,13 @@ static int cli_psm_fsm_state_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = psm_fsm_state_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d state_curr=%u state_prev=%u " ONU_CRLF,
 		       (int)fct_ret, out.state_curr, out.state_prev);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_fsm_time_get (psmftg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_fsm_time_get (psmftg) — oracle CLI wrapper
    @0x10154 (196 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=0 out=44, slot p1). */
@@ -14805,13 +14805,13 @@ static int cli_psm_fsm_time_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = psm_fsm_time_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d state_idle=%u state_active=%u state_active_held=%u state_active_free=%u state_asleep=%u state_listen=%u state_watch=%u state_doze_aware=%u state_watch_aware=%u state_sleep_aware=%u state_wait=%u " ONU_CRLF,
 		       (int)fct_ret, out.state_idle, out.state_active, out.state_active_held, out.state_active_free, out.state_asleep, out.state_listen, out.state_watch, out.state_doze_aware, out.state_watch_aware, out.state_sleep_aware, out.state_wait);
 }
 
-/* #FAITHFUL-999zzzzl0: psm_total_counter_get (psmtcg) — oracle CLI wrapper
+/*@ #FAITHFUL-999zzzzl0: psm_total_counter_get (psmtcg) — oracle CLI wrapper
    @0xfd90 (160 B). usage[] text, sscanf format and reply format are
    the ORACLE's own literals; payload sizes cross-checked against the live ioctl
    table (drv_onu_psm.c, in=0 out=24, slot p1). */
@@ -14851,7 +14851,7 @@ static int cli_psm_total_counter_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = psm_total_counter_get(p_dev, &out);
 	return sprintf(p_out, "errorcode=%d doze_time=%llu cyclic_time=%llu watchful_time=%llu " ONU_CRLF,
 		       (int)fct_ret, (unsigned long long)out.doze_time, (unsigned long long)out.cyclic_time, (unsigned long long)out.watchful_time);
@@ -14903,7 +14903,7 @@ static int cli_psm_cfg_set(
 	if (ret != 10) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
+	/*@ #FAITHFUL-570: this wrapper PARSED its args and threw them away, then printed
 	   errorcode=0 — a silent no-op. lct.sh/onu.sh drive these verbs at boot, so the
 	   config never reached the driver (LAN_PORT row-0 MAC stayed 0 => punt filter
 	   never matched => zero RX). Invoke the real handler, as every other wrapper does. */
@@ -14912,10 +14912,10 @@ static int cli_psm_cfg_set(
 }
 
 /* ============================================================================================
-   #164 (patch 999t): the five autogen-side verbs stock's own init scripts call and we never
+   the five autogen-side verbs stock's own init scripts call and we never
    registered — pin_cfg.sh (3), vlanexec.sh (1), load_ocal.sh (1). Every target is a real ported
    body; the patch-580 landmine set is zero (no call site anywhere reaches stub_p1/_p2).
-   ============================================================================================ */
+   ============================================================================================ */ /*@ #164 (patch 999t) */
 
 static int cli_onu_asc0_pin_cfg_set(
 	struct onu_device *p_dev,
@@ -14967,7 +14967,7 @@ static int cli_onu_los_pin_cfg_set(
 {
 	int ret = 0;
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
-	int32_t pin;			/* FIO_ONU_LOS_PIN_CFG_SET in = 4; #FAITHFUL-PORT(999zzzzy1) signed */
+	int32_t pin;			/*@ FIO_ONU_LOS_PIN_CFG_SET in = 4; #FAITHFUL-PORT(999zzzzy1) signed */
 
 #ifndef ONU_DEBUG_DISABLE
 	static const char usage[] =
@@ -14988,14 +14988,14 @@ static int cli_onu_los_pin_cfg_set(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(999zzzzy1), W402 CLI-10: "%d" as the oracle ($LC94 @0x8c70/0x8c78), so the
+	/*@ #FAITHFUL-PORT(999zzzzy1), W402 CLI-10: "%d" as the oracle ($LC94 @0x8c70/0x8c78), so the
 	   `onu_los_pin_cfg_set -1` stock's pin_cfg.sh runs at every boot keeps its -1 "no pin" sentinel.
 	   Until r551 "%u" made it pin 0, and GPIO 0 was claimed and driven. */
 	ret = onu_cli_sscanf(p_cmd, "%d", &pin);
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* ⚠ pin 5 is the bench's RX_LOS override: onu_los_pin_cfg_set refuses it while word 0 of the
+	/*@ ⚠ pin 5 is the bench's RX_LOS override: onu_los_pin_cfg_set refuses it while word 0 of the
 	   ToD pin shadow (the claim, 999zzzzzzzzz872) is non-zero, oracle @0x1ee30/@0x1ee44 -> -1. That refusal is
 	   FAITHFUL, so a failing `onu onu_los_pin_cfg_set 5` on the bench is correct behaviour,
 	   not a regression. */
@@ -15011,7 +15011,7 @@ static int cli_onu_los_pin_cfg_get(
 {
 	int ret = 0;
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
-	uint32_t pin = 0;		/* FIO_ONU_LOS_PIN_CFG_GET out = 4; #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	uint32_t pin = 0;		/*@ FIO_ONU_LOS_PIN_CFG_GET out = 4; #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 
 #ifndef ONU_DEBUG_DISABLE
 	static const char usage[] =
@@ -15133,7 +15133,7 @@ static int cli_gpe_tod_pin_cfg_set(
 	if (ret != 5) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* gpe_tod_pin_cfg_set is the body patch 950 ported (it was the LAST stub_p1 landmine, and
+	/*@ gpe_tod_pin_cfg_set is the body patch 950 ported (it was the LAST stub_p1 landmine, and
 	   closing it is what took the landmine set to zero). It range-checks in[0] >= 5 and returns
 	   the literal -5 ONU751_VALUE_RANGE_ERR. */
 	fct_ret = gpe_tod_pin_cfg_set(p_dev, param);
@@ -15141,7 +15141,7 @@ static int cli_gpe_tod_pin_cfg_set(
 }
 
 /* gpe_acl_filter_cfg_get (gpeafcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_acl_filter_cfg_get_in {
 	uint32_t lport;
 } __attribute__((packed));
@@ -15192,14 +15192,14 @@ static int cli_gpe_acl_filter_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_acl_filter_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d lport=%u enable=%u no_match_drop=%u " ONU_CRLF,
 		       (int)fct_ret, out.lport, out.enable, out.no_match_drop);
 }
 
 /* gpe_acl_layout_cfg_get (gpealcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_acl_layout_cfg_get_in {
 	uint32_t lport;
 } __attribute__((packed));
@@ -15248,14 +15248,14 @@ static int cli_gpe_acl_layout_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_acl_layout_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d lport=%u acl_rule_max=%u " ONU_CRLF,
 		       (int)fct_ret, out.lport, out.acl_rule_max);
 }
 
 /* gpe_bridge_port_total_counter_get (gpebptcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_bridge_port_total_counter_get_in {
 	uint32_t index;
 } __attribute__((packed));
@@ -15312,14 +15312,14 @@ static int cli_gpe_bridge_port_total_counter_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_bridge_port_total_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u learning_discard=%llu ibp_good=%llu ibp_discard=%llu ebp_good=%llu ebp_discard=%llu " ONU_CRLF,
 		       (int)fct_ret, out.index, (unsigned long long)out.learning_discard, (unsigned long long)out.ibp_good, (unsigned long long)out.ibp_discard, (unsigned long long)out.ebp_good, (unsigned long long)out.ebp_discard);
 }
 
 /* gpe_bridge_total_counter_get (gpebtcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_bridge_total_counter_get_in {
 	uint32_t bridge_index;
 } __attribute__((packed));
@@ -15368,14 +15368,14 @@ static int cli_gpe_bridge_total_counter_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_bridge_total_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d bridge_index=%u learning_discard=%llu " ONU_CRLF,
 		       (int)fct_ret, out.bridge_index, (unsigned long long)out.learning_discard);
 }
 
 /* gpe_enqueue_enable_get (gpeeeg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_enqueue_enable_get_in {
 	uint32_t val;
 } __attribute__((packed));
@@ -15424,14 +15424,14 @@ static int cli_gpe_enqueue_enable_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_enqueue_enable_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u enable=%u " ONU_CRLF,
 		       (int)fct_ret, out.index, out.enable);
 }
 
 /* gpe_gem_loop_cfg_get (gpeglcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_gem_loop_cfg_get_in {
 	uint32_t val;
 } __attribute__((packed));
@@ -15484,14 +15484,14 @@ static int cli_gpe_gem_loop_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_gem_loop_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d gem_port_index=%u aux_index=%u gem_port_loop_en=%u mac_swap_en=%u " ONU_CRLF,
 		       (int)fct_ret, out.gem_port_index, out.aux_index, out.gem_port_loop_en, out.mac_swap_en);
 }
 
 /* gpe_gem_total_counter_get (gpegtcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_gem_total_counter_get_in {
 	uint32_t val;
 } __attribute__((packed));
@@ -15546,14 +15546,14 @@ static int cli_gpe_gem_total_counter_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_gem_total_counter_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d val=%u rx_frames=%llu rx_bytes=%llu tx_frames=%llu tx_bytes=%llu " ONU_CRLF,
 		       (int)fct_ret, out.val, (unsigned long long)out.rx_frames, (unsigned long long)out.rx_bytes, (unsigned long long)out.tx_frames, (unsigned long long)out.tx_bytes);
 }
 
 /* gpe_meter_block_create (gpembc) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_meter_block_create_in {
 	uint32_t val;
 } __attribute__((packed));
@@ -15602,14 +15602,14 @@ static int cli_gpe_meter_block_create(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_meter_block_create(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d size=%u index=%u " ONU_CRLF,
 		       (int)fct_ret, out.size, out.index);
 }
 
 /* gpe_vinax_tag_cfg_get (gpevtcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_vinax_tag_cfg_get_in {
 	uint32_t lport;
 } __attribute__((packed));
@@ -15658,14 +15658,14 @@ static int cli_gpe_vinax_tag_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_vinax_tag_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d lport=%u vinax_tag_enable=%u " ONU_CRLF,
 		       (int)fct_ret, out.lport, out.vinax_tag_enable);
 }
 
 /* gpe_vlan_entry_add (gpevea) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_vlan_entry_add_in {
 	uint32_t segment_index;
 	uint32_t tci;
@@ -15718,14 +15718,14 @@ static int cli_gpe_vlan_entry_add(
 	if (ret != 4) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_vlan_entry_add(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d val=%u " ONU_CRLF,
 		       (int)fct_ret, out.val);
 }
 
 /* gpe_vlan_entry_remove (gpever) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_vlan_entry_remove_in {
 	uint32_t segment_index;
 	uint32_t tci;
@@ -15778,14 +15778,14 @@ static int cli_gpe_vlan_entry_remove(
 	if (ret != 4) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_vlan_entry_remove(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d val=%u " ONU_CRLF,
 		       (int)fct_ret, out.val);
 }
 
 /* gpe_vlan_mode_get (gpevmg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_vlan_mode_get_in {
 	uint32_t gem_port_index;
 	uint32_t lport;
@@ -15838,14 +15838,14 @@ static int cli_gpe_vlan_mode_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_vlan_mode_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d gem_port_index=%u lport=%u vlan_mode=%u " ONU_CRLF,
 		       (int)fct_ret, out.gem_port_index, out.lport, out.vlan_mode);
 }
 
 /* gpe_vlan_segment_create (gpevsc) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_vlan_segment_create_in {
 	uint32_t val;
 } __attribute__((packed));
@@ -15892,14 +15892,14 @@ static int cli_gpe_vlan_segment_create(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_vlan_segment_create(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d val=%u " ONU_CRLF,
 		       (int)fct_ret, out.val);
 }
 
 /* gpe_vlan_segment_map_get (gpevsmg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_vlan_segment_map_get_in {
 	uint32_t val;
 } __attribute__((packed));
@@ -15950,14 +15950,14 @@ static int cli_gpe_vlan_segment_map_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_vlan_segment_map_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u segment_enable=%u segment_index=%u " ONU_CRLF,
 		       (int)fct_ret, out.index, out.segment_enable, out.segment_index);
 }
 
 /* lan_netdev_init_cfg_get (lannicg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_lan_netdev_init_cfg_get_in {
 	uint32_t pport;
 } __attribute__((packed));
@@ -16008,16 +16008,16 @@ static int cli_lan_netdev_init_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = lan_netdev_init_cfg_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x114 prints both fields SIGNED. Our own usage[] two lines up already
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x114 prints both fields SIGNED. Our own usage[] two lines up already
 	   declares them int32_t, and -1 means "none" -- %u published 4294967295. */
 	return sprintf(p_out, "errorcode=%d pport=%u mdio_dev_addr=%d gpio=%d " ONU_CRLF,
 		       (int)fct_ret, out.pport, out.mdio_dev_addr, out.gpio);
 }
 
 /* lan_port_802_1x_auth_cfg_get (lanp8021acg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_lan_port_802_1x_auth_cfg_get_in {
 	uint32_t lport;
 } __attribute__((packed));
@@ -16068,14 +16068,14 @@ static int cli_lan_port_802_1x_auth_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = lan_port_802_1x_auth_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d lport=%u state=%u " ONU_CRLF,
 		       (int)fct_ret, out.lport, out.state);
 }
 
 /* lan_port_common_led_cfg_get (lanpclcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_lan_port_common_led_cfg_get_in {
 	uint32_t pport;
 } __attribute__((packed));
@@ -16164,14 +16164,14 @@ static int cli_lan_port_common_led_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = lan_port_common_led_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d pport=%u scan=%u nacs=%u complex_blink=%u slow_blink_freq=%u fast_blink_freq=%u " ONU_CRLF,
 		       (int)fct_ret, out.pport, out.scan, out.nacs, out.complex_blink, out.slow_blink_freq, out.fast_blink_freq);
 }
 
 /* lan_port_individual_led_cfg_get (lanpilcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_lan_port_individual_led_cfg_get_in {
 	uint32_t pport;
 	uint32_t lan_led_index;
@@ -16279,14 +16279,14 @@ static int cli_lan_port_individual_led_cfg_get(
 	if (ret != 2) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = lan_port_individual_led_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d pport=%u lan_led_index=%u on=%u slow_blink=%u fast_blink=%u pulse=%u " ONU_CRLF,
 		       (int)fct_ret, out.pport, out.lan_led_index, out.on, out.slow_blink, out.fast_blink, out.pulse);
 }
 
 /* lan_port_lct_vlan_cfg_get (lanplvcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_lan_port_lct_vlan_cfg_get_in {
 	uint32_t pport;
 } __attribute__((packed));
@@ -16337,15 +16337,15 @@ static int cli_lan_port_lct_vlan_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = lan_port_lct_vlan_cfg_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x154 prints vlan with the %hu (16-bit) conversion. */
+	/*@ #FAITHFUL-999zzzzo8: oracle .rodata.str1.4+0x154 prints vlan with the %hu (16-bit) conversion. */
 	return sprintf(p_out, "errorcode=%d pport=%u enable=%u vlan=%hu " ONU_CRLF,
 		       (int)fct_ret, out.pport, out.enable, out.vlan);
 }
 
 /* lan_port_loop_detection_cfg_get (lanpldcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_lan_port_loop_detection_cfg_get_in {
 	uint32_t lport;
 } __attribute__((packed));
@@ -16396,14 +16396,14 @@ static int cli_lan_port_loop_detection_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = lan_port_loop_detection_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d lport=%u detection_enable=%u lan_port_auto_shutdown=%u " ONU_CRLF,
 		       (int)fct_ret, out.lport, out.detection_enable, out.lan_port_auto_shutdown);
 }
 
 /* lan_port_lpi_status_get (lanplsg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_lan_port_lpi_status_get_in {
 	uint32_t pport;
 } __attribute__((packed));
@@ -16478,14 +16478,14 @@ static int cli_lan_port_lpi_status_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = lan_port_lpi_status_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d pport=%u state=%u request=%u timer=%u rx=%u tx=%u on=%u off=%u phy_txclk=%u phy_rx_ind=%u phy_tx_ind=%u phy_rx_rcvd=%u phy_tx_rcvd=%u eee_capability=%u wake_err_cnt=%u " ONU_CRLF,
 		       (int)fct_ret, out.pport, out.state, out.request, out.timer, out.rx, out.tx, out.on, out.off, out.phy_txclk, out.phy_rx_ind, out.phy_tx_ind, out.phy_rx_rcvd, out.phy_tx_rcvd, out.eee_capability, out.wake_err_cnt);
 }
 
 /* lan_port_mac_cfg_get (lanpmcg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_lan_port_mac_cfg_get_in {
 	uint32_t pport;
 } __attribute__((packed));
@@ -16534,7 +16534,7 @@ static int cli_lan_port_mac_cfg_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = lan_port_mac_cfg_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d pport=%u mac_addr=\"%u %u %u %u %u %u\" " ONU_CRLF,
 		       (int)fct_ret, out.pport, out.mac_addr[0], out.mac_addr[1], out.mac_addr[2], out.mac_addr[3], out.mac_addr[4], out.mac_addr[5]);
@@ -16544,7 +16544,7 @@ static int cli_lan_port_mac_cfg_get(
 void onu_cli_autogen_register(
 	void)
 {
-/* #FAITHFUL-999zzzzr21 (W297, task #356): THE ORDER OF THIS LIST IS 7.5.1'S OWN.  The 315
+/*@ #FAITHFUL-999zzzzr21 (W297, task #356): THE ORDER OF THIS LIST IS 7.5.1'S OWN.  The 315
    registrations below are emitted in exactly the sequence the oracle's onu_cli_autogen_register
    @0x12758 (8740 B) emits them — 314 `jal onu_cli_command_add' plus a closing TAIL `j' — read off
    the R_MIPS_26 relocations paired with the $LC operand in $4/$5, resolved by relocation SYMBOL
@@ -16761,7 +16761,7 @@ onu_cli_command_add("onuccg", "onu_counters_cfg_get", cli_onu_counters_cfg_get);
 onu_cli_command_add("onucr", "onu_counters_reset", cli_onu_counters_reset);
 onu_cli_command_add("gpei6ru", "gpe_ipv6_reduction_use", cli_gpe_ipv6_reduction_use);
 onu_cli_command_add(CLI_EMPTY_CMD, "gpe_ipv6_reduction_unuse", cli_gpe_ipv6_reduction_unuse);
-/* #FAITHFUL-999zzzzr1 (W297): 7.5.1 registers the three long-forward verbs from AUTOGEN,
+/*@ #FAITHFUL-999zzzzr1 (W297): 7.5.1 registers the three long-forward verbs from AUTOGEN,
    not from misc — its rows 188/189/190, immediately after gpe_ipv6_reduction_unuse (187)
    and before gpeftc (191), with handlers at 0x86f8 / 0x85f4 / 0x84f0.  Their bodies stay
    in drv_onu_cli_misc.c; the prototypes are in drv_onu_cli_core.h. */

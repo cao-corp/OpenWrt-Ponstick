@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_estop.h — the OLT's EMERGENCY-STOP LATCH, our own persisted state (TASKS #632 (b), user 2026-10-27).
+/*@ omng_estop.h — the OLT's EMERGENCY-STOP LATCH, our own persisted state (TASKS #632 (b), user 2026-10-27).
  *
  * G.984.3 O7: an ONU the OLT switched off (Disable_Serial_Number) stays off — across a restart too — until the OLT ends it.
  * The driver takes the latch at every boot as gtc_cfg_set's emergency-stop word (`onu gtccs … <estop> …`, config_onu boot's

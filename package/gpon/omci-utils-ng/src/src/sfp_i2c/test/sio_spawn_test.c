@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sio_spawn_test.c — TASKS #673: the EEPROM monitor's children (sfp_io_rt.c sio_handover / sio_reboot / sio_reap) are started
+/*@ sio_spawn_test.c — TASKS #673: the EEPROM monitor's children (sfp_io_rt.c sio_handover / sio_reboot / sio_reap) are started
  * spawn-style and DETACHED without blocking the module's thread, and none is left a zombie. A HOST test of the real seam: the
  * production sfp_io_rt.c compiled with SIO_PROGRAM_PATH = ./fake_omng, a symlink in the work directory to this binary, which
  * started under that name records its arguments, its session and its signal mask / ignored set, sleeps as told and exits as told
@@ -12,7 +12,7 @@
  * conditions (ngd_mod.h, ngd_mod_process_init) — so a child that inherits them is seen. */
 #define _GNU_SOURCE
 #include "sfp_io.h"
-#include "ngd_mod.h"                         /* W1038: ngd_mod_reap_idle — the host reaps a STOPPED module's children */
+#include "ngd_mod.h"                         /* ngd_mod_reap_idle — the host reaps a STOPPED module's children */ /*@ W1038 */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -140,8 +140,8 @@ static void *body(void *arg)
 	t0 = now_ms();
 	sio_reap();
 	expect(now_ms() - t0 < 50.0 && proc_state(pid) == 0, "sio_reap: the exited child is reaped (no zombie left), at once");
-	/* W1038 (R4 #8): a detached child left by a module whose loop has ENDED (a crash, given up for the boot) is reaped by the
-	 * HOST (omci_ngd's mods_check -> ngd_mod_reap_idle -> m->reap = sio_reap); while the loop runs the host leaves kids[] alone */
+	/* a detached child left by a module whose loop has ENDED (a crash, given up for the boot) is reaped by the
+	 * HOST (omci_ngd's mods_check -> ngd_mod_reap_idle -> m->reap = sio_reap); while the loop runs the host leaves kids[] alone */ /*@ W1038 (R4 #8) */
 	{
 		struct ngd_mod m;
 		memset(&m, 0, sizeof m);

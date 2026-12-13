@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_fuzz.c — TASKS #375: a structure-aware fuzzer of OUR omcid's PURE tier (codec, MIB, dispatcher, every handler
+/*@ omcid_fuzz.c — TASKS #375: a structure-aware fuzzer of OUR omcid's PURE tier (codec, MIB, dispatcher, every handler
  * group, the MCC packet path, the driver-event and timer entry points), built for the HOST with ASan + UBSan.
  *
  * WHAT IT DRIVES (each the daemon's own entry point, src/omcid/omcid_main.c, read-only):
@@ -445,7 +445,7 @@ static int hk_env_get(void *u, const char *name, char *buf, u32 cap)
 		}
 	return OMCID_ENV_ABSENT;
 }
-/* TASKS #632 (b) (W949): the O7 latch is omcid's own file, not the env (OMCID-FIX(o7 latch not in the env)) — the hook the
+/*@ TASKS #632 (b) (W949): the O7 latch is omcid's own file, not the env (OMCID-FIX(o7 latch not in the env)) — the hook the
  * daemon writes it through; the value is what config_onu boot hands the driver (gtccs), so only 0 and 1 are meaningful */
 static int hk_estop_set(void *u, u8 state)
 {
@@ -502,7 +502,7 @@ static long hk_proc_mtd(void *u, char *buf, u32 cap)
 	return (long)(sizeof t - 1);
 }
 
-/* one netifd request of the OLT's IP host (TASKS #675, OMCID-FIX(ip host via netifd): `network add_dynamic` / the interface's
+/*@ one netifd request of the OLT's IP host (TASKS #675, OMCID-FIX(ip host via netifd): `network add_dynamic` / the interface's
  * `remove`, omcid_net_ops.h): the SHAPE omcid_me_uni.c's builders hand the daemon's ubus glue — interface omci_host (ME 134
  * instance 0) or omci_host6 (ME 347); "device" "@host" first; each option a key of omcid_net_ops.h's table, ridden under
  * a proto the table lists for it (r684 IH3: the table is the one place an option's name, netifd type and protos are known)
@@ -682,8 +682,8 @@ static int setup(const char *tmpl_path)
 }
 
 /* ===================================================================================== MIB views */
-/* W874: the MIB's nodes past its static pool[] live in omcid_pool chunks (mib_node_at), so every view walks node indices
- * through the MIB's own accessor; FZ_INST_CAP bounds a view's copy (the pool fill reaches OMCID_MIB_POOL + 8 of one class) */
+/* the MIB's nodes past its static pool[] live in omcid_pool chunks (mib_node_at), so every view walks node indices
+ * through the MIB's own accessor; FZ_INST_CAP bounds a view's copy (the pool fill reaches OMCID_MIB_POOL + 8 of one class) */ /*@ W874 */
 #define FZ_INST_CAP (2u * OMCID_MIB_POOL)
 static struct mib_node *fz_node(int i)
 {
@@ -1349,7 +1349,7 @@ static void do_rec(char kind, u32 arg, const u8 *b, u32 n)
 	exec_record(kind, arg, b, n);
 }
 
-/* --iphost PCT (W1029): a Set of the OLT's IP host — ME 134 or ME 347, an instance the MIB holds — whose content is
+/*@ --iphost PCT (W1029): a Set of the OLT's IP host — ME 134 or ME 347, an instance the MIB holds — whose content is
  * gen_content's (writable attributes, hostile values) — the path that hands netifd a request (OMCID-FIX(ip host via netifd),
  * hk_net_set's net-shape). At random a Set reaches 134 / 347 about once in 40 episodes, too rarely for a 12-episode smoke;
  * 0 (the default) draws no extra random number, so every other run's sequence is the one it was. false = neither class has

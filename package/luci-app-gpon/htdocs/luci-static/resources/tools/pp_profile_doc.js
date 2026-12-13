@@ -92,7 +92,20 @@ function injectStyle() {
 		'.ppd-changes > li { display:flex; gap:.5em; align-items:center; justify-content:space-between; margin:0; color:inherit; overflow-wrap:anywhere }',
 		'.ppd-scroll { overflow-x:auto }',
 		'.ppd-whose { display:flex; flex-wrap:wrap; gap:.3em 1.2em; align-items:center; margin:.4em 0 }',
-		'.ppd-whose label { display:inline-flex; align-items:center; gap:.35em; font-weight:normal }'
+		'.ppd-whose label { display:inline-flex; align-items:center; gap:.35em; font-weight:normal }',
+		/* an entity the original does not have: the class and its name on one line, the values a table */
+		'.ppd-shown-cls { display:flex; flex-wrap:wrap; gap:.3em .8em; align-items:center }',
+		'.ppd-shown input.ppd-num { width:8em !important; max-width:100% !important }',
+		'.ppd-shown-name { font-weight:600 }',
+		/* (one line an attribute: its number, its name, its bytes, its field; on a narrow screen the field under its name) */
+		'.ppd-shown-vals { display:grid; grid-template-columns:auto minmax(0, max-content) auto auto; gap:.3em .7em; align-items:center; justify-content:start }',
+		'.ppd-shown-row { display:contents }',
+		'.ppd-shown-hd { font-weight:600; font-size:92% }',
+		'.ppd-shown-vals .ppd-shown-n { white-space:nowrap; text-align:right }',
+		'.ppd-shown-vals .ppd-shown-v { min-width:0 }',
+		'.ppd-shown-vals input.ppd-hex { width:auto !important; max-width:100% !important; font-family:monospace; box-sizing:border-box }',
+		'@media (max-width:40em) { .ppd-shown-vals { grid-template-columns:auto minmax(0, 1fr) auto } .ppd-shown-vals .ppd-shown-v { grid-column:2 / -1 } ' +
+			'.ppd-shown-vals .ppd-shown-hd-v { display:none } }'
 	]);
 }
 
@@ -508,6 +521,310 @@ function recordsField(f, value, ctx) {
 		} };
 }
 
+/* ---------------------------------------------------------------- AN ENTITY THE ORIGINAL DOES NOT HAVE
+ * A row of the document's list of entities whose class is in the list of classes shown by their ids alone: the module shows the
+ * instance to the OLT (in its list of entities, read and written), keeps what the OLT writes and does nothing with it. Found
+ * through the schema's roles, never by a member's name: `shows` (the classes shown by their ids alone), `values` (a row's values
+ * equal at every instance), `in_force` (the evidence levels in force), `lines` (template texts: the instances they give), `defaults`
+ * (a class entry's default bytes) — and the forms of the row's table (its class, its instances, its evidence word). */
+
+/* the value at a path of a document (a text holding a document is read through) */
+function atPath(doc, path) {
+	let x = doc;
+	for (let i = 0; i < path.length; i++) {
+		if (x == null) return undefined;
+		x = x[path[i]];
+		if (typeof x === 'string' && i + 1 < path.length) { try { x = JSON.parse(x); } catch (e) { return undefined; } }
+	}
+	return x;
+}
+
+/* a copy of doc with val at path (remove: the member or item taken out); a text holding a document is parsed, changed, written back
+ * (its trailing blank kept: the module's rows document ends with a new line, and taking a statement back gives the text as it was) */
+function putAt(doc, path, val, remove) {
+	const d = clone(doc);
+	const go = function(x, i) {
+		const k = path[i];
+		if (i === path.length - 1) {
+			if (Array.isArray(x)) { if (remove) x.splice(+k, 1); else if (+k >= x.length) x.push(val); else x[+k] = val; }
+			else if (remove) delete x[k]; else x[k] = val;
+			return;
+		}
+		let y = x[k];
+		if (typeof y === 'string') { let q; try { q = JSON.parse(y); } catch (e) { return; } go(q, i + 1); x[k] = JSON.stringify(q) + /\s*$/.exec(y)[0]; return; }
+		if (y == null) y = x[k] = /^[0-9]+$/.test(String(path[i + 1])) ? [] : {};
+		go(y, i + 1);
+	};
+	go(d, 0);
+	return d;
+}
+
+/* the place of a shown entity in doc (root: the document's member whose statements are listed) -> { path (the object holding the
+ * list of classes and the rows), showsK, rowsK, tid (the row's table), clsK, idsK, evK, valK, inForce (the evidence levels' path
+ * and its words) | null } or null (the model keeps no list of entities of its own) */
+function shownPlace(schema, doc, root) {
+	const T = tables(schema), rk = root || 'model';
+	const top = (T['pf_doc.TOP_KEYS'] && T['pf_doc.TOP_KEYS'].members.filter(function(m) { return m.k === rk; })[0]) || null;
+	let hit = null, inForce = null;
+	const role = function(ms, r) { return ms.filter(function(m) { return P(m).role === r; })[0] || null; };
+	const walk = function(obj, ids, path) {
+		if (hit || !isObj(obj)) return;
+		const ms = [];
+		ids.forEach(function(id) { ((T[id] && T[id].members) || []).forEach(function(m) { ms.push(m); }); });
+		const fm = role(ms, 'in_force');
+		if (fm && !inForce)
+			inForce = { path: path.concat([ fm.k ]), words: (fm.t && fm.t.of && fm.t.of.words) || [] };
+		const sm = role(ms, 'shows');
+		if (sm) {
+			ms.forEach(function(m) {
+				const t = m.t || {};
+				if (hit || t.t !== 'objs') return;
+				(t.of || []).forEach(function(tid) {
+					const rs = (T[tid] && T[tid].members) || [];
+					const c = rs.filter(function(x) { return x.t && x.t.t === 'class'; })[0];
+					const i = rs.filter(function(x) { return x.t && x.t.t === 'list' && x.t.of && x.t.of.t === 'instance'; })[0];
+					const v = role(rs, 'values');
+					const e = rs.filter(function(x) { return x.t && x.t.t === 'word' && (x.t.words || []).indexOf('provisional') >= 0; })[0];
+					if (!hit && c && i && v && e)
+						hit = { path: path, showsK: sm.k, rowsK: m.k, tid: tid, clsK: c.k, idsK: i.k, evK: e.k, valK: v.k };
+				});
+			});
+		}
+		ms.forEach(function(m) {
+			const t = m.t || {}, val = obj[m.k];
+			if (hit || !(m.k in obj)) return;
+			if (t.t === 'obj' && isObj(val)) walk(val, t.of || [], path.concat([ m.k ]));
+			else if (t.t === 'doc' && typeof val === 'string') {
+				let p = null;
+				try { p = JSON.parse(val); } catch (e) {}
+				if (isObj(p)) walk(p, t.of || [], path.concat([ m.k ]));
+			}
+		});
+	};
+	walk(doc && doc[rk], (top && top.t && top.t.of) || [], [ rk ]);
+	if (hit) hit.inForce = inForce;
+	return hit;
+}
+
+/* whether the document already gives class cls an instance: a row of it in its list of entities, or a line of it in a template text
+ * (the members whose role is `lines`) */
+function modelHas(schema, doc, root, pl, cls) {
+	const T = tables(schema), rk = root || 'model';
+	if (pl) {
+		const rows = atPath(doc, pl.path.concat([ pl.rowsK ]));
+		if (Array.isArray(rows) && rows.some(function(r) { return isObj(r) && +r[pl.clsK] === +cls; }))
+			return true;
+	}
+	const re = new RegExp('^(?:\\? ?)?' + (+cls) + ' ', 'm');
+	let found = false;
+	const top = (T['pf_doc.TOP_KEYS'] && T['pf_doc.TOP_KEYS'].members.filter(function(m) { return m.k === rk; })[0]) || null;
+	const walk = function(obj, ids) {
+		if (found || !isObj(obj)) return;
+		ids.forEach(function(id) { ((T[id] && T[id].members) || []).forEach(function(m) {
+			const t = m.t || {}, val = obj[m.k];
+			if (found || !(m.k in obj)) return;
+			if (P(m).role === 'lines' && typeof val === 'string') { if (re.test(val)) found = true; return; }
+			if (t.t === 'obj' && isObj(val)) return walk(val, t.of || []);
+			if (t.t === 'doc' && typeof val === 'string') { let p = null; try { p = JSON.parse(val); } catch (e) {} if (isObj(p)) walk(p, t.of || []); }
+		}); });
+	};
+	walk(doc && doc[rk], (top && top.t && top.t.of) || []);
+	return found;
+}
+
+/* why class cls cannot be shown — the first that applies, as a sentence — or null */
+function shownWhyNot(schema, layouts, doc, root, pl, cls) {
+	const C = (schema && schema.classes) || {};
+	if (!(layouts && layouts[String(cls)]))
+		return _('The module does not know this class.');
+	if ((C.module_made || []).indexOf(+cls) >= 0 || (C.engine_owned || []).indexOf(+cls) >= 0)
+		return _('The module makes this entity itself.');
+	if (modelHas(schema, doc, root, pl, cls))
+		return _('The model already has this entity. Search for it to change its values.');
+	return null;
+}
+
+/* the defaults the document gives class cls: { attribute: hex } — the class entry's member whose role is `defaults`, each item's
+ * attribute (form attr) and bytes (form hex) */
+function shownDefaults(schema, doc, root, cls) {
+	const T = tables(schema), rk = root || 'model', out = {};
+	const top = (T['pf_doc.TOP_KEYS'] && T['pf_doc.TOP_KEYS'].members.filter(function(m) { return m.k === rk; })[0]) || null;
+	const obj = doc && doc[rk];
+	((top && top.t && top.t.of) || []).forEach(function(id) { ((T[id] && T[id].members) || []).forEach(function(m) {
+		const t = m.t || {};
+		if (t.t !== 'objs' || !isObj(obj) || !Array.isArray(obj[m.k])) return;
+		obj[m.k].forEach(function(it) {
+			const tid = tableFor(T, t.of || [], it), ms = (T[tid] && T[tid].members) || [];
+			const c = ms.filter(function(x) { return x.t && x.t.t === 'class'; })[0], dm = ms.filter(function(x) { return P(x).role === 'defaults'; })[0];
+			if (!c || !dm || !isObj(it) || +it[c.k] !== +cls || !Array.isArray(it[dm.k])) return;
+			const its = (T[((dm.t && dm.t.of) || [])[0]] || {}).members || [];
+			const an = its.filter(function(x) { return x.t && x.t.t === 'attr'; })[0], hm = its.filter(function(x) { return x.t && x.t.t === 'hex'; })[0];
+			if (an && hm) it[dm.k].forEach(function(d) { if (isObj(d) && d[an.k] != null && typeof d[hm.k] === 'string') out[String(d[an.k])] = d[hm.k].toLowerCase(); });
+		});
+	}); });
+	return out;
+}
+
+/* doc with the shown entity written: its row (class, evidence provisional, its instance, the values given), its class in the list of
+ * classes shown by their ids alone (ascending), provisional among the evidence levels in force */
+function shownAdd(schema, doc, pl, cls, inst, vals) {
+	const T = tables(schema), row = {};
+	((T[pl.tid] && T[pl.tid].members) || []).forEach(function(m) {   /* (the table's member order) */
+		if (m.k === pl.clsK) row[m.k] = +cls;
+		else if (m.k === pl.evK) row[m.k] = 'provisional';
+		else if (m.k === pl.idsK) row[m.k] = [ +inst ];
+		else if (m.k === pl.valK && Object.keys(vals).length) row[m.k] = vals;
+	});
+	const rows = atPath(doc, pl.path.concat([ pl.rowsK ]));
+	let d = putAt(doc, pl.path.concat([ pl.rowsK, String(Array.isArray(rows) ? rows.length : 0) ]), row);
+	const sh = atPath(d, pl.path.concat([ pl.showsK ]));
+	const list = Array.isArray(sh) ? sh.map(Number) : [];
+	if (list.indexOf(+cls) < 0) {
+		list.push(+cls);
+		d = putAt(d, pl.path.concat([ pl.showsK ]), list.sort(function(a, b) { return a - b; }));
+	}
+	if (pl.inForce) {
+		const cur = atPath(d, pl.inForce.path), have = Array.isArray(cur) ? cur : [];
+		if (have.indexOf('provisional') < 0) {
+			const w = pl.inForce.words.length ? pl.inForce.words : [ 'model', 'maker', 'provisional' ];
+			d = putAt(d, pl.inForce.path, w.filter(function(x) { return x === 'provisional' || have.indexOf(x) >= 0; }));
+		}
+	}
+	return d;
+}
+
+/* doc with the shown entity's row at rowPath taken out, and what adding it wrote: its class from the list of classes shown by their
+ * ids alone when no row of it is left (the list itself when it is then empty), provisional from the levels in force when no row
+ * carries it and the document as opened (opened) did not hold it */
+function shownRemove(schema, doc, pl, rowPath, opened) {
+	const r = atPath(doc, rowPath), cls = isObj(r) ? +r[pl.clsK] : null;
+	let d = putAt(doc, rowPath, undefined, true);
+	const rows = atPath(d, pl.path.concat([ pl.rowsK ])) || [];
+	if (cls != null && !rows.some(function(x) { return isObj(x) && +x[pl.clsK] === cls; })) {
+		const sh = atPath(d, pl.path.concat([ pl.showsK ]));
+		const left = (Array.isArray(sh) ? sh : []).filter(function(c) { return +c !== cls; });
+		d = left.length ? putAt(d, pl.path.concat([ pl.showsK ]), left) : putAt(d, pl.path.concat([ pl.showsK ]), undefined, true);
+	}
+	if (pl.inForce && !rows.some(function(x) { return isObj(x) && x[pl.evK] === 'provisional'; })) {
+		const was = atPath(opened, pl.inForce.path), cur = atPath(d, pl.inForce.path);
+		if (Array.isArray(cur) && cur.indexOf('provisional') >= 0 && !(Array.isArray(was) && was.indexOf('provisional') >= 0))
+			d = putAt(d, pl.inForce.path, cur.filter(function(x) { return x !== 'provisional'; }));
+	}
+	return d;
+}
+
+/* the rows of doc that show an entity the base does not: [{ path, cls, ids }] (a row of a class in the list of classes shown by
+ * their ids alone that the base's list lacks) */
+function shownRows(schema, doc, base, root) {
+	const pl = shownPlace(schema, doc, root);
+	if (!pl) return [];
+	const rows = atPath(doc, pl.path.concat([ pl.rowsK ])), sh = atPath(doc, pl.path.concat([ pl.showsK ]));
+	const bpl = base ? shownPlace(schema, base, root) : null;
+	const brows = bpl ? atPath(base, bpl.path.concat([ bpl.rowsK ])) : [];
+	const bset = {};
+	(Array.isArray(brows) ? brows : []).forEach(function(x) { bset[JSON.stringify(x)] = true; });
+	const out = [];
+	(Array.isArray(rows) ? rows : []).forEach(function(x, i) {
+		if (isObj(x) && Array.isArray(sh) && sh.map(Number).indexOf(+x[pl.clsK]) >= 0 && !bset[JSON.stringify(x)])
+			out.push({ path: pl.path.concat([ pl.rowsK, String(i) ]), cls: +x[pl.clsK], ids: Array.isArray(x[pl.idsK]) ? x[pl.idsK] : [], value: x });
+	});
+	return out;
+}
+
+function shownWords(layouts, s) {
+	const lo = layouts && layouts[String(s.cls)];
+	return _('Shown by you: class %d (%s), instance %s').format(+s.cls, (lo && lo.name) ? String(lo.name) : _('Entity'), s.ids.join(', '));
+}
+
+/* the card of the statement: the text, the class (its name beside it, or the one line why it cannot be shown), the instance, one line
+ * per attribute of the class's layout (a hex field holding its default, checked for its length as it is typed); onAdd(doc) */
+function shownCard(o, pl, cls0, onAdd, onCancel) {
+	const L = o.layouts || {};
+	const top = E('p', { 'class': 'ppd-h ppd-shown-why' }, [ _('The original ONT does not have this entity. With this statement the OLT finds it in the list of entities and can read and write it. The module keeps what the OLT writes and does nothing with it. An OLT may treat an ONT that shows entities its model lacks differently.') ]);
+	const ci = inputText(cls0 == null ? '' : String(cls0), _('class 0..65535'));
+	ci.setAttribute('data-shown', 'class');
+	ci.classList.add('ppd-num');
+	const cname = E('span', { 'class': 'ppd-shown-name', 'data-shown': 'name' }, [ '' ]);
+	const why = E('div', { 'class': 'ppd-err', 'data-shown': 'why' }, [ '' ]);
+	const rest = E('div', { 'data-shown': 'rest' });
+	const node = E('div', { 'class': 'ppd-form ppd-shown', 'data-adding': 'shown' }, [ top,
+		E('div', { 'class': 'ppd-f' }, [ E('div', { 'class': 'ppd-k' }, [ _('Class') ]), E('div', { 'class': 'ppd-shown-cls' }, [ ci, cname ]), why ]), rest ]);
+	let fields = [], ii = null, cls = null;
+	const draw = function() {
+		const t = ci.value.trim();
+		cls = /^[0-9]+$/.test(t) && +t <= 65535 ? +t : null;
+		const lo = cls != null ? L[String(cls)] : null;
+		ppt.content(cname, (lo && lo.name) ? String(lo.name) : '');
+		fields = [];
+		ii = null;
+		const no = cls != null ? shownWhyNot(o.schema, L, o.doc(), o.root, pl, cls) : null;
+		ppt.content(why, no || '');
+		if (cls == null || no) return ppt.content(rest, '');
+		const defs = shownDefaults(o.schema, o.doc(), o.root, cls);
+		ii = inputText('0', _('instance 0..65535'));
+		ii.setAttribute('data-shown', 'instance');
+		ii.classList.add('ppd-num');
+		const ie = E('div', { 'class': 'ppd-err' }, [ '' ]);
+		ii.addEventListener('input', function() { ppt.content(ie, /^[0-9]+$/.test(ii.value.trim()) && +ii.value.trim() <= 65535 ? '' : _('An instance is a number from 0 to 65535.')); });
+		ii.ie = ie;
+		const rows = (lo.attrs || []).map(function(a) {
+			const size = +a.size || 0, table = /T/.test(String(a.access || ''));
+			const aname = String(a.name || _('value %d').format(+a.n));
+			const cells = [ E('div', { 'class': 'ppd-shown-n', 'role': 'cell' }, [ String(a.n) ]), E('div', { 'role': 'cell' }, [ aname ]),
+				E('div', { 'class': 'ppd-shown-n', 'role': 'cell' }, [ String(size) ]) ];
+			if (table || !size) {
+				cells.push(E('div', { 'class': 'ppd-shown-v ppd-h', 'role': 'cell' }, [ _('(a table: not given)') ]));
+				return E('div', { 'class': 'ppd-shown-row', 'role': 'row', 'data-attr': String(a.n) }, cells);
+			}
+			const dv = defs[String(a.n)] && defs[String(a.n)].length === size * 2 ? defs[String(a.n)] : '00'.repeat(size);
+			const f = inputText(dv, _('hex, %d bytes').format(size));
+			f.setAttribute('size', String(Math.max(4, size * 2 + 1)));   /* (as wide as its bytes in hex) */
+			f.setAttribute('data-shown-attr', String(a.n));
+			f.setAttribute('aria-label', aname);
+			f.classList.add('ppd-hex');
+			const err = E('div', { 'class': 'ppd-err' }, [ '' ]);
+			const fl = { n: +a.n, size: size, dv: dv, input: f, err: err, touched: false };
+			fl.read = function() {
+				const h = f.value.trim().replace(/^0x/i, '').replace(/\s+/g, '').toLowerCase();
+				if (!/^[0-9a-f]*$/.test(h)) return { error: _('Type the bytes in hex, such as 2f.') };
+				if (h.length !== size * 2) return { error: N_(size, 'This holds %d byte.', 'This holds %d bytes.').format(size) };
+				return { hex: h };
+			};
+			f.addEventListener('input', function() { fl.touched = true; const r = fl.read(); ppt.content(err, r.error || ''); });
+			fields.push(fl);
+			cells.push(E('div', { 'class': 'ppd-shown-v', 'role': 'cell' }, [ f, err ]));
+			return E('div', { 'class': 'ppd-shown-row', 'role': 'row', 'data-attr': String(a.n) }, cells);
+		});
+		ppt.content(rest, [ E('div', { 'class': 'ppd-f' }, [ E('div', { 'class': 'ppd-k' }, [ _('Instance') ]), ii, ie ]),
+			E('div', { 'class': 'ppd-f' }, [ E('div', { 'class': 'ppd-k' }, [ _('Values') ]),
+				E('div', { 'class': 'ppd-shown-vals', 'role': 'table', 'aria-label': _('Values') }, [
+					E('div', { 'class': 'ppd-shown-row', 'role': 'row' }, [ E('div', { 'class': 'ppd-shown-hd ppd-shown-n', 'role': 'columnheader', 'title': _('Attribute') }, [ _('No.') ]),
+						E('div', { 'class': 'ppd-shown-hd', 'role': 'columnheader' }, [ _('Name') ]), E('div', { 'class': 'ppd-shown-hd ppd-shown-n', 'role': 'columnheader' }, [ _('Bytes') ]),
+						E('div', { 'class': 'ppd-shown-hd ppd-shown-hd-v', 'role': 'columnheader' }, [ _('Value') ]) ]) ].concat(rows)) ]) ]);
+	};
+	ci.addEventListener('input', draw);
+	draw();
+	const add = function() {
+		if (cls == null || !ii) return;
+		const it = ii.value.trim();
+		if (!/^[0-9]+$/.test(it) || +it > 65535) { ppt.content(ii.ie, _('An instance is a number from 0 to 65535.')); return; }
+		const vals = {};
+		let bad = false;
+		fields.forEach(function(fl) {
+			const r = fl.read();
+			ppt.content(fl.err, r.error || '');
+			if (r.error) bad = true;
+			else if (fl.touched || r.hex !== fl.dv) vals[String(fl.n)] = r.hex;   /* (what was typed, or differs from the default) */
+		});
+		if (bad) return;
+		onAdd(shownAdd(o.schema, o.doc(), pl, cls, +it, vals));
+	};
+	node.appendChild(E('div', { 'class': 'ppd-acts' }, [
+		E('button', { 'type': 'button', 'class': 'btn cbi-button-action', 'data-act': 'add', 'click': add }, [ _('Add') ]),
+		E('button', { 'type': 'button', 'class': 'btn cbi-button', 'click': onCancel }, [ _('Cancel') ]) ]));
+	return node;
+}
+
 /* ---------------------------------------------------------------- the editor */
 function editor(o) {
 	injectStyle();
@@ -517,6 +834,7 @@ function editor(o) {
 	const rootForm = (top && top.t) || { t: 'obj', of: [] };
 	let D = clone(o.doc) || {};
 	const B = o.base ? clone(o.base) : null;
+	const O0 = clone(o.doc) || {};   /* the document as opened: what removing a shown entity puts back */
 	const node = E('div', { 'class': 'ppd' }), topErr = E('div', { 'class': 'ppd-err', 'data-err': 'top' });
 	let verdictRows = [], editing = null, dirty = false;
 	const open = {};   /* the groups the viewer opened (kept across redraws) */
@@ -713,7 +1031,13 @@ function editor(o) {
 				E('button', { 'type': 'button', 'class': 'btn cbi-button', 'data-act': own ? 'override' : 'edit', 'click': function() {
 					editing = key; draw(); } }, [ own ? _('Override') : _('Edit') ]),
 				E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-remove', 'data-act': 'aside', 'click': function() {
-					setAt(st.path, undefined, true); draw(); } }, [ _('Set aside') ]) ]));
+					if (st.shown) {   /* (a shown entity: what adding it wrote goes with it) */
+						D = shownRemove(o.schema, D, shownPlace(o.schema, D, rootKey), st.path, O0);
+						dirty = true;
+						if (typeof o.onChange === 'function') o.onChange();
+					}
+					else setAt(st.path, undefined, true);
+					draw(); } }, [ _('Set aside') ]) ]));
 		li.appendChild(err);
 		return li;
 	};
@@ -749,18 +1073,34 @@ function editor(o) {
 		return _(P(pl.m).label || pl.m.k) + (sec ? ' — ' + _(sec.title) : '');
 	};
 	const drawAdd = function(c) {
-		const pls = places(D);
-		const sel = selectOf([ [ '', _('Choose the kind of statement') ] ].concat(pls.map(function(pl, i) { return [ String(i), placeName(pl) ]; })),
-			adding ? String(pls.findIndex(function(p) { return p.path.join('.') === adding.place.path.join('.'); })) : '');
+		const pls = places(D), spl = shownPlace(o.schema, D, rootKey);
+		const sel = selectOf([ [ '', _('Choose the kind of statement') ] ].concat(pls.map(function(pl, i) { return [ String(i), placeName(pl) ]; }))
+			.concat(spl ? [ [ 'shown', _('An entity the original does not have') ] ] : []),
+			adding ? (adding.shown ? 'shown' : String(pls.findIndex(function(p) { return p.path.join('.') === adding.place.path.join('.'); }))) : '');
 		sel.setAttribute('aria-label', _('The kind of statement'));
 		sel.setAttribute('data-add', 'kind');
 		const kids = [ E('div', { 'class': 'ppd-add' }, [ sel ]) ];
 		sel.addEventListener('change', function() {
 			const pl = pls[+sel.value];
-			adding = (sel.value === '' || !pl) ? null : { place: pl, table: null };
+			adding = (sel.value === 'shown') ? { shown: true, cls: null } : (sel.value === '' || !pl) ? null : { place: pl, table: null };
 			draw();
 		});
-		if (adding) {
+		if (adding && adding.shown) {   /* an entity the original does not have: its own card, kept across redraws */
+			if (!spl) adding = null;
+			else {
+				adding.node = adding.node || shownCard({ schema: o.schema, layouts: o.layouts || {}, root: rootKey, doc: function() { return D; } }, spl, adding.cls,
+					function(nd) {
+						D = nd;
+						dirty = true;
+						if (typeof o.onChange === 'function') o.onChange();
+						open['entities'] = true;
+						adding = null;
+						draw();
+					}, function() { adding = null; draw(); });
+				kids.push(adding.node);
+			}
+		}
+		else if (adding) {
 			const pl = adding.place, t = pl.m.t || {};
 			const ids = (t.t === 'objs') ? (t.of || []) : (t.t === 'map' && t.val) ? (t.val.of || []) : [];
 			if (t.t === 'objs' && ids.length > 1 && !adding.table) {
@@ -793,6 +1133,8 @@ function editor(o) {
 	/* a statement in words (the schema's sentence, else its members by their forms and labels) */
 	const W = wordsOf(o.schema, o.layouts || {});
 	const words = function(st) {
+		if (st.shown)
+			return shownWords(o.layouts || {}, st.shown);
 		if (st.ids) {
 			const tid = st.ids[0], ms = (T[tid] && T[tid].members) || [];
 			return W.sentenceOf(tid, st.value || {}) || W.said(ms, st.value || {}) || brief(st.value);
@@ -828,6 +1170,9 @@ function editor(o) {
 	};
 	const draw = function() {
 		const c = ctx(), s = statements(D), base = baseSet(), at = refusedAt(s.list, s.groups);
+		const sh = {};
+		shownRows(o.schema, D, B, rootKey).forEach(function(x) { sh[x.path.join('.')] = x; });
+		s.list.forEach(function(st) { st.shown = sh[st.path.join('.')] || null; });
 		const kids = [ topErr ], secs = ((o.schema && o.schema.sections) || []).map(function(x) { return x.id; });
 		ppt.content(topErr, (at.top || []).join(' '));
 		const bySec = {};
@@ -903,7 +1248,14 @@ function editor(o) {
 			const r = node.querySelector('[data-refused="1"], .ppd-err:not(:empty)');
 			if (r) ppt.reveal(r, { block: 'center' }); },
 		clear: function() { verdictRows = []; draw(); },
-		reset: function(doc) { D = clone(doc) || {}; dirty = false; editing = null; adding = null; draw(); }
+		reset: function(doc) { D = clone(doc) || {}; dirty = false; editing = null; adding = null; draw(); },
+		/* "Add a statement" opened on an entity the original does not have, its class filled (the search's "Show it") -> the card */
+		showEntity: function(cls) {
+			if (!shownPlace(o.schema, D, rootKey)) return null;
+			adding = { shown: true, cls: cls };
+			draw();
+			return adding.node || null;
+		}
 	};
 }
 
@@ -1309,7 +1661,16 @@ function studio(o) {
 	const node = E('div', { 'class': 'ppd-studio' }), card = E('div', { 'class': 'ppd-card' });
 	const results = E('div', { 'class': 'ppd-hits', 'aria-live': 'polite' });
 	let editing = null;
-	const L0 = function() { return leaves(o.schema, o.layouts, D); };
+	const O0 = clone(o.doc) || {};   /* the document as opened: what removing a shown entity puts back */
+	/* the document's leaves, a shown entity ONE statement (its values are its own, written and taken back with it) */
+	const L0 = function() {
+		const sh = shownRows(o.schema, D, B, 'model');
+		const inRow = function(p) { return sh.some(function(x) { return x.path.length <= p.length && x.path.join('.') === p.slice(0, x.path.length).join('.'); }); };
+		return leaves(o.schema, o.layouts, D).filter(function(l) { return !inRow(l.path || []); }).concat(sh.map(function(x) {
+			return { key: 'shown:' + x.cls + ':' + x.ids.join(','), kind: 'statement', shown: true, path: x.path, value: x.value,
+				words: { what: shownWords(o.layouts || {}, x), view: '', sentence: shownWords(o.layouts || {}, x) } };
+		}));
+	};
 	const LB = function() { return B ? leaves(o.schema, o.layouts, B) : []; };
 	/* write at a path of a document (a text holding a document: parsed, written, put back as text) -> a new document */
 	const withAt = function(doc, path, val, remove) {
@@ -1336,7 +1697,7 @@ function studio(o) {
 		const list = E('ul', { 'class': 'ppd-changes' }, ch.map(function(c) {
 			const l = c.b || c.a;
 			const txt = (c.a && c.b) ? sentence(l, c.a.words.view + ' → ' + c.b.words.view)
-				: c.b ? sentence(l, c.b.words.view) + ' — ' + _('added') : sentence(l, c.a.words.view) + ' — ' + _('removed');
+				: c.b ? sentence(l, c.b.words.view) + (c.b.shown ? '' : ' — ' + _('added')) : sentence(l, c.a.words.view) + ' — ' + _('removed');
 			return E('li', { 'data-change': c.key }, [ E('span', {}, [ txt ]), E('button', { 'type': 'button', 'class': 'btn cbi-button', 'data-act': 'undo',
 				'title': _('Puts back the model\'s own; you can change it again'), 'click': function() { undo(c); } }, [ _('Undo') ]) ]);
 		}));
@@ -1348,6 +1709,8 @@ function studio(o) {
 	const undo = function(c) {
 		if (c.a && c.b)
 			D = withAt(D, c.b.path, c.a.value);
+		else if (c.b && c.b.shown)   /* a shown entity: what adding it wrote goes with it */
+			D = shownRemove(o.schema, D, shownPlace(o.schema, D, 'model'), c.b.path, O0);
 		else if (c.b)
 			D = withAt(D, c.b.path, undefined, true);
 		else if (c.a) {
@@ -1375,9 +1738,27 @@ function studio(o) {
 		LB().forEach(function(l) { own[l.key + '|' + JSON.stringify(l.value)] = true; });
 		const toks = s.split(/\s+/);
 		const hits = L0().filter(function(l) { const h = hay(l); return toks.every(function(t) { return h.indexOf(t) >= 0; }); });
-		ppt.content(results, hits.length ? [ E('p', { 'class': 'ppd-h' }, [ N_(hits.length, '%d place found.', '%d places found.').format(hits.length) ]),
+		const sh = shownOffer(s, toks);
+		ppt.content(results, (hits.length ? [ E('p', { 'class': 'ppd-h' }, [ N_(hits.length, '%d place found.', '%d places found.').format(hits.length) ]),
 			E('ul', { 'class': 'ppd-hitlist' }, hits.slice(0, 40).map(function(l) { return hitNode(l, !!own[l.key + '|' + JSON.stringify(l.value)]); })) ]
-			: [ E('p', { 'class': 'ppd-h' }, [ _('Nothing found. Try another word, a number, or a value such as 2f.') ]) ]);
+			: sh ? [] : [ E('p', { 'class': 'ppd-h' }, [ _('Nothing found. Try another word, a number, or a value such as 2f.') ]) ]).concat(sh ? [ sh ] : []));
+	};
+	/* the search names a class (its number, or words of its name) the module has a layout for, the model does not show and the module
+	 * can show: ONE line at the end of the results, "Show it" opening the statement's card with the class filled */
+	const shownOffer = function(s, toks) {
+		const L = o.layouts || {}, pl = shownPlace(o.schema, D, 'model');
+		if (!pl || typeof o.showEntity !== 'function') return null;
+		let cls = null;
+		if (/^[0-9]+$/.test(s) && L[s]) cls = +s;
+		else if (!/^[0-9]+$/.test(s))
+			cls = Object.keys(L).map(Number).sort(function(a, b) { return a - b; }).filter(function(c) {
+				const n = String(L[String(c)].name || '').toLowerCase();
+				return n && toks.every(function(t) { return n.indexOf(t) >= 0; });
+			})[0];
+		if (cls == null || shownWhyNot(o.schema, L, D, 'model', pl, cls)) return null;
+		return E('ul', { 'class': 'ppd-hitlist' }, [ E('li', { 'class': 'ppd-hit', 'data-kind': 'shown', 'data-class': String(cls) }, [
+			E('div', { 'class': 'ppd-hit-t' }, [ _('%s (class %d): the original does not have this entity').format(String(L[String(cls)].name), cls) ]),
+			E('button', { 'type': 'button', 'class': 'btn cbi-button', 'data-act': 'show-it', 'click': function() { o.showEntity(cls); } }, [ _('Show it') ]) ]) ]);
 	};
 	const hitNode = function(l, fromModel) {
 		const li = E('li', { 'class': 'ppd-hit', 'data-key': l.key, 'data-kind': l.kind }, [

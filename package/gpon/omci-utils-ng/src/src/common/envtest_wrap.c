@@ -1,24 +1,24 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* envtest_wrap.c — TEST ONLY (W1368): two things another writer or a failing read can do to an env writer, made to happen at the
+/* envtest_wrap.c — TEST ONLY: two things another writer or a failing read can do to an env writer, made to happen at the
  * one moment that matters, on a FILE env in a test chroot. Linked into test builds with
- *   -Wl,--wrap=omng_uenv_open -Wl,--wrap=uenv_getvar -Wl,--wrap=omng_uenv_write -Wl,--wrap=io_write_all
+ * -Wl,--wrap=omng_uenv_open -Wl,--wrap=uenv_getvar -Wl,--wrap=omng_uenv_write -Wl,--wrap=io_write_all
  * (envguard_mon, config_onu.envtest); never into a shipped program. Each trigger is a file in the chroot, consumed when it fires
  * (so it fires once, in whichever process of the test reaches it first):
- *   /tmp/envtest.failopen   the next omng_uenv_open fails (-ETIMEDOUT: the lock not obtained) — a read that FAILS
- *   /tmp/envtest.noeth      the next uenv_getvar(…, "ethaddr") answers NULL — a read that gives no MAC
- *   /tmp/envtest.swap       at the next omng_uenv_write, /dev/envfile.alt replaces /dev/envfile (another writer's change,
- *                           completed before this write's lock), and the env the caller holds is opened again — the read the
- *                           write would have made had the change come a moment earlier. Whatever the caller decided from an
- *                           EARLIER read is now stale; only a decision the write makes on its own read sees the change.
+ * /tmp/envtest.failopen the next omng_uenv_open fails (-ETIMEDOUT: the lock not obtained) — a read that FAILS
+ * /tmp/envtest.noeth the next uenv_getvar(…, "ethaddr") answers NULL — a read that gives no MAC
+ * /tmp/envtest.swap at the next omng_uenv_write, /dev/envfile.alt replaces /dev/envfile (another writer's change,
+ * completed before this write's lock), and the env the caller holds is opened again — the read the
+ * write would have made had the change come a moment earlier. Whatever the caller decided from an
+ * EARLIER read is now stale; only a decision the write makes on its own read sees the change.
  * and two that stay until removed:
- *   /tmp/envtest.failwrite  every io_write_all of a whole env image fails (-EIO) — after the target copy's erase: a write that
- *                           FAILED having touched the media (the one outcome a monitor counts in env_failures)
- *   /tmp/envtest.readcfg    every omng_uenv_open of /etc/fw_env.config reads /etc/fw_env.read instead — the test's FILE pair,
- *                           while /etc/fw_env.config itself names a CHARACTER device (a host /dev/zero bound into the chroot):
- *                           what omng_env.h 7. sees is the unit's case (an env on an MTD char device), what the reads and a
- *                           write reach is a file the test can inspect (an MTD char device cannot be opened in a chroot:
- *                           uenv's MTDIO_GETINFO). A child the parent should not have started then shows as a WRITE.
- * Each firing appends one line to /tmp/envtest.log (a case whose trigger never fired is a broken probe). */
+ * /tmp/envtest.failwrite every io_write_all of a whole env image fails (-EIO) — after the target copy's erase: a write that
+ * FAILED having touched the media (the one outcome a monitor counts in env_failures)
+ * /tmp/envtest.readcfg every omng_uenv_open of /etc/fw_env.config reads /etc/fw_env.read instead — the test's FILE pair,
+ * while /etc/fw_env.config itself names a CHARACTER device (a host /dev/zero bound into the chroot):
+ * what omng_env.h 7. sees is the unit's case (an env on an MTD char device), what the reads and a
+ * write reach is a file the test can inspect (an MTD char device cannot be opened in a chroot:
+ * uenv's MTDIO_GETINFO). A child the parent should not have started then shows as a WRITE.
+ * Each firing appends one line to /tmp/envtest.log (a case whose trigger never fired is a broken probe). */ /*@ W1368 */
 #include "omng_env.h"
 #include "io/io.h"
 #include <errno.h>

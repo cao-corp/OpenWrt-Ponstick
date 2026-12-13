@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* optic_cal.h — the vendor `optic config_apply` / `config_save` calibration engine (TASKS #589, W761 §12.6, W792 §5).
+/*@ optic_cal.h — the vendor `optic config_apply` / `config_save` calibration engine (TASKS #589, W761 §12.6, W792 §5).
  *
  * SHARED so `ocal` (W761 §12 step 7, the production calibration writer) can link the same cal/CSV/goi code: this header
  * + optic_cal.c carry ONLY the engine; the applet front end (CLI, -v/-d/-t, dispatch) is optic_cli.c. The engine reuses
@@ -36,7 +36,7 @@
 #define OPTIC_CAL_H
 #include "base/base.h"
 
-/* the engine with the vendor engine's own lines (W845 for ocal, W859 for optic): `err` / `out` print to stderr / stdout.
+/*@ the engine with the vendor engine's own lines (W845 for ocal, W859 for optic): `err` / `out` print to stderr / stdout.
  *  - files = false — ocal's ocal_optic_drv_init: the caller ran the engine's first phase (ocal_goi.c og_sanitize: the
  *    loader's and the sanitizer's lines, goi_config rewritten) and hands in `calibrated` / `ver`; the VAPD CSV is read from
  *    disk as that phase left it.
@@ -62,22 +62,22 @@ struct optic_cal_lines {
 	bool calibrated;
 	u32 ver[3];
 	bool files;
-	/* the goi_defaults TEXT to use instead of reading /etc/config/goi_defaults (NULL: the file) — config_onu's boot hands in
+	/*@ the goi_defaults TEXT to use instead of reading /etc/config/goi_defaults (NULL: the file) — config_onu's boot hands in
 	 * the P0/P1-normalised copy (W908, #658 F-B: goi_decode's gd_norm in process, where a /tmp copy was bind-mounted over the
 	 * file around this call); the loader's lines still name /etc/config/goi_defaults, as they did through the bind */
 	const char *def_text;
 	u32 def_len;
-	/* W1178: the board whose goi_defaults values and legacy-rewrite switch apply (src/common/omng_board.h); NULL = this
+	/* the board whose goi_defaults values and legacy-rewrite switch apply (src/common/omng_board.h); NULL = this
 	 * unit's (omng_board_get). With def_text NULL the file is read and the board's values appended (omng_board_goi_text);
 	 * a caller handing def_text hands it with them already (config_onu's step O: before the P0/P1 normaliser, so the
-	 * calibration's own power targets still win). */
+	 * calibration's own power targets still win). */ /*@ W1178 */
 	const struct omng_board_row *board;
 };
 int optic_cal_apply_ex(int fd, const struct optic_cal_lines *l);
 
 /* `optic config_save`: a discarded bulk FIO_GOI_TABLE_GET, then the laser table rebuilt from goi_table_laser_ref.csv is
- * written back (goi_table_set type 3) and the CSV's measured rows rewritten; goi_age is not touched (W792b). An ExtCorr
- * span outside 0..1000 does nothing and returns 0; Min > Max returns -1 before any ioctl (#631). The exit code. */
+ * written back (goi_table_set type 3) and the CSV's measured rows rewritten; goi_age is not touched. An ExtCorr
+ * span outside 0..1000 does nothing and returns 0; Min > Max returns -1 before any ioctl. The exit code. */ /*@ W792b; #631 */
 int optic_cal_save(int fd);
 
 /* config_save's CSV "%.3f" cell as an EXACT 1/1000 decimal of raw/divisor (ith = raw/256, se = raw/64), rounded half

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mtd.h — the flash partitions as Linux and U-Boot name them, and the o32 MTD ioctl ABI (W908, TASKS #658 F-E).
+/*@ mtd.h — the flash partitions as Linux and U-Boot name them, and the o32 MTD ioctl ABI (W908, TASKS #658 F-E).
  *
  * PURE (host tests too):
  *   · /proc/mtd: the rows "mtdN: <size hex> <erasesize hex> \"<name>\"" (the header line, and any line not of that shape,

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gpio_test.c — omng_gpio.h (TASKS #550), driven by gpio_test.py (make test-common-gpio).
+/* gpio_test.c — omng_gpio.h, driven by gpio_test.py (make test-common-gpio).
  *
- *   gpio_test <root> <pin>...                    (MIPS) one line per pin: "<pin> <sysfs number>" (-1: no falcon bank holds it)
- *   gpio_test --chip <label> <base> <ngpio> <pin> (host + MIPS) omng_gpio_chip's answer for one chip (the pure half)
- */
+ * gpio_test <root> <pin>... (MIPS) one line per pin: "<pin> <sysfs number>" (-1: no falcon bank holds it)
+ * gpio_test --chip <label> <base> <ngpio> <pin> (host + MIPS) omng_gpio_chip's answer for one chip (the pure half)
+ */ /*@ TASKS #550 */
 #include "omng_gpio.h"
 #include "str/str.h"
 #include "parse/parse.h"

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* cb_test.c — L0 of `config_onu boot` (TASKS #657 step B, W884 §5.1, W888): boot/cb_pure.c on the host (ASan/UBSan) and
+/*@ cb_test.c — L0 of `config_onu boot` (TASKS #657 step B, W884 §5.1, W888): boot/cb_pure.c on the host (ASan/UBSan) and
  * under qemu.
  *   cb_test VECTORS
  *   A  the CLI join (lib/gpon/cli_join.c, the code onu / optic send with) as the boot uses it: cb_word / cb_split == a model
@@ -39,7 +39,7 @@ static void check_s(const char *what, const char *got, const char *want)
 	check(str_eq(got, want), what, got, want);
 }
 
-/* ------------------------------------------------------------------------------------------------- A: the join
+/*@ ------------------------------------------------------------------------------------------------- A: the join
  * The join is lib/gpon/cli_join.c, the same code `onu` and `optic` send with (W917, #658 F-Q: until then cb_pure.c had a copy,
  * checked here against onu_cli.c's build_cmd extracted by cb_extract.py). What is checked here is the boot's use of it against a
  * model written out independently: each word, then one space. */
@@ -268,7 +268,7 @@ static void test_sgmii(void)
 		snprintf(want, sizeof want, "%s|%s|%s", T[i].mux, T[i].mode, T[i].aneg);
 		check_s("sgmii decode", got, want);
 	}
-	/* D-34 (W1441 LP): LAN port 0's lanpcs — sgmii_mode auto (0; falcon_sgmii_mode gives 0 for an unknown text too) = THE host lane
+	/*@ D-34 (W1441 LP): LAN port 0's lanpcs — sgmii_mode auto (0; falcon_sgmii_mode gives 0 for an unknown text too) = THE host lane
 	 * (omcid's 0x00 lane: duplex 1, flow 4, speed 2500 — written out here, the second statement of omng_host_lane.h's values;
 	 * omcid_test t_uni_boot_lane proves the record equal to omcid's CFG_SET), an explicit mode lan.sh's decode */
 	static const struct { int m; const char *clk, *want; } H[] = {
@@ -286,7 +286,7 @@ static void test_sgmii(void)
 }
 
 static const char PLAN_PIN[] =
-	"early A agent agent journal\n"                  /* TASKS #669: the agent journal FIRST (before anything reads a setting) */
+	"early A agent agent journal\n"                  /*@ TASKS #669: the agent journal FIRST (before anything reads a setting) */
 	"early U unaligned unaligned_action.sh\n"
 	"early E0 eeprom_early sfp_eeprom_early\n"
 	"early M model stick_id --write-model\n"
@@ -364,7 +364,7 @@ static void test_plan_runner_wait(void)
 	struct rec r = { "", 0, CB_NEED_ONU, NULL };
 	int res[CB_NPLAN_MAX];
 	u32 bad = cb_stage_run(CB_CHAIN, &ops, &r, res);
-	/* W898 F4: no /dev/optic0 -> O skipped, N skipped after it (dependent); each device asked once */
+	/*@ W898 F4: no /dev/optic0 -> O skipped, N skipped after it (dependent); each device asked once */
 	check_s("chain with no /dev/optic0", r.order, "R I -O ~N ");
 	check(bad == 2 && r.asked == 2, "chain with no /dev/optic0: two steps not ok, each device asked once", r.order, "");
 	memset(&r, 0, sizeof r);
@@ -376,19 +376,19 @@ static void test_plan_runner_wait(void)
 	bad = cb_stage_run(CB_CHAIN, &ops, &r, res);
 	check(bad == 0, "chain with both devices: every step ok", r.order, "");
 	check_s("chain with both devices", r.order, "R I O N ");
-	/* W898 F6: no /dev/onu0 -> waited for (asked), the steps run anyway */
+	/*@ W898 F6: no /dev/onu0 -> waited for (asked), the steps run anyway */
 	memset(&r, 0, sizeof r);
 	r.have = CB_NEED_OPTIC;
 	(void)cb_stage_run(CB_CHAIN, &ops, &r, NULL);
 	check_s("chain with no /dev/onu0 (a wait, not a need)", r.order, "R I O N ");
-	/* W898 F3: a crashed step does not stop the stage; a crashed O does not skip N (onu.sh ran after a crashed optic) */
+	/*@ W898 F3: a crashed step does not stop the stage; a crashed O does not skip N (onu.sh ran after a crashed optic) */
 	memset(&r, 0, sizeof r);
 	r.have = ALL;
 	r.outcome = "I=crashed O=crashed";
 	bad = cb_stage_run(CB_CHAIN, &ops, &r, res);
 	check_s("chain with I and O crashing", r.order, "R I O N ");
 	check(bad == 2, "chain with I and O crashing: two steps not ok", r.order, "");
-	/* W898 F4: an O stopped at its bound skips N, as a skipped O does */
+	/*@ W898 F4: an O stopped at its bound skips N, as a skipped O does */
 	memset(&r, 0, sizeof r);
 	r.have = ALL;
 	r.outcome = "O=timeout";
@@ -407,11 +407,11 @@ static void test_plan_runner_wait(void)
 	for (u32 i = 0; i < CB_NPLAN; i++)
 		if (CB_PLAN[i].stage == CB_CHAIN) b += CB_PLAN[i].bound_s;
 	check(cb_stage_bound(CB_CHAIN) == b && b > 1800, "the chain's backstop", "", "");
-	/* W898 N2: the shell's $? of a wait status */
+	/*@ W898 N2: the shell's $? of a wait status */
 	char got2[64];
 	snprintf(got2, sizeof got2, "%d %d %d %d", cb_shell_rc(0), cb_shell_rc(3 << 8), cb_shell_rc(11), cb_shell_rc(-110));
 	check_s("the shell's $? (0, exit 3, SIGSEGV, a time-out's KILL)", got2, "0 3 139 137");
-	/* W898 F8: every stage drives the hardware: --at-boot or --force (W1036: the stop stage is deleted) */
+	/*@ W898 F8: every stage drives the hardware: --at-boot or --force (W1036: the stop stage is deleted) */
 	snprintf(got2, sizeof got2, "%d%d%d %d%d%d", cb_boot_allowed(CB_CHAIN, false, false), cb_boot_allowed(CB_CHAIN, true, false),
 		 cb_boot_allowed(CB_CHAIN, false, true), cb_boot_allowed(CB_LAN, false, false), cb_boot_allowed(CB_EARLY, false, false),
 		 cb_boot_allowed(CB_OCAL, false, false));

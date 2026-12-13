@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_pm.c — the PM group's tests (TASKS #375): every PM class through msg_handle with the capture shim, the counter
+/* omcid_test_pm.c — the PM group's tests: every PM class through msg_handle with the capture shim, the counter
  * ioctls answered by canned driver structs (OUR own wrapper around cap_issue — the shared shim is not edited), the
  * interval machinery, thresholds and the Threshold-Crossing-Alert frames.
  *
  * The expected field mapping is RE-STATED here from the DATA (stock2 VAs in omcid_api_pm.c), not read back from the code
  * under test, so a wrong index in either fails. Every canned u64 is distinct: ((index + 1) << 32) | (base + index).
- */
+ */ /*@ TASKS #375 */
 #include "omcid_test.h"
 #include "omng_mem.h"      /* OMNG_MEM_FLOOR_KB (t_w874_pm) */
 #include "omcid_rows.h"    /* omcid_rows_mem_set (t_w874_pm) */
@@ -127,7 +127,7 @@ static void env(void)
 	E.ctx.dev_issue = pm_issue;
 	omcid_pm_set_notify(tca_hook, NULL, false);
 	omcid_pm_set_iphost_source(NULL, NULL);
-	portmap_set(&E.ctx, OMCID_GPE_MAX_UNI, NULL);   /* the driver's map (omci_api_init_seq's), the live unit's {4, 0 1 2 3} */
+	portmap_set(&E.ctx, OMCID_GPE_MAX_UNI, NULL);   /*@ the driver's map (omci_api_init_seq's), the live unit's {4, 0 1 2 3} */
 }
 
 /* a parent class another group owns may not be registered in this tree yet: add a stub for the test MIB only */
@@ -223,7 +223,7 @@ static u64 ben(const u8 *p, u32 n) { u64 v = 0; for (u32 i = 0; i < n; i++) v = 
 static void t_pm_registry(void)
 {
 	static const u16 ids[] = { 24, 51, 52, 89, 135, 267, 273, 274, 276, 296, 312, 321, 322, 334, 341, 343, 425 };
-	/* 341: stock2's 27 + attribute 7 Encryption key errors (4 B, 8.19.3 — TASKS #629) */
+	/*@ 341: stock2's 27 + attribute 7 Encryption key errors (4 B, 8.19.3 — TASKS #629) */
 	static const u16 sizes[] = { 59, 7, 23, 7, 19, 30, 28, 28, 7, 59, 21, 59, 59, 73, 31, 15, 129 };
 	env();
 	for (u32 i = 0; i < ARRAY_LEN(ids); i++) {
@@ -250,7 +250,7 @@ static void t_pm_registry(void)
 OMCID_UTEST(t_pm_registry);
 
 /* ============================================================================================= 24 Ethernet PMHD */
-static const u16 eth_fields[14] = {   /* DATA: stock2 @0x43704e-0x4370d8 */
+static const u16 eth_fields[14] = {   /*@ DATA: stock2 @0x43704e-0x4370d8 */
 	0xf0 + 0x00, 0xf0 + 0x40, 0xf0 + 0x48, 0x18, 0x58, 0xf0 + 0x28, 0xf0 + 0x50, 0xf0 + 0x58, 0xf0 + 0x70,
 	0xf0 + 0x60, 0xf0 + 0x30, 0xf0 + 0x68, 0xf0 + 0x08, 0x68,
 };
@@ -267,7 +267,7 @@ static void t_pm_eth_pmhd(void)
 	ans_lan(PM_IOC_LAN_THRESHOLD_GET, 1, 0x5000);
 	F.n = 0;
 	expect(create_pm(24, 0x0101, 5) == OMCI_MR_OK, "24 create -> OK");
-	/* thresholds at create (OMCID-FIX(pm thr at create)): THRESHOLD_GET then SET with thr[0..13] in the 14 fields */
+	/*@ thresholds at create (OMCID-FIX(pm thr at create)): THRESHOLD_GET then SET with thr[0..13] in the 14 fields */
 	i = fev(PM_IOC_LAN_THRESHOLD_SET, 0);
 	expect(fev(PM_IOC_LAN_THRESHOLD_GET, 0) >= 0 && i > fev(PM_IOC_LAN_THRESHOLD_GET, 0), "24 create: THRESHOLD_GET then SET");
 	if (i >= 0) {
@@ -444,7 +444,7 @@ static void t_pm_bridge(void)
 		mk_thr(6, 0x71, 0x78);
 		F.n = 0;
 		set_be16(c + 2, 6);
-		(void)mib_me_delete(&E.mib, PM_CLS_THR1, 6);   /* Threshold data 1 absent: OMCID-FIX(pm update thr uninit) -> 0 */
+		(void)mib_me_delete(&E.mib, PM_CLS_THR1, 6);   /*@ Threshold data 1 absent: OMCID-FIX(pm update thr uninit) -> 0 */
 		expect(req(OMCI_ACT_SET, 51, 0x0100, c, 4, &r) == 0 && nev(PM_IOC_BRIDGE_THRESHOLD_SET) == 2 &&
 		       F.ev[fev(PM_IOC_BRIDGE_THRESHOLD_SET, 0)].w[2] == 0,
 		       "51 Set, Threshold data 1 absent: the update's value 0 (stock2: an uninitialised stack word)");
@@ -496,7 +496,7 @@ static void t_pm_gem(void)
 	if (!ctp)
 		return;
 	set_be16(ctp->data, 1100);                    /* attr 1 Port id value */
-	/* the CTP's map entry (stock2 mapper type 19: gem_port_id << 16 | gpix), as its update leaves it: the GEM port PMHD
+	/*@ the CTP's map entry (stock2 mapper type 19: gem_port_id << 16 | gpix), as its update leaves it: the GEM port PMHD
 	 * apis resolve gpix 17 there with NO ioctl (cnt_get @0x43bb26, thr_set @0x43bc0a) */
 	expect(omci_qos_map_explicit(&E.ctx, QOS_MAP_GEMCTP, 0x0300, (1100u << 16) | 17u) == OMCI_API_SUCCESS,
 	       "pm env: the CTP's map entry (port 1100 -> gpix 17)");
@@ -531,14 +531,14 @@ static void t_pm_gem(void)
 	 * (the live end state's Get 341: stock2 one pair per attribute) */
 	expect(fev(PM_IOC_GEM_COUNTER_GET, 3) >= 0 && fev(PM_IOC_GEM_COUNTER_GET, 4) < 0,
 	       "341: Get-current-data of attrs 3-6 reads the counters four times");
-	/* an attribute the class lacks (341 has 7 since TASKS #629; stock2's 6): its size-0 descriptor still costs one whole-ME
+	/*@ an attribute the class lacks (341 has 7 since TASKS #629; stock2's 6): its size-0 descriptor still costs one whole-ME
 	 * read (the live end state's Get 341 mask 0x0200 on stock2: one GTC + GEM counter pair) — attr 8 now; with no persona
 	 * the answer is G.988's 9 with the attribute in the optional-attribute mask (stock2: 1 — TASKS #686, omcid_get_result) */
 	F.n = 0;
 	get(OMCI_ACT_GET, 341, 0x0300, 0x0100, &r);
 	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 28) == 0x0100 && fev(PM_IOC_GEM_COUNTER_GET, 0) >= 0 &&
 	       fev(PM_IOC_GEM_COUNTER_GET, 1) < 0, "341: Get of attr 8 (absent) -> 9, optional mask 0x0100, after one counter read");
-	/* OMCID-FIX(gem ctp pmhd key errors): attribute 7 Encryption key errors — the live unit's Huawei OLT's Get and Get
+	/*@ OMCID-FIX(gem ctp pmhd key errors): attribute 7 Encryption key errors — the live unit's Huawei OLT's Get and Get
 	 * current data (mask 0x0200, x12 refused with 1 in the r605 recording) answer 0, mask 0x0200, the 4-byte value 0 (7.5.1
 	 * counts no key error), after the one GTC + GEM counter read the whole-ME read costs. A planted non-zero byte at the
 	 * attribute's offset is overwritten by the read (the getter stores 0, it does not merely leave the image alone). */
@@ -555,7 +555,7 @@ static void t_pm_gem(void)
 			       k ? "341: Get current data of attr 7 Encryption key errors -> 0, mask 0x0200, value 0"
 				 : "341: Get of attr 7 Encryption key errors -> 0, mask 0x0200, value 0");
 		}
-		/* attrs 3-7 in one baseline Get: 4 + 4 + 8 + 8 = 24 value bytes fit, attribute 7 (4 more) is past the 25-byte
+		/*@ attrs 3-7 in one baseline Get: 4 + 4 + 8 + 8 = 24 value bytes fit, attribute 7 (4 more) is past the 25-byte
 		 * budget and ends the walk unreported (get_handle_helper's sltu @0x429b50) */
 		get(OMCI_ACT_GET, 341, 0x0300, 0x3e00, &r);
 		expect(r.content[0] == OMCI_MR_OK && r.content[1] == 0x3c && r.content[2] == 0x00,
@@ -576,11 +576,11 @@ static void t_pm_gem(void)
 }
 OMCID_UTEST(t_pm_gem);
 
-/* ============================================ W1297: a persona's PM class from its OEM's tables (the G-010G-R's ME 65281) */
+/*@ ============================================ W1297: a persona's PM class from its OEM's tables (the G-010G-R's ME 65281) */
 #include "omcid_persona.h"
 #include "omcid_ubusapi.h"   /* omcid_mib_origin */
-#include "omcid_olt.h"       /* W1344: the kept OLT, the modes */
-/* W1344: the OLT's OLT-G Set — this session's row (vendor, release), then the update's call: the kept record (the modes take it
+#include "omcid_olt.h"       /* the kept OLT, the modes */ /*@ W1344 */
+/*@ W1344: the OLT's OLT-G Set — this session's row (vendor, release), then the update's call: the kept record (the modes take it
  * at the next MIB build) */
 static void pm_olt(const char *vendor, const u8 *version)
 {
@@ -602,7 +602,7 @@ static void t_persona_w1297_pm(void)
 		return;
 	omcid_test_persona_set(NULL);
 	omcid_test_persona_set(g);
-	omcid_olt_reset();   /* W1344: no OLT kept: the build fixes the G-010G-R's last mode, alu */
+	omcid_olt_reset();   /* no OLT kept: the build fixes the G-010G-R's last mode, alu */ /*@ W1344 */
 	env();
 	(void)omcid_mib_origin(&E.mib, OMCID_ORIGIN_OLT);
 	/* two GEM ports (CTPs 0x0300 / 0x0301 -> gpix 17 / 18), each answering the same counters: the sum is twice them */
@@ -640,7 +640,7 @@ static void t_persona_w1297_pm(void)
 	get(OMCI_ACT_GET, 65281, 1, 0x0030, &r);
 	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0x0030,
 	       "w1297 pm: Get 0x0030 (attributes 11-12, which its layout lacks) -> 9, optional-attribute mask 0x0030");
-	/* the OLT identifies itself as an ALCL of release 04 06: CIG's table 0x6d (the 32-bit counters) is the class now (W1344:
+	/*@ the OLT identifies itself as an ALCL of release 04 06: CIG's table 0x6d (the 32-bit counters) is the class now (W1344:
 	 * the release read from this session's OLT-G row; ALCL is the alu mode in force: nothing to re-register) */
 	pm_olt("ALCL", v0406);
 	expect(omcid_olt_stats()->reregs == 0, "olt mode: an ALCL OLT kept under the alu mode in force -> no re-registration");
@@ -655,7 +655,7 @@ static void t_persona_w1297_pm(void)
 	pm_olt("ALCL", v0408);
 	expect(create_pm(65281, 3, 0) == OMCI_MR_OK && mib_me_find(&E.mib, 65281, 3)->cls->data_size == 39,
 	       "w1297 pm: another ALCL release (04 08) -> the 40-bit layout again");
-	/* W1299 F2: an OLT request re-points a variant class to its release's entry; the next MIB rebuild restores the build's */
+	/*@ W1299 F2: an OLT request re-points a variant class to its release's entry; the next MIB rebuild restores the build's */
 	pm_olt("ALCL", v0406);
 	get(OMCI_ACT_GET, 65308, 0x0101, 0x8000, &r);
 	expect(r.content[0] == OMCI_MR_UNKNOWN_ME_INST && mib_class_lookup(&E.mib, 65308)->data_size == 51,
@@ -664,7 +664,7 @@ static void t_persona_w1297_pm(void)
 	expect(mib_class_lookup(&E.mib, 65308)->data_size == 16,
 	       "w1299 rebuild: the MIB reset restores 65308's build entry (the ONU-created EFM table, 16 B) for the template");
 	(void)omcid_mib_origin(&E.mib, OMCID_ORIGIN_OLT);
-	/* W1299 F3: a class of the persona's own under omcid's number (65282 AluEthPmData `replaces` ZTE's EMOP) answers by ITS
+	/*@ W1299 F3: a class of the persona's own under omcid's number (65282 AluEthPmData `replaces` ZTE's EMOP) answers by ITS
 	 * layout: attributes 1 and 3 are read-only there (EMOP's model row would make them writable) */
 	{
 		u8 c3[8] = { 0 };
@@ -677,7 +677,7 @@ static void t_persona_w1297_pm(void)
 		expect(req(OMCI_ACT_SET, 65282, 7, c3, 6, &r) == 0 && r.content[0] == OMCI_MR_ATTR_FAILED,
 		       "w1299 replaces: Set 65282 attribute 3 (TxUsPkts, R) -> 9");
 	}
-	/* W1299 F8, W1344: CIG's mode is the OLT it KEPT (MecMgr's vendor type, rewritten by its OLT-G handler; the unit restarts
+	/*@ W1299 F8, W1344: CIG's mode is the OLT it KEPT (MecMgr's vendor type, rewritten by its OLT-G handler; the unit restarts
 	 * into it, W1137) — on an identified non-ALCL OLT the ALU classes are not the stack's (4, unknown_class_4) and its
 	 * Huawei-mode classes are; not identified / ALCL: ALU mode. The mode is fixed at each MIB build: a new maker's OLT
 	 * re-registers (the stand-in for the restart), and until then the class set stays the mode's */
@@ -716,7 +716,7 @@ static void t_persona_w1297_pm(void)
 		       (omcid_persona_class_fact(263)->not_uploaded & 0x0008) && !(omcid_persona_class_fact(263)->absent & 0x0008),
 		       "w1297 validity: the DPN-FX3060V's ANI-G 13 is only left out of its upload (not_uploaded): still valid");
 	}
-	/* W1306 M2: the G-010G-R matches the padded equipment id a real unit most likely holds, and the typed plain one */
+	/*@ W1306 M2: the G-010G-R matches the padded equipment id a real unit most likely holds, and the typed plain one */
 	expect(omcid_library_attach(omcid_persona_match("ALCL", "__________G-010G-R__"), NULL, 0) == g &&
 	       omcid_library_attach(omcid_persona_match("ALCL", "G-010G-R"), NULL, 0) == g &&
 	       omcid_library_attach(omcid_persona_match("ALCL", "_G-010G-R"), NULL, 0) != g,
@@ -794,7 +794,7 @@ static void t_pm_get_errors(void)
 	get(OMCI_ACT_GET, 89, 1, 0xe000, &r);
 	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 30) == 0xe000,
 	       "Get with the counter read failing: result 9, attr mask 0, exec mask = requested");
-	get(OMCI_ACT_GET, 89, 1, 0x1000, &r);   /* attribute 4: 89 has 3 (TASKS #686: no persona -> G.988's answer; stock2 1) */
+	get(OMCI_ACT_GET, 89, 1, 0x1000, &r);   /*@ attribute 4: 89 has 3 (TASKS #686: no persona -> G.988's answer; stock2 1) */
 	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0x1000 &&
 	       get_be16(r.content + 30) == 0, "Get of an attribute the class lacks: result 9, optional mask = it, execution mask 0");
 	/* the PM Get answers by the same rule (omcid_get_result): the Huawei stack 9 with every mask 0, ma5671a_own stock2's 1 */
@@ -894,7 +894,7 @@ static void t_pm_ext(void)
 	expect(r.content[3] == 0 && get_be32(r.content + 4) == 150, "334 Get (history): iet 0 (first interval), drop 150");
 	get(OMCI_ACT_GET_CURRENT, 334, 9, 0x2000, &r);
 	expect(get_be32(r.content + 3) == 0, "334 current after the interval end: 0");
-	/* accumulation disable bit 1 (attribute 3) — OMCID-FIX(ext pm disable bits) */
+	/*@ accumulation disable bit 1 (attribute 3) — OMCID-FIX(ext pm disable bits) */
 	ext_ctrl(c, 7, 11, 1, 0x0001, 0, 0);
 	{
 		u8 sc[18];
@@ -907,7 +907,7 @@ static void t_pm_ext(void)
 	omcid_pm_tick(&E.ctx, &E.mib, 1000);
 	get(OMCI_ACT_GET_CURRENT, 334, 9, 0x3000, &r);
 	expect(get_be32(r.content + 3) == 0 && get_be32(r.content + 7) == 5, "334: attribute 3 accumulation disabled, 4 still counts");
-	/* accumulation-disable bit 16: reset the counters now, the bit self-clears (@0x40fdba-0x40fe08) */
+	/*@ accumulation-disable bit 16: reset the counters now, the bit self-clears (@0x40fdba-0x40fe08) */
 	ext_ctrl(c, 7, 11, 1, 0x8000, 0, 0);
 	{
 		u8 sc[18];
@@ -931,7 +931,7 @@ static void t_pm_ext(void)
 }
 OMCID_UTEST(t_pm_ext);
 
-/* W906 (#658, W901 F6): the UNI -> port map the extended-PM counters read is the DRIVER's (ctx->portmap), not a copy of its own:
+/*@ W906 (#658, W901 F6): the UNI -> port map the extended-PM counters read is the DRIVER's (ctx->portmap), not a copy of its own:
  * with the driver's map {4, 2 3 0 1}, UNI index 0 is LAN port 2 — the upstream baseline reads TMU {1, base[2] = 1} and SCE
  * {3, 1}, the downstream one the egress queues 0x90.. (base[2]); a UNI index past the map's count reads nothing.
  * Until W906 the PM group kept {4, 0 1 2 3} whatever the driver said (its setter was never called): base 3, queues 0x80.. */
@@ -1072,7 +1072,7 @@ static void t_pm_iphost(void)
 }
 OMCID_UTEST(t_pm_iphost);
 
-/* ============================================================== 135's counter source on the unit (W986)
+/*@ ============================================================== 135's counter source on the unit (W986)
  * The daemon wires omcid_pm_iphost_proc over the real /proc files; here the same function reads fixtures through its seam:
  *  · fixtures/proc_net/r660_{snmp,netstat} — /proc/net/snmp and /proc/net/netstat as a tester's r660 (kernel 6.18) logger
  *    report recorded them (port_scoping/tester_logs/2026-10-28_r660_meo_jpatriarca/4320.scrubbed.txt, the two sections, byte
@@ -1196,7 +1196,7 @@ static void t_pm_iphost_proc(void)
 	expect(omcid_pm_iphost_proc(0, v, &files) == 0 && v[4] == 1060u,
 	       "iphost src (3.10 header): TCPAbortOnMemory = the 61st value, the counter stock2's column 60 reads");
 
-	/* stock2's failure rules (@0x419050): a file it cannot open or a value line that does not parse fails the read; a
+	/*@ stock2's failure rules (@0x419050): a file it cannot open or a value line that does not parse fails the read; a
 	 * prefix line pair that is absent reads 0 */
 	PN.netstat = NULL;
 	expect(omcid_pm_iphost_proc(0, v, &files) == -1, "iphost src: no /proc/net/netstat -> the read fails");
@@ -1324,7 +1324,7 @@ static void t_pm_tca_frame(void)
 }
 OMCID_UTEST(t_pm_tca_frame);
 
-/* W874: PM contexts past the 128 static ones — stock2 mallocs each PM ME's context (76 B @0x40f928) with no count limit. Checks
+/*@ W874: PM contexts past the 128 static ones — stock2 mallocs each PM ME's context (76 B @0x40f928) with no count limit. Checks
  * named "w874 pm" (the mutants' group). */
 static long w874_pm_kb = -1;
 static long w874_pm_mem(void *user) { (void)user; return w874_pm_kb; }

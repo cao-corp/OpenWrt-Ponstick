@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mibdump.c — the host half of `make test-mib_build_equiv` (TASKS #619; mib_build_equiv.py drives it).
+/*@ mibdump.c — the host half of `make test-mib_build_equiv` (TASKS #619; mib_build_equiv.py drives it).
  *
  *   omcid_mibdump --root DIR [--doc FILE] [--persona FILE] [--owner FILE] [--export FILE] [--lan-mode N] [-- <omcid options>]
  *
@@ -73,18 +73,18 @@
  */
 #include "omcid.h"
 #include "omcid_config.h"
-#include "omcid_library.h"   /* W1400: the persona library, loaded as the daemon's start loads it */
-#include "omcid_persona.h"   /* W1400: a "persona:<name>" template */
-#include "omcid_present.h"   /* W1440 S4c: the binding as built (`bind` lines) */
-#include "omcid_profile.h"   /* W1189: --export; W1400: the running profile (omcid_profile_set) */
-#include "omcid_olt.h"       /* W1334 part M12: the kept OLT (the mode a model's MIB is built in) */
+#include "omcid_library.h"   /* the persona library, loaded as the daemon's start loads it */ /*@ W1400 */
+#include "omcid_persona.h"   /* a "persona:<name>" template */ /*@ W1400 */
+#include "omcid_present.h"   /*@ W1440 S4c: the binding as built (`bind` lines) */
+#include "omcid_profile.h"   /*@ W1189: --export; W1400: the running profile (omcid_profile_set) */
+#include "omcid_olt.h"       /* the kept OLT (the mode a model's MIB is built in) */ /*@ W1334 part M12 */
 #include "omcid_equip.h"
 #include "omcid_uni.h"         /* r684 part IH1: --iphost (THE IP host) */
-#include "omcid_cli.h"         /* W1441 part FL: --names (omcid_mer_collect) */
-#include "omcid_ubusapi.h"   /* TASKS #632 N1.1: the facts the document carries (session, mib_state, olt) */
-#include "pol/pol_det.h"     /* TASKS #632 N2.7: ... and the engine's detectors (detect) */
-#include "omcid_facts.h"     /* W906: one renderer */
-#include "omcid_rbjson.h"    /* W906: the document's text from the builder the daemon's `status` uses */
+#include "omcid_cli.h"         /* --names (omcid_mer_collect) */ /*@ W1441 part FL */
+#include "omcid_ubusapi.h"   /*@ TASKS #632 N1.1: the facts the document carries (session, mib_state, olt) */
+#include "pol/pol_det.h"     /*@ TASKS #632 N2.7: ... and the engine's detectors (detect) */
+#include "omcid_facts.h"     /* one renderer */ /*@ W906 */
+#include "omcid_rbjson.h"    /* the document's text from the builder the daemon's `status` uses */ /*@ W906 */
 #include "ucf/ucf.h"
 #include "../../common/omng_status.h"
 #include <dirent.h>
@@ -128,7 +128,7 @@ static long io_uci_get(void *user, const char *path, char *out, u32 cap)
 	long n;
 	int rc;
 	(void)user;
-	/* "pkg.sec.opt" -> the option; "pkg.sec" -> the section's TYPE, as `uci get` and the daemon's glue answer it
+	/*@ "pkg.sec.opt" -> the option; "pkg.sec" -> the section's TYPE, as `uci get` and the daemon's glue answer it
 	 * (sysglue/uci_glue.c: the custom profile section is found by its type, omcid_config.c — W1334 §5.6) */
 	dot1 = strchr(path, '.');
 	dot2 = dot1 ? strchr(dot1 + 1, '.') : NULL;
@@ -238,9 +238,9 @@ static bool io_is_file(void *user, const char *path)
 	return stat(p, &st) == 0 && S_ISREG(st.st_mode);
 }
 
-/* W1400: the persona library's two readers (omcid_lib_read_fn / omcid_lib_list_fn) — the daemon's lib_read / lib_list
+/* the persona library's two readers (omcid_lib_read_fn / omcid_lib_list_fn) — the daemon's lib_read / lib_list
  * (omcid_main.c) over DIR: io_read_file's contract (at most cap - 1 bytes, NUL-terminated; -EFBIG when more is there, never
- * a silent cut) and a directory's entry names, each NUL-terminated (dot entries skipped) */
+ * a silent cut) and a directory's entry names, each NUL-terminated (dot entries skipped) */ /*@ W1400 */
 static long lib_read(void *user, const char *path, char *buf, u32 cap)
 {
 	char p[512];
@@ -289,8 +289,8 @@ static long lib_list(void *user, const char *dir, char *names, u32 cap)
 	return (long)o;
 }
 
-/* W1334 part M12: THE KEPT OLT — the daemon's hooks (omcid_main.c g_olt_hooks) over DIR: the record is read as the daemon reads
- * it (no file = no record); a store or a re-registration would be a build that moved the OLT — refused (main: rc 2) */
+/* THE KEPT OLT — the daemon's hooks (omcid_main.c g_olt_hooks) over DIR: the record is read as the daemon reads
+ * it (no file = no record); a store or a re-registration would be a build that moved the OLT — refused (main: rc 2) */ /*@ W1334 part M12 */
 static bool g_olt_moved;
 static long olt_load(void *user, char *buf, u32 cap)
 {
@@ -369,7 +369,7 @@ static int tmpl_load(struct omci_ctx *ctx, struct mib *mib)
 	const char *ptext;
 	u32 plen;
 	long n;
-	/* the daemon's tmpl_load (omcid_main.c): "persona:<name>" = the running model's own text, embedded — no file (W1400) */
+	/* the daemon's tmpl_load (omcid_main.c): "persona:<name>" = the running model's own text, embedded — no file */ /*@ W1400 */
 	if ((ptext = omcid_persona_template(path, &plen)) != NULL && plen < sizeof g_tmpl) {
 		n = (long)plen;
 		memcpy(g_tmpl, ptext, (size_t)n);
@@ -420,7 +420,7 @@ static int upload(struct omci_ctx *ctx, struct mib *m)
 	return 0;
 }
 
-/* TASKS #632 N2.7: omcid.json's detect at the start (nothing seen yet): the daemon's renderer (omcid_facts.c, called by
+/*@ TASKS #632 N2.7: omcid.json's detect at the start (nothing seen yet): the daemon's renderer (omcid_facts.c, called by
  * omcid_det_facts) on the pure machine's start state */
 static void doc_facts(const struct omcid_rb_ops *rb, void *u)
 {
@@ -439,7 +439,7 @@ int main(int argc, char **argv)
 	static struct mib m;
 	static struct omci_ctx ctx;
 	static char *cargv[64];
-	static struct omcid_cfg_io io = { NULL, io_uci_get, io_env_get, io_is_file, NULL, 0 };   /* no netifd: the rule over the configuration (W1035) */
+	static struct omcid_cfg_io io = { NULL, io_uci_get, io_env_get, io_is_file, NULL, 0 };   /* no netifd: the rule over the configuration */ /*@ W1035 */
 	const char *doc = NULL, *pdoc = NULL, *odoc = NULL, *exp = NULL;
 	bool classes = false, iphost = false, names = false;
 	const struct omcid_library *lib;
@@ -482,7 +482,7 @@ int main(int argc, char **argv)
 	}
 	/* the daemon's start (omcid_main.c main: lib_refresh, then the resolve): the library first */
 	lib = omcid_library_refresh(OMCID_LIB_SHIPPED, OMCID_LIB_TEMPLATES, OMCID_LIB_LOCAL_DIR, lib_read, lib_list, NULL);
-	io.omcc_argv = g_opts.omcc;   /* (W1334 part O6i: the command line's -o, THE RUN where it gives one) */
+	io.omcc_argv = g_opts.omcc;   /*@ (W1334 part O6i: the command line's -o, THE RUN where it gives one) */
 	omcid_cfg_resolve(&g_cfg, g_opts.given, &io);
 	if (g_cfg.prof_sec[0] && !g_cfg.prof_found) {   /* the reader's own check: a custom profile DIR has, unread */
 		char type[32];
@@ -508,9 +508,9 @@ int main(int argc, char **argv)
 	}
 	fprintf(g_out, "library %d %u %u %s\n", lib->loaded ? 1 : 0, (unsigned)lib->ndev, (unsigned)lib->n,
 		lib->error[0] ? lib->error : "-");
-	{   /* W1334 part M15 (d): the build's validator over the library this start loaded — the daemon's own
+	{   /* the build's validator over the library this start loaded — the daemon's own
 	    * omcid_library_check_tables, as `omcid --check-profile` calls it — where a landing meets it first (mibdump_persona.py
-	    * by_name, gate_persona_installed.py --source clause B): `tables 1 -`, or `tables 0 <why>` */
+	    * by_name, gate_persona_installed.py --source clause B): `tables 1 -`, or `tables 0 <why>` */ /*@ W1334 part M15 (d) */
 		char tw[OMCID_LIB_CHECK_WHY_MAX] = "";
 		bool tok = lib->loaded && omcid_library_check_tables(lib, tw, sizeof tw);
 		fprintf(g_out, "tables %d %s\n", tok ? 1 : 0, tw[0] ? tw : "-");
@@ -527,16 +527,16 @@ int main(int argc, char **argv)
 	ctx.dev_issue_optic = dev_optic;
 	ctx.dev_issue_fd = dev_issue;
 	omcid_run_defaults(&ctx);
-	omcid_omcc_set(&ctx, g_cfg.prof.omcc_run);   /* (the daemon's: THE RUN, W1334 part O6j) */
+	omcid_omcc_set(&ctx, g_cfg.prof.omcc_run);   /*@ (the daemon's: THE RUN, W1334 part O6j) */
 	ctx.iop_mask = g_opts.iop_mask;
 	ctx.iop_by = (g_cfg.iop_src == OMCID_SRC_UCI || g_cfg.iop_src == OMCID_SRC_ARGV) ? OMCID_IOP_BY_OWNER
-		   : (g_cfg.iop_src == OMCID_SRC_PERSONA) ? OMCID_IOP_BY_MODEL : OMCID_IOP_BY_NONE;   /* (the daemon's: W1457 UC) */
+		   : (g_cfg.iop_src == OMCID_SRC_PERSONA) ? OMCID_IOP_BY_MODEL : OMCID_IOP_BY_NONE;   /*@ (the daemon's: W1457 UC) */
 	ctx.run.lct_port = g_opts.lct_port;
 	ctx.run.tmpl_load = tmpl_load;
 	omcid_equip_hooks_set(NULL);
 	omcid_olt_hooks_set(&g_olt_hooks);   /* the daemon's: before the first MIB build (omcid_main.c) */
-	omcid_ident_set(g_cfg.from_uci ? &g_cfg.id : NULL);   /* TASKS #621: the identity omcid sets, as the daemon */
-	omcid_profile_set(&g_cfg.prof);   /* the daemon's: the profile in force, before the first MIB build (W1400) */
+	omcid_ident_set(g_cfg.from_uci ? &g_cfg.id : NULL);   /* the identity omcid sets, as the daemon */ /*@ TASKS #621 */
+	omcid_profile_set(&g_cfg.prof);   /* the daemon's: the profile in force, before the first MIB build */ /*@ W1400 */
 	rc = omci_api_init_seq(&ctx);
 	if (rc == 0)
 		rc = mib_init_ex(&ctx, &m);
@@ -586,7 +586,7 @@ int main(int argc, char **argv)
 		else
 			fprintf(g_out, "iphost -\n");
 	}
-	{   /* W1440 S4c: the binding as built */
+	{   /*@ W1440 S4c: the binding as built */
 		u16 bc, bs, be;
 		for (u32 k = 0; omcid_present_bound_at(k, &bc, &bs, &be); k++)
 			fprintf(g_out, "bind %u %u %u\n", (unsigned)bc, (unsigned)bs, (unsigned)be);
@@ -599,7 +599,7 @@ int main(int argc, char **argv)
 	}
 	(void)upload(&ctx, &m);
 	if (doc || pdoc || odoc) {
-		/* W1408, W1419 P1: the daemon's composition of its three documents (omcid_config.h omcid_doc_render), each into its
+		/*@ W1408, W1419 P1: the daemon's composition of its three documents (omcid_config.h omcid_doc_render), each into its
 		 * own bound */
 		static char buf[OMNG_PERSONA_DOC_MAX > OMNG_OWNER_DOC_MAX ? OMNG_PERSONA_DOC_MAX : OMNG_OWNER_DOC_MAX];
 		static struct omcid_api_env env = { .facts_detect = doc_detect };   /* the daemon's (omcid_main.c) */
@@ -626,7 +626,7 @@ int main(int argc, char **argv)
 		}
 	}
 	if (exp) {
-		/* W1189: the export of the profile this start resolved (omcid_profile_export: `ubus call omcid profile_export`) —
+		/*@ W1189: the export of the profile this start resolved (omcid_profile_export: `ubus call omcid profile_export`) —
 		 * port_scoping/scripts/profile_fields_check.py clause E reads it */
 		static char xbuf[262144];
 		char why[200] = "";

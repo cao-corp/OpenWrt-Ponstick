@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_ev.c — omci_ngd's driver-event model (PURE: no syscalls; host tests too). W486, task #452 step 2d.
+/*@ ngd_ev.c — omci_ngd's driver-event model (PURE: no syscalls; host tests too). W486, task #452 step 2d.
  * Contract: ngd_ev.h. Evidence (driver source lines, oracle addresses): port_scoping/omci_utils/IMPL_STATUS_HUB.md §9. */
 #include "ngd_ev.h"
 #include "ngd.h"
-#include "ngd_live.h"                 /* TASKS #878: the SLOW ring the Rx-dip rule reads */
+#include "ngd_live.h"                 /* the SLOW ring the Rx-dip rule reads */ /*@ TASKS #878 */
 #include "str/str.h"
 #include "sha256/sha256.h"
 #include <string.h>
@@ -11,11 +11,11 @@
 
 u32 ngd_onu_fifo_bytes(u32 mask)
 {
-	if (!mask) return 0;                           /* mask 0 = teardown, no FIFO (onu_event_enable_set @0x210bc) */
+	if (!mask) return 0;                           /*@ mask 0 = teardown, no FIFO (onu_event_enable_set @0x210bc) */
 	if (mask & 0x1000u) return 0x4000u;
 	if (mask & 0x0010u) return 0x2000u;
 	if (mask & 0x8000u) return 0x1000u;
-	return (mask & (1u << 19)) ? 0x80u : 0x200u;   /* the movz arm (@0x21108-0x21114): bit 19 SET -> 0x80 */
+	return (mask & (1u << 19)) ? 0x80u : 0x200u;   /*@ the movz arm (@0x21108-0x21114): bit 19 SET -> 0x80 */
 }
 
 void ngd_ev_init(struct ngd_ev *m)
@@ -23,7 +23,7 @@ void ngd_ev_init(struct ngd_ev *m)
 	memset(m, 0, sizeof *m);
 }
 
-/* ======================================================================================== neighbours (TASKS #786) */
+/* ======================================================================================== neighbours */ /*@ TASKS #786 */
 void ngd_nb_init(struct ngd_nb *nb, const u8 key[32])
 {
 	memset(nb, 0, sizeof *nb);
@@ -38,7 +38,7 @@ bool ngd_nb_valid(const struct ngd_nb *nb)
 	return nb->magic == NGD_NB_MAGIC && nb->version == NGD_NB_VERSION && nb->size == (u32)sizeof *nb && nb->n <= NGD_NB_N;
 }
 
-/* the keyed digest of a serial: the first 8 bytes of HMAC-SHA256(key, serial) — equal serials, equal tags; the serial itself
+/*@ the keyed digest of a serial: the first 8 bytes of HMAC-SHA256(key, serial) — equal serials, equal tags; the serial itself
  * is never stored */
 static u64 nb_tag(const struct ngd_nb *nb, const u8 sn[8])
 {
@@ -173,7 +173,7 @@ void ngd_ev_seed_state(struct ngd_ev *m, u64 now_ms, u32 curr, u32 prev, u32 ela
 	m->dirty = true;
 }
 
-/* ---- W1288: the gaps (ngd_ev.h) */
+/*@ ---- W1288: the gaps (ngd_ev.h) */
 static struct ngd_ev_gap *gap_open_of(struct ngd_ev *m, u32 dev)
 {
 	for (u32 k = 0; k < NGD_EV_GAP_N && k < m->gap_n; k++) {
@@ -260,8 +260,8 @@ static bool near_change(const struct ngd_ev *m, u32 seq)
 
 /* Decode one 12-byte PLOAM message (struct ploam_msg: onu_id, msg_id, content[10]; the per-type layouts are
  * drv_onu_ploam_interface.h's struct ploam_dn_* / ploam_up_*). Only DECODED numbers are kept, but for a credential message
- * (TASKS #521): its bytes go to cred, the entry is marked secret (ngd_ev.h). The caller zeroes the element afterwards. */
-/* r626 (W713 P3): the decode a merge keeps is the one the entry showed — only its count / last_ms move (counters) */
+ *: its bytes go to cred, the entry is marked secret (ngd_ev.h). The caller zeroes the element afterwards. */ /*@ TASKS #521 */
+/*@ r626 (W713 P3): the decode a merge keeps is the one the entry showed — only its count / last_ms move (counters) */
 static bool pl_same_decode(const struct ngd_ev_pl *a, const struct ngd_ev_pl *b)
 {
 	return a->onu_id == b->onu_id && a->has_onu == b->has_onu && a->secret == b->secret && str_eq(a->info, b->info) &&
@@ -322,7 +322,7 @@ static void ploam(struct ngd_ev *m, u64 now, u32 dir, const u8 *p)
 		case 0x0e:
 			info(n.info, "port=%u %s=%u", get_be16(c + 1) >> 4, id == 0x08 ? "encrypt" : "enable", c[0] & 1u);
 			break;
-		case 0x0a:                             /* alloc_id[2]: abcdefgh ijkl0000 (G.984.3 §9.2.3.10, as the Port-IDs above), type */
+		case 0x0a:                             /*@ alloc_id[2]: abcdefgh ijkl0000 (G.984.3 §9.2.3.10, as the Port-IDs above), type */
 			info(n.info, "alloc=%u type=%u", get_be16(c) >> 4, c[2]);
 			break;
 		case 0x10:
@@ -356,7 +356,7 @@ static void ploam(struct ngd_ev *m, u64 now, u32 dir, const u8 *p)
 			info(n.info, "gem=%u power=%u", (c[9] >> 2) & 1u, c[9] & 3u);
 			n.ident_kind = NGD_IDENT_SN; n.ident_len = 8; memcpy(n.ident, c, 8);
 			memcpy(m->own_sn, c, 8);    /* our own: the reference for the downstream ones */
-			n.has_maker = 1;            /* TASKS #701: its maker code for the drop record */
+			n.has_maker = 1;            /* its maker code for the drop record */ /*@ TASKS #701 */
 			memcpy(n.maker, c, 4);
 			m->has_own_sn = true;
 			break;
@@ -373,7 +373,7 @@ static void ploam(struct ngd_ev *m, u64 now, u32 dir, const u8 *p)
 			break;
 		}
 	}
-	/* ⛔ a downstream serial that is not this ONU's own belongs to a neighbour on the PON: not kept, nor its ONU-ID (TASKS #786);
+	/*@ ⛔ a downstream serial that is not this ONU's own belongs to a neighbour on the PON: not kept, nor its ONU-ID (TASKS #786);
 	 * its pseudonym names it (ngd_ev.h "OTHER PEOPLE'S DATA"). The maker code alone outlives the serial, ours and a
 	 * neighbour's alike (TASKS #701; a 4-letter maker code is diagnostic, D40) */
 	if (dir == NGD_DIR_DS && n.ident_kind == NGD_IDENT_SN) {
@@ -394,7 +394,7 @@ static void ploam(struct ngd_ev *m, u64 now, u32 dir, const u8 *p)
 			n.ident_len = 0;
 		}
 	}
-	/* PERIODIC CHATTER (2026-10-01, the second tester's r596 report): an OLT in service repeats Upstream_Overhead and
+	/*@ PERIODIC CHATTER (2026-10-01, the second tester's r596 report): an OLT in service repeats Upstream_Overhead and
 	 * Extended_Burst_Length every few seconds (his: both every 5 s, ONU-ID 255) and the ONU answers REI every BER interval.
 	 * Interleaved, they defeated the run rule below — 3 entries per 5 s, so the 48-entry ring held ~80 s and his report kept
 	 * the refused registration and lost the accepted one. A periodic type therefore joins its newest entry among the newest
@@ -414,7 +414,7 @@ static void ploam(struct ngd_ev *m, u64 now, u32 dir, const u8 *p)
 		o->count = cnt;
 		return;
 	}
-	/* a run of the same direction + type is one entry: the latest decode, a count and the last time — but a downstream
+	/*@ a run of the same direction + type is one entry: the latest decode, a count and the last time — but a downstream
 	 * serial-carrying message (Serial_Number_Mask, Assign_ONU-ID, Disable_Serial_Number) joins only a run with the SAME
 	 * decode and maker code (TASKS #701, W1097: the OLT assigning ONU-IDs to this ONU and to a neighbour back to back is
 	 * two facts — "re-ranged several ONUs" vs "kicked only us" — and a merged run kept only the last one's target) */
@@ -430,7 +430,7 @@ static void ploam(struct ngd_ev *m, u64 now, u32 dir, const u8 *p)
 		e->count = cnt;
 		return;
 	}
-	/* #538 b: the entry this push overwrites (sequence pl_n - N) is kept when a state change is near it */
+	/*@ #538 b: the entry this push overwrites (sequence pl_n - N) is kept when a state change is near it */
 	if (m->pl_n >= NGD_EV_PL_N && near_change(m, m->pl_n - NGD_EV_PL_N))
 		*PUSH(m, plk, plk_n, NGD_EV_PLK_N) = m->pl[m->pl_n % NGD_EV_PL_N];
 	*PUSH(m, pl, pl_n, NGD_EV_PL_N) = n;
@@ -438,7 +438,7 @@ static void ploam(struct ngd_ev *m, u64 now, u32 dir, const u8 *p)
 }
 
 /* ======================================================================================== ONU elements */
-/* payload size each subscribed id carries (DATA: the length argument at every oracle event_add site, IMPL §9.2);
+/*@ payload size each subscribed id carries (DATA: the length argument at every oracle event_add site, IMPL §9.2);
  * -1 = any (15: no producer; only the debug CLI raises it, with any length) */
 static const s16 onu_len[NGD_ONU_EV_IDS] = {
 	[NGD_ONU_EV_HARDWARE] = -2, [NGD_ONU_EV_PLOAM_DS] = 12, [NGD_ONU_EV_PLOAM_US] = 12, [NGD_ONU_EV_STATE] = 12,
@@ -552,7 +552,7 @@ bool ngd_ev_optic(struct ngd_ev *m, u64 now, const u8 *el, u32 len)
 	if (id >= NGD_OPT_EV_IDS || opt_len[id] == -2) { d->unknown++; m->lazy = true; return true; }
 	if (plen != (u32)opt_len[id]) { d->malformed++; m->lazy = true; return true; }
 	d->by_id[id]++;
-	if (id == NGD_OPT_EV_SERVO) {                  /* never cloned by either driver (ngd_ev.h, W629 §A.1): counted if it comes */
+	if (id == NGD_OPT_EV_SERVO) {                  /*@ never cloned by either driver (ngd_ev.h, W629 §A.1): counted if it comes */
 		m->servo_ticks++;
 		m->servo_last_ms = now;
 		if (m->servo_active) return false;     /* ~18 a second if a driver cloned it: never a reason to write */
@@ -598,7 +598,7 @@ bool ngd_ev_optic(struct ngd_ev *m, u64 now, const u8 *el, u32 len)
 	return true;
 }
 
-/* the worker runs a servo for every tick the measure thread posts, and it posts one only in state RUN with mode BOSA;
+/*@ the worker runs a servo for every tick the measure thread posts, and it posts one only in state RUN with mode BOSA;
  * the worker's dispatch has a servo for loop modes 1, 2 and 3 (oracle @0x1b60-0x1b78) — W629 §A.2, INFERENCE from DATA */
 static bool servo_derived(const struct ngd_ev *m)
 {
@@ -646,7 +646,7 @@ bool ngd_ev_tick(struct ngd_ev *m, u64 now)
 	return true;
 }
 
-/* ======================================================================================== the Rx dip (TASKS #878) */
+/* ======================================================================================== the Rx dip */ /*@ TASKS #878 */
 bool ngd_ev_rx_dip(struct ngd_ev *m, const struct ngd_live_ring *R, u32 c_rx, u32 c_state)
 {
 	u64 sum = 0, t_now, last_out = 0;
@@ -738,7 +738,7 @@ static void dev_common(strbuf *sb, const struct ngd_ev_dev *d, u32 nids)
 /* ring iteration, newest first: k = 0 .. min(n, N)-1 -> index (n-1-k) % N */
 #define RING_FOR(m, n, N, k, idx) for (u32 k = 0, idx; k < ((m)->n < (N) ? (m)->n : (N)) && ((idx = ((m)->n - 1u - k) % (N)), 1); k++)
 
-/* ,"credential":{"secret":true,"kind":"password"|"key","hex":…,"text":…} (class secret: TASKS #521) or ,"credential":null */
+/*@ ,"credential":{"secret":true,"kind":"password"|"key","hex":…,"text":…} (class secret: TASKS #521) or ,"credential":null */
 static void credential(strbuf *sb, const struct ngd_ev_pl *e)
 {
 	char txt[4u * NGD_EV_CRED + 1u], hx[2u * NGD_EV_CRED + 1u];
@@ -818,7 +818,7 @@ void ngd_ev_json_body(strbuf *sb, const struct ngd_ev *m, const char *version, s
 	key(sb, "tx_fault", true);
 	if (m->has_tx_fault) omng_json_bool(sb, m->tx_fault != 0); else sb_puts(sb, "null");
 	kun(sb, "tx_disable_pin", m->has_tx_disable, m->tx_disable);
-	/* W629: where state came from, and the seed's own fields */
+	/* where state came from, and the seed's own fields */ /*@ W629 */
 	key(sb, "state_source", true);
 	if (m->has_opt_state) omng_json_str(sb, m->opt_state_seeded ? "getter" : "event"); else sb_puts(sb, "null");
 	kun(sb, "mode", m->has_opt_mode, m->opt_mode);
@@ -837,7 +837,7 @@ void ngd_ev_json_body(strbuf *sb, const struct ngd_ev *m, const char *version, s
 	ku64(sb, "suspended_ms", m->suspended_ms, true);
 	ku(sb, "overflow_trips", m->ovf_trips);
 	kb(sb, "blocked", m->ovf_blocked);
-	/* r626 (W713 P2/P6): the daemon's own work */
+	/*@ r626 (W713 P2/P6): the daemon's own work */
 	sb_puts(sb, "},\"daemon\":{");
 	key(sb, "wakes", false);
 	sb_putu(sb, m->dmn.wakes);
@@ -913,7 +913,7 @@ void ngd_ev_json_body(strbuf *sb, const struct ngd_ev *m, const char *version, s
 		if (k) sb_putc(sb, ',');
 		ploam_json(sb, &m->pl[i]);
 	}
-	sb_puts(sb, "],\"ploam_kept\":[");     /* #538 b: entries the ring lost near a state change, same shape */
+	sb_puts(sb, "],\"ploam_kept\":[");     /*@ #538 b: entries the ring lost near a state change, same shape */
 	RING_FOR(m, plk_n, NGD_EV_PLK_N, k, i) {
 		if (k) sb_putc(sb, ',');
 		ploam_json(sb, &m->plk[i]);
@@ -956,7 +956,7 @@ void ngd_ev_json_body(strbuf *sb, const struct ngd_ev *m, const char *version, s
 		ks(sb, "name", ngd_optic_state_name(e->state));
 		sb_putc(sb, '}');
 	}
-	sb_puts(sb, "],\"gaps\":[");             /* W1288: the windows a device's events were not read, newest first */
+	sb_puts(sb, "],\"gaps\":[");             /* the windows a device's events were not read, newest first */ /*@ W1288 */
 	RING_FOR(m, gap_n, NGD_EV_GAP_N, k, i) {
 		static const char *const cause[] = { "overflow", "stall", "unsubscribed" };
 		const struct ngd_ev_gap *g = &m->gap[i];
@@ -970,7 +970,7 @@ void ngd_ev_json_body(strbuf *sb, const struct ngd_ev *m, const char *version, s
 		ku64n(sb, "to_ms", !g->open, g->to_ms);
 		sb_putc(sb, '}');
 	}
-	sb_puts(sb, "],\"rx_dips\":[");          /* TASKS #878: the received light more than 1.5 dB under its mean, newest first */
+	sb_puts(sb, "],\"rx_dips\":[");          /* the received light more than 1.5 dB under its mean, newest first */ /*@ TASKS #878 */
 	RING_FOR(m, dip_n, NGD_DIP_N, k, i) {
 		const struct ngd_ev_dip *e = &m->dip[i];
 		if (k) sb_putc(sb, ',');

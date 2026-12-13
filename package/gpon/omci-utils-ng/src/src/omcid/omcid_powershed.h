@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_powershed.h — ME 133 ONU power shedding's AC-power arms (TASKS #375, whole-binary coverage wave slice S1,
+/*@ omcid_powershed.h — ME 133 ONU power shedding's AC-power arms (TASKS #375, whole-binary coverage wave slice S1,
  * 2026-10-15): stock2 me/omci_onu_power_shedding.c — 0x420fb4 (AC power off), 0x420f14 (AC power on), their timeout
  * handlers 0x420e20 (enable data shedding) / 0x420c44 (disable shedding) and the PPTP walker 0x420d04. Reached from the
  * command pipe's acoff / acon (0x405120 / 0x405150) and from event_cb cases 8 / 7 (0x408b4c / 0x408b44), which nothing in

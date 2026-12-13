@@ -1,4 +1,4 @@
-/******************************************************************************
+/*@*****************************************************************************
 
   The shared-fibre load engine of mod_onu — ours, no 7.5.1 counterpart (see drv_onu_pon_load.h).
 
@@ -26,9 +26,15 @@
 
   DOWNSTREAM, the SWEEP (only when the owner switches it on). The GTC accepts a GEM frame only on a Port-ID whose entry in
   the receive filter (512 rows x 8 Port-IDs) is valid; ICTRLG then drops a frame whose Port-ID has no valid GEM-port entry
-  (REASSERR / INVGPIX) before anything else sees it. A SLICE opens, for 4-4.5 ms, every entry of 64 rows (512 Port-IDs) that
+  (REASSERR / INVGPIX) before anything else sees it. A SLICE opens, for at most 4.5 ms, every entry of 64 rows (512 Port-IDs) that
   is unused (all four bits 0), is not Port-ID 0 and has no valid GEM-port entry — i.e. other homes' Port-IDs, never ours —
   with VALID only (no decryption, normal type), then restores each row; eight slices cover all 4,096 Port-IDs (a SWEEP).
+  What a look lets in, ICTRLG holds in packet buffers until it discards it, so a look is BOUNDED (W1451 part PL8): it ends
+  as soon as its intake reaches its budget — half the fall the buffer wire allows, ~1,150 segments on a healthy pool —
+  (the counters are read after every step of the dwell), or at its planned length, whichever comes first; the plan sizes
+  each slice's dwell (100 us .. 4-4.5 ms) from the rate its looks saw, so the budget rarely has to end one
+  (`sweep_budget_ends`, `sweep_intake_max`). Before PL8 every look was 4-4.5 ms: one at a neighbour receiving 280 Mbit/s
+  took in ~2,600 segments and the buffer wire latched the sweep off on a healthy line.
   Per slice: foreign frames = REASSERR's rise in the dwell (bounded by GEM_RXFCNT's), foreign bytes = GEM_RXBCNT's rise
   minus what ICTRLG delivered on our own GEM ports (the GPIX byte counters), as bits per second with 5 header bytes per
   frame, kept per slice inside the module; once all eight slices have one, every counted slice makes a FIGURE — the eight
@@ -112,17 +118,34 @@
 
 #define PL_ROWS			64U		/* rows per slice: 64 x 8 = 512 Port-IDs */
 #define PL_SLICES		8U		/* 8 slices cover the 512 rows */
-#define PL_DWELL_MIN_US		4000U
-#define PL_DWELL_MAX_US		4500U
+#define PL_DWELL_US		4000U		/* a look's longest dwell: [4,000, 4,500] us (a window ranges over D + D / 8) */
 #define PL_EXPOSURE_MAX_NS	25000000ULL	/* rows open (first write to last restore) beyond 25 ms: trip */
 #define PL_GAP_MIN_NS		80000000ULL	/* a slice opens after 80 ms closed since the last close (or the run's start) */
 #define PL_REJOIN_QUIET_NS	60000000000ULL	/* after any PLOAM state change seen outside a slice: 60 s before the next one */
 #define PL_SIGN_N		64U		/* a sign window: the last 64 judged slices, one bit each */
 #define PL_SIGN_HITS		58U		/* it trips when 58 of them went against the dwell (a fair coin does that with
 						   probability 4.6e-12) */
-#define PL_OWN_WIN_MAX_NS	5000000ULL	/* a control or a dwell longer than this (CPU0 woke the work late): not judged */
+#define PL_WIN_LATE_US		500U		/* a control or a dwell past its range by more than this (CPU0 woke the work
+						   late): not judged — 5 ms for a full window */
 #define PL_FSQM_MIN		4096U		/* free buffer segments below which no slice opens */
 #define PL_FSQM_FALL_MIN	256U		/* a fall of free segments the sweep could cause beyond max(256, an eighth): trip */
+/* THE INTAKE BUDGET. What a look lets in, ICTRLG holds in packet buffers until it discards it; the buffer
+   wire allows a look a fall of max(256, an eighth of the free count at the open). A look's BUDGET is half of that
+   (pl_budget: 256 at the 4,096-segment gate, ~1,150 on the household's pool of ~18,400), the other half the margin for
+   what arrives after the poll that ends a look (a step's overshoot, the close's 64 restores). Two parts:
+   - the BOUND: the dwell reads the counters after every step and ends as soon as the bracket's intake (pl_segs: 64-byte
+     segments rounded up + one per frame, the wire's own measure) reaches the budget; a step is at most PL_POLL_US x the
+     share of the budget still left (never under PL_POLL_MIN_US): the design rate is a budget per PL_POLL_US, 9 segments
+     a microsecond on the household's pool — more than the whole downstream;
+   - the PLAN: each slice's dwell is chosen from the rate its looks saw (the last one's, or half the slice's previous
+     plan rate, whichever is higher) to take in a third of the budget (PL_PLAN_MIN_US.. PL_DWELL_US), and its control is
+     slept the same length — so the bound rarely ends a look, and a planned look's length does not depend on what that
+     look sees: a look ended on what it saw is biased (the host model, a 256 budget: every look ended on it, no plan, read a
+     Poisson neighbour +14 %; with a plan, one look in two ended on it read a micro-bursty one +37 %).
+   The household line latched at a look that took in ~2,600 (280 Mbit/s for 4.56 ms). */ /*@ W1451 part PL8 */
+#define PL_PLAN_MIN_US		100U
+#define PL_POLL_US		128U
+#define PL_POLL_MIN_US		25U		/* the shortest step */
 #define PL_SETTLE_US		125U		/* after the last restore, one frame time for frames already let in to reach
 						   REASSERR before the bracket's end is read (a busy wait: nothing else runs) */
 #define PL_BRACKET_MAX_F	(1U << 22)	/* more frames / bytes than a 1-s bracket could see: a counter was reset */
@@ -259,6 +282,10 @@ static struct {
 	bool latched;			/* a tripwire switched it off: only `reset` clears it */
 	uint32_t trips, last_trip;
 	uint64_t sweeps, slices, aborts, deferred;
+	uint64_t budget_ends;		/* looks ended on the intake budget (PL8) */
+	uint32_t intake_max;		/* the most any closed bracket took in since load, in pl_segs (PL8) */
+	uint32_t plan_rate[PL_SLICES];	/* each slice's plan rate, pl_segs a millisecond (0: none — a full dwell; kept across
+					   restarts: a hint, the bound does not need it) */
 	uint64_t foreign_bps_sum, closed_bytes, closed_ns;	/* over the FIGURES (`sweeps` counts them, PL2) */
 	/* the run in progress: `run` false = start a new closed interval before the next slice */
 	bool run;
@@ -274,13 +301,13 @@ static struct {
 	/* family 1 (before the filter): ticks a due slice was held for a bad signal; slices whose figure was dropped because
 	   the signal went bad or FEC-uncorrectable blocks came during them */
 	uint64_t hold_signal, drop_signal, drop_fec;
-	uint32_t pending_trip;		/* found by a close the work did not make (a Port-ID write in interrupt context, the
+	uint32_t pending_trip;		/*@ found by a close the work did not make (a Port-ID write in interrupt context, the
 					   RAM failing during a restore): the work trips at its next run */
 	/* the own-traffic wire: the control taken for the next slice (rows closed; valid only for the work run that took it),
 	   its sign window (1 = the dwell had less of our traffic than its control), the slices not judged, and the evidence of
 	   the last slice and of the one that tripped (the view) */
 	bool ctl_ok;
-	uint32_t ctl_gen;
+	uint32_t ctl_gen, ctl_dwell_us, ctl_budget;	/* ... the dwell it planned (the slice sleeps it) and the budget */
 	uint64_t ctl_b;
 	u64 ctl_ns;
 	struct pl_sign own;
@@ -506,14 +533,43 @@ static void pl_health_read(struct pl_health *h)
 	h->fsqm_irn = fsqm_r32(irnicr);
 }
 
+/* What the counters took in from other homes between two reads: frames (REASSERR, never more than GEM_RXFCNT moved; none
+   when a counter went back — a reset nobody hooked) and bytes (GEM_RXBCNT minus what ICTRLG delivered to our GEM ports;
+   all of it when our GPIX set moved: nothing tells ours from theirs). The close commits it; the dwell's poll budgets it. */
+static void pl_foreign(const struct pl_cnt *a, const struct pl_cnt *e, uint32_t *frames, uint32_t *bytes)
+{
+	const uint32_t df = e->f - a->f, db = e->b - a->b;
+	const uint64_t dib = e->ib - a->ib;
+	uint32_t dr = e->r - a->r;
+
+	if (df > PL_BRACKET_MAX_F || dr > PL_BRACKET_MAX_F)
+		dr = 0;
+	else if (dr > df)
+		dr = df;
+	*frames = dr;
+	if (db > PL_BRACKET_MAX_B)
+		*bytes = 0;
+	else if (e->gen != a->gen)
+		*bytes = db;
+	else
+		*bytes = (uint64_t)db > dib ? db - (uint32_t)dib : 0U;
+}
+
+/* the buffer wire's measure of an intake: a frame ICTRLG discards holds at most ceil(bytes / 64) of the 64-byte segments
+   (ONU_GPE_BUFFER_SEGMENT_SIZE) until it is dropped, so a bracket's frames and bytes hold at most bytes / 64 rounded up +
+   frames (PK6) */
+static uint32_t pl_segs(const uint32_t frames, const uint32_t bytes)
+{
+	return (bytes + ONU_GPE_BUFFER_SEGMENT_SIZE - 1U) / ONU_GPE_BUFFER_SEGMENT_SIZE + frames;
+}
+
 /* Close the open slice (any context): restore every row it touched, commit what the counters took in from other homes over
    the whole bracket (first write to last restore), bounded by what each counter moved; the closed interval restarts. */
 static void pl_close(const int why)
 {
 	struct pl_cnt e;
 	unsigned long fl;
-	uint32_t k, df, dr, db, fb;
-	uint64_t dib;
+	uint32_t k, dr, fb, seg;
 
 	local_irq_save(fl);
 	if (sw.state != SL_OPENING && sw.state != SL_DWELL) {
@@ -529,22 +585,12 @@ static void pl_close(const int why)
 	udelay(PL_SETTLE_US);	/* ICTRLG counts a frame after the GTC did: let the last ones arrive inside the bracket */
 
 	pl_cnt_read(&e);
-	df = e.f - sw.b0.f;
-	dr = e.r - sw.b0.r;
-	db = e.b - sw.b0.b;
-	dib = e.ib - sw.b0.ib;
-	if (df > PL_BRACKET_MAX_F || dr > PL_BRACKET_MAX_F)
-		dr = 0;		/* a counter went back (a reset nobody hooked): commit nothing */
-	else if (dr > df)
-		dr = df;	/* never more than GEM_RXFCNT moved */
-	if (db > PL_BRACKET_MAX_B)
-		fb = 0;
-	else if (e.gen != sw.b0.gen)
-		fb = db;	/* our GPIX set moved: nothing tells ours from theirs; count none of it */
-	else
-		fb = (uint64_t)db > dib ? db - (uint32_t)dib : 0U;
+	pl_foreign(&sw.b0, &e, &dr, &fb);
+	seg = pl_segs(dr, fb);
 
 	local_irq_save(fl);
+	if (seg > sw.intake_max)
+		sw.intake_max = seg;
 	onu_pon_load_bias.frames += dr;
 	onu_pon_load_bias.reasserr += dr;
 	onu_pon_load_bias.bytes += fb;
@@ -641,13 +687,14 @@ static uint32_t pl_line_judge(void)
 	return trip;
 }
 
-/* The buffer wire (0x008) fires only for what the sweep let in (W1436 part PK6: an upload of our own bursting into the
+/*@ The buffer wire (0x008) fires only for what the sweep let in (W1436 part PK6: an upload of our own bursting into the
    upstream queues moved the free segments by thousands in a dwell, with no row open to it, and latched the sweep off on
    a healthy line). A frame the slice admitted holds at most ceil(bytes / 64) of the 64-byte segments
    (ONU_GPE_BUFFER_SEGMENT_SIZE) until ICTRLG discards it — at its end, or at the reassembly timeout for one the close cut
-   — so the bracket's foreign frames and bytes bound what the sweep can have taken: cap = bytes / 64 rounded up + frames.
+   — so the bracket's foreign frames and bytes bound what the sweep can have taken: cap = pl_segs(frames, bytes).
    The sweep's share of a fall is at most min(fall, cap). A trip: that share alone past max(256, an eighth of the count at
-   the open); the count below 2,048 at the close and the share enough to have put it there; error bits that rose which
+   the open) — the BACKSTOP behind the intake budget (PL8), which keeps cap near half that limit while the work wakes on
+   time; the count below 2,048 at the close and the share enough to have put it there; error bits that rose which
    the sweep could explain (ALLNIL: cap reaching the whole free count at the open; a free-command or access error: a
    frame admitted; ICTRLG's DMAWOOM, a segment request answered NIL, as ALLNIL — PK7). Anything else moved the buffers:
    counted (sweep_fsqm_not_ours), not a trip — a low count then keeps
@@ -655,7 +702,7 @@ static uint32_t pl_line_judge(void)
    figure (a frame may have been dropped for want of a segment). True in *skip: leave the slice out of the figure. */
 static uint32_t pl_fsqm_judge(const struct pl_health *h0, const struct pl_health *h1, bool *skip)
 {
-	const uint32_t cap = (sw.br_bytes + ONU_GPE_BUFFER_SEGMENT_SIZE - 1U) / ONU_GPE_BUFFER_SEGMENT_SIZE + sw.br_frames;
+	const uint32_t cap = pl_segs(sw.br_frames, sw.br_bytes);
 	const uint32_t fall = h0->ofsc > h1->ofsc ? h0->ofsc - h1->ofsc : 0U;
 	const uint32_t share = min(fall, cap), lim = max(PL_FSQM_FALL_MIN, h0->ofsc / 8U);
 	const uint32_t rose = ((h1->fsqm_irn & ~h0->fsqm_irn) & PL_FSQM_IRN_BAD) |
@@ -762,23 +809,83 @@ static uint32_t pl_err_judge(const uint32_t dwell)
 	return trip;
 }
 
-/* The own-traffic wire's CONTROL for the slice this work run may open: our GEM ports' bytes over one usleep_range of the
-   dwell's, every row closed, just before the opening. Taken only when a slice is due; pl_tick opens none without it. */
+/* half the fall the buffer wire allows a look that opens with free_segs segments free: its intake budget (PL8) */
+static uint32_t pl_budget(const uint32_t free_segs)
+{
+	return max(PL_FSQM_FALL_MIN, free_segs / 8U) / 2U;
+}
+
+/*@ One window of d_us from t0, the CONTROL's (poll false) or the DWELL's (poll true), both slept the same way (W1451 part
+   PL8): steps of at most PL_POLL_US x the share of the budget still left (an empty look's steps are the control's:
+   PL_POLL_US), then a last sleep whose range is [t0 + d_us, t0 + d_us + d_us / 8] as far as it is still ahead — for a
+   full window where the one usleep_range(4000, 4500) both windows were before ended — so the two stay exchangeable
+   (PK4). The dwell reads the counters after every step, the first step sized from what the opening already let in
+   (`taken`), and returns true as soon as the bracket's intake (pl_foreign + pl_segs: what the close will commit and the
+   buffer wire judge) reaches `budget`. It never ends before one step, so a look always has a length; a close under it (a
+   hook, the parameter) ends the loop, which the caller sees in sw.state. The arithmetic, while the work wakes on time and
+   the rate R (segments a microsecond) holds over a step: after a poll that saw T < budget B the next comes at most
+   9/8 x max(PL_POLL_US x (B - T) / B, PL_POLL_MIN_US) us later, so the deciding poll sees at most max(9B/8, B + 28R) for
+   R <= B / PL_POLL_US, and 144R above; the close's restores add their own time x R. */
+static bool pl_window(const u64 t0, const uint32_t d_us, const bool poll, const uint32_t budget, uint32_t taken)
+{
+	const u64 end_min = t0 + d_us * 1000ULL, end_max = end_min + (d_us / 8U) * 1000ULL;
+	struct pl_cnt p;
+	uint32_t f, b;
+
+	for (;;) {
+		const u64 now = ktime_get_ns();
+		const uint32_t step = max(PL_POLL_US * (budget - min(taken, budget)) / budget, PL_POLL_MIN_US);
+		uint32_t to_max;
+
+		if (now >= end_max)
+			return false;		/* woke late: the window is over */
+		to_max = (uint32_t)(end_max - now) / 1000U;	/* < 4,500 us: no 64-bit division */
+		if (to_max <= step) {
+			usleep_range(now < end_min ? (uint32_t)(end_min - now) / 1000U : 0U, to_max);
+			return false;
+		}
+		usleep_range(step, step + step / 8U);
+		if (!poll)
+			continue;
+		if (READ_ONCE(sw.state) != SL_DWELL)
+			return false;		/* closed while we slept */
+		pl_cnt_read(&p);
+		pl_foreign(&sw.b0, &p, &f, &b);
+		taken = pl_segs(f, b);
+		if (taken >= budget)
+			return true;
+	}
+}
+
+/* a control or a dwell that ran past its range by more than PL_WIN_LATE_US (CPU0 woke the work late): not judged */
+static bool pl_win_late(const u64 ns)
+{
+	return ns > (sw.ctl_dwell_us + sw.ctl_dwell_us / 8U + PL_WIN_LATE_US) * 1000ULL;
+}
+
+/* The own-traffic wire's CONTROL for the slice this work run may open: our GEM ports' bytes over one window of the slice's
+   planned dwell, slept as the dwell is (pl_window), every row closed, just before the opening. Taken only when a slice is
+   due; pl_tick opens none without it. The PLAN (PL8): the dwell that takes in a third of the budget the free count allows
+   now, at the slice's plan rate. */
 static void pl_own_control(void)
 {
 	struct pl_err e0, e1;
 	uint64_t b1;
-	uint32_t g1;
+	uint32_t g1, rate;
 	u64 t0;
 
 	sw.ctl_ok = false;
 	if (sw.mode == PL_MODE_OFF || sw.latched || !sw.run || ktime_get_ns() - sw.ref.ns < PL_GAP_MIN_NS ||
 	    !pl_counters_readable())
 		return;
+	sw.ctl_budget = pl_budget((fsqm_r32(ofsc) & FSQM_OFSC_FSC_MASK) >> FSQM_OFSC_FSC_OFFSET);
+	rate = sw.plan_rate[sw.next_slice];
+	sw.ctl_dwell_us = rate == 0U ? PL_DWELL_US :
+			  min(max(sw.ctl_budget / 3U * 1000U / rate, PL_PLAN_MIN_US), PL_DWELL_US);
 	pl_err_read(&e0);
 	ictrlg_ds_rx_bytes_get(&sw.ctl_b, NULL, &sw.ctl_gen);
 	t0 = ktime_get_ns();
-	usleep_range(PL_DWELL_MIN_US, PL_DWELL_MAX_US);
+	(void)pl_window(t0, sw.ctl_dwell_us, false, sw.ctl_budget, 0U);
 	ictrlg_ds_rx_bytes_get(&b1, NULL, &g1);
 	sw.ctl_ns = ktime_get_ns() - t0;
 	pl_err_read(&e1);
@@ -790,9 +897,9 @@ static void pl_own_control(void)
 /* One slice's own-traffic verdict: did our GEM ports get fewer bytes in the dwell (rows open) than in its control (rows
    closed, the same sleep)? With no harm the two windows are exchangeable, so a judged slice is a fair coin whatever the
    traffic's shape: bursty traffic makes single slices noisy, never one-sided. Not judged: equal bytes (mostly none of
-   ours in either), a window that ran long, our GPIX set moving. True = trip: PL_SIGN_HITS of the last PL_SIGN_N
-   judged slices were short. */
-static bool pl_own_pair(const uint64_t dwell_b, const u64 dwell_ns, const bool same_set)
+   ours in either), a window that ran long, our GPIX set moving, a dwell the intake budget ended (shorter than its
+   control by the budget, not by chance: PL8). True = trip: PL_SIGN_HITS of the last PL_SIGN_N judged slices were short. */
+static bool pl_own_pair(const uint64_t dwell_b, const u64 dwell_ns, const bool comparable)
 {
 	struct pl_own_ev *e = &sw.own_last;
 	bool trip = false;
@@ -801,7 +908,7 @@ static bool pl_own_pair(const uint64_t dwell_b, const u64 dwell_ns, const bool s
 	e->dwell_ns = dwell_ns;
 	e->ctrl_b = sw.ctl_b;
 	e->ctrl_ns = sw.ctl_ns;
-	if (!same_set || dwell_b == sw.ctl_b || dwell_ns > PL_OWN_WIN_MAX_NS || sw.ctl_ns > PL_OWN_WIN_MAX_NS)
+	if (!comparable || dwell_b == sw.ctl_b || pl_win_late(dwell_ns) || pl_win_late(sw.ctl_ns))
 		sw.own_not_judged++;
 	else
 		trip = pl_sign_add(&sw.own, dwell_b < sw.ctl_b);
@@ -817,10 +924,10 @@ static void pl_slice(void)
 	struct pl_cnt d0, d1;
 	struct pl_err e0, e1;
 	const uint32_t s = sw.next_slice;
-	uint32_t k, trip, gap_f, gap_b;
+	uint32_t k, trip, gap_f, gap_b, of, ob;
 	unsigned long fl;
-	u64 gap_ns, dwell_ns;
-	bool skip, pre, fig = false;
+	u64 gap_ns, dwell_ns, rate;
+	bool skip, pre, budget, fig = false;
 
 	memset(&sw.ev, 0, sizeof(sw.ev));
 	pl_health_read(&h0);
@@ -865,10 +972,13 @@ static void pl_slice(void)
 	sw.state = SL_DWELL;
 	local_irq_restore(fl);
 
-	usleep_range(PL_DWELL_MIN_US, PL_DWELL_MAX_US);
+	pl_foreign(&sw.b0, &d0, &of, &ob);	/* what the opening already let in sizes the first step */
+	budget = pl_window(d0.ns, sw.ctl_dwell_us, true, min(sw.ctl_budget, pl_budget(h0.ofsc)), pl_segs(of, ob));
 
 	if (READ_ONCE(sw.state) != SL_DWELL)
 		return;		/* closed while we slept: a Port-ID write, a counter reset, the parameter */
+	if (budget)
+		sw.budget_ends++;
 	pl_cnt_read(&d1);
 	pl_err_read(&e1);
 	pl_close(PL_CLOSE_DONE);
@@ -899,17 +1009,18 @@ static void pl_slice(void)
 
 	sw.slices++;
 	dwell_ns = d1.ns - d0.ns;
+	pl_foreign(&d0, &d1, &of, &ob);	/* the dwell's own window: every row open */
+	/* the PLAN (PL8): this slice's plan rate — the rate this look saw, or half the previous plan rate if that is higher
+	   (a look that saw little after one that saw much keeps its next dwell short for a look or two) */
+	if (dwell_ns != 0U) {
+		rate = div64_u64((u64)pl_segs(of, ob) * 1000000ULL, dwell_ns);
+		sw.plan_rate[s] = (uint32_t)max(rate, (u64)(sw.plan_rate[s] / 2U));
+	}
 	if (!skip && !pre && d1.gen == d0.gen && dwell_ns > 0) {
 		/* the slice's figure: other homes' frames (REASSERR, bounded by GEM_RXFCNT) and bytes (GEM_RXBCNT minus what
-		   ICTRLG delivered to our GEM ports), as bits per second with 5 header bytes per frame */
-		uint32_t wf = d1.r - d0.r;
-		const uint32_t wdb = d1.b - d0.b;
-		const uint64_t wdib = d1.ib - d0.ib;
-		const uint64_t wb = (uint64_t)wdb > wdib ? wdb - wdib : 0U;
-
-		if (wf > d1.f - d0.f)
-			wf = d1.f - d0.f;
-		sw.slice_bps[s] = div64_u64((5ULL * wf + wb) * 8ULL * NSEC_PER_SEC, dwell_ns);
+		   ICTRLG delivered to our GEM ports), as bits per second with 5 header bytes per frame, over the ns the rows
+		   were open: a dwell the plan sized, or the budget ended */
+		sw.slice_bps[s] = div64_u64((5ULL * of + ob) * 8ULL * NSEC_PER_SEC, dwell_ns);
 		sw.cur_closed_bytes += 5ULL * gap_f + gap_b;
 		sw.cur_closed_ns += gap_ns;
 		sw.seen_mask |= (uint8_t)(1U << s);
@@ -917,13 +1028,14 @@ static void pl_slice(void)
 		fig = true;
 	}
 	if (!skip && dwell_ns > 0) {
-		/* the sign windows: the own-traffic wire (PK4) and family 3, this dwell against its control */
-		if (pl_own_pair(d1.ib - d0.ib, dwell_ns, d1.gen == d0.gen && sw.ctl_gen == d0.gen)) {
+		/* the sign windows: the own-traffic wire (PK4) and family 3, this dwell against its control — not a dwell the
+		   budget ended (shorter than its control by the budget, not by chance: neither wire judges it, PL8) */
+		if (pl_own_pair(d1.ib - d0.ib, dwell_ns, d1.gen == d0.gen && sw.ctl_gen == d0.gen && !budget)) {
 			sw.own_trip = sw.own_last;
 			pl_count_clause(PL_C_OWN, sw.own_last.win_n, sw.own_last.win_short, PL_SIGN_HITS);
 			trip |= PL_TRIP_OWN;
 		}
-		if (dwell_ns <= PL_OWN_WIN_MAX_NS && sw.ctl_ns <= PL_OWN_WIN_MAX_NS)
+		if (!budget && !pl_win_late(dwell_ns) && !pl_win_late(sw.ctl_ns))
 			trip |= pl_err_judge(pl_err_moved(&e0, &e1));
 		if (trip != 0U) {
 			pl_trip(trip);
@@ -931,8 +1043,8 @@ static void pl_slice(void)
 		}
 	}
 	if (fig && sw.seen_mask == (1U << PL_SLICES) - 1U) {
-		/* a FIGURE (W1437 part PL2): every slice's latest foreign rate, summed — the whole tree as last seen, at most
-		   eight slices (~1 s) old — after every counted slice once all eight have one; `sweeps` counts the figures */
+		/* a FIGURE: every slice's latest foreign rate, summed — the whole tree as last seen, at most
+		   eight slices (~1 s) old — after every counted slice once all eight have one; `sweeps` counts the figures */ /*@ W1437 part PL2 */
 		uint64_t sum = 0;
 
 		for (k = 0; k < PL_SLICES; k++)
@@ -1149,7 +1261,7 @@ MODULE_PARM_DESC(pon_load_sweep,
 /* ---- the view ---- */
 
 #if defined(CONFIG_PROC_FS) && defined(INCLUDE_PROCFS_SUPPORT)
-/* key=value, one per line; every number cumulative since load except the states (PON_CONTRACT §1, version 2) */
+/*@ key=value, one per line; every number cumulative since load except the states (PON_CONTRACT §1, version 2) */
 void onu_pon_load_dump(struct seq_file *s)
 {
 	uint64_t mc_bytes = 0;
@@ -1178,9 +1290,10 @@ void onu_pon_load_dump(struct seq_file *s)
 		   (uint32_t)sw.mode, sw.latched ? 1U : 0U, sw.trips, sw.last_trip, (unsigned long long)sw.sweeps,
 		   (unsigned long long)sw.foreign_bps_sum, (unsigned long long)sw.closed_bytes,
 		   (unsigned long long)sw.closed_ns);
-	seq_printf(s, "sweep_slices=%llu\nsweep_aborts=%llu\nsweep_deferred=%llu\n"
+	seq_printf(s, "sweep_slices=%llu\nsweep_aborts=%llu\nsweep_deferred=%llu\nsweep_budget_ends=%llu\nsweep_intake_max=%u\n"
 		   "ds_bias_frames=%u\nds_bias_bytes=%u\nds_bias_reasserr=%u\n",
 		   (unsigned long long)sw.slices, (unsigned long long)sw.aborts, (unsigned long long)sw.deferred,
+		   (unsigned long long)sw.budget_ends, sw.intake_max,
 		   onu_pon_load_bias.frames, onu_pon_load_bias.bytes, onu_pon_load_bias.reasserr);
 	seq_printf(s, "rxpid_slow_reads=%llu\nrxpid_timeouts_open=%llu\nrxpid_timeouts_restore=%llu\nrxpid_mismatches=%llu\n",
 		   (unsigned long long)sw.rx_slow, (unsigned long long)sw.rx_timeout_open,

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_onu3g.c — TASKS #664 (W936, port_scoping/a4_specs/W936_664_onu3g_oem_answer.md): a Nokia/ALCL OLT reads ONU3-G
+/*@ omcid_test_onu3g.c — TASKS #664 (W936, port_scoping/a4_specs/W936_664_onu3g_oem_answer.md): a Nokia/ALCL OLT reads ONU3-G
  * (ME 441) attribute 2 after every software-image read. The operator's own ONT (CIG's 3FE49717AOCK38, the image that OLT pushes)
  * refuses it: its receive path (MecMgr 0x4c84fc) finds no MIB table for the class (MIB_GetTableIndexByClassId = 0), names 441 only
  * to keep the refusal out of its flash log (@0x4c87ac), and answers omci_ResponseMsg(msg, 4, 1): the 32 content bytes zeroed, byte
@@ -19,8 +19,8 @@
 #include "omcid_onu3g.h"
 #include "omcid_alarm.h"
 #include "omcid_ubusapi.h"
-#include "omcid_olt.h"      /* W1344: the kept OLT, the modes */
-#include "omcid_config.h"   /* W1334 part M34: the by-name build (the resolved configuration) */
+#include "omcid_olt.h"      /* the kept OLT, the modes */ /*@ W1344 */
+#include "omcid_config.h"   /* the by-name build (the resolved configuration) */ /*@ W1334 part M34 */
 #include "../../common/omng_prof_rows.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,7 +41,7 @@ static u32 crc_aal5_ref(const u8 *p, u32 n)
 	return ~c;
 }
 
-/* the OEM ONT's answer to a baseline request it does not know the class of (W936 §2) */
+/* the OEM ONT's answer to a baseline request it does not know the class of */ /*@ W936 §2 */
 static void oem_unknown_me(u8 *f, u16 tci, u8 action, u16 cls, u16 inst)
 {
 	u32 crc;
@@ -106,7 +106,7 @@ static void t_persona_onu3g_oem(void)
 }
 OMCID_UTEST(t_persona_onu3g_oem);
 
-/* ------------------------------------------------------------------------------------- W1303: ME 441, the capability */
+/*@ ------------------------------------------------------------------------------------- W1303: ME 441, the capability */
 static struct omcid_onu3g_boot g_fake_boot;
 static bool fake_boot(struct omci_ctx *ctx, struct omcid_onu3g_boot *b)
 {
@@ -149,7 +149,7 @@ static int olt_req_at(u8 action, u16 cls, u16 inst, u16 mask, const u8 *vals, u3
 	return n;
 }
 
-/* W1344: the OLT changes — this session's OLT-G row, the OLT-G update's call (the kept record), then a MIB build of the CLI's
+/*@ W1344: the OLT changes — this session's OLT-G row, the OLT-G update's call (the kept record), then a MIB build of the CLI's
  * MIB (the modes are fixed on the record there) */
 static void onu3g_olt(const char *vendor, const u8 *version)
 {
@@ -184,7 +184,7 @@ static void t_persona_onu3g(void)
 	u8 c[OMCI_BASELINE_CONTENT];
 	struct omcid_onu3g_boot b;
 
-	/* the pure half: the readers of the boot facts, and the facts -> Nokia's codes (W1303 §3) */
+	/* the pure half: the readers of the boot facts, and the facts -> Nokia's codes */ /*@ W1303 §3 */
 	expect(omcid_boot_parse_reg("errorcode=0 form=32 value=0x4 ", &v) && v == 4 &&
 	       !omcid_boot_parse_reg("errorcode=-1 form=32 value=0x4 ", &v) && !omcid_boot_parse_reg("errorcode=0 nothing", &v),
 	       "onu3g boot: the onurg reply's value (an error or no value: none)");
@@ -194,7 +194,7 @@ static void t_persona_onu3g(void)
 	expect(omcid_boot_parse_panic("....Kernel panic - not syncing", 30) && omcid_boot_parse_panic("Oops[#1]", 8) &&
 	       !omcid_boot_parse_panic("clean shutdown", 14), "onu3g boot: the previous boot's console ended in a panic / an oops");
 	{
-		/* W1310: an oops the system lived through, then a reboot asked for: the request is the reason (never 8) */
+		/* an oops the system lived through, then a reboot asked for: the request is the reason (never 8) */ /*@ W1310 */
 		static const char lived[] = "Oops[#1] ...\nomci-ng: reboot requested by luci: x\n";
 		static const char died[] = "omci-ng: reboot requested by luci: x\n... Kernel panic - not syncing\n";
 		static const char said[] = "omci-ng: reboot requested by luci: after an Oops on the bench\nreboot: Restarting system\n";
@@ -228,7 +228,7 @@ static void t_persona_onu3g(void)
 	strlcpy(g_fake_boot.who, "omcid", sizeof g_fake_boot.who);
 	omcid_onu3g_boot_source(fake_boot);
 
-	/* the G-010G-R (CIG's MecMgr: no table of 441) keeps answering 4, as its firmware does — its daemon MIB built as a unit
+	/*@ the G-010G-R (CIG's MecMgr: no table of 441) keeps answering 4, as its firmware does — its daemon MIB built as a unit
 	 * builds it BY NAME (omcid_test_cli_env_byname, W1334 part M34): its own text with its rows, and the module template an
 	 * owner names (gpon.onu.mib_file — this check's template before part M5 (2b), now reached the way a unit reaches it: the
 	 * model's shape not in force there) */
@@ -290,8 +290,8 @@ static void t_persona_onu3g(void)
 		       get_be16(g_nc.f[0] + 8) == 0, "onu3g: Set reset action -> 0, then an AVC of 441 instance 0 with mask 0");
 		omcid_notify_hook_set(NULL);
 	}
-	/* W1310: the parser's message-level answers, before the instance (the descriptor: set-by-create 0, deletable 0, writable
-	 * 0x0280), and the Get next of an always-empty table */
+	/* the parser's message-level answers, before the instance (the descriptor: set-by-create 0, deletable 0, writable
+	 * 0x0280), and the Get next of an always-empty table */ /*@ W1310 */
 	expect(olt_req_at(OMCI_ACT_CREATE, ONU3G_CLASS, 0, 0, NULL, 0, c) > 0 && c[0] == OMCI_MR_NOT_SUPPORTED &&
 	       olt_req_at(OMCI_ACT_CREATE, ONU3G_CLASS, 1, 0, NULL, 0, c) > 0 && c[0] == OMCI_MR_NOT_SUPPORTED &&
 	       !mib_me_find(omcid_test_cli_mib(), ONU3G_CLASS, 1),
@@ -307,9 +307,9 @@ static void t_persona_onu3g(void)
 		       "onu3g: a Set table of attribute 6 -> 3 (type 29 takes the Set check)");
 		expect(olt_req(OMCI_ACT_GET_NEXT, ONU3G_CLASS, 0x0400, tb, 2, c) > 0 && c[0] == OMCI_MR_PARAM_ERR && zero_after(c, 1),
 		       "onu3g: a Get next of a table -> 3, every other byte 0 (nothing latched: both tables are always empty)");
-		/* W1342 (W1334 step 2, W1333 M2); W1439 part RG: the G-010G-D is provisional now, so its rows are never held as on a
+		/* the G-010G-D is provisional now, so its rows are never held as on a
 		 * model the identity chose — they are the instance set (closed): an absent instance's Get past the parser's checks is
-		 * its policy's 5 (absent_instance_5) */
+		 * its policy's 5 (absent_instance_5) */ /*@ W1342 (W1334 step 2, W1333 M2); W1439 part RG */
 		expect(olt_req_at(OMCI_ACT_GET, ONU3G_CLASS, 1, 0x0000, NULL, 0, c) > 0 && c[0] == OMCI_MR_PARAM_ERR &&
 		       olt_req_at(OMCI_ACT_GET, ONU3G_CLASS, 1, 0x0500, NULL, 0, c) > 0 && c[0] == OMCI_MR_PARAM_ERR &&
 		       olt_req_at(OMCI_ACT_GET, ONU3G_CLASS, 1, 0x4040, NULL, 0, c) > 0 && c[0] == OMCI_MR_PARAM_ERR &&
@@ -318,7 +318,7 @@ static void t_persona_onu3g(void)
 		       "provisional G-010G-D's own rows are the closed instance set)");
 	}
 	{
-		/* W1310: a Set with mask 0 succeeds and counts in the MIB data sync (the parser forwards it) */
+		/* a Set with mask 0 succeeds and counts in the MIB data sync (the parser forwards it) */ /*@ W1310 */
 		u8 s0 = omcid_test_cli_mib()->mib_data_sync;
 		expect(olt_req(OMCI_ACT_SET, ONU3G_CLASS, 0x0000, NULL, 0, c) > 0 && c[0] == 0 &&
 		       omcid_test_cli_mib()->mib_data_sync != s0,
@@ -337,12 +337,12 @@ static void t_persona_onu3g(void)
 			}
 		expect(seen == 1 && mask == 0x4000, "onu3g: the upload carries ME 441 once, attribute 2 alone");
 	}
-	/* W1344: the G-010G-D's MODE is the OLT it KEPT (its parser's OLT-to-table context, /configs/oltInfo), fixed at each MIB
-	 * build. A Dasan OLT: Nokia's table for it has no 441 (W1303 §4b) — answered 4 in that mode */
+	/* the G-010G-D's MODE is the OLT it KEPT (its parser's OLT-to-table context, /configs/oltInfo), fixed at each MIB
+	 * build. A Dasan OLT: Nokia's table for it has no 441 — answered 4 in that mode */ /*@ W1344; W1303 §4b */
 	onu3g_olt("DSNW", (const u8 *)"\0\0\0\0\0\0\0\0\0\0\0\0\0\0");
 	expect(olt_req(OMCI_ACT_GET, ONU3G_CLASS, 0x4000, NULL, 0, c) > 0 && c[0] == OMCI_MR_UNKNOWN_ME,
 	       "onu3g: on a Dasan OLT (kept) the class is the stock ONT's in no table there: 4");
-	/* Nokia's OLT type is bytes 4-5 of its version (W1303 §4b): type 2 -> the T2 table, which alone has ME 456; type 3 -> T0 */
+	/* Nokia's OLT type is bytes 4-5 of its version: type 2 -> the T2 table, which alone has ME 456; type 3 -> T0 */ /*@ W1303 §4b */
 	onu3g_olt("ALCL", (const u8 *)"\x06\x04\x00\x00\x00\x02\0\0\0\0\0\0\0\0");
 	expect(omcid_persona_known(456) && omcid_persona_known(ONU3G_CLASS),
 	       "onu3g: an ALCL OLT of type 2 (version bytes 4-5) -> Nokia's T2 table: ME 456 and ME 441 the stock ONT's");

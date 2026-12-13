@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_status.h — the common status envelope of omci-utils-ng (task #452 step 1, W481, 2026-09-25).
+/*@ omng_status.h — the common status envelope of omci-utils-ng (task #452 step 1, W481, 2026-09-25).
  *
  * Every producer (monitor, the EEPROM monitor — sfp_i2c, a module of omci_ngd since W933 —, omci_ngd) publishes ONE JSON
  * document under OMNG_STATUS_DIR:
@@ -28,7 +28,7 @@
 #define OMNG_SCHEMA     "omci-ng/1"
 #define OMNG_STATUS_DIR "/var/run/omci-ng"
 
-/* omcid's three status documents (W1334 §5.6 THE STATUS DOCUMENTS, W1408 ruling 8, W1419 P1): ONE subject a document, ONE
+/*@ omcid's three status documents (W1334 §5.6 THE STATUS DOCUMENTS, W1408 ruling 8, W1419 P1): ONE subject a document, ONE
  * bound each. The bound is the size of the buffer omcid renders the document into and every bounded reader reads it with — so a
  * document is at most _MAX - 1 bytes (the strbuf and io_read_file both keep one byte for the terminator). Each bound is proven
  * at the document's worst reachable state, over every shipped device (omcid/test/omcid_test_profile.c
@@ -45,7 +45,7 @@
 #define OMNG_OMCID_DOC       OMNG_STATUS_DIR "/omcid.json"
 #define OMNG_OMCID_DOC_MAX   16384u
 #define OMNG_PERSONA_DOC     OMNG_STATUS_DIR "/persona.json"
-/* persona.json's bound is WHAT CAN EXIST (W1334 part O6b (8)): an installed model document at every cap of the loader, each
+/*@ persona.json's bound is WHAT CAN EXIST (W1334 part O6b (8)): an installed model document at every cap of the loader, each
  * cell a value with its words at the loader's bound, under the largest shipped family or OEM table — 78,452 B measured
  * (t_persona_docs_size_installed prints the room); the shipped devices' worst is about 35 KB. Readers take it whole at this
  * define: omcid's writer, the reboot path's Dying Gasp reader (omng_line.c), the unit tests; the logger's collection and the
@@ -71,7 +71,7 @@ void omng_env_open(strbuf *sb, const char *tool, const char *version, s32 pid);
 /* The envelope tail: ,"uptime_s":N,"updated_s":N}\n */
 void omng_env_close(strbuf *sb, u32 uptime_s, u32 updated_s);
 
-/* W1038 (R4 #4): a document holding a field STATUS_SCHEMA classes `secret` (a credential: the PLOAM password, an Encryption_Key
+/*@ W1038 (R4 #4): a document holding a field STATUS_SCHEMA classes `secret` (a credential: the PLOAM password, an Encryption_Key
  * fragment, the GPON serial, a /proc/cmdline token) is ROOT-ONLY — mode 0600 — while every other document stays 0644. The image
  * has unprivileged users (dnsmasq, ntp, logd, ubus): a compromise of one must not read the ISP's credentials. Every reader of
  * the documents runs as root (rpcd and the LuCI pages through it, the logger, the agent's HTTP door through rpcd, omci_assist,
@@ -102,7 +102,7 @@ struct omng_pub {
 	u32 cap, len;
 	bool valid;           /* last[] holds the body of the document on disk */
 	u32 writes, skipped, failures;
-	/* TASKS #657 C1/C3 (W895): the envelope tail of the newest document closed for a write (written, or its write failed),
+	/*@ TASKS #657 C1/C3 (W895): the envelope tail of the newest document closed for a write (written, or its write failed),
 	 * byte for byte — the caller's body + these bytes = the text the file holds (a method can hand it out with no read) */
 	char tail[48];
 	u32 tail_len;

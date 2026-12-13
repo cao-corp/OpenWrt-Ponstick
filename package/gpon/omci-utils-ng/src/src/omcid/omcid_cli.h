@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_cli.h - OUR omcid's command line (TASKS #375, the external interfaces): stock2's lib_cli commands — on stock2 a FIFO
+/*@ omcid_cli.h - OUR omcid's command line (TASKS #375, the external interfaces): stock2's lib_cli commands — on stock2 a FIFO
  * pipe (/tmp/pipe/omci_0_{cmd,ack,event,dump}); on ours, since W914 (TASKS #658 D3: ONE transport), the ubus method `cli`
  * (src/common/omci_cli.h; omcid_ubusapi.c m_cli) — and the ubus "network.interface" listener. The PURE half (omcid_cli.c:
  * request parsing, the commands, their reply text; omcid_ifevent.c: an interface event's fields and what it does) builds for
@@ -12,13 +12,13 @@
 #define OMCID_CLI_H
 #include "omcid.h"
 
-/* ------------------------------------------------------------------------------------------- the request
+/*@ ------------------------------------------------------------------------------------------- the request
  * stock2: cli_pipe_init(core, 1, "omci", ...) @0x403502 — pipe 0 only, /tmp/pipe made by IFXOS_PipeCreate @0x448160; lib_cli's
  * tPipe read at most 64000 bytes (memset(buf, 0, 64000) + fread, SPEC_PIPES §1.2). Ours: the `cli` method's line, at most
  * OMCI_CLI_LINE_MAX (63999) bytes (src/common/omci_cli.h). */
 #include "../common/omci_cli.h"
 
-/* One request as lib_cli's pipe thread runs it (SPEC_PIPES §1.2, libcli 2.7.2): `req` (len bytes, NUL-terminated by the
+/*@ One request as lib_cli's pipe thread runs it (SPEC_PIPES §1.2, libcli 2.7.2): `req` (len bytes, NUL-terminated by the
  * caller at req[len]; modified in place) is split at '\n' (empty lines skipped); per line the command word ends at the
  * first ' ', '\t' or '\n', the rest is its argument string (leading/trailing white space dropped, runs squeezed); an
  * unknown word answers "errorcode=-1 (unknown command)\n"; a command whose output is exactly ONE byte (lib_cli's
@@ -26,7 +26,7 @@
  * (the daemon's sink is sized far above stock's largest reply). */
 void omcid_cli_request(struct omci_ctx *ctx, struct mib *mib, char *req, u32 len, strbuf *out);
 
-/* rmr (raw_message_recv): the frame is handed to the daemon's OMCI receive path, exactly as one from the OLT
+/*@ rmr (raw_message_recv): the frame is handed to the daemon's OMCI receive path, exactly as one from the OLT
  * (stock2 omci_msg_recv @0x406f6c queues it for its action thread). The daemon installs its own (omcid_core_rx); its
  * return is rmr's errorcode (0, or omci_msg_recv's -2 / -4 / -15). NULL = rmr answers errorcode=0 and nothing is processed. */
 typedef int (*omcid_cli_rx_fn)(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u32 len);
@@ -51,7 +51,7 @@ u32  omcid_cli_action_timeout(void);   /* the value `atg` reports (stock2 ctx+44
 bool omcid_cli_quit_requested(void);
 void omcid_cli_reset(void);            /* the module's own state back to the process-start values (tests) */
 
-/* ------------------------------------------------- THE SHARED CORE (TASKS #632 N1.0, DESIGN_N1_UBUS_API §3.1)
+/*@ ------------------------------------------------- THE SHARED CORE (TASKS #632 N1.0, DESIGN_N1_UBUS_API §3.1)
  * The pipe's ME reads and writes and the ubus API's methods (omcid_ubusapi.c) are ONE code: the collector fills a typed
  * record of one ME with exactly the reads stock2's dump_me 0x4044c8 runs; meg / mda / mdx render it as text / XML,
  * mib.dump / me.get as blobmsg. The write verbs' cores below are what meads / mec / med run after parsing their text, and
@@ -102,12 +102,12 @@ struct me *omcid_mib_walk(struct mib *m, struct me *prev);
  * the value (*size bytes: 0 past the image), *size the model size */
 int  omcid_core_attr_get(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst, u32 attr, u8 *out, u32 cap, u32 *size);
 int  omcid_core_attr_check(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst, u32 attr);   /* the same, no read */
-/* meads's core: nval = the value's byte count as the parser found it (-1 = more than 58 bytes); avc false = no AVC (the
+/*@ meads's core: nval = the value's byte count as the parser found it (-1 = more than 58 bytes); avc false = no AVC (the
  * API's internal set, DESIGN_N1 §2.2); *changed / *avc_sent may be NULL */
 int  omcid_core_attr_set(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst, u32 attr, const u8 *val, int nval,
 			 bool avc, bool *changed, bool *avc_sent);
-/* TASKS #654 (W896): meads's core for n (1..16) attributes of one ME written as ONE write — every value staged on one image, the
- * class validate run once on it (the overlay's ME 171 association type + pointer: omcid_cli.c has the contract) */
+/* meads's core for n (1..16) attributes of one ME written as ONE write — every value staged on one image, the
+ * class validate run once on it (the overlay's ME 171 association type + pointer: omcid_cli.c has the contract) */ /*@ TASKS #654 (W896) */
 struct omcid_attr_val { u32 attr; const u8 *val; int nval; };
 int  omcid_core_attrs_set(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst, const struct omcid_attr_val *av, u32 n,
 			  bool avc, bool *changed, bool *avc_sent);
@@ -150,7 +150,7 @@ int  omcid_dbg_module_level_get(u32 module, u32 *level);  /* 0x406e94: -3 NULL, 
 int  omcid_dbg_level_set(u32 level);                      /* 0x406f24: every module; -2 level >= 5 (main's -d too) */
 void omcid_dbg_mib_reset(void);                           /* mib_reset 0x40c6cc's save / restore of the levels */
 
-/* ------------------------------------------------------------- the ubus "network.interface" listener (PURE half)
+/*@ ------------------------------------------------------------- the ubus "network.interface" listener (PURE half)
  * stock2 (DATA, decoded 2026-10-14): ubus_connect(NULL) + ubus_register_event_handler(ctx, ev, "network.interface")
  * @0x446cd8, a uloop thread "omciubus" @0x446ef0. The callback @0x446bf0 parses {interface: string, action: string}
  * (policy @0x490cd0) and queues {ifname[16], up = action == "ifup"}; the thread hands each to the api event callback as
@@ -164,11 +164,11 @@ void omcid_dbg_mib_reset(void);                           /* mib_reset 0x40c6cc'
  * nothing to do (another event, a field missing); else ifname = the 16-byte cut of the interface, *up = action "ifup" */
 bool omcid_ubus_iface_event(const char *type, const char *iface, const char *action, char *ifname, u32 ifcap, bool *up);
 
-/* the event itself (omci_net_iface_state_cb @0x408714, through the 16-byte name the queue keeps @0x446c84):
+/*@ the event itself (omci_net_iface_state_cb @0x408714, through the 16-byte name the queue keeps @0x446c84):
  * 0 = handled or ignored (not up / not host or lan / no such ME / DHCP off), else the stock error of the first
  * failing step (-16 for an interface name that maps to no instance: @0x408764-0x408776) */
 int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, bool up);
-/* OMCID-FIX(host mac follows the netdev) (N5): the same event's second effect, ours alone — netifd's `ifup` of interface host
+/*@ OMCID-FIX(host mac follows the netdev) (N5): the same event's second effect, ours alone — netifd's `ifup` of interface host
  * makes ME 47 TP type 4's destination-MAC filter follow the host netdev's MAC (omcid_misc.h omcid_bridge_iphost_follow). DATA,
  * netifd 2026.09.11 (the image's): a changed `macaddr` of a device is no live-apply option (device.h DEV_ATTR_MACADDR after
  * __DEV_ATTR_LIVE_APPLY_MAX), so device_apply_config RESTARTs the device — the interface goes down (`ifdown`), set_device_state
@@ -176,7 +176,7 @@ int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, boo
  * on. Its result for the daemon's line: 1 followed, 0 nothing (another event, no filter, the same MAC), -1 the driver refused. */
 int omcid_ifevent_follow(struct omci_ctx *ctx, struct mib *mib, const char *ifname, bool up);
 
-/* ------------------------------------------------------------------------------------- the SYS half (omcid_sys_ubus.c)
+/*@ ------------------------------------------------------------------------------------- the SYS half (omcid_sys_ubus.c)
  * MIPS-only definitions; the daemon's loop polls the fd pollfd() names (fd -1 = nothing to wait for now) and calls
  * service() with its revents (0 on a timer pass); next_due() = the absolute ms of a pending retry / deadline, 0 none.
  * (W914: the FIFO server omcid_sys_cli.c went — its ack wait and the three fixes it carried (cli no wedge, cli abandoned,
@@ -187,7 +187,7 @@ void omcid_ubus_sys_pollfd(struct pollfd *pf);
 u64  omcid_ubus_sys_next_due(void);
 void omcid_ubus_sys_service(struct omci_ctx *ctx, struct mib *mib, short revents, u64 now);
 void omcid_ubus_sys_flush(u32 budget_ms);          /* the exit: the queued netifd requests sent and answered (bounded) */
-/* TASKS #632 N1.0: the ubus API (omcid_ubusapi.h): wire the daemon's facts in once (after the MIB is built); then each loop
+/*@ TASKS #632 N1.0: the ubus API (omcid_ubusapi.h): wire the daemon's facts in once (after the MIB is built); then each loop
  * iteration runs at most ONE deferred request (step: true = another one waits — the loop comes round at once) */
 struct omcid_api_env;
 void omcid_ubus_api_setup(struct omci_ctx *ctx, struct mib *mib, const struct omcid_api_env *env);

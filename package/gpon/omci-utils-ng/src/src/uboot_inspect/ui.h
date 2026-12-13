@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ui.h — `omng uboot_inspect`: what U-Boot is on the unit (TASKS #531 item 16, W636; notes and the document:
+/*@ ui.h — `omng uboot_inspect`: what U-Boot is on the unit (TASKS #531 item 16, W636; notes and the document:
  * port_scoping/omci_utils/IMPL_UBOOT_INSPECT.md, STATUS_SCHEMA.md §14).
  *
  * The caller reads the WHOLE U-Boot partition (on the unit /dev/mtd0, opened O_RDONLY — never a write) into one buffer;
@@ -102,7 +102,7 @@ void ui_md5_init(struct ui_md5 *c);
 void ui_md5_update(struct ui_md5 *c, const u8 *p, u32 n);
 void ui_md5_final(struct ui_md5 *c, u8 out[16]);
 
-struct ui_sha256 {                     /* rt's SHA-256 (rt/sha256.c, TASKS #572: moved there from ui_hash.c) */
+struct ui_sha256 {                     /*@ rt's SHA-256 (rt/sha256.c, TASKS #572: moved there from ui_hash.c) */
 	struct sha256 s;
 };
 void ui_sha256_init(struct ui_sha256 *c);

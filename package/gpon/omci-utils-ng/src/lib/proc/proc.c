@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* proc.c — process start, bounded wait and stdout capture (proc.h), over musl.
  *
- * TASKS #608 (2), W833: proc_spawn is musl's posix_spawn (CLONE_VM|CLONE_VFORK on its own stack, every signal blocked around
+ * proc_spawn is musl's posix_spawn (CLONE_VM|CLONE_VFORK on its own stack, every signal blocked around
  * it, the handlers sigaction installed reset in the child, an exec failure REPORTED as the error, the child reaped). What
  * posix_spawn cannot express stays here: a bare name is searched in PROC_PATH — a FIXED list, never the caller's PATH (musl's
  * posix_spawnp reads the caller's PATH) — before the call, with execvp's rule (EACCES remembered, ENOENT/ENOTDIR skipped);
- * and the bounded wait with TERM / grace / KILL / reap. */
+ * and the bounded wait with TERM / grace / KILL / reap. */ /*@ TASKS #608 (2), W833 */
 #define _GNU_SOURCE            /* posix_spawn_file_actions_* are POSIX; pidfd via syscall() */
 #include "base/base.h"
 #include "proc/proc.h"
@@ -121,7 +121,7 @@ int proc_spawn(const char *const argv[], const char *const envp[], const struct 
 	return r ? -r : (int)pid;
 }
 
-/* D3 (r626, W715 P7): the wait for a child's exit is ONE poll() on a pidfd (Linux >= 5.3: readable once the process has
+/*@ D3 (r626, W715 P7): the wait for a child's exit is ONE poll() on a pidfd (Linux >= 5.3: readable once the process has
  * exited), not a wait4(WNOHANG) + sleep loop that woke up to 50 times a second. pidfd_open is absent on stock2's 3.10
  * (-ENOSYS: the o32 table ends at 4348) and may be refused (seccomp, a qemu without it, EMFILE): then the back-off loop
  * below runs exactly as before. The child is reaped by wait4 in both, so the result is the same.
@@ -130,7 +130,7 @@ int proc_spawn(const char *const argv[], const char *const envp[], const struct 
 #ifdef PROC_TEST_HOOKS
 static int wait_pidfd_off;     /* proc_wait_pidfd_set(false): the fallback is forced */
 static u32 wait_sleeps;        /* back-off sleeps taken by proc_wait (0 while the child runs when the pidfd path ran) */
-static u32 wait_sleeps_exited; /* ... of them, taken after the pidfd reported the exit (W1056: a ptracer holds the zombie) */
+static u32 wait_sleeps_exited; /*@ ... of them, taken after the pidfd reported the exit (W1056: a ptracer holds the zombie) */
 
 void proc_wait_pidfd_set(bool on) { wait_pidfd_off = !on; }
 u32 proc_wait_backoff_sleeps(void) { return wait_sleeps; }
@@ -181,15 +181,15 @@ int proc_wait(int pid, int timeout_ms)
 	}
 	u64 deadline = mono_ms() + (u32)timeout_ms;
 	int pfd = pidfd_open_(pid);
-	PROC_TEST(bool exited = false;)   /* the pidfd said the child has exited: a back-off below only waits for the reap (W1056) */
+	PROC_TEST(bool exited = false;)   /* the pidfd said the child has exited: a back-off below only waits for the reap */ /*@ W1056 */
 	if (pfd >= 0) {
 		for (int ready = 0;;) {
 			w = reap_nohang(pid, &st);
 			if (w == pid) { close(pfd); return st; }
 			if (w < 0) { close(pfd); return (int)w; }
 			/* readable but nothing to reap: the zombie of a TRACED child is visible only to its ptracer until the tracer
-			 * has reaped it (kernel/exit.c wait_consider_task) — measured under suite_stamp's strace, 31 of 100 runs (W1056).
-			 * Not a busy loop: the back-off loop finishes the wait */
+			 * has reaped it (kernel/exit.c wait_consider_task) — measured under suite_stamp's strace, 31 of 100 runs.
+			 * Not a busy loop: the back-off loop finishes the wait */ /*@ W1056 */
 			if (ready > 2) { close(pfd); pfd = -1; break; }
 			int p = pidfd_wait(pfd, deadline);
 			if (p == 0) break;                       /* deadline */

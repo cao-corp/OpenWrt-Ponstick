@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_line.h — the ONE way an omci-utils-ng program LEAVES the PON line on purpose (TASKS #672 (3), W970 §1.3).
+/*@ omng_line.h — the ONE way an omci-utils-ng program LEAVES the PON line on purpose (TASKS #672 (3), W970 §1.3).
  *
  * Every deliberate leave goes through omng_line_leave(): a re-registration (omcid's reload, which then switches the line back
  * on itself; omcid's start after a restart or a crash, omcid_sys_crash.c line_cycle), a reboot (omng_reboot.c, every reboot
@@ -43,7 +43,7 @@
 
 #include "base/base.h"
 
-/* 7.5.1 literal ioctl ids and sizes (W967 §1.3 / Q2; our port's drv_onu_gtc_interface.h struct gtc_status, onu_id @28) */
+/*@ 7.5.1 literal ioctl ids and sizes (W967 §1.3 / Q2; our port's drv_onu_gtc_interface.h struct gtc_status, onu_id @28) */
 #define OMNG_LINE_FIO_LINE_ENABLE_SET 0x80040107u      /* u32 in */
 #define OMNG_LINE_FIO_LINE_ENABLE_GET 0x40040108u      /* u32 out */
 #define OMNG_LINE_FIO_PLOAM_STATE_GET 0x400c0604u      /* {curr, previous, elapsed_ms} */
@@ -52,9 +52,9 @@
 #define OMNG_LINE_GTC_STATUS_SIZE 44u
 #define OMNG_LINE_ONU_ID_OFF 28u
 #define OMNG_LINE_PLOAM_DYING_GASP 0x03u               /* G.984.3 upstream message id */
-#define OMNG_LINE_DG_REPEAT 3u                         /* ISSUE_MEO_NOKIA_REJOIN.md §4: Dying_Gasp x3 */
+#define OMNG_LINE_DG_REPEAT 3u                         /*@ ISSUE_MEO_NOKIA_REJOIN.md §4: Dying_Gasp x3 */
 #define OMNG_LINE_DG_GRACE_MS 1000u                    /* ~1 s before the line goes off (the same test) */
-#define OMNG_LINE_DYING_GASP_NO_PERSONA true          /* no persona / no published decision: a reboot announces (TASKS #688) */
+#define OMNG_LINE_DYING_GASP_NO_PERSONA true          /* no persona / no published decision: a reboot announces */ /*@ TASKS #688 */
 
 enum omng_line_why { OMNG_LINE_REREGISTER = 0, OMNG_LINE_REBOOT = 1, OMNG_LINE_UPGRADE = 2 };
 
@@ -93,7 +93,7 @@ const char *omng_line_dg_text(u8 dg);   /* the same in plain words for a log lin
  * unless a Dying_Gasp was sent. */
 int omng_line_leave(const struct omng_line_ops *ops, enum omng_line_why why, bool dying_gasp, struct omng_line_res *res);
 
-/* omcid's published decision in its identity document (persona.json, STATUS_SCHEMA §24.1; W1408: omng_status.h
+/*@ omcid's published decision in its identity document (persona.json, STATUS_SCHEMA §24.1; W1408: omng_status.h
  * OMNG_PERSONA_DOC): the row `dying_gasp` of `persona.cells[]`, its `in_force.value` — 1 on / 0 off; OMNG_LINE_DOC_NO_ROW when
  * the document has no such row (or the row no on / off), OMNG_LINE_DOC_BAD when it is not ONE whole JSON text or not omcid's
  * (W1334 part R1: the row is the decision's one carrier, §5.6). PURE. */

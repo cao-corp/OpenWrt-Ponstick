@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_present.c — THE PRESENTATION TABLE (W1440 S3, omcid_present.h): what the OLT is answered and what the hardware gets
+/*@ omcid_test_present.c — THE PRESENTATION TABLE (W1440 S3, omcid_present.h): what the OLT is answered and what the hardware gets
  * for an instance a model's rows state at an id the module does not hold. On the SHIPPED library, the household's model
  * (ptin_ont7sfu_bl) chosen BY NAME and built as a unit builds it (omcid_test_cli_env_byname), on the module's PPTP template.
  * Every check is named "persona present …" (test/cli_mutants.py PRS):
@@ -20,7 +20,12 @@
 #include "omcid_persona.h"
 #include "omcid_present.h"
 #include "omcid_ubusapi.h"   /* omcid_mib_origin */
-#include "omcid_rbjson.h"    /* W1446 ED3: the editor's read rendered as JSON */
+#include "omcid_rbjson.h"    /*@ W1446 ED3: the editor's read rendered as JSON */
+#include "omcid_profile.h"   /* omcid_profile_export: the owner's document */
+#include "omcid_equip.h"     /* omcid_power_saving_set */
+#include "omng_status.h"     /* omng_json_str: the edited rows document inline */
+#include "json/json.h"
+#include <errno.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -87,7 +92,7 @@ static void t_persona_present(void)
 	       "becomes the UNI's card");
 	expect(mib_me_find(m, 5, 0x0181) && mib_me_find(m, 6, 0x0181) && !mib_me_find(m, 5, 0x0180) && !mib_me_find(m, 6, 0x0180),
 	       "persona present shown: the module's ANI-side card pair stands at the stated id of a PON type (0x0181), not 0x0180");
-	/* THE JOIN (W1440 S3J): under the household's upload plan a shown instance is packed at its record's place, by its mask */
+	/*@ THE JOIN (W1440 S3J): under the household's upload plan a shown instance is packed at its record's place, by its mask */
 	{
 		u32 n0102 = 0, k0101 = 0, ann;
 		bool order = false, masks = true;
@@ -154,7 +159,7 @@ static void t_persona_present(void)
 		       "in instance order");
 		omcid_test_cli_env_byname_end();
 	}
-	/* THE OEM'S LCT (W1441 BR, design §2.7): the Leox LXT-010S-H by name states its LCT 83 #0 without withholding it — a SHOWN entry,
+	/*@ THE OEM'S LCT (W1441 BR, design §2.7): the Leox LXT-010S-H by name states its LCT 83 #0 without withholding it — a SHOWN entry,
 	 * uploaded once (stock2's "83 never uploaded" is the rule of the module's own LCT, not the OEM's); a Set of its administrative
 	 * state is kept in its image with no driver request — nothing reaches the module's management port — and the module's own
 	 * 83, where the build made one, keeps its own state */
@@ -222,7 +227,7 @@ static void t_persona_present(void)
 }
 OMCID_UTEST(t_persona_present);
 
-/* ==== W1443 SV: THE SHOWN VALUES (omcid_present.c over_build) — a model's values on an instance the MODULE holds, laid over the
+/*@ ==== W1443 SV: THE SHOWN VALUES (omcid_present.c over_build) — a model's values on an instance the MODULE holds, laid over the
  * answer at the OMCI boundary, never on the instance. synth_rows BY NAME on the module's VEIP template (its 329 #0x0101), its
  * compiled rows document planted with a row of the VEIP in THE LIBRARY FORM: attributes 1 (administrative state, writable) = 01,
  * 2 (operational state, read-only) = 01, 4 (TCP/UDP pointer, writable) = 0x1234 with get_own 4, 5 (IANA assigned port, read-only)
@@ -342,7 +347,7 @@ static void t_persona_present_over(void)
 }
 OMCID_UTEST(t_persona_present_over);
 
-/* W1443 SV (E): UNI-G 264 TAKES ITS VALUES — a row of a class the module gives, at an id the module holds, states shown values:
+/*@ W1443 SV (E): UNI-G 264 TAKES ITS VALUES — a row of a class the module gives, at an id the module holds, states shown values:
  * the module's own 264 #0x0101 (the PPTP template's) stands with its own bytes and the OLT reads the row's. synth_rows by name on
  * the module's PPTP template, its compiled rows planted with a 264 row in its ids alone stating the HG8010H's config option status
  * 0x000e (1, writable) and management capability 00 (3, read-only). Before the rule the row's values made a LINE, and the template
@@ -378,7 +383,7 @@ static void t_persona_present_over_264(void)
 }
 OMCID_UTEST(t_persona_present_over_264);
 
-/* ==== W1446 ED1 (4), ED3 (TASKS #871): THE UNIT'S OWN VALUES (omcid_present.c; gpon.onu.unit_cell) — a card value of the unit's
+/*@ ==== W1446 ED1 (4), ED3 (TASKS #871): THE UNIT'S OWN VALUES (omcid_present.c; gpon.onu.unit_cell) — a card value of the unit's
  * own, shown at the OMCI boundary on ANY instance of its class the model in force presents (ED3: whether or not a row marks the
  * attribute per_unit), over what the model states there, never laid on the module's instance. synth_rows by name on the module's
  * VEIP template (its card pairs 0x0180 and 0x0101). Every check is named "persona present unit …":
@@ -599,7 +604,7 @@ static void t_persona_present_unit(void)
 }
 OMCID_UTEST(t_persona_present_unit);
 
-/* ==== W1446 IDR (TASKS #871): THE CARD-IDENTITY DERIVATION (omcid_config.h card_src; a model's cp_hw_ver_sync) — the value the
+/*@ ==== W1446 IDR (TASKS #871): THE CARD-IDENTITY DERIVATION (omcid_config.h card_src; a model's cp_hw_ver_sync) — the value the
  * original takes from the unit's own identity, laid on the card at its init (omcid_me_equip.c circuit_pack_init), 6.3 at its read
  * (the getter's GTC serial unless the derivation lays another source), and the unit's own value over it at the OMCI boundary.
  * synth_rows by name, card rows that name nothing, the text giving 6.384.4 the model's version (ZQMODELVERSION) — every check named
@@ -658,3 +663,363 @@ static void t_persona_present_derived(void)
 	omcid_test_rows_planted_end();
 }
 OMCID_UTEST(t_persona_present_derived);
+
+/* ==== AN ENTITY THE ORIGINAL ONT DOES NOT HAVE, SHOWN BY THE OWNER'S PROFILE. A profile document on the G-010G-R (whose class set,
+ * its OEM table's, has neither ME 297 nor ME 336) made the way the custom-profile editor makes it: the custom profile u_mine's
+ * document (`omng profile doc u_mine`: its class rows 297=present and 336=present folded into known_classes), its rows document
+ * given a list row of each at instance 0 — 336's attribute 1 = 00, 297's nothing — with both classes in ids_alone; installed as
+ * the export names it and chosen by name. Every check is named "persona present owner …":
+ *   shown     297 #0 and 336 #0 are SHOWN entries, never engine MIB instances
+ *   upload    both are uploaded in the upload plan's tail (after the original's records, classes ascending), each once; 336's
+ *             attribute 1 as the row states it
+ *   answered  a Get answers each from its image; a Set of 336's mode is answered done, kept and read back, and issues NO driver
+ *             request, under gpon.onu.power_saving never and olt alike; a Set of 297 (read-only) is refused as its class says
+ *   base      the G-010G-R alone answers a Get of 336 #0 and 297 #0 "unknown entity" (4) and uploads neither
+ *   class     the same rows in a document stating no class set of its own (the table's, which lacks both): the shown instance
+ *             makes its class present — a Get answered from the image, never 4 */
+#define OWN_DIR "PRESOWN/"
+static const char *g_own_file, *g_own_text;
+static long own_read(void *user, const char *path, char *buf, u32 cap)
+{
+	size_t n;
+	if (strncmp(path, OWN_DIR, sizeof OWN_DIR - 1))
+		return omcid_test_lib_read(user, path, buf, cap);
+	if (!g_own_file || strcmp(path + sizeof OWN_DIR - 1, g_own_file))
+		return -ENOENT;
+	n = strlen(g_own_text);
+	if (n >= cap)
+		return -EFBIG;
+	memcpy(buf, g_own_text, n + 1);
+	return (long)n;
+}
+static long own_list(void *user, const char *dir, char *names, u32 cap)
+{
+	size_t n = g_own_file ? strlen(g_own_file) + 1 : 0;
+	(void)user;
+	if (strcmp(dir, OWN_DIR))
+		return -ENOENT;
+	if (n > cap)
+		return -EFBIG;
+	memcpy(names, g_own_file, n);
+	return (long)n;
+}
+
+/* the owner's document: the custom profile u_mine on base (own_doc: the G-010G-R; cls: its class rows, NULL none) as its export
+ * writes it, its rows
+ * document given `rows` (rows' JSON, each followed by a comma) at the head of its rows and `alone` as its ids_alone (NULL: none —
+ * the G-010G-R's own rows list no class by its ids alone), every row's evidence in force — into out as the one installed file;
+ * its device's name into name */
+static bool own_doc_on(const char *base, const char *cls, const char *rows, const char *alone, char *out, u32 cap, char *name,
+		       u32 ncap)
+{
+	static struct omcid_cfg c;
+	static char exp[262144], rt[OMCID_LIB_ROWS_TEXT_MAX + 1], ed[OMCID_LIB_ROWS_TEXT_MAX + 1];
+	static const char HEAD[] = "\"instances\":{\"rows\":[";
+	const char *by[] = { "gpon.onu.persona", "u_mine", "gpon.u_mine", "profile", "gpon.u_mine.base", base,
+			     cls ? "gpon.u_mine.class" : NULL, cls, NULL };
+	struct jv doc, dev, mod, nm, k, v;
+	struct jit it;
+	strbuf sb;
+	char why[200] = "";
+	const char *at;
+	bool first = true;
+	omcid_test_cli_resolve_byname(&c, by);
+	sb_init(&sb, exp, sizeof exp);
+	if (omcid_profile_export(&c, &sb, why, sizeof why) != 0 || !jv_strict(exp, (u32)strlen(exp), 16, true, &doc) ||
+	    !jv_get(doc, "device", &dev) || !jv_get(dev, "name", &nm) || !jv_str(nm, name, ncap) || !jv_get(doc, "model", &mod) ||
+	    !jv_get(mod, "mib_rows_text", &v) || !jv_str(v, rt, sizeof rt) || !(at = strstr(rt, HEAD))) {
+		SAY("  persona present owner: the export of u_mine: %s\n", why[0] ? why : "no rows document to edit");
+		return false;
+	}
+	snprintf(ed, sizeof ed, "%.*s\"instances\":{%s%s%s\"rows\":[%s%s", (int)(at - rt), rt, alone ? "\"ids_alone\":" : "",
+		 alone ? alone : "", alone ? "," : "", rows, at + sizeof HEAD - 1);
+	sb_init(&sb, out, cap);
+	sb_puts(&sb, "{\"format\": 4, \"device\": ");
+	sb_putn(&sb, dev.p, dev.n);
+	sb_puts(&sb, ", \"model\": {");
+	(void)jit_start(mod, &it);
+	while (jit_next(&it, &k, &v)) {
+		if ((k.n == sizeof "\"rows_in_force\"" - 1 && !memcmp(k.p, "\"rows_in_force\"", k.n)) ||
+		    (k.n == sizeof "\"mib_rows_text\"" - 1 && !memcmp(k.p, "\"mib_rows_text\"", k.n)))
+			continue;
+		sb_puts(&sb, first ? "" : ", ");
+		sb_putn(&sb, k.p, k.n);
+		sb_puts(&sb, ": ");
+		sb_putn(&sb, v.p, v.n);
+		first = false;
+	}
+	sb_puts(&sb, ", \"mib_rows_text\": ");
+	omng_json_str(&sb, ed);
+	/* (the rows in force as exported, the provisional class added: the owner's rows are provisional) */
+	sb_puts(&sb, jv_get(mod, "rows_in_force", &v) && jv_is(v, '[') && memmem(v.p, v.n, "\"model\"", 7) ?
+		     ", \"rows_in_force\": [\"model\", \"provisional\"]}}" : ", \"rows_in_force\": [\"provisional\"]}}");
+	return sb_ok(&sb);
+}
+
+static bool own_doc(const char *cls, const char *rows, const char *alone, char *out, u32 cap, char *name, u32 ncap)
+{
+	return own_doc_on("g010g_r", cls, rows, alone, out, cap, name, ncap);
+}
+
+/* an OLT request's result byte (-1: no answer) */
+static int own_res(struct omci_ctx *ctx, struct mib *m, u16 tci, u8 action, u16 cls, u16 inst, const u8 *c, u32 n)
+{
+	u8 rsp[OMCI_FRAME_MAX];
+	struct omci_msg r;
+	if (xfer(ctx, m, tci, action, cls, inst, c, n, rsp, &r) < 0 || r.content_len < 1)
+		return -1;
+	return r.content[0];
+}
+
+/* the owner's document `doc` installed and chosen by name: the MIB built on it -> true (false: said) */
+static bool own_build(struct omcid_cfg *bc, const char *doc, const char *name)
+{
+	static char file[48];
+	const char *by[] = { "gpon.onu.persona", name, NULL };
+	const struct omcid_library *lib;
+	snprintf(file, sizeof file, "%s.json", name);
+	g_own_file = file;
+	g_own_text = doc;
+	lib = omcid_test_lib_load(NULL, OWN_DIR, own_read, own_list);
+	if (!lib || lib->nlocal != 1 || !lib->local[0].loaded) {
+		SAY("  persona present owner: the document does not load: %s\n", lib && lib->nlocal ? lib->local[0].error : "not listed");
+		return false;
+	}
+	if (!omcid_test_cli_env_byname(bc, by, NULL) || !bc->prof.base || !str_eq(bc->prof.base->name, name)) {
+		SAY("  persona present owner: %s is not built by name: %s\n", name, bc->prof.table_why);
+		return false;
+	}
+	return true;
+}
+
+static void own_end(void)
+{
+	omcid_test_cli_env_byname_end();
+	g_own_file = NULL;
+	omcid_power_saving_set(false);
+	omcid_test_lib_base();
+}
+
+static void t_persona_present_owner(void)
+{
+	static char doc[OMCID_LIB_LOCAL_TEXT_MAX], name[40];
+	static struct omcid_cfg bc;
+	static const char ROWS[] = "{\"class\":297,\"evidence\":\"provisional\",\"ids\":[0]},"
+				   "{\"class\":336,\"evidence\":\"provisional\",\"ids\":[0],\"id_common\":{\"1\":\"00\"}},";
+	const char *const base[] = { "gpon.onu.persona", "g010g_r", NULL };
+	u8 rsp[OMCI_FRAME_MAX], set[3];
+	struct omci_msg r;
+	struct omci_ctx *ctx;
+	struct mib *m;
+	bool ok;
+	/* the base alone: neither class is the original's — answered 4, uploaded by nobody */
+	ok = omcid_test_cli_env_byname(&bc, base, NULL) && bc.prof.base && str_eq(bc.prof.base->name, "g010g_r");
+	if (ok) {
+		u32 up = 0;
+		ctx = omcid_test_cli_ctx();
+		m = omcid_test_cli_mib();
+		(void)omcid_mib_origin(m, OMCID_ORIGIN_OLT);
+		set[0] = 0x80;
+		set[1] = 0x00;
+		ok = own_res(ctx, m, 0x5601, OMCI_ACT_GET, 336, 0, set, 2) == OMCI_MR_UNKNOWN_ME &&
+		     own_res(ctx, m, 0x5602, OMCI_ACT_GET, 297, 0, set, 2) == OMCI_MR_UNKNOWN_ME;
+		(void)xfer(ctx, m, 0x5603, OMCI_ACT_MIB_UPLOAD, 2, 0, NULL, 0, rsp, &r);
+		for (u32 i = 0; i < m->copy_num; i++)
+			up += mib_copy_at(m, i)->class_id == 297 || mib_copy_at(m, i)->class_id == 336;
+		ok = ok && up == 0 && !omcid_present_find(336, 0) && !omcid_present_find(297, 0);
+	}
+	expect(ok, "persona present owner base: the G-010G-R alone answers a Get of 336 #0 and 297 #0 unknown entity (4) and uploads "
+	       "neither");
+	omcid_test_cli_env_byname_end();
+	/* the owner's profile */
+	ok = own_doc("297=present 336=present", ROWS, "[297,336]", doc, sizeof doc, name, sizeof name) && own_build(&bc, doc, name);
+	expect(ok, "persona present owner: the owner's document (u_mine on the G-010G-R, two rows added) loads and builds by name");
+	if (!ok) {
+		own_end();
+		return;
+	}
+	ctx = omcid_test_cli_ctx();
+	m = omcid_test_cli_mib();
+	(void)omcid_mib_origin(m, OMCID_ORIGIN_OLT);
+	{
+		const struct omcid_present_ent *a = omcid_present_find(297, 0), *b = omcid_present_find(336, 0);
+		expect(a && b && a->kind == OMCID_PRESENT_SHOWN && b->kind == OMCID_PRESENT_SHOWN && !mib_me_find(m, 297, 0) &&
+		       !mib_me_find(m, 336, 0), "persona present owner shown: 297 #0 and 336 #0 are SHOWN entries, never engine MIB "
+		       "instances");
+	}
+	{
+		u32 first = 0, n297 = 0, n336 = 0, ann;
+		u16 prev = 0;
+		bool tail = true, v336 = false;
+		(void)xfer(ctx, m, 0x5610, OMCI_ACT_MIB_UPLOAD, 2, 0, NULL, 0, rsp, &r);
+		ann = r.content_len >= 2 ? get_be16(r.content) : 0;
+		for (u32 i = 0; i < m->copy_num; i++) {
+			const struct mib_copy_entry *e = mib_copy_at(m, i);
+			if (e->class_id == 297 && e->instance == 0 && !n297++)
+				first = i + 1u;
+			if (e->class_id == 336 && e->instance == 0) {
+				n336++;
+				v336 = (e->attr_mask & 0x8000u) && e->nvalues >= 1 && e->values[0] == 0x00;
+			}
+			if (first) {   /* (from 297's first record on: the tail, classes ascending) */
+				tail = tail && e->class_id >= prev;
+				prev = e->class_id;
+			}
+		}
+		expect(n297 >= 1 && n336 == 1 && first > 1 && tail && v336 && ann == m->copy_num,
+		       "persona present owner upload: 297 #0 and 336 #0 are uploaded in the plan's tail (after the original's records, "
+		       "classes ascending), 336 in one record carrying attribute 1 = 00; the announced count is the records");
+		if (!(n297 >= 1 && n336 == 1 && tail && v336))
+			SAY("  persona present owner: upload 297 x%u (first at %u), 336 x%u, tail %d, 336.1 %d, %u records\n", (unsigned)n297,
+			    (unsigned)first, (unsigned)n336, tail, v336, (unsigned)m->copy_num);
+	}
+	expect(get1(ctx, m, 0x5611, 336, 0, 1) == 0x00 && get1(ctx, m, 0x5612, 336, 0, 2) == 0x00 &&
+	       get1(ctx, m, 0x5613, 297, 0, 1) == 0x00, "persona present owner answered: a Get answers 336 #0 and 297 #0 from their "
+	       "images (336.1 the row's 00, the rest zero)");
+	for (u32 ps = 0; ps < 2u; ps++) {
+		int res;
+		char t[200];
+		omcid_power_saving_set(ps != 0);
+		g_fwd = ctx->dev_issue;
+		ctx->dev_issue = count_issue;
+		g_ioctls = 0;
+		set[0] = 0x40;   /* attribute 2, the power reduction management mode */
+		set[1] = 0x00;
+		set[2] = (u8)(1u + ps);
+		res = own_res(ctx, m, (u16)(0x5620 + ps), OMCI_ACT_SET, 336, 0, set, 3);
+		ctx->dev_issue = g_fwd;
+		snprintf(t, sizeof t, "persona present owner answered: under power_saving %s a Set of 336 #0's mode is answered done, read "
+			 "back as written, and issues no driver request", ps ? "olt" : "never");
+		expect(res == OMCI_MR_OK && g_ioctls == 0 && get1(ctx, m, (u16)(0x5622 + ps), 336, 0, 2) == (int)(1u + ps), t);
+		if (res != OMCI_MR_OK || g_ioctls)
+			SAY("  persona present owner: the Set of 336 #0 answered %d, %u driver request(s)\n", res, (unsigned)g_ioctls);
+	}
+	{
+		int res;
+		set[0] = 0x80;   /* attribute 1, read-only */
+		set[1] = 0x00;
+		set[2] = 4;
+		res = own_res(ctx, m, 0x5630, OMCI_ACT_SET, 297, 0, set, 3);
+		SAY("    persona present owner: a Set of 297 #0's attribute 1 answered %d\n", res);
+		expect(res != OMCI_MR_OK && res > 0 && get1(ctx, m, 0x5631, 297, 0, 1) == 0x00,
+		       "persona present owner answered: a Set of 297 #0's read-only attribute is refused and keeps nothing");
+	}
+	own_end();
+	/* the class set the original's: the shown instance makes its class present */
+	ok = own_doc(NULL, ROWS, "[297,336]", doc, sizeof doc, name, sizeof name) && own_build(&bc, doc, name);
+	if (ok) {
+		ctx = omcid_test_cli_ctx();
+		m = omcid_test_cli_mib();
+		(void)omcid_mib_origin(m, OMCID_ORIGIN_OLT);
+		set[0] = 0x80;
+		set[1] = 0x00;
+		ok = get1(ctx, m, 0x5640, 336, 0, 1) == 0x00 && get1(ctx, m, 0x5641, 297, 0, 1) == 0x00;
+		if (!ok)
+			SAY("  persona present owner class: a Get of 336 #0 answered %d, of 297 #0 %d\n",
+			    own_res(ctx, m, 0x5642, OMCI_ACT_GET, 336, 0, set, 2), own_res(ctx, m, 0x5643, OMCI_ACT_GET, 297, 0, set, 2));
+	}
+	expect(ok, "persona present owner class: in a document whose class set is the original's (no class row), the shown instance "
+	       "makes its class present — 336 #0 and 297 #0 answered from their images, never unknown entity");
+	own_end();
+}
+OMCID_UTEST(t_persona_present_owner);
+
+
+/* ==== WHAT AN OWNER'S ROWS MAY STATE (omcid_library.c rows_owned): each refusal by its own sentence, the document planted as the
+ * owner's on the G-010G-R — the import's loader (omcid_library_check_profile) refuses it, and the same file laid in the profile
+ * directory by hand loads but is not in force when chosen, said by the same sentence; and every shipped model's rows pass the same
+ * judgement, so an export of one is never refused at its import. Every check is named "persona present owner refused …" /
+ * "persona present owner shipped …" */
+static void t_persona_present_owner_refused(void)
+{
+	static char doc[OMCID_LIB_LOCAL_TEXT_MAX], name[40];
+	struct own_case { const char *what, *rows, *alone, *says, *base; };
+	static const struct own_case CASE[] = {
+		{ "a class with no layout", "{\"class\":65000,\"evidence\":\"provisional\",\"ids\":[0]},", "[65000]",
+		  "class 65000 has no layout on this module, so no instance of it can be shown", NULL },
+		{ "values of a class the module makes", "{\"class\":46,\"evidence\":\"provisional\",\"ids\":[7],\"id_common\":{\"1\":\"00\"}},",
+		  "[46]", "class 46: the module makes its instances itself, so a row gives no values of them", NULL },
+		{ "a row nothing makes", "{\"class\":336,\"evidence\":\"provisional\",\"ids\":[0]},", NULL,
+		  "class 336: the row lists instances that nothing makes; list the class in ids_alone to show them", NULL },
+		{ "an identity cell (on the household's model: no text beside its rows)", "{\"class\":256,\"evidence\":\"provisional\","
+		  "\"ids\":[0],\"id_common\":{\"1\":\"41424344\"}},", NULL,
+		  "class 256, instance 0: attribute 1 is part of the identity; the identity settings give it", "ptin_ont7sfu_bl" },
+		{ "an attribute the class lacks", "{\"class\":336,\"evidence\":\"provisional\",\"ids\":[0],\"id_common\":{\"13\":\"00\"}},",
+		  "[336]", "class 336 has no attribute 13", NULL },
+		{ "a table attribute", "{\"class\":301,\"evidence\":\"provisional\",\"ids\":[9],\"id_common\":{\"5\":"
+		  "\"0000000000000000000000000000000000000000000000000000000000\"}},", "[301]",
+		  "class 301: attribute 5 is a table, and a row gives no value of a table", NULL },
+		{ "a value of the wrong width", "{\"class\":336,\"evidence\":\"provisional\",\"ids\":[0],\"id_common\":{\"1\":\"0000\"}},",
+		  "[336]", "class 336: attribute 1 has a size of 1, and the row gives 2", NULL },
+		{ "an instance two rows give", "{\"class\":336,\"evidence\":\"provisional\",\"ids\":[0]},{\"class\":336,\"evidence\":"
+		  "\"provisional\",\"ids\":[1,0]},", "[336]", "class 336, instance 0, is given by two rows", NULL },
+	};
+	const struct omcid_library *lib = omcid_test_library();
+	for (u32 i = 0; i < ARRAY_LEN(CASE); i++) {
+		struct omcid_lib_local res;
+		char t[240];
+		bool made = own_doc_on(CASE[i].base ? CASE[i].base : "g010g_r", "336=present", CASE[i].rows, CASE[i].alone, doc, sizeof doc,
+				       name, sizeof name), refused;
+		memset(&res, 0, sizeof res);
+		refused = made && !omcid_library_check_profile(lib, NULL, doc, (u32)strlen(doc), &res) && strstr(res.error, CASE[i].says);
+		snprintf(t, sizeof t, "persona present owner refused: %s — the import's loader refuses the document by its sentence",
+			 CASE[i].what);
+		expect(refused, t);
+		if (!refused)
+			SAY("  persona present owner refused (%s): %s\n", CASE[i].what, made ? (res.error[0] ? res.error : "taken") :
+			    "the document was not made");
+	}
+	/* the file laid by hand: it loads (the library takes a document's rows unread) and is not in force when chosen, said */
+	{
+		static struct omcid_cfg bc;
+		static char file[48];
+		const char *by[] = { "gpon.onu.persona", name, NULL };
+		const struct omcid_library *l;
+		bool ok = own_doc("336=present", CASE[6].rows, CASE[6].alone, doc, sizeof doc, name, sizeof name);
+		snprintf(file, sizeof file, "%s.json", name);
+		g_own_file = file;
+		g_own_text = doc;
+		l = ok ? omcid_test_lib_load(NULL, OWN_DIR, own_read, own_list) : NULL;
+		ok = l && l->nlocal == 1 && l->local[0].loaded;
+		if (ok) {
+			omcid_test_cli_resolve_byname(&bc, by);
+			ok = !bc.prof.base && strstr(bc.prof.table_why, CASE[6].says);
+			if (!ok)
+				SAY("  persona present owner refused: chosen by hand: base %s, %s\n", bc.prof.base ? bc.prof.base->name : "(none)",
+				    bc.prof.table_why);
+		}
+		expect(ok, "persona present owner refused: the same document laid by hand loads, and chosen by name it is not in force, "
+		       "said by the same sentence");
+		g_own_file = NULL;
+		omcid_test_lib_base();
+	}
+}
+OMCID_UTEST(t_persona_present_owner_refused);
+
+static void t_persona_present_owner_shipped(void)
+{
+	const struct omcid_library *lib = omcid_test_library();
+	char why[OMCID_LIB_WHY_MAX];
+	u32 n = 0, bad = 0;
+	for (u32 i = 0; lib && i < lib->ndev; i++) {
+		const struct omcid_persona *a;
+		if (!lib->p[i].rows_named)
+			continue;
+		why[0] = 0;
+		if (!(a = omcid_library_attach(&lib->p[i], why, sizeof why))) {
+			SAY("  persona present owner shipped: %s does not attach: %s\n", lib->p[i].name, why);
+			bad++;
+			continue;
+		}
+		n++;
+		if (!omcid_library_rows_owned(a, why, sizeof why)) {
+			SAY("  persona present owner shipped: %s: %s\n", lib->p[i].name, why);
+			bad++;
+		}
+	}
+	SAY("    persona present owner shipped: %u models with rows judged, %u refused\n", (unsigned)n, (unsigned)bad);
+	expect(n >= 10 && !bad, "persona present owner shipped: every shipped model's rows pass what an owner's rows may state (an "
+	       "export of one is never refused at its import)");
+	omcid_test_lib_sweep();
+}
+OMCID_UTEST(t_persona_present_owner_shipped);

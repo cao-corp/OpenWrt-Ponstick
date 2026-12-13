@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sfp_rd.h — TASKS #546 PHASE 2 (W652): which EEPROM offsets the HOST read, and how busy the EEPROM engine was. PURE
+/*@ sfp_rd.h — TASKS #546 PHASE 2 (W652): which EEPROM offsets the HOST read, and how busy the EEPROM engine was. PURE
  * (host-testable).
  *
  * (1) The read-presence bitmap. mod_sfp_i2c's oracle ioctl i2c_eeprom_rd_get (0xc2845307, nr 7) drains — clear-on-read —
@@ -45,10 +45,10 @@ u32 sfp_rd_fmt(char *out, u32 cap, const struct sfp_rd_minor m[2]);
 /* ---- /proc/driver/sfp_i2c/stats ---- */
 struct sfp_vpe1 { bool present, consistent; u32 busy_ticks, txn, seq, count_hz; bool have_wp; u32 wp_refused;
                   bool have_away; u32 aways, away_peak; int margin_min; };
-/* have_away / aways / away_peak / margin_min (W1307 R-5, engine header v3): the own-clock rule's calibration — gaps between two
+/*@ have_away / aways / away_peak / margin_min (W1307 R-5, engine header v3): the own-clock rule's calibration — gaps between two
  * looks longer than the engine's own code allows, the longest gap, the smallest margin a gap not counted as away left (Count
  * ticks; margin_min -1 = none measured yet); absent (have_away false) in an older engine */
-/* have_wp / wp_refused (TASKS #624, SFP-TC-WP): the engine's `wp_refused:` line — host data bytes whose change wp[] blocked;
+/*@ have_wp / wp_refused (TASKS #624, SFP-TC-WP): the engine's `wp_refused:` line — host data bytes whose change wp[] blocked;
  * absent (have_wp false) in an engine older than #624 */
 /* the view's text -> out. 0 = parsed (present or not), -1 = not the view's format (no `state:` line, or a present view
  * without its five numbers). */
@@ -71,13 +71,13 @@ void sfp_vpe1_update(struct sfp_vpe1_track *t, long rd, const char *txt, u64 now
  * "busy_ticks": …, "txn": …, "busy_permille": … } }` (no newline, no comma). Returns the length, 0 if it did not fit. */
 u32 sfp_vpe1_fmt(char *out, u32 cap, const struct sfp_vpe1_track *t);
 
-/* WHERE the engine runs (#535, W707): the view's `engine:` line — `engine: tc (TC2 on VPE1, shared with Linux CPU)` from our
+/* WHERE the engine runs: the view's `engine:` line — `engine: tc (TC2 on VPE1, shared with Linux CPU)` from our
  * thread-context engine (drv_sfp_i2c.c sfp_tc_stats_show; ", shared …" only on an SMP kernel, where the VPE is a Linux
- * CPU's). 0 = parsed, -1 = no `engine:` line, or not that format. */
+ * CPU's). 0 = parsed, -1 = no `engine:` line, or not that format. */ /*@ #535, W707 */
 struct sfp_engine { char kind[4]; int tc, vpe; bool shared; };
 int sfp_engine_parse(const char *txt, struct sfp_engine *out);
 
-/* SFP-TC-SHARE (W1291): mod_sfp_i2c's census of the router's bus and its per-bank state, from the stats view —
+/*@ SFP-TC-SHARE (W1291): mod_sfp_i2c's census of the router's bus and its per-bank state, from the stats view —
  * host_census ran|not run|not measured (W1307 F-C1: its own drive did not reach the pins — nodrive) · host_a0 / host_a2
  * free|occupied|unknown … · host_a0_read yes|no · loaded A0 A2 (each 0|1) ·
  * contention / foreign_ack A0 A2 (the engine's collision guard; foreign ACKs while listening) · bank A0 A2 (hex: what each bank

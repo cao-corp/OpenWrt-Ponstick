@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* goi_save_test.c — ocal_optic_drv_init's goi_config sanitizer (og_sanitize, ocal_goi.c) once, inside
+/*@ goi_save_test.c — ocal_optic_drv_init's goi_config sanitizer (og_sanitize, ocal_goi.c) once, inside
  * src/ocal/test/goi_save_test.py's chroot: it rewrites /etc/config/goi_config and /etc/optic/goi_table_vapd_bd.csv. With
  * `--fsize N` every regular-file write past N bytes fails (RLIMIT_FSIZE, SIGXFSZ ignored) — a full overlay in miniature;
  * the driver then checks both files are as they were (#CLONE-DELTA(ocal goi atomic save)).

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* lm.h — `omng lldp_mndp`, the module's announcements on its host link: LLDP and MNDP, TRANSMIT ONLY (TASKS #789, W1337).
+/*@ lm.h — `omng lldp_mndp`, the module's announcements on its host link: LLDP and MNDP, TRANSMIT ONLY (TASKS #789, W1337).
  *
  * WHAT IT SAYS: the module's own hostname, model, firmware version and its LCT address / MAC — nothing about the line, the
  * operator or a credential. ONE SOURCE PER VALUE, the one `ubus call system board` (procd system.c) and LuCI's Status page read:

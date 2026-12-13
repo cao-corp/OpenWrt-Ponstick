@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* keys_test.c — THE option validator (src/common/gpon_keys.c gk_check) and the registry's format table (W1023).
+/*@ keys_test.c — THE option validator (src/common/gpon_keys.c gk_check) and the registry's format table (W1023).
  *
  *   keys_test [SHIPPED_CONFIG_DIR [KEY_VECTORS_JSON]]     (the vectors' default: src/common/key_vectors.json, from omci-utils-ng)
  *
@@ -118,7 +118,7 @@ static void refuse(const char *key, const char *value, const char *want)
 	items_same(key, value, r, why);
 }
 
-/* W1280 (TASKS #777 R3): ONE row per option — the content of every row (no table is held aligned with another: there is one) */
+/* ONE row per option — the content of every row (no table is held aligned with another: there is one) */ /*@ W1280 (TASKS #777 R3) */
 static bool text_ok(const char *t)
 {
 	if (!t)
@@ -152,7 +152,7 @@ static void registry(void)
 		snprintf(t, sizeof t, "R %s: a meaning on one line", f->key);
 		check(f->meaning && strlen(f->meaning) > 10 && !strpbrk(f->meaning, "\t\r\n\f"), t);
 		{
-			char sp[1024];  /* W1025: the form a program reads (`config_onu keys`, LuCI's validators) — one per row, no tab */
+			char sp[1024];  /* the form a program reads (`config_onu keys`, LuCI's validators) — one per row, no tab */ /*@ W1025 */
 			gk_form_spec(f, sp, sizeof sp);
 			snprintf(t, sizeof t, "R %s: a form spec for programs (\"%s\")", f->key, sp);
 			check(sp[0] && !strchr(sp, '\t') && !strchr(sp, ' '), t);
@@ -166,7 +166,7 @@ static void registry(void)
 			check(!f->arg || !strcmp(f->arg, "1"), t);
 		}
 		if (f->kind == GKF_IDENT) {
-			/* W1334 §5.6 C2: an identity text is "never zero bytes only" (lo 1) exactly where it is the option of a common cell */
+			/*@ W1334 §5.6 C2: an identity text is "never zero bytes only" (lo 1) exactly where it is the option of a common cell */
 			bool common = false;
 			for (size_t c = 0; c < PROFILE_FIELDS_N; c++)
 				common = common || (PROFILE_FIELDS[c].common && PROFILE_FIELDS[c].uci && !strcmp(PROFILE_FIELDS[c].uci, f->key));
@@ -195,7 +195,7 @@ static void registry(void)
 			snprintf(t, sizeof t, "R %s: part of what the OLT sees (GK_OLT), so its side is olt", f->key);
 			check(f->side == GKS_OLT, t);
 		}
-		/* agent.uc's OWNER_ONLY refuses the agent's own configuration whole: every row of it is the owner's */
+		/*@ agent.uc's OWNER_ONLY refuses the agent's own configuration whole: every row of it is the owner's */
 		if (!strncmp(f->key, "omci_agent.", 11)) {
 			snprintf(t, sizeof t, "R %s: a row of the agent's own configuration is the owner's only (GK_OWNER)", f->key);
 			check(f->flags & GK_OWNER, t);
@@ -216,7 +216,7 @@ static void registry(void)
 		check(text_ok(f->when) && text_ok(f->verify) && text_ok(f->risk) && text_ok(f->also) && !(f->when && strchr(f->when, '\f')) &&
 		      !(f->verify && strchr(f->verify, '\f')) && !(f->risk && strchr(f->risk, '\f')) && !(f->also && strchr(f->also, '\f')), t);
 	}
-	/* the IOP mask's bits (W1334 step 6, part O3: the policy row iop_mask's own table, GK_IOP_BITS — no option has bits) */
+	/*@ the IOP mask's bits (W1334 step 6, part O3: the policy row iop_mask's own table, GK_IOP_BITS — no option has bits) */
 	for (const struct gpon_key_bit *b = GK_IOP_BITS; b->bit; b++) {
 		u32 same = 0;
 		for (const struct gpon_key_bit *c = GK_IOP_BITS; c->bit; c++)
@@ -244,7 +244,7 @@ static void registry(void)
 		check(gk_tsv_text("abcd", o, 4) == 0 && o[0] == 0 && gk_tsv_text("abc", o, 4) == 3 && gk_tsv_text("ab\n", o, 4) == 0,
 		      "T gk_tsv_text: a text that does not fit is not written");
 	}
-	/* the key table as text (gk_keys_tsv: what `config_onu keys` prints): the header, one 25-column row per option in the table's
+	/*@ the key table as text (gk_keys_tsv: what `config_onu keys` prints): the header, one 25-column row per option in the table's
 	 * order (W1461 LR1: the last-resort members after the label), one 16-column row per bit (its key field the cell row whose home the option is: iop_mask), then W1334 §5.5 THE
 	 * TABLES — one `group` row per PROFILE_GROUPS row, one `cell` row per attribute cell, shape row and PROFILE_POLICY row, one
 	 * `word` row per word of a policy row, one `fact` row per PROFILE_FACTS row a switch may name (`sw`: W1334 §5.5 "The fact
@@ -293,7 +293,7 @@ static void registry(void)
 		      strstr(o, "\nword\tunknown_class\t0\tDone, with nothing (result 0)\n") &&
 		      strstr(o, "\nword\tunsupported\trefuse\tRefuse\n") && strstr(o, "\nfact\tpolicy\tAnswer policy\t"),
 		      "T the identity's tables: a cell's form (its own, else its option's), common, store and home; a policy row's words");
-		/* W1334 §5.6 (step 6): every row at its step-6 store and home — a profile row's home its item of the custom profile
+		/*@ W1334 §5.6 (step 6): every row at its step-6 store and home — a profile row's home its item of the custom profile
 		 * (cell:COORD, policy:NAME), iop_mask's too since part O3 (its bits are the bit rows keyed by its id, GK_IOP_BITS).
 		 * gpon.onu.tm_option and gpon.onu.ident_pad are no rows of the registry any more (W1334 part O2: retired with their
 		 * readers; the first-boot cleaner's table lists them for the owner); part O3's nine: RETIRED in rows() */
@@ -311,7 +311,7 @@ static void registry(void)
 		      "by its id; a row whose home is no option carries its own help; the two options O2 retired are no registry rows");
 		check(!gk_keys_tsv(o, 4096, &len) && len == 0 && o[0] == 0, "T the key table: a buffer too small gives no table");
 	}
-	/* W1334 §5.5: THE VALIDATOR BY FORM (gk_form_check) — the forms a cell row's `form` has, the hex one new (GKF_HEX) */
+	/* THE VALIDATOR BY FORM (gk_form_check) — the forms a cell row's `form` has, the hex one new (GKF_HEX) */ /*@ W1334 §5.5 */
 	{
 		static const struct { const char *form, *v; int want; } C[] = {
 			{ "hex:16", "00112233445566778899aabbccddeeff", GK_OK }, { "hex:16", "00112233445566778899AABBCCDDEEFF", GK_OK },
@@ -319,7 +319,7 @@ static void registry(void)
 			{ "hex:16", "00112233445566778899aabbccddeegg", GK_REFUSED }, { "hex:16", "0x112233445566778899aabbccddeeff", GK_REFUSED },
 			{ "hex:2", "a0b1", GK_OK }, { "num:0:65535", "340", GK_OK }, { "num:0:65535", "0x154", GK_OK },
 			{ "num:0:65535", "65536", GK_REFUSED }, { "enum:0|1", "1", GK_OK }, { "enum:0|1", "2", GK_REFUSED },
-			/* W1334 part O5c: enumi — the words in any case; enum stays the spelling */
+			/* enumi — the words in any case; enum stays the spelling */ /*@ W1334 part O5c */
 			{ "enumi:pptp|veip", "VEIP", GK_OK }, { "enumi:pptp|veip", "pPtP", GK_OK }, { "enumi:pptp|veip", "veipx", GK_REFUSED },
 			{ "enum:pptp|veip", "VEIP", GK_REFUSED },
 			{ "ident:25", "CXC 173 3067/1 R1A", GK_OK }, { "ident:4", "ALCLX", GK_REFUSED }, { "uint:1:10", "10", GK_OK },
@@ -345,7 +345,7 @@ static void registry(void)
 	}
 }
 
-/* W1280: THE flag truth rule (gk_flag) and the default (gk_def_has / gk_def_value) */
+/* THE flag truth rule (gk_flag) and the default (gk_def_has / gk_def_value) */ /*@ W1280 */
 static void flags(void)
 {
 	static const struct { const char *key, *v; bool on; } F[] = {
@@ -361,7 +361,7 @@ static void flags(void)
 		/* shipped '1', absent = off (def "1": the absent option is no default form) */
 		{ "gpon.onu.disable_rx_los_status", "1", true }, { "gpon.onu.disable_rx_los_status", NULL, false },
 		{ "gpon.onu.disable_rx_los_status", "0", false },
-		/* sfp_i2c's two flags: '1' alone (the words true / on / yes it took until W1280 are refused by the form, and off) */
+		/*@ sfp_i2c's two flags: '1' alone (the words true / on / yes it took until W1280 are refused by the form, and off) */
 		{ "sfp_eeprom.default.write_protect", "1", true }, { "sfp_eeprom.default.write_protect", "yes", false },
 		{ "sfp_eeprom.default.write_protect", "10", false }, { "sfp_eeprom.default.write_protect", " 1", true },
 		{ "sfp_eeprom.default.allow_host_boot_env", "1", true }, { "sfp_eeprom.default.allow_host_boot_env", "yes", false },
@@ -392,7 +392,7 @@ static void flags(void)
 	check(!gk_def_value(NULL, dv, sizeof dv) && !gk_def_has(NULL, NULL), "F no row: no default");
 }
 
-/* W1189 §2 G9, W1372 (W1334 §5.5): `omcid --library-names` (gk_library_names_set: the devices) — a family is never chosen by name,
+/*@ W1189 §2 G9, W1372 (W1334 §5.5): `omcid --library-names` (gk_library_names_set: the devices) — a family is never chosen by name,
  * so no option names one (r683's is gone) and a stack line in the answer is a line of another shape */
 static void library(void)
 {
@@ -441,7 +441,7 @@ static bool prow_eq(const struct omng_prow *a, const struct omng_prow *b)
 	       a->scope == b->scope && a->cls == b->cls && a->inst == b->inst;
 }
 
-/* W1189 §1.3: the custom profile's row lists (GKF_PROW; W1334 §5.6 — and its policy list, GKF_PPOLICY) — every item through THE
+/*@ W1189 §1.3: the custom profile's row lists (GKF_PROW; W1334 §5.6 — and its policy list, GKF_PPOLICY) — every item through THE
  * row grammar (omng_prof_rows.h), the item count, the one-space form of a C reader, the form for programs and the format in words.
  * W1334 §5.6 (part O3): r683's nine options — the five row lists of gpon.onu, the answer and Dying Gasp rules, the card identity,
  * the IOP mask — are no option of the registry */
@@ -489,7 +489,7 @@ static void rows(void)
 	accept("gpon.u_k.policy", "unknown_class=default");
 	refuse("gpon.u_k.policy", "unknown_class", "the row");
 	refuse("gpon.u_k.policy", "no_such_quirk=on", "no_such_quirk=on");
-	refuse("gpon.u_k.policy", "cp_version_onu_g=on", "the row");   /* W1189 §2 G8: retired with the loader's word */
+	refuse("gpon.u_k.policy", "cp_version_onu_g=on", "the row");   /*@ W1189 §2 G8: retired with the loader's word */
 	accept("gpon.u_k.answer", "257.get=0");
 	accept("gpon.u_k.answer", "65535.get_current_data.65535=9");
 	accept("gpon.u_k.answer", "171.create.1=6");
@@ -499,7 +499,7 @@ static void rows(void)
 	refuse("gpon.u_k.answer", "257.mib_upload=0", "the row");
 	refuse("gpon.u_k.answer", "257.get.65536=0", "the row");
 	refuse("gpon.u_k.answer", "257.get=", "the row");
-	/* W1208: /MASK — the request's attribute mask, 0x0001-0xffff, only where the request carries one */
+	/* /MASK — the request's attribute mask, 0x0001-0xffff, only where the request carries one */ /*@ W1208 */
 	accept("gpon.u_k.answer", "281.set/0x0080=0");
 	accept("gpon.u_k.answer", "256.set.0/0x0400=2");
 	refuse("gpon.u_k.answer", "281.set/0x0000=0", "MASK");
@@ -565,7 +565,7 @@ static void rows(void)
 	}
 }
 
-/* W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell, GKF_UCELL) — the row, its form, every coordinate
+/*@ W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell, GKF_UCELL) — the row, its form, every coordinate
  * kind's width at its edge, the at-most-once rule by the coordinate's numbers, the item bound, and a refusal that never quotes
  * the value (it is the unit's own) */
 static void unit_cell(void)
@@ -614,9 +614,9 @@ static void unit_cell(void)
 	}
 }
 
-/* W1334 §5.6 (step 6): THE CUSTOM PROFILE's options — the TYPE key gpon.@profile.OPTION answers for gpon.u_NAME.OPTION (by the
+/* THE CUSTOM PROFILE's options — the TYPE key gpon.@profile.OPTION answers for gpon.u_NAME.OPTION (by the
  * name alone), each option's form and its rules (every bound at its edge, every list's at-most-once rule), C2 on the six common
- * options, the row grammar's POLICY and SWITCH kinds both ways */
+ * options, the row grammar's POLICY and SWITCH kinds both ways */ /*@ W1334 §5.6 (step 6) */
 static void profile_section(void)
 {
 	static const struct { const char *opt; enum gk_kind kind; unsigned hi; const char *form; } O[] = {
@@ -737,7 +737,7 @@ static void profile_section(void)
 	accept("gpon.u_x.policy", "dying_gasp=off");
 	accept("gpon.u_x.policy", "card_identity=all");
 	accept("gpon.u_x.policy", "ext_vlan_tpid_8100=on table_with_others=all get_undefined=9_masks");
-	accept("gpon.u_x.policy", "unknown_class=0 create_unknown_class=unknown_class");   /* (W1334 C5) */
+	accept("gpon.u_x.policy", "unknown_class=0 create_unknown_class=unknown_class");   /*@ (W1334 C5) */
 	accept("gpon.u_x.policy", "unknown_class=4 create_unknown_class=0");
 	accept("gpon.u_x.policy", "create_unknown_class=default");
 	refuse("gpon.u_x.policy", "unknown_class=5", "not one of that row's words");
@@ -794,7 +794,7 @@ static void profile_section(void)
 			nc += PROFILE_FIELDS[i].cell != NULL;
 		while (omng_prow_switch_word(n))
 			n++;
-		for (size_t i = 0; i < PROFILE_FACTS_N; i++)   /* (W1334 §5.5, part O3: the kinds a switch names, PROFILE_FACTS' `sw` rows) */
+		for (size_t i = 0; i < PROFILE_FACTS_N; i++)   /*@ (W1334 §5.5, part O3: the kinds a switch names, PROFILE_FACTS' `sw` rows) */
 			nk += PROFILE_FACTS[i].sw;
 		check(n == nk + nc && nk == 9u && !strcmp(omng_prow_switch_word(0), PROFILE_FACTS[0].kind) &&
 		      !strcmp(omng_prow_switch_word(nk), "vendor_id") && !strcmp(omng_prow_layer_words()[1], "family") &&
@@ -858,7 +858,7 @@ static void profile_section(void)
 	      "PS C2 by form: ident:N:1 refuses zero bytes only, ident:N takes them, another flag is no form");
 }
 
-/* W1334 §5.6 THE COMPARISON behind persona.overrides[] (gpon_keys.h gk_compare / gk_form_same): its shared vectors, the
+/*@ W1334 §5.6 THE COMPARISON behind persona.overrides[] (gpon_keys.h gk_compare / gk_form_same): its shared vectors, the
  * "compare" member of src/common/key_vectors.json — every outcome the contract names, and the forms that compare by meaning */
 static void compare_vectors(const char *path)
 {
@@ -906,8 +906,8 @@ static void compare_vectors(const char *path)
 	check(cases >= 20 && seen[0] && seen[1] && seen[2], t);
 }
 
-/* W1334 §5.6: the profile draft's section keys (omng_draft.h) — gpon.u_NAME.OPTION beside gpon.onu.OPTION, ONE section, and the
- * section gpon.onu.persona names (the draft's, else the saved one's) */
+/* the profile draft's section keys (omng_draft.h) — gpon.u_NAME.OPTION beside gpon.onu.OPTION, ONE section, and the
+ * section gpon.onu.persona names (the draft's, else the saved one's) */ /*@ W1334 §5.6 */
 static void draft(void)
 {
 	static struct omng_draft d;
@@ -958,7 +958,7 @@ static void draft(void)
 	      omng_draft_section(&d, "u_a", why, sizeof why) == 0, "DR a draft with no section key: no section to judge");
 }
 
-/* PI (part O5b): the item walk's own cases — every item reported, the walk going on past a refusal; an item its grammar refuses
+/*@ PI (part O5b): the item walk's own cases — every item reported, the walk going on past a refusal; an item its grammar refuses
  * names no COORD; the later of two naming one NAME refused; the count and a fault of the whole value with no item; no list, no
  * report. NL (W1419 S4): which lines need the library's names — by the row's KIND, never by the key's name */
 static void items(void)
@@ -1006,7 +1006,7 @@ static void items(void)
 
 static void vectors(void)
 {
-	/* W1020 O3: 7.5.1's gtc_cfg_set takes a repeat count 1..3 only */
+	/*@ W1020 O3: 7.5.1's gtc_cfg_set takes a repeat count 1..3 only */
 	refuse("gpon.ploam.rogue_msg_repeat_upstream_reset", "4", "from 1 to 3");
 	refuse("gpon.ploam.rogue_msg_repeat_device_reset", "0", "from 1 to 3");
 	accept("gpon.ploam.rogue_msg_repeat_upstream_reset", "3");
@@ -1021,7 +1021,7 @@ static void vectors(void)
 	refuse("gpon.ploam.rogue_msg_enable", "2", "one of: 0, 1");
 	accept("gpon.gpe.num_pe", "6");
 	refuse("gpon.gpe.num_pe", "7", "from 1 to 6");
-	/* W1022 50 / 51: the local intent — omcid's own parser */
+	/*@ W1022 50 / 51: the local intent — omcid's own parser */
 	refuse("gpon.onu.uvlan", "banana", "VLAN");
 	refuse("gpon.onu.uvlan", "99999", "VLAN");
 	accept("gpon.onu.uvlan", "100");
@@ -1029,7 +1029,7 @@ static void vectors(void)
 	accept("gpon.onu.uvlan", "0");
 	accept("gpon.onu.tvlan", "2:41,3:43,4:u,5:44@5");
 	refuse("gpon.onu.tvlan", "2-41", "pair");
-	/* W1451 QQ3: the owner's outer tag "S.V:V" — one spelling, the same VLAN both sides, outer 1-4094, no priority, one form per VLAN */
+	/*@ W1451 QQ3: the owner's outer tag "S.V:V" — one spelling, the same VLAN both sides, outer 1-4094, no priority, one form per VLAN */
 	accept("gpon.onu.tvlan", "200.41:41");
 	accept("gpon.onu.tvlan", "2:41,200.43:43,x:46");
 	accept("gpon.onu.tvlan", " 4094 . 0 : 0 ");
@@ -1043,17 +1043,57 @@ static void vectors(void)
 	refuse("gpon.onu.tvlan", "41:41,200.41:41", "VLAN also delivered by another pair");
 	refuse("gpon.onu.tvlan", "200.41:41,300.41:41", "VLAN already named by an earlier pair");
 	refuse("gpon.onu.tvlan", "200.41:41,x:41", "VLAN also delivered by another pair");
+	/* the router's VLAN carried inside the operator's, "R:S.R": R and S 1-4094 and different, the same R both sides, no
+	 * priority, one form per VLAN on both sides */ /*@ W1451 R5 (TASKS #822 option 1) */
+	accept("gpon.onu.tvlan", "100:1001.100");
+	accept("gpon.onu.tvlan", "2:41,100:1001.100,x:46,200.43:43");
+	accept("gpon.onu.tvlan", " 4094 : 1 . 4094 ");
+	accept("gpon.onu.tvlan", "100:1001.100,101:1002.101");
+	refuse("gpon.onu.tvlan", "100:1001.101", "not VLAN:outer.VLAN");
+	refuse("gpon.onu.tvlan", "0:1001.0", "both 1-4094");
+	refuse("gpon.onu.tvlan", "100:0.100", "both 1-4094");
+	refuse("gpon.onu.tvlan", "100:4095.100", "both 1-4094");
+	refuse("gpon.onu.tvlan", "100:100.100", "and different");
+	refuse("gpon.onu.tvlan", "100@3:1001.100", "not VLAN:outer.VLAN");
+	refuse("gpon.onu.tvlan", "100:1001.100@3", "not VLAN:outer.VLAN");
+	refuse("gpon.onu.tvlan", "100:u.100", "not VLAN:outer.VLAN");
+	refuse("gpon.onu.tvlan", "100:1001.5.100", "not VLAN:outer.VLAN");
+	refuse("gpon.onu.tvlan", "1001:1001,100:1001.100", "VLAN also delivered by another pair");
+	refuse("gpon.onu.tvlan", "7:1001,100:1001.100", "VLAN also delivered by another pair");
+	refuse("gpon.onu.tvlan", "100:1001.100,200.1001:1001", "VLAN also delivered by another pair");
+	refuse("gpon.onu.tvlan", "100:1001.100,101:1001.101", "VLAN already named by an earlier pair");
+	refuse("gpon.onu.tvlan", "100:1001.100,100:1002.100", "router VLAN also used by another pair");
+	refuse("gpon.onu.tvlan", "100:41,100:1001.100", "router VLAN also used by another pair");
+	refuse("gpon.onu.tvlan", "100:1001.100,x:1001", "VLAN also delivered by another pair");
 	refuse("gpon.onu.tvlan", "1:2,1:3,1:4,1:5,1:6,1:7,1:8,1:9,1:10,1:11,1:12,1:13,1:14,1:15,1:16,1:17,1:18", "16 pairs");
 	refuse("gpon.onu.mgmt_vlan", "0", "1-4094");
 	accept("gpon.onu.mgmt_vlan", "4094");
 	accept("gpon.onu.uni_type", "veip");
-	/* W1334 part O5c (W1422 L5): ONE grammar, the reader's — omcid.sh read the port type and the VEIP layout lower-cased */
+	/* ONE grammar, the reader's — omcid.sh read the port type and the VEIP layout lower-cased */ /*@ W1334 part O5c (W1422 L5) */
 	accept("gpon.onu.uni_type", "VEIP");
 	accept("gpon.onu.uni_type", "Pptp");
 	refuse("gpon.onu.uni_type", "VEIPS", "pptp, veip (in any case)");
 	accept("gpon.onu.veip_layout", "PRX126");
 	refuse("gpon.onu.veip_layout", "prx", "stock, prx126 (in any case)");
 	refuse("gpon.ploam.rogue_msg_enable", "On", NULL);   /* (an enum without lo is its spelling) */
+	/* power saving (ME 336): two words, in their own spelling; absent and never are the default, which is never */
+	accept("gpon.onu.power_saving", "never");
+	accept("gpon.onu.power_saving", "olt");
+	accept("gpon.onu.power_saving", "");
+	refuse("gpon.onu.power_saving", "OLT", "never, olt");
+	refuse("gpon.onu.power_saving", "always", "never, olt");
+	refuse("gpon.onu.power_saving", "1", "never, olt");
+	refuse("gpon.onu.power_saving", " olt", NULL);
+	{
+		char dv[16], fs[32] = "";
+		const struct gpon_key *k = gk_row("gpon.onu.power_saving");
+		bool ok = k && gk_def_value(k, dv, sizeof dv) && str_eq(dv, "never") && gk_def_has(k, "") && gk_def_has(k, "never") &&
+			  !gk_def_has(k, "olt");
+		if (k)
+			gk_form_spec(k, fs, sizeof fs);
+		check(ok && str_eq(fs, "enum:never|olt") && str_eq(k->effect, "live") && str_eq(k->owner, "omcid"),
+		      "V power_saving: the default is never (absent or never), olt is not; the form enum:never|olt; live, omcid's");
+	}
 	{
 		char w[16], fs[64];
 		check(gk_enum_word("gpon.onu.uni_type", "VEIP", w, sizeof w) && str_eq(w, "veip") &&
@@ -1073,7 +1113,7 @@ static void vectors(void)
 	}
 	accept("gpon.onu.omcc_version", "160");
 	refuse("gpon.onu.omcc_version", "135", "OMCC");
-	/* TASKS #707 (W1109): the refusal of an unknown code says what the stock firmware sent for it */
+	/* the refusal of an unknown code says what the stock firmware sent for it */ /*@ TASKS #707 (W1109) */
 	refuse("gpon.onu.omcc_version", "138", "the original firmware sent 130 (0x82) for any other code");
 	accept("gpon.onu.nSerial", "HWTC1234ABCD");
 	accept("gpon.onu.nSerial", "485754431234ABCD");
@@ -1105,8 +1145,8 @@ static void vectors(void)
 	refuse("sfp_eeprom.default.a0_br_nominal", "256", NULL);
 	accept("gpon.onu.mib_file", "data_1g_8q_us1280_ds512.ini");
 	refuse("gpon.onu.mib_file", "../etc/passwd", "file name");
-	/* W1334 part O5c (W1422 L12): the template step's form — a file of /etc/mibs by its name, a blank inside it too, its field's
-	 * GK_MIB_FILE_MAX bytes; never a path */
+	/* the template step's form — a file of /etc/mibs by its name, a blank inside it too, its field's
+	 * GK_MIB_FILE_MAX bytes; never a path */ /*@ W1334 part O5c (W1422 L12) */
 	accept("gpon.onu.mib_file", "my template.ini");
 	refuse("gpon.onu.mib_file", "my template.ini ", NULL);
 	refuse("gpon.onu.mib_file", "..", "file name");
@@ -1121,15 +1161,15 @@ static void vectors(void)
 		n[GK_MIB_FILE_MAX + 1] = 0;
 		refuse("gpon.onu.mib_file", n, "up to 71 characters");
 	}
-	/* W1334 part O5c: the log level is THE validator's number (omcid's reader too: "04" is 4) */
+	/* the log level is THE validator's number (omcid's reader too: "04" is 4) */ /*@ W1334 part O5c */
 	accept("gpon.onu.omci_log_level", "04");
 	refuse("gpon.onu.omci_log_level", "5", NULL);
 	accept("gpon.onu.omci_record", "disabled");
 	refuse("gpon.onu.disable_rx_los_status", "0", NULL);
 	refuse("nmea.message.time_offset", "1 2", "one word");
 	refuse("gpon.onu.fifo_overflow_action", "panic", "restart, reboot, log");
-	/* W1036 (R2 #2): GKF_NUM — ONE grammar with omcid's reader (gk_num): decimal (a leading 0 is decimal) or hex after 0x */
-	/* (W1334 §5.6, part O3: the IOP mask is the custom profile's item iop_mask — omng_num_parse, the same grammar) */
+	/* GKF_NUM — ONE grammar with omcid's reader (gk_num): decimal (a leading 0 is decimal) or hex after 0x */ /*@ W1036 (R2 #2) */
+	/*@ (W1334 §5.6, part O3: the IOP mask is the custom profile's item iop_mask — omng_num_parse, the same grammar) */
 	accept("gpon.u_k.policy", "iop_mask=0x10");
 	accept("gpon.u_k.policy", "iop_mask=010");
 	accept("gpon.u_k.policy", "iop_mask=08");
@@ -1139,8 +1179,8 @@ static void vectors(void)
 	refuse("gpon.u_k.policy", "iop_mask=-1", "hex after 0x");
 	accept("gpon.onu.pon_slot", "0x0e");
 	refuse("gpon.onu.pon_slot", "0x100", "from 0 to 255");
-	/* W1153: gpon.onu.persona — auto and generic always; a device name only from the list the program set (the INSTALLED
-	 * library: omcid's loaded one, config_onu's from `omcid --library-names`); no list = no device name */
+	/* gpon.onu.persona — auto and generic always; a device name only from the list the program set (the INSTALLED
+	 * library: omcid's loaded one, config_onu's from `omcid --library-names`); no list = no device name */ /*@ W1153 */
 	{
 		char sp[256], fm[320];
 		check(gk_persona_devices_set(NULL) && gk_persona_devices() == NULL, "V persona: no library known");
@@ -1178,12 +1218,12 @@ static void vectors(void)
 	library();
 	rows();
 	{
-		/* W1189 §2 G4: gpon.onu.mod_omcid is retired — no row, no form (a writer is told the registry does not know it) */
+		/*@ W1189 §2 G4: gpon.onu.mod_omcid is retired — no row, no form (a writer is told the registry does not know it) */
 		char why[320];
 		check(gk_row("gpon.onu.mod_omcid") == NULL &&
 		      gk_check("gpon.onu.mod_omcid", "1", NULL, NULL, why, sizeof why) == GK_UNKNOWN,
 		      "V mod_omcid: retired, unknown to the registry");
-		/* (W1334 §5.6, part O3: the answer rule and the Dying Gasp rule are items of the custom profile's `list policy`) */
+		/*@ (W1334 §5.6, part O3: the answer rule and the Dying Gasp rule are items of the custom profile's `list policy`) */
 		accept("gpon.u_k.policy", "unsupported=refuse");
 		accept("gpon.u_k.policy", "unsupported=success");
 		accept("gpon.u_k.policy", "unsupported=default");

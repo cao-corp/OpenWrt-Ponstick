@@ -508,7 +508,7 @@ static int lzma_load(struct erofs *e, const struct zmap *map, u32 *zp)
 	return 0;
 }
 
-/* decode the whole extent [0, n) of a LZMA pcluster into mem.cache (W840: slot_verify reads every file) */
+/*@ decode the whole extent [0, n) of a LZMA pcluster into mem.cache (W840: slot_verify reads every file) */
 static int lzma_whole(struct erofs *e, const struct zmap *map, u32 n)
 {
 	struct si *s = e->s;
@@ -551,8 +551,8 @@ static int emit_extent(struct erofs *e, struct ino *i, const struct zmap *map, u
 		 * last input block at la%bs, the rest from the input's start */
 		u32 bs = e->bs;
 		u64 head = 0, head_src = 0;
-		/* (TASKS #566) any block size: 6.12's z_erofs_transform_plain splits an interlaced cluster at the filesystem block
-		   (`bs = rq->sb->s_blocksize`), not at PAGE_SIZE — the old 4096-only refusal predates 16 KiB blocks */
+		/* any block size: 6.12's z_erofs_transform_plain splits an interlaced cluster at the filesystem block
+		   (`bs = rq->sb->s_blocksize`), not at PAGE_SIZE — the old 4096-only refusal predates 16 KiB blocks */ /*@ TASKS #566 */
 		if (map->alg == ALG_INTERLACED) {
 			head = bs - (map->la & (bs - 1u));
 			if (head > map->llen) head = map->llen;
@@ -731,7 +731,7 @@ static int dir_sink(void *ctx, const u8 *p, u32 n)
 	return 0;
 }
 
-/* every entry of directory dir to cb (W840: shared by lookup and readdir) */
+/*@ every entry of directory dir to cb (W840: shared by lookup and readdir) */
 static int dir_walk(struct erofs *e, u64 dir, si_dirent_cb cb, void *ctx)
 {
 	struct ino d;
@@ -838,7 +838,7 @@ int si_erofs_open(struct si *s, u64 off, void **fsp, const struct si_fsops **ops
 	s->rootfs_time = (u32)si_le64(sb + 24);
 	s->rootfs_timed = true;
 	s->rootfs_comp = algs_name(cfgs ? algs : 0, cfgs);
-	/* 512 B .. 16 KiB blocks (TASKS #566: the falcon rootfs is built with 16 KiB blocks = its kernel's page size); the
+	/*@ 512 B .. 16 KiB blocks (TASKS #566: the falcon rootfs is built with 16 KiB blocks = its kernel's page size); the
 	   metadata cache holds two blocks, so SI_META_CAP bounds the largest one */
 	_Static_assert(2u * (1u << 14) <= SI_META_CAP, "two 16 KiB EROFS metadata blocks must fit SI_META_CAP");
 	if (bbits < 9 || bbits > 14 || sb[90] /* dirblkbits */) {

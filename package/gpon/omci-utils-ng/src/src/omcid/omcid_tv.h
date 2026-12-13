@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_tv.h — THE TV / MULTICAST OVERVIEW, layer 1 (W1150; design ~/ma5671a_scratch_keep/agents/W1149 §1; the user,
+/*@ omcid_tv.h — THE TV / MULTICAST OVERVIEW, layer 1 (W1150; design ~/ma5671a_scratch_keep/agents/W1149 §1; the user,
  * 2026-11-07: the TV service as the OLT set it up + the channels the router watches, measured values shown and labelled).
  * PURE tier (host + mips). OURS: no stock omcid has it; it reads, never writes — no driver write, no OLT-visible change.
  *
@@ -35,9 +35,9 @@
 struct omci_ctx;
 struct omcid_rb_ops;
 
-/* TASKS #750: is group da (the multicast core's address form: IPv4 in da[0..3], IPv6 whole) a TV channel? NULL = yes, else why
+/* is group da (the multicast core's address form: IPv4 in da[0..3], IPv6 whole) a TV channel? NULL = yes, else why
  * not: "link_local" · "protocol" · "outside_list" (the rules: omcid_tv.c). The OLT's channel lists are read from mib through
- * the Service Map's multicast services (their ME 309 / 65531 profiles and service packages); NULL mib = no list */
+ * the Service Map's multicast services (their ME 309 / 65531 profiles and service packages); NULL mib = no list */ /*@ TASKS #750 */
 struct mib;
 const char *omcid_tv_not_tv(struct mib *mib, const u8 da[16]);
 /* the TV channels among every group the core holds (the Service Map's services[].traffic.channels, tv.json watching.channels) */

@@ -91,7 +91,7 @@ EXTERN_C_BEGIN
 /** Minimum configurable value for Committed Information Rate, bytes/s*/
 #define ONU_GPE_TBS_CIR_MIN	2500UL
 /** Maximum configurable value for Committed Information Rate, bytes/s*/
-/* #FAITHFUL-FIX (task #75 / D6): 7.5.1 oracle Token-Bucket-Shaper CIR/PIR MAX = 0x12A05F20 (312500000),
+/*@ #FAITHFUL-FIX (task #75 / D6): 7.5.1 oracle Token-Bucket-Shaper CIR/PIR MAX = 0x12A05F20 (312500000),
    NOT 125000000 (stale 4.5.0). gpe_token_bucket_shaper_cfg_set defaults a zero rate to *_DEF (=MAX) and
    validates <= MAX; ko_diff/triage-C caught the shaper still using 125M (lui 0x773) where the oracle uses
    0x12a05f20 (lui 0x12a0). Sibling of the already-fixed ONU_GPE_METER_CIR_MAX. .ko-verified in the oracle. */
@@ -119,7 +119,7 @@ EXTERN_C_BEGIN
 /** Minimum configurable value for Committed Information Rate, bytes/s*/
 #define ONU_GPE_METER_CIR_MIN	3
 /** Maximum configurable value for Committed Information Rate, bytes/s*/
-/* #FAITHFUL-FIX (task #69): 7.5.1 oracle CIR_MAX = 0x12A05F20 (312500000). The 4.5.0 value
+/*@ #FAITHFUL-FIX (task #69): 7.5.1 oracle CIR_MAX = 0x12A05F20 (312500000). The 4.5.0 value
    125000000 was STALE — the oracle's meter validator rejects cir>0x12A05F20 (threshold
    0x12a05f21) and gpe_meter_create's default uses `lui 0x12a0` (both .ko-verified). This also
    corrects the already-ported meter_cfg_set validation + gpe_meter_create default (were 125M). */
@@ -133,7 +133,7 @@ EXTERN_C_BEGIN
 #define ONU_GPE_METER_PIR_MAX	0x12A05F20UL	/* 7.5.1 oracle 312500000 (was 125000000UL, stale); see CIR_MAX note */
 /** Factory default value for Peak Information Rate, bytes/s*/
 #define ONU_GPE_METER_PIR_DEF	ONU_GPE_METER_PIR_MAX
-/** #FAITHFUL-999zzzzgz 7.5.1's SOFT accuracy bound — a SECOND, much lower limit than
+/*@* #FAITHFUL-999zzzzgz 7.5.1's SOFT accuracy bound — a SECOND, much lower limit than
     ONU_GPE_METER_{CIR,PIR}_MAX. Above it the oracle warns at debug level 1 and
     CONTINUES; it does not reject. Read from the oracle's own operand:
     `lui $7,0x773' + `addiu $7,$7,0x5940' = 0x07735940, with the test
@@ -275,7 +275,7 @@ enum gpe_sce_cnt_type {
 	GPE_SCE_DISCARDED_EGRESS = 8,
 	/** PDUs discarded by UNI ingress PPPoE filter.*/
 	GPE_SCE_DISCARDED_PPPOE = 9,
-	/* ⚠ 7.5.1 RENUMBERING STARTS HERE. Values 0..9 above are already oracle-identical.
+	/*@ ⚠ 7.5.1 RENUMBERING STARTS HERE. Values 0..9 above are already oracle-identical.
 	   7.5.1 has NO GPE_SCE_EXCEPTION_POLICER; 4.5.0's extra entry at 10 shifted every later
 	   value by one, so stock userland asking for EXCEPTION_LOST(10) reached our
 	   EXCEPTION_POLICER, BROADCAST_EGRESS(11) reached our EXCEPTION_LOST, MULTICAST_EGRESS(12)
@@ -348,14 +348,14 @@ struct gpe_init_data {
 	/** Number of active Processing Elements
 	    (1 to \ref ONU_GPE_NUMBER_OF_PE_MAX).*/
 	uint32_t num_pe;
-	/** FSQM Logical Segment Address range MIN (7.5.1 ABI @0x5c — D59,
+	/*@* FSQM Logical Segment Address range MIN (7.5.1 ABI @0x5c — D59,
 	    ABI_DRIFT_COMPLETION.md). 0 = use ONU_GPE_LLT_MIN default. Feeds
 	    fsqm_init() (oracle 0x2b62c). */
 	uint32_t llt_min;
-	/** FSQM Logical Segment Address range MAX (7.5.1 ABI @0x60 — D59).
+	/*@* FSQM Logical Segment Address range MAX (7.5.1 ABI @0x60 — D59).
 	    0 = use ONU_GPE_LLT_MAX (0x4800) default. Feeds fsqm_init(). */
 	uint32_t llt_max;
-	/** OLT type (7.5.1 ABI @0x64 — D59). Semantically enum onu_olt_type
+	/*@* OLT type (7.5.1 ABI @0x64 — D59). Semantically enum onu_olt_type
 	    {NA=0, ALU_FTTU=1, ALU_ISAM=2}; kept as uint32_t here to avoid a
 	    CLI->interface header layering inversion. Oracle validates <3. */
 	uint32_t olt_type;
@@ -442,9 +442,9 @@ struct gpe_status {
 	uint32_t ssb_size;
         /** Number of activated Processing Element (PE). */
         uint32_t num_pe;
-	/** 7.5.1 status flags (oracle gpe_status_get @0x22b90 sets bit0 = GPE ready) */
+	/*@* 7.5.1 status flags (oracle gpe_status_get @0x22b90 sets bit0 = GPE ready) */
 	uint32_t flags;
-	/** OLT type (enum onu_olt_type); oracle ctrl+0x12ffc */
+	/*@* OLT type (enum onu_olt_type); oracle ctrl+0x12ffc */
 	uint32_t olt_type;
 } __PACKED__;
 
@@ -1683,7 +1683,7 @@ struct gpe_tod_init_data {
 	    delayed interrupt that serves the serial interface.
 	    The maximum number of steps is 4095.*/
 	uint32_t interrupt_delay;
-	/** Free-run / frame-enable gate (7.5.1 ABI addition @offset 8 — D70; name
+	/*@* Free-run / frame-enable gate (7.5.1 ABI addition @offset 8 — D70; name
 	    proposed, not oracle-confirmed). CONFIRMED LIVE: oracle
 	    gpe_tod_init@0x24a38 calls tod_frm_enable(frm_enable != 0) immediately
 	    after tod_init(). */
@@ -1702,7 +1702,7 @@ struct gpe_tod_sync {
 	uint32_t tod_extended_seconds;
 	/** Time of Day lower part, given in units of nanoseconds.*/
 	uint32_t tod_nano_seconds;
-	/** Time of Day offset, given in units of picoseconds. SIGNED.
+	/*@* Time of Day offset, given in units of picoseconds. SIGNED.
 
 	    7.5.1 ABI addition @offset 16. ⭐ THE NAME AND THE SIGNEDNESS ARE NOW
 	    ORACLE-CONFIRMED (2026-08-04, patch 920) — this field used to be called
@@ -1990,7 +1990,7 @@ struct cop_download_cfg {
 	char mc_name[32];
 } __PACKED__;
 
-/** Structure for write access to the ICTRLC interface.
+/*@* Structure for write access to the ICTRLC interface.
 
     #FAITHFUL-999zzzzm8 (task #361): the payload is 28 bytes with the data INLINE.
     ORACLE gpe_iqueue_write_debug @0x28ee0 reads qid at param+0x0, pdu_type at +0x4 and
@@ -3592,7 +3592,7 @@ struct gpe_capability {
 #define FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE \
 			_IOW(GPE_MAGIC, 0x4B, struct gpe_token_bucket_shaper)
 
-/**
+/*@*
    Delete a previously created token bucket shaper.
 
    \param gpe_token_bucket_shaper Pointer to \ref gpe_token_bucket_shaper.
@@ -3850,7 +3850,7 @@ struct gpe_capability {
 #define FIO_GPE_IQM_GLOBAL_CFG_SET \
 			_IOW(GPE_MAGIC, 0x5B, struct gpe_iqm_global_cfg)
 
-/**
+/*@*
    This function is used to read back global IQM parameters.
 
    \param gpe_iqm_global_cfg Pointer to \ref gpe_iqm_global_cfg.
@@ -3864,7 +3864,7 @@ struct gpe_capability {
 #define FIO_GPE_IQM_GLOBAL_CFG_GET \
 			_IOR(GPE_MAGIC, 0x5C, struct gpe_iqm_global_cfg)
 
-/**
+/*@*
    This function is used to read back global IQM status variables.
 
    \param gpe_iqm_global_status Pointer to \ref gpe_iqm_global_status.
@@ -3878,7 +3878,7 @@ struct gpe_capability {
 #define FIO_GPE_IQM_GLOBAL_STATUS_GET \
 			_IOR(GPE_MAGIC, 0x5D, struct gpe_iqm_global_status)
 
-/**
+/*@*
    This function is used to read back global TMU parameters.
 
    \param gpe_tmu_global_cfg Pointer to \ref gpe_tmu_global_cfg.
@@ -3893,7 +3893,7 @@ struct gpe_capability {
 			_IOR(GPE_MAGIC, 0x5E, struct gpe_tmu_global_cfg)
 
 
-/**
+/*@*
    This function is used to read back global TMU status variables.
 
    \param gpe_tmu_global_status Pointer to \ref gpe_tmu_global_status.
@@ -3980,7 +3980,7 @@ struct gpe_capability {
 #define FIO_GPE_LAN_EXCEPTION_CFG_SET \
 			_IOW(GPE_MAGIC, 0x64, struct gpe_lan_exception_cfg)
 
-/**
+/*@*
    This function is used to read back the exception configuration related to
    the LAN side of the device.
 
@@ -4010,7 +4010,7 @@ struct gpe_capability {
 #define FIO_GPE_ANI_EXCEPTION_CFG_SET \
 			_IOW(GPE_MAGIC, 0x66, struct gpe_ani_exception_cfg)
 
-/**
+/*@*
    This function is used to read back the exception configuration.
 
    \param gpe_ani_exception_cfg Pointer to \ref gpe_ani_exception_cfg_u.
@@ -4041,7 +4041,7 @@ struct gpe_capability {
 #define FIO_GPE_EXCEPTION_QUEUE_CFG_SET \
 			_IOW(GPE_MAGIC, 0x68, struct gpe_exception_queue_cfg)
 
-/**
+/*@*
    This function is used to read back the exception queue configuration.
 
    \param gpe_exception_queue_cfg Pointer to \ref gpe_exception_queue_cfg_u.
@@ -4117,7 +4117,7 @@ struct gpe_capability {
 #define FIO_GPE_EXCEPTION_PROFILE_CFG_SET \
 			_IOW(GPE_MAGIC, 0x6D, struct gpe_exception_profile_cfg)
 
-/**
+/*@*
    This function is used to read back the exception profile configuration.
 
    \param gpe_exception_profile_cfg Pointer to \ref gpe_exception_profile_cfg.

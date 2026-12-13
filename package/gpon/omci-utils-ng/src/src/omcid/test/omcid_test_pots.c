@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_pots.c — ME 53 PPTP POTS UNI (TASKS #375, the coverage ledger's last DEFERRED group; stock2 record 0x46e170:
+/*@ omcid_test_pots.c — ME 53 PPTP POTS UNI (TASKS #375, the coverage ledger's last DEFERRED group; stock2 record 0x46e170:
  * init 0x4225f8, shutdown 0x4223b0, validate 0x42259c, update 0x4223c8, Test 0x422380, hook state get 0x4224dc, the "pots_sd"
  * thread 0x4226d8 / its stop 0x422384) and the UNI-G update's POTS leg (@0x4248ee). Expected values derived by hand from the
  * decode in omcid_me_pots.c, not by running the code under test. A fake clock drives the ARC timer through the alarm tick. */
@@ -65,7 +65,7 @@ static void t_pots(void)
 	omcid_alarm_tick(&ctx, t);
 	expect(omci_me_class_find(53) != NULL, "pots: class 53 is registered by a group (no longer the model fallback)");
 
-	/* the template path (mib_me_create_ex = stock2 mib_me_create + init 0x4225f8 -> me_data_write): ARC 1, interval 2 ->
+	/*@ the template path (mib_me_create_ex = stock2 mib_me_create + init 0x4225f8 -> me_data_write): ARC 1, interval 2 ->
 	 * the ARC timer armed for 2 minutes (update @0x4223f0 -> arc_interval_set) */
 	memset(img, 0, sizeof img);
 	img[3] = 1; img[4] = 2;
@@ -89,7 +89,7 @@ static void t_pots(void)
 	v[0] = 50;
 	expect(pset(&ctx, &mib, 0x0010, v, 1, &exec) == OMCI_MR_OK && me->data[13] == 50, "pots: feed voltage 50 -> 0, stored");
 
-	/* lock: the ADMIN_LOCK flag only (@0x422402); unlock clears it */
+	/*@ lock: the ADMIN_LOCK flag only (@0x422402); unlock clears it */
 	v[0] = 1;
 	expect(pset(&ctx, &mib, 0x8000, v, 1, &exec) == OMCI_MR_OK &&
 	       omcid_pots_next_deadline() == 0, "pots: admin 1 -> locked flag, no shutdown step");
@@ -97,7 +97,7 @@ static void t_pots(void)
 	expect(pset(&ctx, &mib, 0x8000, v, 1, &exec) == OMCI_MR_OK,
 	       "pots: admin 0 -> flag cleared");
 
-	/* shutting down (2, OMCC 0xA2): answered 0 with 2 stored; the "pots_sd" step then writes 1 (me_attr_write @0x422736):
+	/*@ shutting down (2, OMCC 0xA2): answered 0 with 2 stored; the "pots_sd" step then writes 1 (me_attr_write @0x422736):
 	 * locked, and NO AVC — attribute 1 is an AVC attribute but the ME is locked by the time avc_send 0x40a0f0 looks */
 	v[0] = 2;
 	pn.n = 0;
@@ -109,7 +109,7 @@ static void t_pots(void)
 	       "pots: the step -> admin 1, locked, no AVC, nothing pending");
 	expect(pget1(&ctx, &mib, 1) == 1, "pots: a Get then reads 1");
 
-	/* a pending step dropped by a later unlock (the thread stopped @0x422420 before anything else) */
+	/*@ a pending step dropped by a later unlock (the thread stopped @0x422420 before anything else) */
 	v[0] = 2;
 	(void)pset(&ctx, &mib, 0x8000, v, 1, &exec);
 	v[0] = 0;
@@ -137,7 +137,7 @@ static void t_pots(void)
 	v[0] = 3;
 	(void)pset(&ctx, &mib, 0x1000, v, 1, &exec);
 
-	/* the UNI-G of the same instance (264 0x0601): unlock -> this ME refreshed (its ARC timer re-armed from now); lock ->
+	/*@ the UNI-G of the same instance (264 0x0601): unlock -> this ME refreshed (its ARC timer re-armed from now); lock ->
 	 * the warning only (@0x424904) */
 	ug = mib_me_create_ex(&ctx, &mib, 264, 0x0601, OMCID_MECREATE_ACTIVE, NULL, &err);
 	expect(ug != NULL, "pots: UNI-G 0x0601");

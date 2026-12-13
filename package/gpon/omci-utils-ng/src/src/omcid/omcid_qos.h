@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_qos.h — the QoS handler group of OUR omcid (TASKS #375): Traffic descriptor (280), Traffic scheduler (278),
+/*@ omcid_qos.h — the QoS handler group of OUR omcid (TASKS #375): Traffic descriptor (280), Traffic scheduler (278),
  * Priority queue (277), and the datapath legs groups 1-2 deferred to it (the T-CONT mapper + GET slot loop, the GEM port
  * network CTP's US/DS forwarding tables, exception profiles, meters, shapers, DS egress-queue selection and the
  * traffic-management-option-1 GEM -> priority-queue allocator; the MAC bridge port meters).
@@ -40,27 +40,27 @@
 #define OMCID_IOC_GPE_ANI_EXC_CFG_GET      0xc00c0546u /* GE TABLE nr 0x46, in 4 / out 12; pool 0x433350 */
 #define OMCID_IOC_GPE_EXC_PROFILE_CFG_SET  0x800c0549u /* GE TABLE nr 0x49, gpe_exception_profile_cfg 12 B; pool 0x43334c */
 #define OMCID_IOC_GPE_EXC_PROFILE_CFG_GET  0xc00c054au /* GE TABLE nr 0x4a, in 4 / out 12; pool 0x433348 */
-/* ⚠ #69 (CLAUDE.md HAZARDS, port_scoping/EGRESS_QUEUE_CFG_SET_ORACLE_SPEC_2026-08-07.md §0): the DRIVER's
+/*@ ⚠ #69 (CLAUDE.md HAZARDS, port_scoping/EGRESS_QUEUE_CFG_SET_ORACLE_SPEC_2026-08-07.md §0): the DRIVER's
  * gpe_egress_queue_cfg_set is the call that once hung the board. This group issues it exactly where stock2's omcid
  * does — once per priority-queue create/update, after a CFG_GET of the same queue — and nowhere else. */
 
 /* GPE table ids + data sizes this group adds (DATA: `li a1,<id>` / `li a3,<size>` at the stock2 sites cited) */
-#define OMCID_GPE_TBL_US_GEM_PORT_ID 33u /* = OMCID_GPE_TBL_US_GEM_PORT (us_add @0x445696 `li v0,33`) */
+#define OMCID_GPE_TBL_US_GEM_PORT_ID 33u /*@ = OMCID_GPE_TBL_US_GEM_PORT (us_add @0x445696 `li v0,33`) */
 
 /* constants (DATA) */
-#define OMCID_SCHED_INDEX_TCONT      93u        /* scheduler 93 + epn feeds T-CONT epn (`addiu v0,93` @0x4425c2/0x4403ea) */
-#define OMCID_SCHED_DS_TBS           67u        /* the DS scheduler that owns a shaper (`cmpi a0,67` @0x4426b0) */
-#define OMCID_SCHED_DS_TBS_ID        128u       /* its shaper's pq_tbs map key (`li a2,128` @0x4426bc) */
-#define OMCID_TBS_DS_INPUT           0x218u     /* its tbs_scheduler_block_input (`li v0,536` @0x4426fa) */
-/* OMCID-FIX(driver shapers kept) (W1151): the three token-bucket shapers mod_onu creates for ITSELF at gpe_init, before any
+#define OMCID_SCHED_INDEX_TCONT      93u        /*@ scheduler 93 + epn feeds T-CONT epn (`addiu v0,93` @0x4425c2/0x4403ea) */
+#define OMCID_SCHED_DS_TBS           67u        /*@ the DS scheduler that owns a shaper (`cmpi a0,67` @0x4426b0) */
+#define OMCID_SCHED_DS_TBS_ID        128u       /*@ its shaper's pq_tbs map key (`li a2,128` @0x4426bc) */
+#define OMCID_TBS_DS_INPUT           0x218u     /*@ its tbs_scheduler_block_input (`li v0,536` @0x4426fa) */
+/*@ OMCID-FIX(driver shapers kept) (W1151): the three token-bucket shapers mod_onu creates for ITSELF at gpe_init, before any
  * omcid runs — 7.5.1 gpe_shaper_create @0x29778 takes the first index from 64 (`li s0,0x40` @0x297b8) whose link reads free
  * (0x3ff, seeded for all 256 by tmu_init @0x65810), once per CPU egress port it shapes (the three calls of 0x2b258 @0x2b3dc:
  * epn 68 = the "host" netdev's path at 64,000 B/s, epn 69 and 71 at 10,493,125 B/s) -> indices 64, 65, 66, on every unit
  * (the live unit and all 48 tester TBST captures). The pq_tbs allocator skips them; see qmap_id_map. */
 #define OMCID_TBS_DRIVER_FIRST       64u
 #define OMCID_TBS_DRIVER_LAST        66u
-#define OMCID_UNI3_EGRESS_PORT       67u        /* DS egress port = 67 - physical LAN port (`li v1,67` @0x440434) */
-#define OMCID_EQ_RESERVATION_THR     40u        /* reservation_threshold (`li v0,40` @0x440292) */
+#define OMCID_UNI3_EGRESS_PORT       67u        /*@ DS egress port = 67 - physical LAN port (`li v1,67` @0x440434) */
+#define OMCID_EQ_RESERVATION_THR     40u        /*@ reservation_threshold (`li v0,40` @0x440292) */
 #define OMCID_TD_RATE_MAX            312500000u /* CIR/PIR bound (pool 0x44238c) — 2.5 Gbit/s in bytes/s */
 #define OMCID_TD_BURST_MAX           0x000fffffu/* CBS/PBS bound (pool 0x442388) */
 #define OMCID_TBS_CLEAN_RATE         312500000u /* shaper_clean cir/pir (pool 0x442400) */
@@ -111,7 +111,7 @@ struct gpe_ani_exception_cfg {       /* 12 B */
 	u32 gem_port_index, ds_exception_profile, us_exception_profile;
 };
 #define OMCID_SCE_CONSTANTS_WORDS   44u  /* gpe_sce_constants, 176 B */
-#define OMCID_SCE_ANI_PCP_EN_WORD   28u  /* ani_pcp_en @0x70 (DWARF; stock2 `sw v0,144(sp)` with the struct at sp+32) */
+#define OMCID_SCE_ANI_PCP_EN_WORD   28u  /*@ ani_pcp_en @0x70 (DWARF; stock2 `sw v0,144(sp)` with the struct at sp+32) */
 
 /* table-entry fields this group adds ({data word, shift, mask} from OUR DWARF, as omcid.h) */
 #define USG_EGRESS_QUEUE_INDEX  0,  0, 0xffu
@@ -130,11 +130,11 @@ int  omci_qos_map_id_remove(struct omci_ctx *ctx, enum omci_qos_map t, u32 id);
 
 /* ========================================================================= daemon options / MIB reads ======== */
 u32  omcid_omcc_mask(const struct omci_ctx *ctx);          /* ctx->omcc_mask, 0 -> 128 (stock2's launch default) */
-bool omcid_omcc_isset(const struct omci_ctx *ctx, u32 attr_omcc_mask);   /* stock2 @0x4086a0 */
-bool omcid_iop_isset(const struct omci_ctx *ctx, u32 mask);              /* stock2 @0x408cec (direct mask) */
+bool omcid_omcc_isset(const struct omci_ctx *ctx, u32 attr_omcc_mask);   /*@ stock2 @0x4086a0 */
+bool omcid_iop_isset(const struct omci_ctx *ctx, u32 mask);              /*@ stock2 @0x408cec (direct mask) */
 u8   omcid_traffic_management_opt(struct omci_ctx *ctx);   /* ONU-G (256,0) attr 4, read through the MIB */
 
-/* ================================================= THE UNIT OF THE OLT'S TRAFFIC DESCRIPTORS (W1457 UC, TASKS #835) =====
+/*@ ================================================= THE UNIT OF THE OLT'S TRAFFIC DESCRIPTORS (W1457 UC, TASKS #835) =====
  * G.988 9.2.12 states ME 280's CIR / PIR in bytes per second; stock2 reads them so unless its IOP mask has 0x10, which reads
  * them as kbit/s (x125: ME 280 me_update @0x4242a0; ours tests the bit as every IOP bit is tested: omcid_iop_isset(ctx,
  * 0x10u)). THE LINES WE HOLD (DATA, port_scoping/a4_specs/W1457_parts/UC.md §1):
@@ -265,14 +265,14 @@ int omci_api_gem_port_network_ctp_destroy(struct omci_ctx *ctx, u16 me_id, u16 g
 int omci_api_bridge_port_meter_attach(struct omci_ctx *ctx, u32 td_idx, u16 me_id, bool ingress, u32 *meter_idx);
 
 /* ======================================================================== ME level (omcid_me_qos.c) ========= */
-/* The ctx-carrying shutdown of every class this group owns or finishes (262, 268, 277, 278, 280): what stock2's
+/*@ The ctx-carrying shutdown of every class this group owns or finishes (262, 268, 277, 278, 280): what stock2's
  * me_shutdown does for that class. The framework's me_shutdown slot has no ctx (DESIGN §11, group 1's open item), so a
  * MIB-Reset cannot reach it yet; Delete actions call it directly. Returns OMCI_MR_OK or OMCI_MR_PROC_ERR. */
 enum omci_result omcid_qos_me_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me);
 void omcid_qos_shutdown_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me);   /* the me_class.shutdown_ex form */
 enum omci_result omcid_tcont_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me);    /* omcid_me_datapath.c */
 enum omci_result omcid_gemctp_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me);   /* omcid_me_datapath.c */
-/* the GEM-CTP me_validate (stock2 @0x417948) — exported for group 1's me_class */
+/*@ the GEM-CTP me_validate (stock2 @0x417948) — exported for group 1's me_class */
 enum omci_result omcid_gemctp_validate(struct mib *mib, const struct me *me, const u8 *data, u16 *exec_mask);
 /* THE UPSTREAM QUEUE OF A GEM PORT (omcid_me_datapath.c): the priority-queue pointer the module hands the driver for the GEM
  * port on CTP me (ME 268), by the traffic management option the module runs, the direction and the two pointers — read by the
@@ -284,7 +284,7 @@ enum omcid_usq {
 	OMCID_USQ_STORED,        /* attr 4 as the OLT wrote it */
 	OMCID_USQ_ALLOC,         /* option 1, both directions: the allocator's queue */
 	OMCID_USQ_TCONT_FIRST,   /* option 2, both directions, attr 4 == attr 2: the T-CONT's first upstream queue */
-	OMCID_USQ_CARRIED        /* W1439 FHB: attr 4 names no queue the module holds — the T-CONT's first upstream queue, attr 4 kept */
+	OMCID_USQ_CARRIED        /*@ W1439 FHB: attr 4 names no queue the module holds — the T-CONT's first upstream queue, attr 4 kept */
 };
 enum omcid_usq omcid_gemctp_us_queue(struct omci_ctx *ctx, struct mib *mib, const struct me *me, bool take, u16 *pq);
 

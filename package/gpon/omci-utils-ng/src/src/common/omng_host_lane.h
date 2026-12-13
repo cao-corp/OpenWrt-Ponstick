@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_host_lane.h — THE host lane: the LAN-port configuration of the port that carries the module's link to the router (the
+/*@ omng_host_lane.h — THE host lane: the LAN-port configuration of the port that carries the module's link to the router (the
  * physical port of logical LAN 0), ONE home for the two programs that write it (TASKS #868, W1441 part LP):
  *   omcid       pptp_config on the host link's port (omcid_api_uni.c, OMCID-FIX(host lane own)): at every ME 11 update, whatever
  *               the OLT's Auto detection configuration — stock2's template-0x00 lane (DATA: stock2 @0x43ef56-0x43ef76);

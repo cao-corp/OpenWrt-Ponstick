@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_drv.c — omci_ngd's device handles (contract: ngd_drv.h). W486, task #452 step 2d. */
+/*@ ngd_drv.c — omci_ngd's device handles (contract: ngd_drv.h). W486, task #452 step 2d. */
 #include "ngd_drv.h"
 #include "base/base.h"
 #include "io/io.h"
@@ -15,7 +15,7 @@
 
 #ifndef NGD_SANDBOX
 /* ======================================================================================== the real devices */
-/* optic event ioctls, 7.5.1 (drv_optic_event_interface.h; oracle optic_ioctl @0x1b798: type 0xdc, nr < 5,
+/*@ optic event ioctls, 7.5.1 (drv_optic_event_interface.h; oracle optic_ioctl @0x1b798: type 0xdc, nr < 5,
  * nr 0 = FIFO read, 1 = enable (length must be 4, value 1 = OPTIC_ENABLE), 2 = read the flag back) */
 #define NGD_FIO_OPTIC_EVENT_FIFO MIPS_IOR(220, 0, 12)
 #define NGD_FIO_OPTIC_EVENT_SET  MIPS_IOW(220, 1, 4)
@@ -105,7 +105,7 @@ void ngd_drv_close(int fd)
 }
 
 #else
-/* ======================================================================================== TEST BUILD ONLY: fake driver
+/*@ ======================================================================================== TEST BUILD ONLY: fake driver
  * "./dev/onu0" / "./dev/optic0" = SOCK_SEQPACKET sockets the test binds (sandbox/events_sbx.py), which models the
  * kernel's per-handle FIFO (capacity from the size ladder, the overflow flag, one "overflow line" per lost clone, mask
  * 0 = FIFO deleted). One record per message, every word big-endian:

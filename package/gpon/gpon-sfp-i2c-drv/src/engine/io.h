@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-/*
+/*@
  * io.h — the engine's only contact with hardware, in two builds:
  * ⭐ ONLY GPIO1's ATOMIC registers (IN and IRNCR read; IRNCR / IRNENSET / OUTSET / OUTCLR / DIRSET / DIRCLR are write-one-to-act
  *   on a single bit): Linux owns the bank's other pins and read-modify-writes EXINTCR0 / IRNCFG / the ICU, so a RMW from the engine
@@ -30,7 +30,7 @@ typedef unsigned int u32;
 #define REGION_ADDR	0x9F200200u			/* drv_sfp_i2c.h SFP_I2C_SLAVE_BASE (KSEG0) */
 
 static inline u32 gin(void) { return GPIO1[G_IN / 4]; }
-static inline u32 gpeek(void) { return GPIO1[G_IN / 4]; }	/* a bus read that is not a look (W1307: no clock kept) */
+static inline u32 gpeek(void) { return GPIO1[G_IN / 4]; }	/*@ a bus read that is not a look (W1307: no clock kept) */
 static inline u32 gcap(void) { return GPIO1[G_IRNCR / 4]; }
 static inline void gw(u32 off, u32 v) { GPIO1[off / 4] = v; }
 static inline u32 now(void)
@@ -51,7 +51,7 @@ void gw(u32 off, u32 v);
 u32 now(void);
 void park(void);
 static inline void sync_mem(void) { }
-/* W1298 B1: the simulator charges the engine's own instructions between two looks — counted on the TARGET-built engine (the
+/*@ W1298 B1: the simulator charges the engine's own instructions between two looks — counted on the TARGET-built engine (the
  * engine compiled with build_engine.sh's flags, traced under qemu-mips: test/sim_test.c "the cost model") — so a clause sees what
  * the engine's arithmetic costs on the SoC. On the target COST is nothing. */
 void sim_cost(unsigned int n);

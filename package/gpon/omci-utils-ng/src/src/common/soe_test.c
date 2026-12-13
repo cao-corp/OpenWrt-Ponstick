@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* soe_test.c — W1447 part USO: the upstream grant scheme's starting point (omng_soe.h). `make test-soe`: host (ASan/UBSan) + MIPS.
+/*@ soe_test.c — W1447 part USO: the upstream grant scheme's starting point (omng_soe.h). `make test-soe`: host (ASan/UBSan) + MIPS.
  *   P  the precedence, 16 combinations (owner set / not × learn on / off × a hint for the kept maker / none × a maker default /
  *      none), and a record of another maker than the kept OLT's (never applied)
  *   D  the drop rules: (i) the OLT-G names another maker -> the hint deleted; (ii) the driver applies the other value -> the hint

@@ -295,8 +295,6 @@ NOT_LIVE = {
 LOOP_CALLS = {
     "omcid_alarm_tick": ("periodic", "the alarm / ARC / loop-detection timers (loop detection sends a frame every interval)"),
     "omcid_pm_tick": ("periodic", "the PM collection, once a second (pm_last + 1000 ms)"),
-    "rxlow_tick": ("periodic", "the 1490 nm reading logged once a second while the low-Rx alarm stays raised, at most 30 lines: three "
-                   "optic CLI gets that only copy driver state"),
     "omcid_swimage_tick": ("periodic", "the OLT-image capture's memory check, a read every 5 s at most"),
     "mib_copy_expire": ("periodic", "the MIB upload copy's timeout"),
     "omci_mcc_tick": ("periodic", "the multicast core's due timers (aging, the 1-s refresh)"),

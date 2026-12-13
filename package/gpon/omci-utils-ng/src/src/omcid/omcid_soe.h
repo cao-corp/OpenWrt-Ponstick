@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_soe.h — THE UPSTREAM GRANT SCHEME'S KEEPER AND ITS STATUS (W1447 part USO; common/omng_soe.h holds the rules). PURE tier:
+/*@ omcid_soe.h — THE UPSTREAM GRANT SCHEME'S KEEPER AND ITS STATUS (W1447 part USO; common/omng_soe.h holds the rules). PURE tier:
  * every file through the daemon's hooks (omcid_main.c), the tests' fakes otherwise.
  *   omcid_soe_start   at the daemon's start (its configuration read, before any OLT frame): the record and the kept OLT read, the
  *                     ONE precedence (omng_soe_choose) run on the same inputs config_onu ran it on at boot — the status says which

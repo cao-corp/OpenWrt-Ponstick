@@ -586,15 +586,19 @@ return view.extend({
 						ppm.format('optic.rx_nw', d.mean_nw)) : _('Light in dropped under its 24-hour mean') });
 			});
 			rows.sort(function(a, b) { return (b.ms || 0) - (a.ms || 0); });
-			ppt.content(this.tlBox, rows.length ? E('ol', { 'class': 'pph-tl' }, rows.slice(0, 24).map(function(r) {
-				return E('li', {}, [ E('time', {}, [ at(r.ms) ]), r.what, E('span', {}, [ r.text ]) ]);
-			})) : E('p', { 'class': 'ppg-empty' }, [ _('Nothing has happened since the record started.') ]));
+			/* the list and the PLOAM messages go in together, in ONE replacement: added after it, the box was laid out for a moment
+			 * without them, one line shorter, and the page under the reader moved when it grew back. The PLOAM list stays open
+			 * when the reader opened it. */
+			/*@ r703 bless, row luci_replay.hold_footstrap (also 2026-12-02): a layout between the two steps left the reader 14 px off */
+			const was = this.tlBox.querySelector(':scope > details');
 			const pl = (sec.ploam || []).slice(0, 12);
-			if (pl.length)
-				this.tlBox.appendChild(gpon.details(_('PLOAM messages (newest first)'), E('ol', { 'class': 'pph-tl' }, pl.map(function(m) {
-					return E('li', {}, [ E('time', {}, [ at(m.last_ms || m.mono_ms) ]), tag(m.dir === 'us' ? '↑ ' + _('to the OLT') : '↓ ' + _('from the OLT')),
-						E('span', {}, [ (m.name || ('#' + m.id)) + (m.count > 1 ? ' ×' + m.count : '') + (m.info ? ' · ' + m.info : '') ]) ]);
-				}))));
+			ppt.content(this.tlBox, [ rows.length ? E('ol', { 'class': 'pph-tl' }, rows.slice(0, 24).map(function(r) {
+				return E('li', {}, [ E('time', {}, [ at(r.ms) ]), r.what, E('span', {}, [ r.text ]) ]);
+			})) : E('p', { 'class': 'ppg-empty' }, [ _('Nothing has happened since the record started.') ]),
+			pl.length ? gpon.details(_('PLOAM messages (newest first)'), E('ol', { 'class': 'pph-tl' }, pl.map(function(m) {
+				return E('li', {}, [ E('time', {}, [ at(m.last_ms || m.mono_ms) ]), tag(m.dir === 'us' ? '↑ ' + _('to the OLT') : '↓ ' + _('from the OLT')),
+					E('span', {}, [ (m.name || ('#' + m.id)) + (m.count > 1 ? ' ×' + m.count : '') + (m.info ? ' · ' + m.info : '') ]) ]);
+			})), { open: !!(was && was.open) }) : null ]);
 		}
 		const g = sec && sec.gtc || {}, inv = P.inventory() || {};
 		const onuId = typeof inv.onu_id === 'number' ? inv.onu_id : (typeof g.onu_id === 'number' ? g.onu_id : null);

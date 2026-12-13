@@ -271,7 +271,7 @@ int octrlg_tcont_alloc_id_get(const uint32_t alloc_id, uint32_t *tcont_idx)
 {
 	uint32_t val;
 
-	/* #FAITHFUL-DEVIATION(octrlg alloc id bound) — DEVIATIONS §A (W677 item 5, W675 §G10.1): 7.5.1 (@0x5ac8c) indexes
+	/*@ #FAITHFUL-DEVIATION(octrlg alloc id bound) — DEVIATIONS §A (W677 item 5, W675 §G10.1): 7.5.1 (@0x5ac8c) indexes
 	   TCMAP[alloc_id] unbounded; its sibling octrlg_tcont_alloc_id_delete (@0x5ac48, ours just above) bounds the same
 	   index `sltiu 0x1000' and returns -1. The PLOAM caller already rejects >= 4096: defence in depth, in range identical. */
 	if (alloc_id >= TCMAP_LEN)
@@ -516,7 +516,7 @@ uint32_t octrlg_idle_len_get(void)
 	return (uint32_t)(val + 1);
 }
 
-/* #FAITHFUL-PORT 7.5.1 (#108, patch 999zza): UNGATED from `#ifdef ONU_LIBRARY`.
+/*@ #FAITHFUL-PORT 7.5.1 (#108, patch 999zza): UNGATED from `#ifdef ONU_LIBRARY`.
    ⭐ THE GUARD IS A 4.5.0-ISM AND IT WAS ACTIVELY WRONG FOR 7.5.1. 4.5.0 split the stack
    into a kernel module plus a userspace "optic library", and this function was compiled
    only into the library build — its own comment still says "used by optic library".

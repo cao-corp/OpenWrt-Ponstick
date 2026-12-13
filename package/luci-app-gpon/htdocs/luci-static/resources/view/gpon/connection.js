@@ -590,10 +590,15 @@ function findingWords(fd) {
 		break;
 	}
 	case 'mc.tv': {   /* TASKS #727 (W1136): a TV service set up for the router whose frames have not been seen reaching it */
-		const arr = num(x.arrived), ch = num(x.channels);
+		const arr = num(x.arrived), ch = num(x.channels), fwd = num(x.forwarded);
 		if (x.state === 'unknown') {
 			w.title = _('TV is set up for the router');
 			w.meaning = _('The module cannot count the TV traffic on this service, so it cannot tell whether TV reaches the router.');
+		}
+		else if (arr != null && arr >= 1000 && ch && fwd) {   /* TASKS #891: some frames pass — a set at rest, not a fault */
+			w.title = _('TV is set up for the router. Little TV traffic has reached it so far.');
+			w.meaning = N_(ch, 'The module holds %d channel for the router. Frames passed to it so far: %d, too few for a programme being watched.',
+				'The module holds %d channels for the router. Frames passed to it so far: %d, too few for a programme being watched.').format(ch, fwd);
 		}
 		else if (arr != null && arr >= 1000 && ch) {
 			w.title = _('TV is set up, but no TV traffic reaches the router');
@@ -1218,6 +1223,16 @@ function injectStyle() {
 		'.gpc-tv-set { width:auto; margin:.2em 0 .6em } .gpc-tv-set .td { padding:.25em 1.2em .25em 0 }',
 		'.gpc-choice { margin:0 0 .7em } .gpc-choice label { display:inline; font-weight:600 } .gpc-choice-note { margin:.1em 0 0 1.6em }',
 		'.gpc-choice .gpc-vid { width:7em; margin:.3em 0 0 1.6em; display:block }',
+		/* the delivery choices' frames: one column at the rows' end (router frame · ⇄ · operator frame), under its two heads; on a
+		   narrow dialog the column goes under its row, still at the end */
+		'.gpc-chline { display:flex; flex-wrap:wrap; align-items:center; column-gap:.4em; row-gap:.2em }',
+		/* (a flex item: the form's own `label { display:block }` no longer puts the label under its radio) */
+		'.gpc-form .gpc-chline > label { flex:0 1 auto; min-width:0; margin:0 }',
+		'.gpc-frp { flex:0 1 auto; width:328px; max-width:100%; margin-inline-start:auto; display:grid; ' +
+			'grid-template-columns:minmax(0, 150px) 28px minmax(0, 150px); align-items:center }',
+		'.gpc-frp-o { justify-self:end; min-width:0 } .gpc-frp-r { justify-self:start; min-width:0 }',
+		'.gpc-frp-x { text-align:center; color:var(--pp-muted-fg, #666) }',
+		'.gpc-frh > .gpc-frp { font-size:85%; color:var(--pp-muted-fg, #666) } .gpc-frh > p { flex:0 1 auto; margin:0 0 .4em }',
 		'.gpc-form .gpc-field { margin:0 0 1em } .gpc-form label { display:block; font-weight:600; margin-bottom:.2em }',
 		'.gpc-form input[type=text], .gpc-form input[type=password], .gpc-form select { width:100%; max-width:26em; box-sizing:border-box }',
 		'.gpc-form .gpc-where { font-size:90%; color:var(--pp-muted-fg, #666); margin:.25em 0 0; display:flex; gap:.35em; align-items:flex-start }',
@@ -1332,8 +1347,9 @@ function btn(cls, iconName, label, fn) {
 
 /* TASKS #717 — the owner's delivery choice per service. omcid keys it on services[].delivery.olt_vid (W1123) and reads it from the
  * settings that already exist, so there is one way: untagged = gpon.onu.uvlan V · tagged as the operator sends it = tvlan "V:V" ·
- * another VLAN R = tvlan "R:V"; double-tagged = tvlan "S.V:V" (outer VLAN S over the operator's V kept inside, TASKS #822); automatic =
- * neither names V. A choice is staged in LuCI's changes and used on Save & Apply (D39) */
+ * another VLAN R = tvlan "R:V"; double-tagged = tvlan "S.V:V" (outer VLAN S over the operator's V kept inside, TASKS #822); the router's
+ * own VLAN R carried inside V = tvlan "R:V.R" (the module adds V around R); automatic = neither names V. A choice is staged in LuCI's
+ * changes and used on Save & Apply (D39) */
 function tvItems(tv) {
 	return String(tv == null ? '' : tv).split(',').map(function(x) { return x.trim(); }).filter(function(x) { return x !== ''; });
 }
@@ -1345,10 +1361,16 @@ function tvSide(t) {
 function tvPair(item) {
 	const p = String(item).split(':');
 	if (p.length !== 2)
-		return { r: null, o: null, outer: null };
+		return { r: null, o: null, outer: null, nest: false };
 	/* TASKS #822: a router side "S.V" = the owner's outer VLAN S over the operator's VLAN V, kept inside */
 	const st = /^\s*([0-9]+)\s*\.\s*([0-9]+)\s*$/.exec(p[0]);
-	return st ? { r: String(+st[2]), o: tvSide(p[1]), outer: +st[1] } : { r: tvSide(p[0]), o: tvSide(p[1]), outer: null };
+	if (st)
+		return { r: String(+st[2]), o: tvSide(p[1]), outer: +st[1], nest: false };
+	/* an operator side "S.R" = the router's own VLAN R carried inside the operator's VLAN S ("R:S.R": the module adds S) */
+	const ns = /^\s*([0-9]+)\s*\.\s*([0-9]+)\s*$/.exec(p[1]);
+	if (ns)
+		return { r: tvSide(p[0]), o: String(+ns[1]), outer: null, nest: true };
+	return { r: tvSide(p[0]), o: tvSide(p[1]), outer: null, nest: false };
 }
 /* the owner's choice for operator VLAN v in the (staged) settings: null = automatic */
 /* W1147: why a local VLAN setting is not in force — omcid's reason CODE (service_map local.*.reason), in the page's language;
@@ -1394,11 +1416,11 @@ function ownerDelivery(uv, tv, v) {
 		return { choice: 'none' };   /* (one meaning per VLAN: the module refuses an x:V beside a delivery of V) */
 	if (uv != null && String(uv).trim() === V)
 		return { choice: 'untagged' };
-	return !hit ? null : (hit.outer != null) ? { choice: 'stacked', outer: hit.outer }
+	return !hit ? null : (hit.outer != null) ? { choice: 'stacked', outer: hit.outer } : hit.nest ? { choice: 'nested', vid: +hit.r }
 		: (hit.r === V) ? { choice: 'tagged' } : (hit.r === 'u') ? { choice: 'untagged' } : { choice: 'vlan', vid: +hit.r };
 }
-/* the uvlan / tvlan that give operator VLAN v the choice c ('auto' | 'none' | 'untagged' | 'tagged' | 'vlan' with c.vid); every
- * other setting kept as written. -> { uvlan, tvlan } (null = the option removed) */
+/* the uvlan / tvlan that give operator VLAN v the choice c ('auto' | 'none' | 'untagged' | 'tagged' | 'vlan' / 'nested' with c.vid |
+ * 'stacked' with c.outer); every other setting kept as written, one form per VLAN. -> { uvlan, tvlan } (null = the option removed) */
 function deliveryEdit(uv, tv, v, c) {
 	const V = String(v), u0 = (uv == null) ? '' : String(uv).trim();
 	let u = (u0 === '' || u0 === V) ? null : u0;
@@ -1413,13 +1435,30 @@ function deliveryEdit(uv, tv, v, c) {
 		keep.push(String(c.vid) + ':' + V);
 	else if (c.choice === 'stacked')
 		keep.push(String(c.outer) + '.' + V + ':' + V);
+	else if (c.choice === 'nested')
+		keep.push(String(c.vid) + ':' + V + '.' + c.vid);
 	return { uvlan: u, tvlan: keep.length ? keep.join(',') : null };
+}
+/* the owner's two double-tag forms in words — the one home of every line of this page that names them:
+ *   form 'nested'  the router's VLAN <inner> carried inside the operator's VLAN <outer> (the module adds <outer>)
+ *   form 'stacked' the router's outer VLAN <outer> around the operator's VLAN <inner> (the module removes <outer>)
+ *   use 'wan'   what the router's WAN sends, an item of "Router WAN: VLANs …": "100" · "200 around 41"
+ *       'got'   what the router gets (the legend line, a staged choice): "VLAN 100, inside the operator's VLAN 1001" · "VLAN 41 inside outer VLAN 200"
+ *       'local' the setting itself (the local VLAN settings line): "VLAN 100 inside VLAN 1001 (the module adds it)" ·
+ *               "outer VLAN 200 around VLAN 41 (the module removes it)" */
+function qinqWords(form, inner, outer, use) {
+	if (form === 'nested')
+		return (use === 'wan') ? String(inner) : (use === 'local') ? _('VLAN %d inside VLAN %d (the module adds it)').format(inner, outer)
+			: _('VLAN %d, inside the operator\'s VLAN %d').format(inner, outer);
+	return (use === 'wan') ? _('%d around %d').format(outer, inner) : (use === 'local') ? _('outer VLAN %d around VLAN %d (the module removes it)').format(outer, inner)
+		: _('VLAN %d inside outer VLAN %d').format(inner, outer);
 }
 /* a choice in words (what the router gets) */
 function deliveryWords(c, v) {
 	return !c ? _('automatic') : (c.choice === 'none') ? _('not delivered') : (c.choice === 'untagged') ? _('untagged (no VLAN)')
 		: (c.choice === 'tagged') ? _('VLAN %d').format(v)
-		: (c.choice === 'stacked') ? _('VLAN %d inside outer VLAN %d').format(v, c.outer) : _('VLAN %d').format(c.vid);
+		: (c.choice === 'stacked') ? qinqWords('stacked', v, c.outer, 'got')
+		: (c.choice === 'nested') ? qinqWords('nested', c.vid, v, 'got') : _('VLAN %d').format(c.vid);
 }
 
 return view.extend({
@@ -1661,10 +1700,17 @@ return view.extend({
 			return this.quietLines(sec);
 		}
 		/* THE ACTION: the router-side VLAN of every unicast service the module delivers */
-		const wan = [];
+		const wan = [], outer = [];
 		svcs.forEach(function(sv) {
 			if (!sv || sv.mc || sv.role === 'multicast' || sv.role === 'broadcast' || sv.delivered !== 'yes')
 				return;
+			/* the owner's outer VLAN S around the operator's V (delivery.choice stacked): the router sends "S around V", not V */
+			const so = (sv.delivery && sv.delivery.choice === 'stacked') ? num(sv.delivery.outer) : null, sv0 = num(sv.delivery && sv.delivery.olt_vid);
+			if (so != null && sv0 != null) {
+				if (!outer.some(function(o) { return o[0] === so && o[1] === sv0; }))
+					outer.push([ so, sv0 ]);
+				return;
+			}
 			(Array.isArray(sv.us) ? sv.us : []).forEach(function(r) {
 				const k = gsvg.vidKey(r ? r.router_vid : null);
 				if (k != null && wan.indexOf(k) < 0)
@@ -1673,7 +1719,19 @@ return view.extend({
 		});
 		/* untagged first, then the VLANs in order ('p' = priority-tagged, 'any' = the module passes or sets every VLAN) */
 		wan.sort(function(a, b) { const r = function(x) { return (x === 'u') ? -2 : (x === 'p') ? -1 : (x === 'any') ? 1e5 : +x; }; return r(a) - r(b); });
-		const wanText = wan.length ? _('Router WAN: %s').format(gsvg.vlanText(wan)) : null;
+		/* with double-tagged ones: every item by its first VLAN when the others are plain VLANs, else after them */
+		const wanWords = function() {
+			if (!outer.length)
+				return gsvg.vlanText(wan);
+			const qw = function(o) { return qinqWords('stacked', o[1], o[0], 'wan'); };
+			if (wan.every(function(k) { return /^[0-9]+$/.test(k); })) {
+				const items = wan.map(function(k) { return [ +k, k ]; }).concat(outer.map(function(o) { return [ o[0], qw(o) ]; }))
+					.sort(function(a, b) { return a[0] - b[0]; }).map(function(x) { return x[1]; });
+				return ((items.length === 1) ? _('VLAN %s') : _('VLANs %s')).format(items.join(', '));
+			}
+			return gsvg.vlanText(wan) + ', ' + outer.map(qw).join(', ');
+		};
+		const wanText = (wan.length || outer.length) ? _('Router WAN: %s').format(wanWords()) : null;
 		sec.appendChild(E('div', { 'class': 'gpc-wan' + (wanText ? '' : ' gpc-wan-none'),
 			'title': wanText ? _('What the router\'s WAN interface uses for the services the module delivers. The module handles the operator\'s side.')
 				: _('No unicast service reaches the router both ways yet. The findings below name what is missing.') }, [
@@ -1747,7 +1805,10 @@ return view.extend({
 				const v = num(sv.delivery && sv.delivery.olt_vid);
 				/* TASKS #822: the owner's outer tag in force (delivery.choice stacked, delivery.outer) */
 				const outerNow = (sv.delivery && sv.delivery.choice === 'stacked') ? num(sv.delivery.outer) : null;
-				const now = (outerNow != null && v != null) ? _('VLAN %d inside outer VLAN %d').format(v, outerNow)
+				/* the router's own VLAN carried inside the operator's (delivery.choice nested, router.vid) */
+				const nestNow = (sv.delivery && sv.delivery.choice === 'nested') ? num(sv.router && sv.router.vid) : null;
+				const now = (outerNow != null && v != null) ? qinqWords('stacked', v, outerNow, 'got')
+					: (nestNow != null && v != null) ? qinqWords('nested', nestNow, v, 'got')
 					: needWord(sv.router) || ((sv.delivered === 'no') ? _('not delivered') : _('not known yet'));
 				const li = E('li', {}, [ E('strong', {}, [ title + ':' ]), ' ', now ]);
 				if (!choosable(sv))
@@ -1759,14 +1820,17 @@ return view.extend({
 				/* staged but not applied yet: what the settings say differs from what omcid shows in force */
 				const st = ownerDelivery(uv, tv, v);
 				const inForce = owner ? { choice: sv.delivery.choice, vid: num(sv.router && sv.router.vid), outer: num(sv.delivery.outer) } : null;
-				const same = (!st && !inForce) || (st && inForce && st.choice === inForce.choice && (st.choice !== 'vlan' || st.vid === inForce.vid) &&
-					(st.choice !== 'stacked' || st.outer === inForce.outer));
+				const same = (!st && !inForce) || (st && inForce && st.choice === inForce.choice &&
+					((st.choice !== 'vlan' && st.choice !== 'nested') || st.vid === inForce.vid) && (st.choice !== 'stacked' || st.outer === inForce.outer));
 				/* W1140 F1: applied (omcid lists the setting in local) but not in force (placed false) is not "after Save & Apply":
 				 * it says so, omcid's reason on hover */
 				const lo = m.local || {};
 				const rec = !st ? null : (st.choice === 'untagged') ? ((lo.untag && num(lo.untag.olt_vid) === v) ? lo.untag : null)
 					: (Array.isArray(lo.tvlan) ? lo.tvlan.filter(function(t) {
-						return num(t.olt_vid) === v && ((st.choice === 'none') ? t.router_vid === 'none'
+						/* a nested pair's row: olt_outer the operator's VLAN, olt_vid and router_vid the router's */
+						if (st.choice === 'nested')
+							return num(t.olt_outer) === v && num(t.router_vid) === st.vid;
+						return num(t.olt_vid) === v && num(t.olt_outer) == null && ((st.choice === 'none') ? t.router_vid === 'none'
 							: (st.choice === 'stacked') ? num(t.router_outer) === st.outer
 							: (num(t.router_outer) == null && num(t.router_vid) === (st.choice === 'tagged' ? v : st.vid)));
 					})[0] : null);
@@ -1809,8 +1873,18 @@ return view.extend({
 		const nif = function(o) { return (o && o.placed === false) ? ' ' + _('(not in force)') : ''; };
 		if (lo.untag && lo.untag.olt_vid != null)
 			local.push(_('PVID %s').format(vidOf(lo.untag.olt_vid)) + nif(lo.untag));
-		if (Array.isArray(lo.tvlan) && lo.tvlan.length)
-			local.push(_('VLAN translation %s').format(lo.tvlan.map(function(t) { return vidOf(t.router_vid) + '→' + vidOf(t.olt_vid) + nif(t); }).join(', ')));
+		if (Array.isArray(lo.tvlan) && lo.tvlan.length) {
+			/* a double-tag pair is named for what it is (olt_outer: the router's VLAN inside the operator's; router_outer: the router's
+			 * outer VLAN around the operator's), beside the plain translations */
+			const qq = function(t) { return num(t.olt_outer) != null || num(t.router_outer) != null; };
+			const plain = lo.tvlan.filter(function(t) { return !qq(t); });
+			if (plain.length)
+				local.push(_('VLAN translation %s').format(plain.map(function(t) { return vidOf(t.router_vid) + '→' + vidOf(t.olt_vid) + nif(t); }).join(', ')));
+			lo.tvlan.filter(qq).forEach(function(t) {
+				local.push(((num(t.olt_outer) != null) ? qinqWords('nested', num(t.router_vid), num(t.olt_outer), 'local')
+					: qinqWords('stacked', num(t.olt_vid), num(t.router_outer), 'local')) + nif(t));
+			});
+		}
 		if (lo.mgmt_vid != null)
 			local.push((lo.mgmt_delivered === false) ? _('management VLAN %d (not reaching the module)').format(lo.mgmt_vid) : _('management VLAN %d').format(lo.mgmt_vid));
 		/* the route to the VLAN settings is always there: the local line when one is set, else one hint */
@@ -1942,7 +2016,8 @@ return view.extend({
 		return sec;
 	},
 
-	/* TASKS #717: how one service reaches the router — automatic, tagged as the operator sends it, untagged, or another VLAN. It
+	/* TASKS #717: how one service reaches the router — automatic, tagged as the operator sends it, untagged, another VLAN, the router's
+	 * VLAN carried inside the operator's (the module adds the operator's around it), or with an outer VLAN of the router's. It
 	 * stages gpon.onu uvlan / tvlan (deliveryEdit) through LuCI's changes; LuCI's Save & Apply uses it (D39: no save of its own) */
 	chooseDelivery: function(sv, title) {
 		const self = this, v = num(sv.delivery && sv.delivery.olt_vid);
@@ -1955,39 +2030,75 @@ return view.extend({
 		const u0 = (uv == null) ? '' : String(uv).trim();
 		const otherU = (/^[0-9]+$/.test(u0) && +u0 !== v) ? (svcs.filter(function(x) { return x && num(x.delivery && x.delivery.olt_vid) === +u0; })[0] || null) : null;
 		const name = 'gpc-dlv';
-		const radio = function(val, label, note, extra) {
+		/* each choice's two frames on its label's line, at the row's end (gsvg.deliveryFrames), in the page's one orientation: the
+		 * operator's right-aligned against the ⇄, the router's after it, in one column down the list; a row with a VLAN to type
+		 * follows its input as it is typed. The service's lane colour is set once, on the form (gsvg.laneClass): the chips inherit it */
+		const lane = gsvg.serviceLanes(this.map || {}).lanes.filter(function(l) { return l.id === String(sv.id); })[0] || {};
+		const pairOf = function(choice, x) {
+			const f = gsvg.deliveryFrames(choice, v, x);
+			const kids = !f ? [] : [
+				E('div', { 'class': 'gpc-frp-o' }, [ gsvg.frameSvg(f.operator) ]),
+				E('div', { 'class': 'gpc-frp-x', 'aria-hidden': 'true' }, [ '⇄' ]),
+				E('div', { 'class': 'gpc-frp-r' }, [ gsvg.frameSvg(f.router) ]) ];
+			return E('div', f ? { 'class': 'gpc-frp', 'data-choice': choice, 'role': 'group',
+				'aria-label': _('operator: %s · router: %s').format(gsvg.frameWords(f.operator), gsvg.frameWords(f.router)) } : { 'class': 'gpc-frp' }, kids);
+		};
+		/* automatic: the frames of what is in force now, where the Service Map says it is the module's choice */
+		const autoPair = (sv.delivery.by !== 'owner' && (sv.delivery.choice === 'tagged' || sv.delivery.choice === 'untagged' ||
+			(sv.delivery.choice === 'vlan' && num(sv.router && sv.router.vid) != null))) ? pairOf(sv.delivery.choice, num(sv.router && sv.router.vid)) : pairOf(null);
+		const radio = function(val, label, note, extra, pair) {
 			const r = E('input', { 'type': 'radio', 'name': name, 'value': val, 'id': name + '-' + val });
 			if ((cur ? cur.choice : 'auto') === val)
 				r.checked = true;
-			return E('div', { 'class': 'gpc-choice' }, [ r, ' ', E('label', { 'for': name + '-' + val }, [ label ]),
-				note ? E('div', { 'class': 'gpa-small gpa-muted gpc-choice-note' }, [ note ]) : '', extra || '' ]);
+			/* the radio, its label and the frames on one line; the note and the input under the label */
+			return E('div', { 'class': 'gpc-choice gpc-chrow' }, [ E('div', { 'class': 'gpc-chline' }, [ r, E('label', { 'for': name + '-' + val }, [ label ]),
+				pair || pairOf(null) ]), note ? E('div', { 'class': 'gpa-small gpa-muted gpc-choice-note' }, [ note ]) : '', extra || '' ]);
 		};
-		const vid = E('input', { 'type': 'number', 'min': '1', 'max': '4094', 'class': 'cbi-input-text gpc-vid', 'aria-label': _('Router VLAN') });
-		if (cur && cur.choice === 'vlan')
-			vid.value = String(cur.vid);
-		vid.addEventListener('focus', function() { const r = document.getElementById(name + '-vlan'); if (r) r.checked = true; });
+		/* a typed VLAN's input: it selects its row on focus, and its row's frames follow it */
+		const vlanInput = function(val, aria, now) {
+			const i = E('input', { 'type': 'number', 'min': '1', 'max': '4094', 'class': 'cbi-input-text gpc-vid', 'aria-label': aria });
+			if (now != null)
+				i.value = String(now);
+			i.addEventListener('focus', function() { const r = document.getElementById(name + '-' + val); if (r) r.checked = true; });
+			i.addEventListener('input', function() {
+				const row = i.closest('.gpc-chrow'), old = row ? row.querySelector('.gpc-chline > .gpc-frp') : null;
+				if (old)
+					old.parentNode.replaceChild(pairOf(val, i.value), old);
+			});
+			return i;
+		};
+		const vid = vlanInput('vlan', _('Router VLAN'), (cur && cur.choice === 'vlan') ? cur.vid : null);
+		/* the router's own VLAN, carried inside the operator's VLAN (the module adds it around it) */
+		const nest = vlanInput('nested', _('Router VLAN'), (cur && cur.choice === 'nested') ? cur.vid : null);
 		/* TASKS #822: the owner's outer VLAN (the router gets the service double-tagged: outer S, the operator's VLAN inside) */
-		const outer = E('input', { 'type': 'number', 'min': '1', 'max': '4094', 'class': 'cbi-input-text gpc-vid', 'aria-label': _('Outer VLAN') });
-		if (cur && cur.choice === 'stacked')
-			outer.value = String(cur.outer);
-		outer.addEventListener('focus', function() { const r = document.getElementById(name + '-stacked'); if (r) r.checked = true; });
+		const outer = vlanInput('stacked', _('Outer VLAN'), (cur && cur.choice === 'stacked') ? cur.outer : null);
 		const err = E('div', { 'class': 'gpc-err', 'aria-live': 'polite' });
-		const body = E('div', { 'class': 'gpc-form' }, [
-			P(_('The operator sends it on VLAN %d. Choose what the router gets.').format(v)),
-			radio('auto', _('Automatic', 'delivery choice'), engine ? _('As the OLT set up the router\'s port. Now: %s.').format(engine) : _('As the OLT set up the router\'s port.')),
-			radio('tagged', _('Tagged, VLAN %d').format(v), _('As the operator sends it. The router uses VLAN %d.').format(v)),
+		const body = E('div', { 'class': 'gpc-form ' + gsvg.laneClass(lane) }, [
+			E('div', { 'class': 'gpc-chline gpc-frh' }, [ P(_('The operator sends it on VLAN %d. Choose what the router gets.').format(v)),
+				E('div', { 'class': 'gpc-frp', 'aria-hidden': 'true' }, [ E('div', { 'class': 'gpc-frp-o' }, [ _('operator') ]), E('div', { 'class': 'gpc-frp-x' }),
+					E('div', { 'class': 'gpc-frp-r' }, [ _('router') ]) ]) ]),
+			radio('auto', _('Automatic', 'delivery choice'), engine ? _('As the OLT set up the router\'s port. Now: %s.').format(engine) : _('As the OLT set up the router\'s port.'), null, autoPair),
+			radio('tagged', _('Tagged, VLAN %d').format(v), _('As the operator sends it. The router uses VLAN %d.').format(v), null, pairOf('tagged')),
 			radio('untagged', _('Untagged', 'delivery choice'), otherU
 				? _('For a router port without VLANs. Only one service can be untagged: %s goes back to automatic.').format(
 					(gsvg.serviceLanes({ services: [ otherU ] }).lanes[0] || {}).title || _('VLAN %d').format(+u0))
-				: _('For a router port without VLANs.')),
-			radio('vlan', _('Another VLAN'), _('The router uses this VLAN; the module changes it to VLAN %d for the operator.').format(v), vid),
-			radio('stacked', _('Double-tagged (QinQ)'), _('The router gets VLAN %d inside this outer VLAN; the module removes the outer tag before the operator.').format(v), outer),
+				: _('For a router port without VLANs.'), null, pairOf('untagged')),
+			radio('vlan', _('Another VLAN'), _('The router uses this VLAN; the module changes it to VLAN %d for the operator.').format(v), vid, pairOf('vlan', vid.value)),
+			radio('nested', _('QinQ: the module adds VLAN %d around the router\'s VLAN').format(v),
+				_('The router sends this VLAN alone. The module puts VLAN %d around it for the operator and takes it off on the way back.').format(v), nest, pairOf('nested', nest.value)),
+			radio('stacked', _('QinQ: the router adds an outer VLAN around VLAN %d').format(v),
+				_('The router sends two tags: this VLAN outside, VLAN %d inside. The module removes the outer one before the operator.').format(v), outer, pairOf('stacked', outer.value)),
 			radio('none', _('Do not deliver'), _('The module drops this service, both ways, so none of its traffic reaches the router.')),
 			err
 		]);
 		const pick = function() {
 			const r = body.querySelector('input[name="' + name + '"]:checked');
 			return r ? r.value : 'auto';
+		};
+		/* the router's VLAN n must not already carry another service */
+		const taken = function(n) {
+			return svcs.some(function(x) { return x && x !== sv && num(x.router && x.router.vid) === n; }) ||
+				tvItems(tv).map(tvPair).some(function(x) { return x.r === String(n) && x.o !== String(v); });
 		};
 		const save = function() {
 			const c = { choice: pick() };
@@ -2000,15 +2111,28 @@ return view.extend({
 				if (n === v)
 					c.choice = 'tagged';
 				else {
-					/* the router's VLAN must not already carry another service */
-					const taken = svcs.some(function(x) { return x && x !== sv && num(x.router && x.router.vid) === n; }) ||
-						tvItems(tv).map(tvPair).some(function(x) { return x.r === String(n) && x.o !== String(v); });
-					if (taken) {
+					if (taken(n)) {
 						ppt.content(err, _('VLAN %d already carries another service to the router.').format(n));
 						return;
 					}
 					c.vid = n;
 				}
+			}
+			if (c.choice === 'nested') {
+				const n = +nest.value;
+				if (!/^[0-9]+$/.test(String(nest.value).trim()) || n < 1 || n > 4094) {
+					ppt.content(err, _('Enter a VLAN from 1 to 4094.'));
+					return;
+				}
+				if (n === v) {
+					ppt.content(err, _('The router\'s VLAN must differ from VLAN %d.').format(v));
+					return;
+				}
+				if (taken(n)) {
+					ppt.content(err, _('VLAN %d already carries another service to the router.').format(n));
+					return;
+				}
+				c.vid = n;
 			}
 			if (c.choice === 'stacked') {
 				const n = +outer.value;
@@ -2045,7 +2169,7 @@ return view.extend({
 		const also = gpon.isExpert() ? E('p', { 'class': 'gpon-also', 'style': 'margin:.6em 0 0; font-size:.92em' }, [
 			_('The same settings are on ONU Configuration › Delivery, as PVID and VLAN Translation.') + ' ',
 			E('a', { 'href': L.url('admin/gpon/config_onu') }, [ _('Open ONU Configuration') ]) ]) : '';
-		dlg = gpon.dialog({ title: _('%s: what the router gets').format(title), body: [ body, also ],
+		dlg = gpon.dialog({ title: _('%s: what the router gets').format(title), body: [ body, also ], wide: true,
 			actions: [ { label: _('Cancel'), cancel: true, cls: 'gpa-btn cbi-button-neutral' }, { label: _('Use this choice'), icon: 'check', cls: 'cbi-button-action', fn: function() { return save(); } } ] });
 	},
 

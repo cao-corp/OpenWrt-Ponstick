@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* otop.c — the vendor `otop` (optic "top"), OUR musl re-derivation of opt/lantiq/bin/otop (TASKS #589 complete 2026-10-13, W761
+/*@ otop.c — the vendor `otop` (optic "top"), OUR musl re-derivation of opt/lantiq/bin/otop (TASKS #589 complete 2026-10-13, W761
  * §5/§12.5; DEVIATIONS §G "`otop`/`gtop` take the path, and the top UI Ctrl-C bug is FIXED"). This file is the group table and
  * the per-tool constants; the batch engine and the interactive tty UI are src/top/top_core.c (shared with gtop), the formatted
  * groups src/otop/otop_{status,config,range,monitor,fusing,alarms}.c over otop_common.{c,h}.
@@ -48,15 +48,15 @@
 	"\t-h, --help        Print help (this message)\n" \
 	"\t-v, --version     Print version information\n"
 
-/* the group table (DATA: otop @0x40530c, 11 rows). rows 0-5 are FORMATTED (fmt==NULL stub, LEFT); rows 6-10 are
+/*@ the group table (DATA: otop @0x40530c, 11 rows). rows 0-5 are FORMATTED (fmt==NULL stub, LEFT); rows 6-10 are
  * /proc/driver/optic/<proc> dumps. */
 static const struct top_group otop_groups[] = {
-	{ 0,   'c',  "configuration", NULL, otop_fmt_config, NULL, NULL },   /* PORTED (W761 §12.5); NO PLOAM pw — all optic config */
-	{ 0,   'r',  "range settings", NULL, otop_fmt_range, NULL, NULL },   /* PORTED (W761 §12.5) */
-	{ 0,   'm',  "monitor calibr.", NULL, otop_fmt_monitor, NULL, NULL },/* PORTED (W761 §12.5): indexed _IOWR fetch + %2.1f §G */
-	{ 0,   'f',  "fusing registers", NULL, otop_fmt_fusing, NULL, NULL },/* PORTED (W761 §12.5) */
-	{ 0,   's',  "status (1)", NULL, otop_fmt_status, NULL, NULL },      /* PORTED (W761 §12.5): the LuCI Overview group */
-	{ 0,   'a',  "alarms", NULL, otop_fmt_alarms, NULL, NULL },          /* PORTED (W761 §12.5) */
+	{ 0,   'c',  "configuration", NULL, otop_fmt_config, NULL, NULL },   /* PORTED; NO PLOAM pw — all optic config */ /*@ W761 §12.5 */
+	{ 0,   'r',  "range settings", NULL, otop_fmt_range, NULL, NULL },   /*@ PORTED (W761 §12.5) */
+	{ 0,   'm',  "monitor calibr.", NULL, otop_fmt_monitor, NULL, NULL },/*@ PORTED (W761 §12.5): indexed _IOWR fetch + %2.1f §G */
+	{ 0,   'f',  "fusing registers", NULL, otop_fmt_fusing, NULL, NULL },/*@ PORTED (W761 §12.5) */
+	{ 0,   's',  "status (1)", NULL, otop_fmt_status, NULL, NULL },      /* PORTED: the LuCI Overview group */ /*@ W761 §12.5 */
+	{ 0,   'a',  "alarms", NULL, otop_fmt_alarms, NULL, NULL },          /*@ PORTED (W761 §12.5) */
 	{ 0,   'g',  "gain settings", "gainset", NULL, NULL, NULL },
 	{ 0,   'T',  "temp trans table", "temptrans", NULL, NULL, NULL },
 	{ 0,   't',  "temp tables", "temptable", NULL, NULL, NULL },
@@ -72,7 +72,7 @@ int main(int argc, char **argv, char **envp)
 		.procdir = "/proc/driver/optic",
 		.groups = otop_groups,
 		.ngroups = (int)(sizeof otop_groups / sizeof otop_groups[0]),
-		/* no open check, activity check or custom key: otop's main passes 0 for all three to top_init (DATA @0x400ffc) */
+		/*@ no open check, activity check or custom key: otop's main passes 0 for all three to top_init (DATA @0x400ffc) */
 		.usage_tail = OTOP_USAGE_TAIL,
 		.open_fail_msg = "Can't open device /dev/optic0",
 		.fd = -1,

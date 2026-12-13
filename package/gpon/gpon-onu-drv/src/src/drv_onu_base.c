@@ -827,7 +827,7 @@ static struct proc_entry proc_entries[] = {
 	{"gpe_vlan_start_id",	gpe_table_vlan_start_id, NULL, NULL},
 	{"gpe_lanport_general",	gpe_table_lanport_general, NULL, NULL},	/* the five id-67 views */
 	{"gpe_lanport_vlan",	gpe_table_lanport_vlan, NULL, NULL},	/* go after gpe_lanport, */
-	{"gpe_lanport_acc_ctrl", gpe_table_lanport_acc_ctrl, NULL, NULL}, /* in W105's own order */
+	{"gpe_lanport_acc_ctrl", gpe_table_lanport_acc_ctrl, NULL, NULL}, /*@ in W105's own order */
 	{"gpe_lanport_tfc_mgmt", gpe_table_lanport_tfc_mgmt, NULL, NULL},
 	{"gpe_lanport_oam",	gpe_table_lanport_oam, NULL, NULL},
 	{"gpe_l4filter",	gpe_table_l4filter, NULL, NULL},
@@ -905,7 +905,7 @@ STATIC void onu_proc_status_get(struct seq_file *s)
 			p_dev = onu_control[i].p_dev_head;
 			k = 0;
 			while (p_dev) {
-				/* #FAITHFUL-999zzzzhf: OURS-ONLY HEADER LINE. mod_onu's oracle has
+				/*@ #FAITHFUL-999zzzzhf: OURS-ONLY HEADER LINE. mod_onu's oracle has
 				   no 'Device[' string anywhere -- its proc block runs
 				   'PLOAM[%d]' / 'current state' / 'previous state' straight into
 				   'NFC FIFO mask/avail/lost' and the three OMCI counters.

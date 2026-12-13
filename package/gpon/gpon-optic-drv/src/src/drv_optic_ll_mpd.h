@@ -44,7 +44,7 @@ enum optic_dac_type {
 	OPTIC_DAC_MAX
 };
 
-/** 7.5.1 MPD DAC REGISTER-LAYOUT DESCRIPTOR — 12 words, passed BY VALUE in the
+/*@* 7.5.1 MPD DAC REGISTER-LAYOUT DESCRIPTOR — 12 words, passed BY VALUE in the
     oracle as arguments 3..14 of optic_ll_mpd_cf_code and 1..12 of
     optic_ll_mpd_level_search_fine.  Spec OPTIC_LL_MPD_CFRATIO_ORACLE_SPEC §0.3
     proves the grouping three independent ways; we pass a const pointer instead,
@@ -105,7 +105,7 @@ struct optic_ll_mpd_dac_layout {
 	uint32_t change_shift;
 	/** m10 — forwarded to cf_code arg13; no decoded code reads it. Value 1. */
 	uint32_t cfr_sel;
-	/** m11 — 0 means bitwise-INVERT the measured byte (anon@0x172d4 `nor`) */
+	/*@* m11 — 0 means bitwise-INVERT the measured byte (anon@0x172d4 `nor`) */
 	uint32_t invert;
 };
 
@@ -119,7 +119,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 					 const enum optic_bosa_loop_mode
 					 loop_mode );
 enum optic_errorcode optic_ll_mpd_exit ( const uint32_t dualloop_sel );	/* uncalled, as in 7.5.1 */
-/* #FAITHFUL-999zzzzzzzzzze7 (task #350): optic_ll_mpd_level_set and optic_ll_mpd_level_find_bfd
+/*@ #FAITHFUL-999zzzzzzzzzze7 (task #350): optic_ll_mpd_level_set and optic_ll_mpd_level_find_bfd
    DELETED, and the `#if 0' optic_ll_mpd_level_get declaration with them (its `#if 0' body
    stays in the .c, where it has never compiled) -- 4.5.0 bodies with no oracle symbol, left with zero
    callers once the ours-only `calmcf' verb went. optic_ll_mpd_dac_set is now the only writer
@@ -140,7 +140,7 @@ enum optic_errorcode optic_ll_mpd_dac_set ( enum optic_dac_type dac,
                                             const int16_t coarse,
 					    const int16_t fine );
 
-/* 7.5.1 MPD COARSE/FINE CONVERTER CORE.  cfratio is a uint16_t in Q9 (units of
+/*@ 7.5.1 MPD COARSE/FINE CONVERTER CORE.  cfratio is a uint16_t in Q9 (units of
    1/512) meaning "fine LSBs per coarse LSB" — four independent oracle sites agree
    on the scale and the direction (spec §0.4).
    ⛔ NEVER open-code these divisions.  optic_div_round_i32(p,512) is NOT p>>9 and
@@ -158,7 +158,7 @@ enum optic_errorcode optic_ll_mpd_cf_to_level ( const int16_t coarse,
                                                 const int16_t fine,
                                                 const uint16_t cfratio,
                                                 int16_t *level );
-/** 999s — measure the coarse/fine ratio on the "P" path (oracle @0x18934, 1964 B).
+/*@* 999s — measure the coarse/fine ratio on the "P" path (oracle @0x18934, 1964 B).
     SEVEN arguments; `p_cfratio` is IN **and** OUT.  `skip_coarse` != 0 short-circuits to the
     three sweeps using the caller's (coarse, fine).
     ⛔ THE LONGEST BUSY-WAIT IN THE DRIVER (~4.5 min worst case): up to 10 level_find rounds plus
@@ -173,7 +173,7 @@ enum optic_errorcode optic_ll_mpd_cfratio_p_find ( struct optic_control *p_ctrl,
                                                    int16_t *p_fine,
                                                    const uint8_t skip_coarse );
 
-/** 999r — measure the coarse/fine ratio on the MPD path (oracle @0x18454, 656 B).
+/*@* 999r — measure the coarse/fine ratio on the MPD path (oracle @0x18454, 656 B).
     THREE arguments; `p_cfratio` is OUT only and is written even on the clamp path.
     ⛔ NEVER from atomic context — it runs optic_ll_mpd_level_find four times. */
 enum optic_errorcode optic_ll_mpd_cfratio_mpd_find ( struct optic_control *p_ctrl,
@@ -193,7 +193,7 @@ enum optic_errorcode optic_ll_mpd_cfratio_mpd_find ( struct optic_control *p_ctr
       never a bare literal for either. */
 #define OPTIC_LL_LEVEL_FIND_CH_P0 2
 #define OPTIC_LL_LEVEL_FIND_CH_P1 3
-/** 999u — channels 0 and 1, the two halves of the TIA-OFFSET DAC's status word.  Both use code
+/*@* 999u — channels 0 and 1, the two halves of the TIA-OFFSET DAC's status word.  Both use code
     register pma+0x1a8; 0 reads the LOW comparator/sequence half and 1 the HIGH half.
     The spec names them after the TIA input they measure: 0 = MPD, 1 = OPEN.
     ⚠ These are the SAME two numbers `enum optic_dac_type` uses for TIA_OFFSET(0) and P0_LEVEL(1),
@@ -209,7 +209,7 @@ enum optic_errorcode optic_ll_mpd_cfratio_mpd_find ( struct optic_control *p_ctr
     this cannot truncate a real search — it turns a hang into a reported failure. */
 #define OPTIC_LL_LEVEL_FIND_MAX_ROUNDS 512
 
-/** 999n — the 7.5.1 MPD threshold-level search (oracle @0x17770, 3300 B).
+/*@* 999n — the 7.5.1 MPD threshold-level search (oracle @0x17770, 3300 B).
     ⛔ NEVER from atomic context: worst case ~28 minutes of busy-waiting.  Takes no lock;
     serialisation belongs to the caller (in stock, an IFXOS mutex held by
     optic_mpd_actual_levels).  ⚠ It used to share its name with a 4.5.0 BFD binary search;
@@ -284,10 +284,10 @@ enum optic_errorcode optic_ll_mpd_az_delay_get (uint8_t *p0_az,
 	uint8_t *p1_az);
 void optic_ll_mpd_rogue_int_set ( const enum optic_activation iba_mode,
 	const enum optic_activation ba_mode);
-/* #FAITHFUL-PORT(443) W455: optic_ll_mpd_ib_handle / optic_ll_mpd_p0cnt_get deleted (0 callers, no oracle
+/*@ #FAITHFUL-PORT(443) W455: optic_ll_mpd_ib_handle / optic_ll_mpd_p0cnt_get deleted (0 callers, no oracle
    counterpart) -- see drv_optic_ll_mpd.c. */
 
-/* 7.5.1 MPD CALIBRATION-MODE WINDOW — a CROSS-FUNCTION LOCK PAIR.
+/*@ 7.5.1 MPD CALIBRATION-MODE WINDOW — a CROSS-FUNCTION LOCK PAIR.
    optic_ll_set_calibration_mode   @0x190e0, 352 B: takes p_ctrl->access.dac_lock
      and does NOT release it, on ANY exit path.
    optic_ll_reset_calibration_mode @0x19240, 152 B: the ONLY release site.

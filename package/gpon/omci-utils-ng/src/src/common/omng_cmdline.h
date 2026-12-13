@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_cmdline.h — the ONE model of the vendor scripts' read of the kernel command line (W908, #658 F-K):
+/*@ omng_cmdline.h — the ONE model of the vendor scripts' read of the kernel command line (W908, #658 F-K):
  *
  *     awk 'BEGIN{RS=" ";FS="="} $1 == "KEY" {print $2}' /proc/cmdline       captured by $(…)
  *

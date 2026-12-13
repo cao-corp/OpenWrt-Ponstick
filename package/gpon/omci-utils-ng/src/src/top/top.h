@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* top.h — the SHARED "top" batch core of the vendor `gtop`/`otop` programs (TASKS #589, W761 §5/§6/§10/§12.5),
+/*@ top.h — the SHARED "top" batch core of the vendor `gtop`/`otop` programs (TASKS #589, W761 §5/§6/§10/§12.5),
  * OUR musl re-derivation of libtop's batch path (../libtop/top_linux.c in the vendor). gtop and otop are two thin
  * front ends over ONE batch engine: the same argv parser (getopt "hvbd:g:r:"), the same group-table lookup and
  * `-g` match rule, the same batch writer ("Page: %s\n" + body, or every group -> /tmp/gtop.txt), the same proc-file
@@ -51,14 +51,14 @@
 
 #include "base/base.h"
 
-/* the onu ioctls gtop's own code issues (7.5.1 literals, DATA: drv_onu_abi751_tables.c nr 97 / nr 64; W917: the two
+/*@ the onu ioctls gtop's own code issues (7.5.1 literals, DATA: drv_onu_abi751_tables.c nr 97 / nr 64; W917: the two
  * live-display keys' requests read from gtop_custom_key @0x401154's literal pool @0x4011a4 / @0x4011a8) */
 #define TOP_FIO_GPE_CAPABILITY_GET 0x401c0461u   /* _IOR, 28 B — gtop device_open */
-#define TOP_FIO_GPE_SCE_STATUS_GET 0x401c0440u   /* _IOR, 28 B — gtop's activity check (terr_get @0x402f54) */
+#define TOP_FIO_GPE_SCE_STATUS_GET 0x401c0440u   /*@ _IOR, 28 B — gtop's activity check (terr_get @0x402f54) */
 #define TOP_FIO_ONU_TEST_MODE_SET  0x8020010bu   /* _IOW, 32 B — Ctrl-V / Ctrl-B: "raw_mode=1" / "raw_mode=0" */
 #define TOP_FIO_ONU_COUNTERS_RESET 0x8004010eu   /* _IOW, 4 B — Ctrl-R: BE32(1) */
 
-/* the vendor's proc-file reader (linux_file_read, gtop @0x404400 / otop @0x404dc0, one body): it reads at most this many
+/*@ the vendor's proc-file reader (linux_file_read, gtop @0x404400 / otop @0x404dc0, one body): it reads at most this many
  * bytes and keeps at most this many lines; when the line count reaches the cap, the last kept line is replaced by the
  * marker (DATA: the literals 0x17d7840, 25000 and the string pointer stored into the 25000th line slot) */
 #define TOP_PROC_MAX_BYTES 25000000u
@@ -72,10 +72,10 @@ struct top_group {
 	u32 key;                /* the single-char key for a 1-char `-g` match (prefix-0 rows only) */
 	const char *name;       /* the display name ("Page: <name>"), and the strcmp target for a long `-g` */
 	const char *proc;       /* non-NULL: a /proc/driver/<dev>/<proc> dump; NULL: a formatted group */
-	/* formatted groups only (proc==NULL): the per-group formatter, or NULL = a loud "not ported" stub (every otop
+	/*@ formatted groups only (proc==NULL): the per-group formatter, or NULL = a loud "not ported" stub (every otop
 	 * formatted group has its formatter since #589; gtop has none). */
 	int (*fmt)(const struct top_ctx *c, int fd);
-	/* the row's on_enter / on_leave (vendor row words 5 / 6, called by cnt_select @0x403274 when the selected group changes:
+	/*@ the row's on_enter / on_leave (vendor row words 5 / 6, called by cnt_select @0x403274 when the selected group changes:
 	 * leave the old one, enter the new one; W917: only gtop's FW perfmeter has them — DATA, every row of both tables read) */
 	void (*enter)(const struct top_ctx *c);
 	void (*leave)(const struct top_ctx *c);
@@ -86,7 +86,7 @@ struct top_ctx {
 	const char *procdir;            /* "/proc/driver/onu" or "/proc/driver/optic" */
 	const struct top_group *groups;
 	int ngroups;
-	/* the tool's hooks (NULL = none: otop passes 0 for all three to the vendor's top_init, DATA otop main @0x400ffc;
+	/*@ the tool's hooks (NULL = none: otop passes 0 for all three to the vendor's top_init, DATA otop main @0x400ffc;
 	 * gtop passes gtop_activity_check @0x401130 and gtop_custom_key @0x401154, DATA gtop main @0x400e3c/@0x400e40) */
 	int (*open_check)(struct top_ctx *c);           /* after open(): gtop's CAPABILITY_GET into cap[]; != 0 = failed */
 	int (*activity_check)(const struct top_ctx *c, int fd); /* before each page's fetch; != 0 = failed, its message
@@ -102,7 +102,7 @@ struct top_ctx {
 	                                 * FW-status groups that read it instead of issuing their own fetch (DATA) */
 };
 
-/* gtop's ONE driver call (the vendor's onu_iocmd @0x40450c, every gtop ioctl goes through it): the 12-byte exchange
+/*@ gtop's ONE driver call (the vendor's onu_iocmd @0x40450c, every gtop ioctl goes through it): the 12-byte exchange
  * {error=0, length=len, p_data=data}, ioctl(fd, req); a failed ioctl() prints "ERROR: ioctl.err = %i, ex.error = %i\n"
  * on stderr and returns -1, else it returns the driver's error (0 = success). src/gtop/gtop_fmt.c. */
 int gtop_iocmd(int fd, u32 req, void *data, u32 len);
@@ -111,7 +111,7 @@ int gtop_iocmd(int fd, u32 req, void *data, u32 len);
  * (0 in every observed path; a device-open failure returns 1). dname is the sim's record tag ("onu"/"optic"). */
 int top_main(struct top_ctx *c, int argc, char **argv);
 
-/* the FORMATTED otop group formatters (src/otop/otop_*.c, TASKS #589 W761 §12.5) */
+/*@ the FORMATTED otop group formatters (src/otop/otop_*.c, TASKS #589 W761 §12.5) */
 int otop_fmt_status(const struct top_ctx *c, int outfd);   /* status (1) — src/otop/otop_status.c */
 int otop_fmt_config(const struct top_ctx *c, int outfd);   /* configuration — src/otop/otop_config.c */
 int otop_fmt_range(const struct top_ctx *c, int outfd);    /* range settings — src/otop/otop_range.c */
@@ -119,20 +119,20 @@ int otop_fmt_monitor(const struct top_ctx *c, int outfd);  /* monitor calibr. �
 int otop_fmt_fusing(const struct top_ctx *c, int outfd);   /* fusing registers — src/otop/otop_fusing.c */
 int otop_fmt_alarms(const struct top_ctx *c, int outfd);   /* alarms — src/otop/otop_alarms.c */
 
-/* the FORMATTED gtop group formatters (src/gtop/gtop_fmt.c, TASKS #589 W761 §6/§12.5) */
+/*@ the FORMATTED gtop group formatters (src/gtop/gtop_fmt.c, TASKS #589 W761 §6/§12.5) */
 int gtop_fmt_gtc_alarms(const struct top_ctx *c, int outfd);   /* GTC alarms — src/gtop/gtop_fmt.c */
 int gtop_fmt_gtc_counters(const struct top_ctx *c, int outfd); /* GTC counters — src/gtop/gtop_fmt.c */
 int gtop_fmt_gpe_capability(const struct top_ctx *c, int outfd); /* GPE capability — src/gtop/gtop_fmt.c */
-int gtop_fmt_config(const struct top_ctx *c, int outfd);       /* Configuration (D12 PLOAM pw) — src/gtop/gtop_fmt.c */
-/* the remaining 10 formatted gtop groups (W761 §12.5), src/gtop/gtop_fmt.c */
+int gtop_fmt_config(const struct top_ctx *c, int outfd);       /*@ Configuration (D12 PLOAM pw) — src/gtop/gtop_fmt.c */
+/* the remaining 10 formatted gtop groups, src/gtop/gtop_fmt.c */ /*@ W761 §12.5 */
 int gtop_fmt_help(const struct top_ctx *c, int outfd);          /* Help (?) — fixed key legend + group table */
 int gtop_fmt_status(const struct top_ctx *c, int outfd);        /* Status (a) — 10 fixed fields + per-GEM rows */
 int gtop_fmt_alloc_id(const struct top_ctx *c, int outfd);      /* Alloc ID (f) — 32 rows (zeroed _IOWR input) */
 int gtop_fmt_bridge_port(const struct top_ctx *c, int outfd);   /* Bridge port counter (s) — 32 rows, 64-bit */
 int gtop_fmt_upstream_flow(const struct top_ctx *c, int outfd); /* Upstream flow (u) — header + per-GEM rows */
 int gtop_fmt_fw_perfmeter(const struct top_ctx *c, int outfd);  /* FW perfmeter (x) — the sampler's two lines */
-void gtop_fw_perfmeter_enter(const struct top_ctx *c);           /* starts the sampler thread (vendor @0x402adc) */
-void gtop_fw_perfmeter_leave(const struct top_ctx *c);           /* stops and joins it (vendor @0x402b3c) */
+void gtop_fw_perfmeter_enter(const struct top_ctx *c);           /*@ starts the sampler thread (vendor @0x402adc) */
+void gtop_fw_perfmeter_leave(const struct top_ctx *c);           /*@ stops and joins it (vendor @0x402b3c) */
 int gtop_fmt_bwm_trace(const struct top_ctx *c, int outfd);     /* BWM trace (tb) — 2 _IOR + 21 lines */
 int gtop_fmt_fw_detailed(const struct top_ctx *c, int outfd);   /* FW detailed status (td) — per-entity 10-line blocks */
 int gtop_fmt_meter(const struct top_ctx *c, int outfd);         /* Meter (te) — 256 meters, 2D _IOWR loop */

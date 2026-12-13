@@ -36,7 +36,7 @@ static void put8(struct wb *w, u8 v) { put(w, &v, 1); }
 static void put16(struct wb *w, u16 v) { u8 b[2] = { (u8)(v >> 8), (u8)v }; put(w, b, 2); }
 static void put32(struct wb *w, u32 v) { u8 b[4] = { (u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v }; put(w, b, 4); }
 
-/* an LLDP TLV header: 7-bit type, 9-bit length (802.1AB §8.4) */
+/*@ an LLDP TLV header: 7-bit type, 9-bit length (802.1AB §8.4) */
 static void lldp_tlv(struct wb *w, u8 type, u32 len)
 {
 	put16(w, (u16)((u16)type << 9 | (len & 0x1ffu)));
@@ -76,7 +76,7 @@ u32 lm_lldp_frame(const struct lm_info *in, u32 ttl_s, u8 *buf, u32 cap)
 	put(&w, in->ifname, nl);
 	lldp_tlv(&w, 3, 2);                       /* Time To Live */
 	put16(&w, (u16)(ttl_s > 0xffffu ? 0xffffu : ttl_s));
-	if (ttl_s) {                              /* the shutdown LLDPDU carries the mandatory TLVs only (§9.2.7.1) */
+	if (ttl_s) {                              /* the shutdown LLDPDU carries the mandatory TLVs only */ /*@ §9.2.7.1 */
 		char desc[2 * LM_TEXT_MAX + 4];   /* "<model>, <PRETTY_NAME>"; either alone when the other is absent */
 		u32 dl = (u32)strlen(in->model), vl = (u32)strlen(in->version);
 		memcpy(desc, in->model, dl);

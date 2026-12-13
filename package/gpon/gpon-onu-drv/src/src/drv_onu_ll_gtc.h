@@ -53,7 +53,7 @@ int gtc_ploam_flush(void);
    \return -1 If no message (or all messages in FIFO were incorrect)
    \return 0 If message was read
 */
-/* ⚠ 4-ARGUMENT since patch 990 (#149): 7.5.1's gtc_ploam_rd @0x54f88 takes a 4th
+/*@ ⚠ 4-ARGUMENT since patch 990 (#149): 7.5.1's gtc_ploam_rd @0x54f88 takes a 4th
    "ignore RX loss" boolean, and our carried 4.5.0 prototype was 3-arg. See the body. */
 int gtc_ploam_rd(struct ploam_msg *msg_curr, struct ploam_msg *msg_prev,
 		 uint8_t *ds_repeat_count, uint8_t ignore_rx_loss);
@@ -221,20 +221,20 @@ int gtc_preassigned_delay_set(const uint32_t delay);
 */
 uint32_t gtc_preassigned_delay_get(void);
 
-/** Downstream PMA delay, in quarter downstream bits.
+/*@* Downstream PMA delay, in quarter downstream bits.
 
     #FAITHFUL-PORT (patch 999k, #153): oracle gtc_pma_dsdly_get@0x56B18 (48 B).
     \return GTC_PMA.DRC.DSDLY * 4, EXCEPT that a raw field value of 3 returns -4 rather
             than +12. That discontinuity is the oracle's and is load-bearing; see the body. */
 int gtc_pma_dsdly_get(void);
 
-/** ONU response time in DOWNSTREAM BITS.
+/*@* ONU response time in DOWNSTREAM BITS.
 
     #FAITHFUL-PORT (patch 999k, #153): oracle gtc_onu_resp_time_ds_bit_get@0x56B48 (236 B).
     Reads four GTC registers and three mod_optic values; writes nothing. */
 uint32_t gtc_onu_resp_time_ds_bit_get(void);
 
-/** ONU response time in NANOSECONDS.
+/*@* ONU response time in NANOSECONDS.
 
     #FAITHFUL-PORT (patch 999k, #153): oracle gtc_onu_resp_time_ns_get@0x56C34 (64 B) =
     gtc_onu_resp_time_ds_bit_get() * 100000 / 248832, computed in 64 bits via onu_i64div.
@@ -267,7 +267,7 @@ int gtc_upstream_header_create(const uint32_t guard_bits,
 			       const uint8_t t3_pattern,
 			       const uint8_t delimiter[3]);
 
-/** Fix the frame offset. 7.5.1 oracle @0x55F60: (offset_in_bytes, out) - the
+/*@* Fix the frame offset. 7.5.1 oracle @0x55F60: (offset_in_bytes, out) - the
     caller computes the byte count, the callee neither derives nor clamps it. */
 void gtc_offset_set(const uint32_t offset, uint16_t *offset_curr);
 
@@ -275,7 +275,7 @@ void gtc_offset_set(const uint32_t offset, uint16_t *offset_curr);
 
    \return 0
 */
-/** Enable or disable the upstream transmitter.
+/*@* Enable or disable the upstream transmitter.
 
     #FAITHFUL-PORT (patch 999n, #158): oracle gtc_tx_control@0x56E3C (192 B). This REPLACED
     the 4.5.0 gtc_tx_enable(), which lacked the second parameter and so forced every caller
@@ -288,7 +288,7 @@ void gtc_offset_set(const uint32_t offset, uint16_t *offset_curr);
     \return literal 0, always -- the oracle has no error path. */
 int gtc_tx_control(const uint32_t enable, const uint32_t ploam_request_only);
 
-/**
+/*@*
    Drive the transmit OPTIC (the laser), normalising the argument.
 
    #FAITHFUL-PORT (patch 999zp, #106/#147): oracle `gtc_tx_control_optic` @0x55ff8, 52 B.
@@ -390,7 +390,7 @@ int gtc_port_id_type_set(const uint16_t port_id, const uint8_t type);
 int gtc_port_id_encryption_set(const uint16_t port_id,
 			       const uint32_t decryption_en);
 
-/** #FAITHFUL-DEVIATION(pon shared load sweep): one whole Port-ID RAM row (group = Port-ID / 8), each access self-contained:
+/*@* #FAITHFUL-DEVIATION(pon shared load sweep): one whole Port-ID RAM row (group = Port-ID / 8), each access self-contained:
     read = drop a leftover flag, select, wait, RD; write = WR, strobe, re-select, wait, *rb = RD (rb NULL: blind, no wait).
     0 the flag at the first look, 1 after waiting, -1 timed out. The sweep's only access to the RAM; type_set's too. */
 int gtc_rxpid_row_get(const uint32_t group, uint32_t *val);
@@ -416,7 +416,7 @@ int gtc_key_set(const uint32_t key1, const uint32_t key2,
 */
 int gtc_bip_interval_set(const uint32_t err_interval);
 
-/** Reset the BIP (bit-interleaved parity) error counter.
+/*@* Reset the BIP (bit-interleaved parity) error counter.
 
    ORACLE gtc_bip_value_reset @0x56EFC, 20 B: a single unmasked
    `onu_register_write(gtc + 0x7C, 0)` reached as a TAIL CALL, with the +0x7C in the
@@ -424,7 +424,7 @@ int gtc_bip_interval_set(const uint32_t err_interval);
    and the function name agree, which is the corroboration that the offset is right. */
 void gtc_bip_value_reset(void);
 
-/** Enable or disable SOFTWARE bandwidth mode in the upstream test register.
+/*@* Enable or disable SOFTWARE bandwidth mode in the upstream test register.
 
    ORACLE gtc_ll_sw_bwmode_enable @0x57588, 96 B: read-modify-write of bit 20
    (0x00100000) in `gtc + 0x144` = `upstr_gtc_ustest`, set when the argument is
@@ -461,7 +461,7 @@ void gtc_ploam_request_only_enable(const uint32_t enable);
 */
 uint32_t gtc_bip_value_get(void);
 
-/** Read the 12-bit flag field of BWMAP entry idx (0..31); 0 if out of range.
+/*@* Read the 12-bit flag field of BWMAP entry idx (0..31); 0 if out of range.
     ORACLE gtc_ll_bwmap_flags_get @0x5761C — reads gtc+((idx+0x76)<<2) == upstr_gtc_bwmaprh[idx]. */
 uint32_t gtc_ll_bwmap_flags_get(const uint8_t idx);
 
@@ -472,7 +472,7 @@ void gtc_downstream_imask_set(const uint32_t dsimask);
 /** Return true if the BW-Map Trace is enabled */
 uint32_t gtc_trace_enabled(void);
 
-/** Adjust the delay in the transmission path. 7.5.1 oracle @0x56F5C takes THREE
+/*@* Adjust the delay in the transmission path. 7.5.1 oracle @0x56F5C takes THREE
     arguments; tod_off is ploam_ctx->offset_curr << 3 (start offset in bits). */
 void gtc_delay_adjust(uint32_t reset, uint32_t ranged_delay, uint32_t tod_off);
 
@@ -555,10 +555,10 @@ void gtc_ll_usistat_set(uint32_t val);
 
 /** Get GTC BW-Map Interrupt Status Register
 */
-/** Reset the upstream BW-map min/max trackers (oracle gtc_frm_reset @0x57660). */
+/*@* Reset the upstream BW-map min/max trackers (oracle gtc_frm_reset @0x57660). */
 void gtc_frm_reset(void);
 
-/** Enable/disable the upstream transmitter, GTC_USCON.USEN (oracle
+/*@* Enable/disable the upstream transmitter, GTC_USCON.USEN (oracle
     gtc_us_tx_control @0x55fa4). ⛔ NOT gtc_tx_control — see the body comment. */
 void gtc_us_tx_control(const int enable);
 
@@ -570,7 +570,7 @@ uint32_t gtc_ll_bwmstat_get(void);
 */
 void gtc_ll_bwmstat_set(uint32_t val);
 
-/** The gtc_cfg_get function is used to read back the basic configuration of
+/*@* The gtc_cfg_get function is used to read back the basic configuration of
     the GTC hardware module.
 */
 /** Get low level GTC configuration
@@ -579,9 +579,9 @@ void gtc_ll_bwmstat_set(uint32_t val);
    \param rtime GTC ranging time
 */
 void gtc_ll_cfg_get(uint32_t *berrintv);
-/* #FAITHFUL-PORT (#149): oracle gtc_ploam_rd_flush @0x54f24, 100 B — drains the DS PLOAM FIFO. */
+/*@ #FAITHFUL-PORT (#149): oracle gtc_ploam_rd_flush @0x54f24, 100 B — drains the DS PLOAM FIFO. */
 void gtc_ploam_rd_flush(void);
-/* #FAITHFUL-PORT (#149): oracle gtc_key_switching_time_invalidate @0x56610, 60 B. */
+/*@ #FAITHFUL-PORT (#149): oracle gtc_key_switching_time_invalidate @0x56610, 60 B. */
 void gtc_key_switching_time_invalidate(void);
 
 /** Set the rogue parameter to shut off the transmit laser through reception
@@ -609,18 +609,18 @@ void gtc_rogue_get(uint32_t *msg_id_usrst, uint32_t *msg_rpt_usrst,
                    uint32_t *msg_id_rst, uint32_t *msg_rpt_rst,
                    uint32_t *msg_enable);
 
-/**
+/*@*
    Fold a raw register read into the GTC latch shadows when it hit GTC_USSTAT, GTC_USESTAT
    or GTC_DSCNTRSTAT — #FAITHFUL-DEVIATION(gtc latch shadow), drv_onu_ll_gtc.c.
 */
 void gtc_ll_latch_note(const unsigned long addr, const uint32_t val);
 
-/* #FAITHFUL-DEVIATION(gtc alarm view) — DEVIATIONS §B B39, TASKS #546 (W638 §7, W653 §2): per-bit counts of the
+/*@ #FAITHFUL-DEVIATION(gtc alarm view) — DEVIATIONS §B B39, TASKS #546 (W638 §7, W653 §2): per-bit counts of the
    driver's acknowledges of the gtcag alarm latches, taken right before each existing ack from the value it writes, and a
    count of the blind (unread) latch clears. Read by gtc_ll_alarm_view (/proc/driver/onu/gtc_alarm). No hardware access. */
-#define GTC_ALARM_LATCH_DSISTAT	0	/* GTC_DSISTAT_1, gtc+0x070 */
-#define GTC_ALARM_LATCH_USISTAT	1	/* GTC_USISTAT, gtc+0x138 */
-#define GTC_ALARM_LATCH_BWMSTAT	2	/* GTC_BWMSTAT, gtc+0x2E0 (any bit) */
+#define GTC_ALARM_LATCH_DSISTAT	0	/*@ GTC_DSISTAT_1, gtc+0x070 */
+#define GTC_ALARM_LATCH_USISTAT	1	/*@ GTC_USISTAT, gtc+0x138 */
+#define GTC_ALARM_LATCH_BWMSTAT	2	/*@ GTC_BWMSTAT, gtc+0x2E0 (any bit) */
 void gtc_ll_alarm_latch_acked(const unsigned int reg, const uint32_t acked);
 void gtc_ll_alarm_latch_reset(void);
 
@@ -632,20 +632,20 @@ void gtc_ll_alarm_latch_reset(void);
 */
 void gtc_dump(struct seq_file *s);
 
-/**
+/*@*
    Dump the GTC register block and consume the latched state (/proc/driver/onu/gtc_clear):
    the oracle's gtc_dump behaviour — #FAITHFUL-DEVIATION(gtc latch shadow).
 */
 void gtc_dump_clear(struct seq_file *s);
 
-/**
+/*@*
    #FAITHFUL-DEVIATION(gtc alarm view) — /proc/driver/onu/gtc_alarm (W653 §2.1): the gtcag field set as it would
    be reported now, without its acknowledge, plus each latch bit and its acknowledge count. READ-ONLY.
    \param ploam_alarm the PLOAM FSM's software alarm word (ploam_ctx.alarm), read once by the caller
 */
 void gtc_ll_alarm_view(struct seq_file *s, const uint32_t ploam_alarm);
 
-/**
+/*@*
    #FAITHFUL-DEVIATION(frame range latch) — DEVIATIONS §B B55, W1282: GTC_FRM_RANGE (gtc+0x2D8; MIN SSTART 31:16, MAX
    SSTOP 15:0, bytes, over every BW map since the last reset) as gtc_frm_reset latched it right before its reset — one
    whole PSM period — and as it reads now. READ-ONLY (one register read, not clear-on-read).
@@ -657,7 +657,7 @@ struct gtc_frm_range {
 	uint32_t now;		/* the register now: the running period, last_age_ms old */
 };
 
-/**
+/*@*
    #FAITHFUL-DEVIATION(tcont grant view) — /proc/driver/onu/tcont_grant (W653 §6.1): the upstream grant per Alloc-ID,
    sampled from BWMAPRH/RL. READ-ONLY; SLEEPS ~64-130 ms per call (process context only).
 */

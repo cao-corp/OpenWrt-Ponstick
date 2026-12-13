@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/*
+/*@
  * window_test.c — TASKS #793: the module's window guard (../sfp_tc_window.h, the very file the module compiles) against the
  * System RAM the kernel registers from a boot command line.
  *   cc -O2 -Wall -Wextra -o window_test window_test.c && ./window_test     (rc 0 = every case passed)

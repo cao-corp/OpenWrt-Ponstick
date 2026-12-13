@@ -44,7 +44,7 @@
     subsequent TBS. */
 #define TMU_TOKEN_ACC_PERIOD_DEFAULT		0
 
-/* ORACLE @0x47c40: `addiu $2,$zero,0x2` + `movz $2,$zero,$17` => thx = enable ? 2 : 0.
+/*@ ORACLE @0x47c40: `addiu $2,$zero,0x2` + `movz $2,$zero,$17` => thx = enable ? 2 : 0.
    Was 1 here (a 4.5.0 value). ⛔ ONU_TMU_LPI_TOF/TON are DELETED, not merely unused:
    the oracle READ-MODIFY-WRITES the TMU struct (tmu_low_power_idle_cfg_get first) and
    never assigns tof/ton on this path, so any constant for them would be a value stock
@@ -306,7 +306,7 @@ struct tmu_token_bucket_shaper_status {
 	uint32_t qosl;
 	/** color of packet waiting for emission at this shaper */
 	uint32_t col;
-	/** #FAITHFUL-DEVIATION(shaper status filled) -- W648: timestamp of the last token accumulation (TBSTR10 TS);
+	/*@* #FAITHFUL-DEVIATION(shaper status filled) -- W648: timestamp of the last token accumulation (TBSTR10 TS);
 	    7.5.1's reader reads the word and does not decode it */
 	uint32_t ts;
 };
@@ -371,7 +371,7 @@ void tmu_enable(bool act);
 */
 bool tmu_is_enabled(void);
 
-/**
+/*@*
    Initialize the TMU block.
    #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): every function below that touches a TMU indirect table
    returns 0 or ONU_STATUS_ERR (a TMU_POLL_MAX timeout, already reported at ERR) and is __must_check: on

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* olt_image.c — `omng olt_image`: an OLT-pushed image taken out of the module WHILE IT ARRIVES (W1451 FWC), whatever its size.
+/*@ olt_image.c — `omng olt_image`: an OLT-pushed image taken out of the module WHILE IT ARRIVES (W1451 FWC), whatever its size.
  * omcid offers each download on OMNG_OLTIMG_SOCK (omcid_swstream.h; the wire format and the follower's verdict:
  * src/common/omng_oltimg.h). This program only READS the stream and hands its bytes on: it never writes a flash slot, the env or
  * /overlay, and never runs an image (the OLT firmware guard, DO_NOT_UNDO).

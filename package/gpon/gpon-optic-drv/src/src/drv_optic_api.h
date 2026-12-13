@@ -183,7 +183,7 @@ enum optic_errorcode mpd_cfg_get ( struct optic_device *p_dev,
 			           struct optic_mpd_config *param );
 enum optic_errorcode mpd_trace_get ( struct optic_device *p_dev,
 			             struct optic_mpd_trace *param );
-/* 7.5.1 mpd table append, slot 3 (#192, patch 920). */
+/*@ 7.5.1 mpd table append, slot 3 (#192, patch 920). */
 enum optic_errorcode mpd_param_set ( struct optic_device *p_dev,
 				     struct optic_mpd_param *param );
 
@@ -268,7 +268,7 @@ enum optic_errorcode bert_mode_get ( struct optic_device *p_dev,
 				     struct optic_bert_mode *param );
 enum optic_errorcode optic_pin_cfg_get ( struct optic_device *p_dev,
 					 struct optic_pin_config *param );
-/* #FAITHFUL-999zzzzzzzzzzf0: reachable from the CLI in 7.5.1 (verb `opticpcs`, wrapper
+/*@ #FAITHFUL-999zzzzzzzzzzf0: reachable from the CLI in 7.5.1 (verb `opticpcs`, wrapper
    @0x1c2a8), so it needs a prototype here exactly like its `_get` twin. */
 enum optic_errorcode optic_pin_cfg_set ( struct optic_device *p_dev,
 					 const struct optic_pin_config *param );
@@ -282,15 +282,15 @@ enum optic_errorcode bosa_tx_fault_pin_free ( struct optic_device *p_dev );
 
 /* Calibration block -> drv_optic_cal_interface.h, drv_optic_cal.c */
 enum optic_errorcode cal_debug_enable ( struct optic_device *p_dev );
-/** #FAITHFUL-PORT 7.5.1 optic_bert_config_set @-- (524 B) — the ctrl-level body behind the
+/*@* #FAITHFUL-PORT 7.5.1 optic_bert_config_set @-- (524 B) — the ctrl-level body behind the
     8-byte bert_cfg_set verb. */
 enum optic_errorcode optic_bert_config_set ( struct optic_control *p_ctrl,
                                              const struct optic_bert_cfg *param );
-/** #FAITHFUL-PORT 7.5.1 optic_bert_mode_set @0xe058 (416 B) — the ctrl-level body behind the
+/*@* #FAITHFUL-PORT 7.5.1 optic_bert_mode_set @0xe058 (416 B) — the ctrl-level body behind the
     bert_mode_set verb.  Takes a RAW mode word: optic_target_level_find passes 0x1f. */
 enum optic_errorcode optic_bert_mode_set ( struct optic_control *p_ctrl,
                                            const uint32_t mode );
-/** #FAITHFUL-PORT 7.5.1 optic_debug_switch @0xfaa8 (460 B) — the body behind the two 36 B/32 B
+/*@* #FAITHFUL-PORT 7.5.1 optic_debug_switch @0xfaa8 (460 B) — the body behind the two 36 B/32 B
     cal_debug_{enable,disable} wrappers.  NOT static: the oracle's other callers are
     optic_bosa_powerlevel_set (1x) and optic_target_level_find (2x), both outside
     drv_optic_cal.c.  ⛔ On the DISABLE path it tail-calls optic_mpd_ota_calibration AFTER
@@ -333,7 +333,7 @@ enum optic_errorcode cal_dbg_gain_correction_get ( struct optic_device *p_dev,
 						   struct optic_gain_correction_dbg
 						   *param );
 
-/* 999y — the trimming / mpdxt / scalefactor / laser-age group, oracle cal slots
+/*@ 999y — the trimming / mpdxt / scalefactor / laser-age group, oracle cal slots
    52 53 58 59 60 66 67.  ⛔ NOT YET DISPATCHABLE — no FIO_ id and no cal_function_table row
    until patch 999za (#209's atomic renumber); `optic_ioctl` asserts `_IOC_NR(id) == index`
    and the slots must be contiguous, so a partial landing would -EINVAL every cal ioctl from
@@ -485,7 +485,7 @@ enum optic_errorcode cal_dbg_cfratio_set ( struct optic_device *p_dev,
 					   *param );
 enum optic_errorcode cal_dbg_cfratio_get ( struct optic_device *p_dev,
 					   struct optic_cfratio *param );
-/* #FAITHFUL-999zzzzzzzzzze7 (task #350): cal_mpd_cfratio_find DELETED -- ours-only, CLI-only, no oracle symbol. */
+/*@ #FAITHFUL-999zzzzzzzzzze7 (task #350): cal_mpd_cfratio_find DELETED -- ours-only, CLI-only, no oracle symbol. */
 enum optic_errorcode cal_mpd_powersave_set ( struct optic_device *p_dev,
 					     const struct optic_powersave
 					     *param );

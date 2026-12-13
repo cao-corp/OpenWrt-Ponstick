@@ -41,7 +41,7 @@ EXTERN_C_BEGIN
    @{
 */
 
-/** device specific buffer size used for ioctl()
+/*@* device specific buffer size used for ioctl()
     #FAITHFUL-999zzzzv8 (W379 item 1): 10600 = 0x2968, the ORACLE's size, not 4.5.0's 8192. Three independent
     witnesses in 7.5.1 mod_onu: onu_cli passes it to onu_cli_command_execute (`addiu $6,$zero,0x2968' in
     the delay slot @0x2074c); the per-open buffer spans session+0x8..+0x2970 (`addiu $3,$20,0x8' @0x4c1ec,
@@ -53,7 +53,7 @@ EXTERN_C_BEGIN
 
 #define ONU_TESTMODE_RAW_KEY 		"raw_mode"
 #define ONU_TESTMODE_IOCTL_TRACE_KEY 	"ioctl_trace_mode"
-/* 7.5.1 adds three keywords (oracle onu_test_mode_set @0x1ec24, .rodata.str1.4 @0xaba0/abb8/abd0) */
+/*@ 7.5.1 adds three keywords (oracle onu_test_mode_set @0x1ec24, .rodata.str1.4 @0xaba0/abb8/abd0) */
 #define ONU_TESTMODE_OMCI_DOWNLOAD_KEY		"omci_download_enable"
 #define ONU_TESTMODE_OMCI_DELAY_TX_KEY		"omci_delay_tx_enable"
 #define ONU_TESTMODE_IGNORE_PLOAM_RX_LOSS_KEY	"ignore_ploam_rx_loss_enable"
@@ -76,7 +76,7 @@ struct fio_exchange {
 */
 struct onu_dbg_level {
 	/** Debug level.*/
-	uint32_t level;	/* was uint8_t — D56 (7.5.1 ABI: full 32-bit word @off 0) */
+	uint32_t level;	/*@ was uint8_t — D56 (7.5.1 ABI: full 32-bit word @off 0) */
 } __PACKED__;
 
 /** Structure for test mode setting.
@@ -117,7 +117,7 @@ struct onu_version_string {
 	char sce_interface_version[80];
 	/** Chip id */
 	char chip_id[80];
-	/** Device type string (7.5.1 ABI addition @offset 400 — D57; oracle
+	/*@* Device type string (7.5.1 ABI addition @offset 400 — D57; oracle
 	    onu_version_get@0x2009c byte-copies onu_device_type_string_get()) */
 	char device_type[80];
 } __PACKED__;
@@ -126,7 +126,7 @@ struct onu_version_string {
     Used by \ref  FIO_ONU_REGISTER_GET.
 */
 struct onu_reg_addr {
-	/** 8, 16, 32 bit access (7.5.1 ABI: full 32-bit word, was uint8_t — D55).*/
+	/*@* 8, 16, 32 bit access (7.5.1 ABI: full 32-bit word, was uint8_t — D55).*/
 	uint32_t form;
 	/** Register address.*/
 	ulong_t address;
@@ -135,7 +135,7 @@ struct onu_reg_addr {
 /** Structure specifies HW register value.
 */
 struct onu_reg_val {
-	/** 8, 16, 32 bit access (7.5.1 ABI: full 32-bit word, was uint8_t — D55).*/
+	/*@* 8, 16, 32 bit access (7.5.1 ABI: full 32-bit word, was uint8_t — D55).*/
 	uint32_t form;
 	/** Register value.*/
 	uint32_t value;
@@ -154,7 +154,7 @@ union onu_register_get_u {
 /** Structure for register access (Write access).
 */
 struct onu_reg_addr_val {
-	/** 8, 16, 32 bit access (7.5.1 ABI: full 32-bit word, was uint8_t — D55).*/
+	/*@* 8, 16, 32 bit access (7.5.1 ABI: full 32-bit word, was uint8_t — D55).*/
 	uint32_t form;
 	/** Register address.*/
 	ulong_t address;
@@ -310,7 +310,7 @@ struct onu_sync_time {
 
    \param No parameter is used, set to 0.
 */
-#define FIO_ONU_CLI _IO(ONU_MAGIC, 255) /* 7.5.1: 0x200001ff */
+#define FIO_ONU_CLI _IO(ONU_MAGIC, 255) /*@ 7.5.1: 0x200001ff */
 
 /*! @} */
 

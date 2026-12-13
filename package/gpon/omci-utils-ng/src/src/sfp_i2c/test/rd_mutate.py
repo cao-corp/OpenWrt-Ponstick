@@ -42,8 +42,8 @@ RD_MUTANTS = [
 ]
 SBX_MUTANTS = [
     # name, source, old, new, sbx_diff scenarios (regex) that must report UNEXPECTED
-    ("no_drain", "src/sfp_i2c/sfp_daemon.c", "\t\t\thost_reads_drain();                     /* W652 */\n",
-     "\t\t\tif (0) host_reads_drain();\n", "^dm_start$"),
+    ("no_drain", "src/sfp_i2c/sfp_daemon.c", "\t\t\thost_reads_drain();",
+     "\t\t\tif (0) host_reads_drain();", "^dm_start$"),
     ("drain_a0_only", "src/sfp_i2c/sfp_daemon.c", "\tfor (int m = 0; m < 2; m++) {\n\t\tu8 fl[256];\n\t\tint r = dev_rd_get(m, fl);",
      "\tfor (int m = 0; m < 1; m++) {\n\t\tu8 fl[256];\n\t\tint r = dev_rd_get(m, fl);", "^dm_start$"),
     ("drains_wr_get", "src/sfp_i2c/sfp_dev.c", "if (sio_ioctl(fd, SFP_NR_RD_GET, &c)) return -1;",
@@ -52,8 +52,8 @@ SBX_MUTANTS = [
      "^dm_start$"),
     ("no_clock", "src/sfp_i2c/sfp_daemon.c", "sfp_rd_account(&D.rd[m], m, r, fl, any ? uptime_s() : 0);",
      "sfp_rd_account(&D.rd[m], m, r, fl, 0);", "^dm_rd_map$"),
-    ("never_sampled", "src/sfp_i2c/sfp_daemon.c", "\tvpe1_sample();                                /* W652: <= once per publish (5 s idle), never per pass */\n",
-     "\tif (0) vpe1_sample();\n", "^dm_vpe1_present$"),
+    ("never_sampled", "src/sfp_i2c/sfp_daemon.c", "\tvpe1_sample();",
+     "\tif (0) vpe1_sample();", "^dm_vpe1_present$"),
     ("stats_path", "src/sfp_i2c/sfp_io_fake.c", 'io_read_file("/cfg/w472/state/vpe1_stats", buf, cap)',
      'io_read_file("/cfg/w472/state/vpe1_stat", buf, cap)', "^dm_vpe1_notpresent$"),
     ("engine_not_published", "src/sfp_i2c/sfp_daemon.c", "D.have_engine = n > 0 && sfp_engine_parse(buf, &D.engine) == 0;",

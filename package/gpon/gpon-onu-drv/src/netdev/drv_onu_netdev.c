@@ -24,19 +24,19 @@
 
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
-#include <linux/if_arp.h>	/* #FAITHFUL-PORT(999zzzzj2): ARPHRD_VOID, see onu_netdev_probe */
-#include <linux/ethtool.h>	/* #FAITHFUL-999zzzzl9: struct ethtool_ops, ethtool_op_get_link,
+#include <linux/if_arp.h>	/*@ #FAITHFUL-PORT(999zzzzj2): ARPHRD_VOID, see onu_netdev_probe */
+#include <linux/ethtool.h>	/*@ #FAITHFUL-999zzzzl9: struct ethtool_ops, ethtool_op_get_link,
 				   struct kernel_ethtool_ts_info; NOT pulled in by netdevice.h
 				   in 6.12 (checked: 0 hits for the include there). */
 
-/* #FAITHFUL-PORT(999zzzza8): the oracle's TX static compares skb->len against the
+/*@ #FAITHFUL-PORT(999zzzza8): the oracle's TX static compares skb->len against the
    literal 0x40 (`sltiu $3, $2, 0x40` @0x1ac) and pads up to it. 64 = ETH_ZLEN (60)
    + ETH_FCS_LEN (4). Named rather than open-coded so the runt test and the pad
    arithmetic cannot drift apart. */
 #define ONU_NETDEV_MIN_TX_FRAME 64
 #include <linux/skbuff.h>
 #include <linux/workqueue.h>
-#include <gpon_island.h>	/* #FAITHFUL-DEVIATION(gpon cpu0 island): the GPON drivers' CPU on SMP (TASKS #535, W707) */
+#include <gpon_island.h>	/*@ #FAITHFUL-DEVIATION(gpon cpu0 island): the GPON drivers' CPU on SMP (TASKS #535, W707) */
 
 #include "drv_onu_netdev.h"
 #include "drv_onu_debug.h"
@@ -46,12 +46,12 @@
 #include "drv_onu_resource.h"
 #include "drv_onu_resource_gpe.h"
 
-/* #FAITHFUL-PORT(441): no `onu_netdev_device` here any more — mod_onu's lan_netdev_os_init (`onu lannoi`) adds the
+/*@ #FAITHFUL-PORT(441): no `onu_netdev_device` here any more — mod_onu's lan_netdev_os_init (`onu lannoi`) adds the
    platform device this driver binds to, as the oracle's does (@0x4db58/@0x4dc3c). */
 static struct net_device *onu_netdev_devs[ONU_NET_MAX_NETDEV_PORT];
 static DEFINE_SPINLOCK(tx_lock);
 
-/* noipa (#535, gpon cpu0 island): called now from their *_island wrappers (and the CPU0 work items); each stays a function
+/*@ noipa (#535, gpon cpu0 island): called now from their *_island wrappers (and the CPU0 work items); each stays a function
    of its own, its body unchanged, for the oracle pairing (small_ko_account …) */
 STATIC __attribute__((__noipa__)) int onu_netdev_if_open(struct net_device *dev);
 STATIC __attribute__((__noipa__)) int onu_netdev_if_stop(struct net_device *dev);
@@ -65,7 +65,7 @@ STATIC __attribute__((__noipa__)) int onu_netdev_if_set_mac_address(struct net_d
 #  if (LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,30))
 
 #  if (LINUX_VERSION_CODE >= KERNEL_VERSION(5,15,0))
-/* #FAITHFUL-PORT(473 netdev ioctl routing) — 999zzzzzzzzz88991, W613 §B N7. 7.5.1's ndo_do_ioctl (onu_netdev_ioctl
+/*@ #FAITHFUL-PORT(473 netdev ioctl routing) — 999zzzzzzzzz88991, W613 §B N7. 7.5.1's ndo_do_ioctl (onu_netdev_ioctl
    .text+0x0ec) answers -ENODEV (`addiu $2,$zero,-0x13' @0x150) to EVERY command once `dev->phydev' is NULL (@0xec/0xf0),
    and on 3.10 it received SIOCDEVPRIVATE..+15, the six SIOCBOND* and SIOCWANDEV too. 6.12 (net/core/dev_ioctl.c
    dev_siocdevprivate / dev_siocbond / dev_siocwandev) sends those to three dedicated hooks and returns -EOPNOTSUPP when a
@@ -88,7 +88,7 @@ STATIC int onu_netdev_if_siocwandev(struct net_device *dev, struct if_settings *
 }
 #  endif
 
-/* #FAITHFUL-DEVIATION(gpon cpu0 island) — DEVIATIONS §F, TASKS #535, W707. The stack calls these on any CPU; mod_onu's
+/*@ #FAITHFUL-DEVIATION(gpon cpu0 island) — DEVIATIONS §F, TASKS #535, W707. The stack calls these on any CPU; mod_onu's
    code they reach runs only on GPON_ISLAND_CPU. open/stop/set_mac (rtnl, process context, no user memory) run there
    through gpon_island_call; change_rx_flags (atomic: netif_addr_lock_bh) and start_xmit (BH off) cannot wait, so off CPU0
    they hand off to a work item on CPU0 — the frames in order, the promiscuous state as it is when the work runs. The
@@ -170,7 +170,7 @@ STATIC int onu_netdev_if_stop_island(struct net_device *dev)
 {
 	struct onu_netdev_if_priv *priv = netdev_priv(dev);
 
-	/* ORDER (W1436 part DF item 2): the CPU0 work first, the port's stop after it. __dev_close_many has cleared
+	/*@ ORDER (W1436 part DF item 2): the CPU0 work first, the port's stop after it. __dev_close_many has cleared
 	   __LINK_STATE_START and dev_deactivate_many has waited out every start_xmit before ndo_stop runs, so nothing queues
 	   a frame any more: what already waits for CPU0 is SENT while the port is still up, and only then is the port
 	   stopped. Stopping first (as until r686) let the pending work write frames to a port whose receive was off and
@@ -201,7 +201,7 @@ static const struct net_device_ops onu_netdev_ops = {
 	.ndo_open = onu_netdev_if_open_island,
 	.ndo_stop = onu_netdev_if_stop_island,
 	.ndo_start_xmit = onu_netdev_if_xmit_island,
-	/* #FAITHFUL 999zzzq: 7.5.1 implements ndo_change_rx_flags and leaves ndo_set_rx_mode
+	/*@ #FAITHFUL 999zzzq: 7.5.1 implements ndo_change_rx_flags and leaves ndo_set_rx_mode
 	   NULL. Proven from mod_onu_netdev.ko's relocations, not from signatures: the
 	   net_device_ops base is .rodata+0xcc (the named OBJECT onu_ethtool_ops at .rodata+0x14
 	   is 184 B and ends exactly there, and .text+0x408/0x40c stores .rodata+0xcc into
@@ -211,12 +211,12 @@ static const struct net_device_ops onu_netdev_ops = {
 	.ndo_change_rx_flags = onu_netdev_if_change_rx_flags_island,
 	.ndo_eth_ioctl = onu_netdev_if_do_ioctl,
 #  if (LINUX_VERSION_CODE >= KERNEL_VERSION(5,15,0))
-	/* #FAITHFUL-PORT(473 netdev ioctl routing): the commands 3.10 delivered to ndo_do_ioctl, see above */
+	/*@ #FAITHFUL-PORT(473 netdev ioctl routing): the commands 3.10 delivered to ndo_do_ioctl, see above */
 	.ndo_siocdevprivate = onu_netdev_if_siocdevprivate,
 	.ndo_siocbond = onu_netdev_if_siocbond,
 	.ndo_siocwandev = onu_netdev_if_siocwandev,
 #  endif
-	/* #FAITHFUL-999zzzzn1: NO .ndo_tx_timeout.  The oracle's net_device_ops base is
+	/*@ #FAITHFUL-999zzzzn1: NO .ndo_tx_timeout.  The oracle's net_device_ops base is
 	   .rodata+0xcc, so ndo_tx_timeout (3.10 offset +0x38) would be .rodata+0x104 --
 	   and `readelf -rW mod_onu_netdev.ko` has NO relocation anywhere in .rodata
 	   0xf8..0x11f, i.e. the slot is a literal NULL, like every slot from +0x2c to
@@ -236,7 +236,7 @@ static const struct net_device_ops onu_netdev_ops = {
 	.ndo_set_mac_address = onu_netdev_if_set_mac_address_island
 };
 
-/* #FAITHFUL-999zzzzl9 (W267, task #355): mod_onu_netdev.ko REGISTERS AN ethtool_ops AND WE HAD
+/*@ #FAITHFUL-999zzzzl9 (W267, task #355): mod_onu_netdev.ko REGISTERS AN ethtool_ops AND WE HAD
    NONE.  The table is the named LOCAL OBJECT `onu_ethtool_ops' at .rodata+0x14, size 184 =
    0xb8 = a 3.10 `struct ethtool_ops' exactly (`readelf -sW'), and `readelf -rW' gives its four
    populated slots as R_MIPS_32 relocations at .rodata section offsets 0x1c, 0x38, 0x3c, 0xb8
@@ -257,7 +257,7 @@ static const struct net_device_ops onu_netdev_ops = {
      · `strlcpy' no longer exists in 6.12 (include/linux/string.h defines strscpy only); the
        oracle calls `strlcpy(dst, src, 0x20)' twice and we call strscpy with the same bound. */
 
-/* ORACLE .text+0x000, 32 B.  `sw $2,0x4($5)' with $2 = 0x1a, `sw $2,0x8($5)' with $2 = -1,
+/*@ ORACLE .text+0x000, 32 B.  `sw $2,0x4($5)' with $2 = 0x1a, `sw $2,0x8($5)' with $2 = -1,
    `sw $zero,0xc($5)', `sw $zero,0x1c($5)', `move $2,$zero' in the `jr $ra' delay slot —
    displacements 0x4/0x8/0xc/0x1c of 3.10's struct ethtool_ts_info are so_timestamping,
    phc_index, tx_types, rx_filters.  0x1a = 2|8|16 = SOF_TIMESTAMPING_TX_SOFTWARE |
@@ -270,14 +270,14 @@ STATIC int onu_netdev_if_get_ts_info(struct net_device *dev,
 	(void)dev;
 	info->so_timestamping = SOF_TIMESTAMPING_TX_SOFTWARE |
 				SOF_TIMESTAMPING_RX_SOFTWARE |
-				SOF_TIMESTAMPING_SOFTWARE;	/* oracle 0x1a  @.text+0x000 */
-	info->phc_index = -1;					/* oracle -1    @.text+0x008 */
-	info->tx_types = HWTSTAMP_TX_OFF;			/* oracle 0     @.text+0x010 */
-	info->rx_filters = HWTSTAMP_FILTER_NONE;		/* oracle 0     @.text+0x014 */
-	return 0;						/* oracle @.text+0x01c */
+				SOF_TIMESTAMPING_SOFTWARE;	/*@ oracle 0x1a  @.text+0x000 */
+	info->phc_index = -1;					/*@ oracle -1    @.text+0x008 */
+	info->tx_types = HWTSTAMP_TX_OFF;			/*@ oracle 0     @.text+0x010 */
+	info->rx_filters = HWTSTAMP_FILTER_NONE;		/*@ oracle 0     @.text+0x014 */
+	return 0;						/*@ oracle @.text+0x01c */
 }
 
-/* ORACLE .text+0x028, 28 B: `lw $4,0x34c($4)' = dev->phydev; if non-NULL, TAIL-jump
+/*@ ORACLE .text+0x028, 28 B: `lw $4,0x34c($4)' = dev->phydev; if non-NULL, TAIL-jump
    phy_start_aneg; else `addiu $2,$zero,-0x7a' = -EOPNOTSUPP.
    ⚠ THE PHY ARM IS DELIBERATELY NOT PORTED, and on this hardware that is not a behaviour
      difference: this SFP has no external LAN PHY (DEVIATIONS.md B9, task #71) and `phydev' is
@@ -288,10 +288,10 @@ STATIC int onu_netdev_if_get_ts_info(struct net_device *dev,
 STATIC int onu_netdev_if_nway_reset(struct net_device *dev)
 {
 	(void)dev;
-	return -EOPNOTSUPP;			/* oracle @.text+0x040 `addiu $2,$zero,-0x7a' */
+	return -EOPNOTSUPP;			/*@ oracle @.text+0x040 `addiu $2,$zero,-0x7a' */
 }
 
-/* ORACLE .text+0x044, 68 B: `strlcpy($5+0x4, $LC0, 0x20)' then a TAIL `strlcpy($16+0x24, $LC1,
+/*@ ORACLE .text+0x044, 68 B: `strlcpy($5+0x4, $LC0, 0x20)' then a TAIL `strlcpy($16+0x24, $LC1,
    0x20)'.  Displacements 0x4 and 0x24 of struct ethtool_drvinfo are `driver[32]' and
    `version[32]' in 3.10 AND in 6.12 (uapi/linux/ethtool.h:185); fw_version and bus_info are
    left as the ethtool core zeroed them, matching the oracle, which writes neither.
@@ -308,10 +308,10 @@ STATIC void onu_netdev_if_get_drvinfo(struct net_device *dev,
 }
 
 static const struct ethtool_ops onu_ethtool_ops = {
-	.get_drvinfo	= onu_netdev_if_get_drvinfo,	/* oracle onu_ethtool_ops+0x08 */
-	.nway_reset	= onu_netdev_if_nway_reset,	/* oracle onu_ethtool_ops+0x24 */
-	.get_link	= ethtool_op_get_link,		/* oracle onu_ethtool_ops+0x28, kernel generic */
-	.get_ts_info	= onu_netdev_if_get_ts_info,	/* oracle onu_ethtool_ops+0xa4 */
+	.get_drvinfo	= onu_netdev_if_get_drvinfo,	/*@ oracle onu_ethtool_ops+0x08 */
+	.nway_reset	= onu_netdev_if_nway_reset,	/*@ oracle onu_ethtool_ops+0x24 */
+	.get_link	= ethtool_op_get_link,		/*@ oracle onu_ethtool_ops+0x28, kernel generic */
+	.get_ts_info	= onu_netdev_if_get_ts_info,	/*@ oracle onu_ethtool_ops+0xa4 */
 	/* every other slot NULL: no relocation exists anywhere else in the oracle's 184 bytes */
 };
 
@@ -319,7 +319,7 @@ static const struct ethtool_ops onu_ethtool_ops = {
 
 #endif
 
-/**
+/*@*
    Strip one 802.1Q tag that sits immediately after the MAC header.
 
    #FAITHFUL-600: port of mod_onu_netdev.ko netdev_util_remove_vlan_tag @0x7b8
@@ -339,7 +339,7 @@ STATIC void netdev_util_remove_vlan_tag(struct sk_buff *skb)
 	skb_pull(skb, 4);
 }
 
-/**
+/*@*
    #FAITHFUL-600: the oracle's IP-alignment reserve.
 
    mod_onu_netdev.ko .text+0x53c, relocation-verified:
@@ -389,7 +389,7 @@ STATIC int onu_netdev_buf_alloc(const uint32_t len, struct net_buf *buf)
 	return 0;
 }
 
-/**
+/*@*
    #FAITHFUL-600: the buffer-free op the port was missing entirely.
 
    mod_onu_netdev.ko .text+0x154, relocation-verified:
@@ -438,7 +438,7 @@ STATIC int onu_netdev_rx(struct net_device *dev, struct net_buf *buf)
 	}
 
 	if (buf->len == 0) {
-		/* #FAITHFUL-FIX(netdev rx len0 skb clear) — DEVIATIONS §C (W613 §B N18; the arm is
+		/*@ #FAITHFUL-FIX(netdev rx len0 skb clear) — DEVIATIONS §C (W613 §B N18; the arm is
 		   @0x858-0x87c in the oracle: kfree @0x860, the two counters, -5, no store to buf->skb).
 		   #FAITHFUL-600: dev_kfree_skb_any(), matching the oracle
 		   (mod_onu_netdev.ko 0x860) -- this can run in hard-IRQ context.
@@ -458,7 +458,7 @@ STATIC int onu_netdev_rx(struct net_device *dev, struct net_buf *buf)
 	}
 
 	if (skb) {
-		/* #FAITHFUL-600: consume the payload offset EXACTLY as the oracle
+		/*@ #FAITHFUL-600: consume the payload offset EXACTLY as the oracle
 		   does. mod_onu_netdev.ko 0x888-0x8cc, relocation-verified:
 
 			skb_put(skb, buf->len + buf->off);	; 0x888/0x890
@@ -505,7 +505,7 @@ STATIC int onu_netdev_rx(struct net_device *dev, struct net_buf *buf)
 		   faithful equivalent on 6.12. */
 		netif_rx(skb);
 		dev->stats.rx_packets++;
-		/* oracle 0x93c: rx_bytes += buf->len -- the POST-strip length, not
+		/*@ oracle 0x93c: rx_bytes += buf->len -- the POST-strip length, not
 		   len+off. */
 		dev->stats.rx_bytes += buf->len;
 	}
@@ -522,7 +522,7 @@ STATIC int onu_netdev_irq(void *handle, struct net_buf *buf)
 	return ret;
 }
 
-/* #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: the three setters below are the row-family split of 7.5.1's ONE
+/*@ #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: the three setters below are the row-family split of 7.5.1's ONE
    link_set(dev, up) @.text+0x690 and now take its two arguments; mod_onu calls them as ops[1] (onu_net_status_ani for
    host/dbc, onu_net_status_uni for lct0-3). up && no carrier -> net_rx_enable(port, 1), carrier on; !up && carrier ->
    net_rx_enable(port, 0), carrier off — except the LAN setter's down arm (B23). */
@@ -536,7 +536,7 @@ STATIC int onu_netdev_lan_link_status(void *handle, const uint8_t link_up)
 		net_rx_enable(priv->port_number, true);
 		netif_carrier_on((struct net_device*)handle);
 	} else if (!link_up && netif_carrier_ok((struct net_device*)handle)){
-		/* #FAITHFUL-DEVIATION(user: lan-link-always) #369 999zzzzn8 --
+		/*@ #FAITHFUL-DEVIATION(user: lan-link-always) #369 999zzzzn8 --
 		   THE LAN/lct CARRIER IS NEVER DROPPED ONCE THE INTERFACE IS OPEN.
 		   USER DECISION 2026-09-09, quoted verbatim: "we should always have
 		   link on the lan and be able to reach the gpon irrespective of the
@@ -631,7 +631,7 @@ STATIC int onu_netdev_exc_link_status(void *handle, const uint8_t link_up)
 	return 0;
 }
 
-/* #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: 7.5.1 registers ONE ops table for every row (.rodata+0x16c =
+/*@ #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: 7.5.1 registers ONE ops table for every row (.rodata+0x16c =
    {rx .text+0x7e0, link_set .text+0x690}); ours keeps the row-family split of link_set (the LAN setter carries B23), so
    the lct rows register their own table. mod_onu calls ops[1] only for type-2 rows (host, dbc) and type-1 rows (lct0-3),
    never for exc/dbg (type 0), which therefore share the host/dbc table. */
@@ -647,7 +647,7 @@ STATIC int onu_netdev_if_open(struct net_device *dev)
 
 	SW_DBG("open %p on %s\n", dev, dev->name);
 
-	/* #FAITHFUL-999zzzzu9 (W356 §2, W358 E2) + #FAITHFUL-PORT(473 netdev api): 7.5.1's open @0x72c is
+	/*@ #FAITHFUL-999zzzzu9 (W356 §2, W358 E2) + #FAITHFUL-PORT(473 netdev api): 7.5.1's open @0x72c is
 	   link_set(dev, net_is_port_up(port)) (@0x74c/0x758, a direct call) — mod_onu's exported net_is_port_up: the GPON
 	   link for host (0) and dbc (7), the UNI's MAC link for lct0-3, 1 for exc (5) and dbg (6) — then
 	   net_cb_list_register(port, {dev, &ops}) (@0x764); a negative return -> -1 WITHOUT starting the queue (@0x76c). */
@@ -687,7 +687,7 @@ STATIC int onu_netdev_if_stop(struct net_device *dev)
 
 	SW_DBG("stop on %s\n", dev->name);
 
-	/* #FAITHFUL-PORT(W439): the ORACLE's order. onu_netdev_stop @.text+0x2c8 calls
+	/*@ #FAITHFUL-PORT(W439): the ORACLE's order. onu_netdev_stop @.text+0x2c8 calls
 	   net_rx_enable(port, 0) FIRST (`jal net_rx_enable` @0x2e4, $5 = 0), THEN stops the queue
 	   (the inlined netif_stop_queue: dev->_tx test @0x2ec, ll/sc `ins ...,0x0,0x1` = set_bit
 	   __QUEUE_STATE_DRV_XOFF @0x320-0x32c), then carrier off (@0x348) and the empty cb list
@@ -710,7 +710,7 @@ STATIC int onu_netdev_if_hard_start_xmit(struct sk_buff *skb,
 	struct onu_netdev_if_priv *priv = netdev_priv(dev);
 	int ret;
 
-	/* #FAITHFUL-PORT(999zzzza8): RUNT PAD TO 64 BYTES, AND THE GUARDED TX TIMESTAMP.
+	/*@ #FAITHFUL-PORT(999zzzza8): RUNT PAD TO 64 BYTES, AND THE GUARDED TX TIMESTAMP.
 	   ORACLE mod_onu_netdev TX static @0x1a4-0x24c. We handed frames to
 	   net_pdu_write at their TRUE length; stock pads anything under 64 first.
 	   Ethernet's minimum is 64 (60 + FCS) and ARP is 42, so this affects real
@@ -786,7 +786,7 @@ STATIC int onu_netdev_if_hard_start_xmit(struct sk_buff *skb,
 
 	SW_DBG("xmit on %s\n", dev->name);
 
-	/* #FAITHFUL-PORT(W439): net_pdu_write RUNS WITH INTERRUPTS ENABLED; only the stats
+	/*@ #FAITHFUL-PORT(W439): net_pdu_write RUNS WITH INTERRUPTS ENABLED; only the stats
 	   update is bracketed. ORACLE onu_netdev_xmit:
 	     24c  jal   net_pdu_write       ; ($4 = port, $5 = skb->len, $6 = skb->data in the slot)
 	     254  di                        ; AFTER the write returns
@@ -814,7 +814,7 @@ STATIC int onu_netdev_if_hard_start_xmit(struct sk_buff *skb,
 		dev->stats.tx_packets++;
 		dev->stats.tx_bytes += skb->len;
 	}
-	/* #FAITHFUL-999zzzzn0: FREE AFTER THE IRQ RE-ENABLE, AND WITH dev_kfree_skb_any().
+	/*@ #FAITHFUL-999zzzzn0: FREE AFTER THE IRQ RE-ENABLE, AND WITH dev_kfree_skb_any().
 	   ORACLE onu_netdev_xmit epilogue, verbatim and in this order:
 	     294  sw    $2, 0x8c($17)        ; the last stats store (tx_bytes)
 	     298  ei                         ; interrupts BACK ON
@@ -842,7 +842,7 @@ STATIC int onu_netdev_if_hard_start_xmit(struct sk_buff *skb,
 	return 0;
 }
 
-/* #FAITHFUL 999zzzq — oracle mod_onu_netdev.ko .text+0x658, a TAIL `j` so it is void:
+/*@ #FAITHFUL 999zzzq — oracle mod_onu_netdev.ko .text+0x658, a TAIL `j` so it is void:
 	 658  andi  $5,$5,0x100      ; the CHANGED-flags ARGUMENT & IFF_PROMISC
 	 65c  beqz  $5,0x688         ; not a promisc change -> return
 	 664  lw    $2,0x3c4($4)     ; netdev_priv(dev)->port_number
@@ -887,7 +887,7 @@ STATIC int onu_netdev_if_set_mac_address(struct net_device *dev, void *p)
 
 	SW_DBG("set mac address\n");
 
-	/* 🔴 #FAITHFUL-PORT(999zzzzb8): TWO VALIDITY EARLY-OUTS WE NEVER HAD, both of which
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzb8): TWO VALIDITY EARLY-OUTS WE NEVER HAD, both of which
 	   REJECT SILENTLY — they return SUCCESS without programming anything.  Decoded from
 	   mod_onu_netdev.ko .text+0x5c0 (a4_specs/W162 §set_mac_address; re-derived here).
 	   Without them we programmed ANY address the caller handed us — a multicast or an
@@ -903,20 +903,20 @@ STATIC int onu_netdev_if_set_mac_address(struct net_device *dev, void *p)
 	     Returning -EINVAL here would be the intuitive fix and it is NOT what stock does.
 	   ⚠ The OR is written out byte-wise rather than as is_zero_ether_addr() to match the
 	     emission exactly and to sidestep that helper's alignment expectations. */
-	if (addr->sa_data[0] & 0x01)			/* oracle @0x5c4/@0x5c8 */
-		return 0;				/* oracle @0x5cc, delay slot */
+	if (addr->sa_data[0] & 0x01)			/*@ oracle @0x5c4/@0x5c8 */
+		return 0;				/*@ oracle @0x5cc, delay slot */
 
 	if (((uint8_t)addr->sa_data[0] | (uint8_t)addr->sa_data[1] |
 	     (uint8_t)addr->sa_data[2] | (uint8_t)addr->sa_data[3] |
 	     (uint8_t)addr->sa_data[4] | (uint8_t)addr->sa_data[5]) == 0)
-		return 0;				/* oracle @0x610 -> @0x644 */
+		return 0;				/*@ oracle @0x610 -> @0x644 */
 
-	/* ⚠ KERNEL-API DIVERGENCE (FINISH_PLAN §0 row 7), not a porting choice: the oracle
+	/*@ ⚠ KERNEL-API DIVERGENCE (FINISH_PLAN §0 row 7), not a porting choice: the oracle
 	   does `memcpy(dev+0x18c, sa_data, dev+0x131)` @0x624, but 6.12 makes dev->dev_addr
 	   const and eth_hw_addr_set() is the only supported writer. */
 	eth_hw_addr_set(dev, addr->sa_data);
 
-	/* #FAITHFUL 999zzzq: the PORT FILTER BELONGS INSIDE net_mac_set, not here — the oracle
+	/*@ #FAITHFUL 999zzzq: the PORT FILTER BELONGS INSIDE net_mac_set, not here — the oracle
 	   applies it as `(1 << port) & 0xe1` there, and moving it is what makes the return codes
 	   come out right (a filtered port is a SILENT SUCCESS, not a skipped call). Our old
 	   net_lan_mac_set took no port at all and wrote one global SCE MAC. */
@@ -935,7 +935,7 @@ STATIC int onu_netdev_if_do_ioctl(struct net_device *dev, struct ifreq *rq,
 
 	SW_DBG("ioctl on %s\n", dev->name);
 
-	/* #FAITHFUL-999zzzzm9: THE NO-PHY RETURN IS -ENODEV, NOT -EOPNOTSUPP.
+	/*@ #FAITHFUL-999zzzzm9: THE NO-PHY RETURN IS -ENODEV, NOT -EOPNOTSUPP.
 	   ORACLE onu_netdev_ioctl @.text+0x0ec, 104 B.  Its FIRST instruction is
 	     0ec  lw    $4, 0x34c($4)      ; dev->phydev
 	     0f0  beqz  $4, 0x14c          ; no phydev -> the -19 exit, for EVERY cmd
@@ -993,7 +993,7 @@ STATIC struct net_device *onu_netdev_if_alloc(void)
 	dev->set_mac_address = onu_netdev_if_set_mac_address;
 #  else
 	dev->netdev_ops = &onu_netdev_ops;
-	dev->ethtool_ops = &onu_ethtool_ops;	/* #FAITHFUL-999zzzzl9: oracle onu_netdev_probe
+	dev->ethtool_ops = &onu_ethtool_ops;	/*@ #FAITHFUL-999zzzzl9: oracle onu_netdev_probe
 						   @.text+0x420 `sw $4,0xec($16)', one store
 						   after netdev_ops at +0xe8 @0x40c */
 #  endif
@@ -1013,7 +1013,7 @@ STATIC void onu_netdev_cleanup(void)
 			struct onu_netdev_if_priv *priv = netdev_priv(dev);
 
 			unregister_netdev(dev);
-			/* gpon cpu0 island (W1436 part DF item 2): a promiscuity change made while the port was DOWN queues its
+			/*@ gpon cpu0 island (W1436 part DF item 2): a promiscuity change made while the port was DOWN queues its
 			   CPU0 work with no stop to flush it; it must not run on the freed device */
 			cancel_work_sync(&priv->island_promisc_work);
 			cancel_work_sync(&priv->island_tx_work);
@@ -1024,7 +1024,7 @@ STATIC void onu_netdev_cleanup(void)
 	}
 }
 
-/* #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: 7.5.1's name table, .rodata+0x174 = eight pointers to "host" "lct0"
+/*@ #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: 7.5.1's name table, .rodata+0x174 = eight pointers to "host" "lct0"
    "lct1" "lct2" "lct3" "exc" "dbg" "dbc" (.rodata.str1.4 +0x29c..+0x2cc), indexed by the port (`sll $2,$17,0x2` @0x3a0) and
    strcpy'd into dev->name (@0x3d0-0x3e0). Ours built "lct%u" from mod_onu's net_uni_get(i) (0..3 for rows 1..4 — the same
    four strings), which needed two ours-only imports (net_uni_get, sprintf). Fixed IFNAMSIZ rows copied with a constant-size
@@ -1040,7 +1040,7 @@ STATIC int onu_netdev_probe(struct platform_device *pdev)
 	int i, err;
 	uint8_t max_lan_port;
 
-	/* get available LAN ports number. #FAITHFUL-PORT(441): this probe now runs INSIDE `onu lannoi`
+	/*@ get available LAN ports number. #FAITHFUL-PORT(441): this probe now runs INSIDE `onu lannoi`
 	   (mod_onu lan_netdev_os_init -> platform_device_add -> synchronous bind), so the value is read at the moment
 	   the oracle reads it (`jal net_lan_max_port_get` @0x4d9f0). It is a pure function of the chip id and the
 	   fuses (gpe_device_capability_get @0x2a510: onu_chip_get + status_fuses_get, no driver state), so a later
@@ -1071,7 +1071,7 @@ STATIC int onu_netdev_probe(struct platform_device *pdev)
 		switch (i) {
 		case ONU_NET_NETDEV_EXC_PORT:
 		case ONU_NET_NETDEV_TAP_PORT:
-			/* #FAITHFUL-PORT(999zzzzj2), COMPLETED BY 999zzzzp6 (#372): mod_onu_netdev.ko
+			/*@ #FAITHFUL-PORT(999zzzzj2), COMPLETED BY 999zzzzp6 (#372): mod_onu_netdev.ko
 			   .text+0x3f8 `sh $2,0x108($16)` with $2 = -1 (`addiu $2,$zero,-1` @0x3f4),
 			   guarded by `sltiu (id-5),2` @0x3e4-0x3ec -- i.e. dev->type = ARPHRD_VOID
 			   (0xFFFF) for oracle pdev->id IN {5,6}, "exc" AND "dbg". 999zzzzj2 could only
@@ -1092,7 +1092,7 @@ STATIC int onu_netdev_probe(struct platform_device *pdev)
 		default:
 			/* host, lct0-3: alloc_etherdev's ARPHRD_ETHER.
 			   dbc (ONU_NET_NETDEV_FE_PORT): */
-			/* #FAITHFUL-999zzzzp6 (#372): `dbc`, the GPON debug channel. The oracle's
+			/*@ #FAITHFUL-999zzzzp6 (#372): `dbc`, the GPON debug channel. The oracle's
 			   `sltiu (id-5),2` guard @0x3e4-0x3ec EXCLUDES id 7, so this one keeps
 			   alloc_etherdev's ARPHRD_ETHER -- it is an ordinary Ethernet device, which is
 			   what userland needs: our own files/etc/init.d/dbc.sh (START=66, byte-identical
@@ -1105,7 +1105,7 @@ STATIC int onu_netdev_probe(struct platform_device *pdev)
 
 		priv->port_number = i;
 
-		/* #FAITHFUL-999zzzzl9 (W267, task #355): NO MAC IS ASSIGNED HERE, AND THAT IS THE
+		/*@ #FAITHFUL-999zzzzl9 (W267, task #355): NO MAC IS ASSIGNED HERE, AND THAT IS THE
 		   ORACLE'S BEHAVIOUR, NOT AN OMISSION.  This line used to be
 		   `eth_hw_addr_random(dev);'.  Three independent negative probes on
 		   mod_onu_netdev.ko: (1) its UND import list (readelf -sW, 42 symbols) contains no
@@ -1124,13 +1124,13 @@ STATIC int onu_netdev_probe(struct platform_device *pdev)
 		     uci or the U-Boot `ethaddr=' cmdline, as stock's own opt/lantiq/bin/config_onu.sh
 		     does. The ours-only eth_hw_addr_random() call is gone, so no DEVIATIONS.md row is
 		     needed. */
-		/* #FAITHFUL-999zzzzm0 -- ONE registration per device. 999zzzzl9's hunk left this call in
+		/*@ #FAITHFUL-999zzzzm0 -- ONE registration per device. 999zzzzl9's hunk left this call in
 		   TWICE; the second one trips register_netdevice()'s BUG_ON(reg_state != UNINITIALIZED)
 		   and panicked r491 at +27 s (kmodloader, mod_onu_netdev). The oracle's onu_netdev_probe
 		   @0x370-0x53c calls register_netdev once per port; gate 2fg pins that count two-binary. */
 		err = register_netdev(dev);
 		if (err) {
-			/* #FAITHFUL-PORT(W439): oracle onu_netdev_probe @.text+0x4b8-0x4dc prints $LC6
+			/*@ #FAITHFUL-PORT(W439): oracle onu_netdev_probe @.text+0x4b8-0x4dc prints $LC6
 			   "\x016[onu_netdev]: %s register failed, error=%d\n" with %s = 3.10's inline
 			   netdev_name(dev): `lbu $3,0x210($16)` (dev->reg_state) == 1 (NETREG_REGISTERED)
 			   ? dev->name : $LC4 = "(unregistered net_device)" (.rodata.str1.4+0xf0). After a
@@ -1149,7 +1149,7 @@ STATIC int onu_netdev_probe(struct platform_device *pdev)
 	return 0;
 
 err:
-	/* #FAITHFUL-DEVIATION(B9 netdev re-home) — DEVIATIONS B9 residual (W613 §B N11): ONE probe builds every row, so a
+	/*@ #FAITHFUL-DEVIATION(B9 netdev re-home) — DEVIATIONS B9 residual (W613 §B N11): ONE probe builds every row, so a
 	   failed alloc or register_netdev tears down the rows already registered and fails the whole bind; 7.5.1 probes one
 	   platform device per row (onu_netdev_probe .text+0x370) and fails only that one. Its alloc-failure arm also calls
 	   destroy(NULL) — unregister_netdev(NULL), an oops — which this path cannot reach. Same print, same return code. */
@@ -1176,13 +1176,13 @@ static struct platform_driver onu_netdev_driver = {
 STATIC __attribute__((__noipa__)) int __init onu_netdev_mod_init(void)	/* noipa: gpon cpu0 island */
 {
 	int ret;
-	/* #FAITHFUL-600: register BOTH ops. The oracle's init_module builds
+	/*@ #FAITHFUL-600: register BOTH ops. The oracle's init_module builds
 	   {alloc = .text+0x53c, free = .text+0x154} and passes it to
 	   net_buf_ops_register(); only alloc was ever ported, so every
 	   non-delivery path in the punt handler leaked its skb. */
 	struct net_dev dev  = { onu_netdev_buf_alloc, onu_netdev_buf_free };
 
-	/* #FAITHFUL-999zzzzm5 (#360): the oracle's init_module @.init.text+0x2c calls plain
+	/*@ #FAITHFUL-999zzzzm5 (#360): the oracle's init_module @.init.text+0x2c calls plain
 	   `printk($LC10)` -- NOT a KERN_-prefixed one: the literal at .rodata.str1.4+0x1c4 starts
 	   with 'F' (0x46) where every other message in that section carries a leading \x01<level>
 	   byte, e.g. "\x013[onu_netdev]: no dev". So stock emits this banner at the default
@@ -1193,27 +1193,27 @@ STATIC __attribute__((__noipa__)) int __init onu_netdev_mod_init(void)	/* noipa:
 	       " (c) Copyright 2017, Intel Corporation - Testpatch GPONSW-3406 v H05\n");
 	ret = platform_driver_register(&onu_netdev_driver);
 	if (ret) {
-		/* #FAITHFUL-PORT(W439): oracle init_module @.init.text+0x44 prints $LC11 =
+		/*@ #FAITHFUL-PORT(W439): oracle init_module @.init.text+0x44 prints $LC11 =
 		   "\x013[onu_netdev]: Error registering platform driver\n" (.rodata.str1.4+0x238) and
 		   carries on, as we do. Ours printed "FALC(tm) ON Ethernet DriverError registering
 		   platfom driver" -- no separator, and "platfom". */
 		SW_ERR("Error registering platform driver\n");
 	}
-	/* #FAITHFUL-PORT(441): the oracle's init_module (.init.text, 132 B) is printk, platform_driver_register
+	/*@ #FAITHFUL-PORT(441): the oracle's init_module (.init.text, 132 B) is printk, platform_driver_register
 	   (@0x34, failure logged @0x44 and NOT fatal) and net_buf_ops_register (@0x4c) — no platform device. The
 	   platform_device_alloc/add that stood here moved to mod_onu's lan_netdev_os_init, i.e. to `onu lannoi`, where
 	   the oracle creates the devices; with it went the W400 NET-05 "netdev init unwind" fix arm, whose
 	   device no longer exists in this module. */
-	ret =  net_buf_ops_register(&dev);	/* #FAITHFUL-PORT(473 netdev api): the oracle's name, @.init.text+0x4c */
+	ret =  net_buf_ops_register(&dev);	/*@ #FAITHFUL-PORT(473 netdev api): the oracle's name, @.init.text+0x4c */
 	if (ret != 0) {
-		/* #FAITHFUL-PORT(W439): oracle init_module, net_buf_ops_register's failure arm
+		/*@ #FAITHFUL-PORT(W439): oracle init_module, net_buf_ops_register's failure arm
 		   @.init.text+0x54-0x70: `printk($LC12)` = "\x013[onu_netdev]: Error registering
 		   net_buf_ops\n" (.rodata.str1.4+0x26c), platform_driver_unregister, and a LITERAL
 		   `addiu $2,$zero,-0x13` -- -ENODEV, not the callee's code. Unreachable today
 		   (net_buf_ops_register returns 0 on every path). */
 		SW_ERR("Error registering net_buf_ops\n");
-		platform_driver_unregister(&onu_netdev_driver);	/* @0x68 */
-		return -ENODEV;					/* @0x70 */
+		platform_driver_unregister(&onu_netdev_driver);	/*@ @0x68 */
+		return -ENODEV;					/*@ @0x70 */
 	}
 
 	return 0;
@@ -1223,7 +1223,7 @@ STATIC __attribute__((__noipa__)) void __exit onu_netdev_mod_exit(void)	/* noipa
 {
 	SW_DBG("exit\n");
 
-	/* #FAITHFUL-PORT (#219): drop our buffer ops out of mod_onu BEFORE anything else, so its
+	/*@ #FAITHFUL-PORT (#219): drop our buffer ops out of mod_onu BEFORE anything else, so its
 	   RX path cannot `jalr` into text that is about to be unloaded.
 	   VERIFIED against the STOCK mod_onu_netdev.ko (unpacked/device_gpon_stack/.../3.10.49):
 	   cleanup_module @0x08 is `jal net_buf_ops_register` with `move $4,$zero` in the DELAY
@@ -1233,13 +1233,13 @@ STATIC __attribute__((__noipa__)) void __exit onu_netdev_mod_exit(void)	/* noipa
 	   holding onu_netdev_buf_alloc/free for the whole teardown window. */
 	net_buf_ops_register(NULL);
 
-	/* #FAITHFUL-PORT(441): the device is mod_onu's now (onu_exit drops it); the oracle's cleanup_module is exactly
+	/*@ #FAITHFUL-PORT(441): the device is mod_onu's now (onu_exit drops it); the oracle's cleanup_module is exactly
 	   these two calls (@0x08, then the tail-jump to platform_driver_unregister @0x1c). Unbinding runs our remove(),
 	   which unregisters and frees the netdevs. */
 	platform_driver_unregister(&onu_netdev_driver);
 }
 
-/* #FAITHFUL-DEVIATION(gpon cpu0 island): init and exit run on GPON_ISLAND_CPU — they register with mod_onu */
+/*@ #FAITHFUL-DEVIATION(gpon cpu0 island): init and exit run on GPON_ISLAND_CPU — they register with mod_onu */
 static long __init onu_netdev_init_on_island(void *arg)
 {
 	return onu_netdev_mod_init();

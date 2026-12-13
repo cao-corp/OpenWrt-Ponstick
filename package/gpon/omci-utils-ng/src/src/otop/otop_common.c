@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* otop_common.c — shared helpers for the formatted otop groups (TASKS #589, W761 §12.5). See otop_common.h. These are
- * the byte-exact helpers established by otop_status.c; this is their single external definition for the other groups. */
+/* otop_common.c — shared helpers for the formatted otop groups. See otop_common.h. These are
+ * the byte-exact helpers established by otop_status.c; this is their single external definition for the other groups. */ /*@ TASKS #589, W761 §12.5 */
 #include "base/base.h"
 #include "io/io.h"
 #include "gpon/gpon.h"

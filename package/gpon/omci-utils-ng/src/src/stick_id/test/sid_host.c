@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sid_host.c — TEST ONLY: `omng stick_id`'s PURE core (sid_core.c + uboot_inspect's ui_core.c) on the host with ASan/UBSan.
+/*@ sid_host.c — TEST ONLY: `omng stick_id`'s PURE core (sid_core.c + uboot_inspect's ui_core.c) on the host with ASan/UBSan.
  *
  *   sid_host --root DIR [--uboot FILE] [--env-text FILE] [--json]     the applet's inputs as stick_id.c reads them under
  *            --root (the env only as text): the same document / summary, cost fields aside
@@ -40,7 +40,7 @@ static int hexval(char c)
 	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
 
-/* a capture's fw_printenv text (name=value lines) as the env: the host core's input only — the unit's applet reads the env
+/*@ a capture's fw_printenv text (name=value lines) as the env: the host core's input only — the unit's applet reads the env
  * through the env layer (W1352 moved this here from sid_core.c). Lines without '=' or with an empty name are skipped;
  * returns the count (<= cap), *cut when more were there */
 static u32 sid_env_parse_text(const char *text, u32 len, struct sid_kv *kv, u32 cap, bool *cut)
@@ -90,7 +90,7 @@ static void load(struct sid_in *in, const char *root, const char *uboot, const c
 	bufs[0] = ub;
 	if ((bufs[1] = slurp(root, "/proc/cmdline", &n))) { in->cmdline = bufs[1]; in->cmdline_len = n; }
 	else in->errs[in->nerrs++] = "cmdline_unreadable";
-	/* W1291: mod_sfp_i2c's census of the router's bus (its stats view) and the chip's A0h it read */
+	/* mod_sfp_i2c's census of the router's bus (its stats view) and the chip's A0h it read */ /*@ W1291 */
 	if ((bufs[2] = slurp(root, "/proc/driver/sfp_i2c/stats", &n)) && n) { in->sfp_stats = bufs[2]; in->sfp_stats_len = n; }
 	if ((bufs[3] = slurp(root, "/proc/driver/sfp_i2c/chip_a0", &n)) && n) { in->chip_a0 = (const u8 *)bufs[3]; in->chip_a0_len = n; }
 	if (envf && (bufs[6] = slurp("", envf, &n))) {

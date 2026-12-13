@@ -8,11 +8,11 @@
  */
 #include "omcid_test.h"
 #include "omcid_equip.h"   /* OMCID_IOC_GTC_SERIAL_NUMBER_GET (ME 268 validate reads ONU-G through its getters) */
-#include "omcid_library.h" /* W1091: the persona library the tests run with */
-#include "omcid_profile.h" /* W1189: the tests' profile in force */
+#include "omcid_library.h" /* the persona library the tests run with */ /*@ W1091 */
+#include "omcid_profile.h" /* the tests' profile in force */ /*@ W1189 */
 #include "omcid_config.h"
 #include "base/base.h"
-#include "../../../tests/fmt4_shorthand.h"   /* W1372: the tests' device shorthand laid out as format 4 */
+#include "../../../tests/fmt4_shorthand.h"   /* the tests' device shorthand laid out as format 4 */ /*@ W1372 */
 #include <string.h>
 #include <stdlib.h>   /* getenv: OMCID_TEST_ONLY */
 #include <errno.h>
@@ -21,7 +21,7 @@
 
 int fails, checks;
 
-/* OMCID_TEST_STOP=<text> (TASKS #834 part BL5: test/cli_mutants.py's early stop): the run ends at the FIRST failing check whose
+/*@ OMCID_TEST_STOP=<text> (TASKS #834 part BL5: test/cli_mutants.py's early stop): the run ends at the FIRST failing check whose
  * FAIL line — its first line, as the harness splits the output — contains <text>: that line printed, then the summary (marked
  * "stopped"), exit 1 without the exit handlers (no leak scan of a run stopped half-way). Up to that check the run IS the whole
  * run, so its output is a prefix of the whole run's: a mutant the whole run catches by a check naming <text> is caught by the
@@ -173,7 +173,7 @@ static void t_mic(void)
 	expect(m.tci == 0x1234 && m.class_id == 257 && m.instance == 0 && m.action == OMCI_ACT_GET &&
 	       m.ar && !m.ak && m.dev_id == OMCI_DEV_BASELINE && !m.extended, "parse decodes header");
 	expect(m.content_len == OMCI_BASELINE_CONTENT && get_be16(m.content) == 0x8000, "parse points at content");
-	/* corrupt a content byte -> the recomputed MIC no longer matches -> FLAGGED, not rejected (framework 2026-10-13:
+	/*@ corrupt a content byte -> the recomputed MIC no longer matches -> FLAGGED, not rejected (framework 2026-10-13:
 	 * stock2 never checks the MIC — msg_handle @0x4095b8; the harness's wrong-MIC control is answered) */
 	f[10] ^= 0xFF;
 	expect(omci_parse(f, sizeof f, &m) == 0 && m.mic_bad, "MIC detects a flipped content byte");
@@ -217,7 +217,7 @@ static void t_set_and_reset(void)
 
 	mib_init(&mib);
 
-	/* Set ONU-G(256,0) attr 6 "Battery backup" (writable) = 1 -> a MIB change -> data-sync bumps */
+	/*@ Set ONU-G(256,0) attr 6 "Battery backup" (writable) = 1 -> a MIB change -> data-sync bumps */
 	set_be16(c, 0x0400);   /* mask bit for attr 6 = 0x8000 >> 5 */
 	c[2] = 0x01;
 	mk_req(req, 0x0001, OMCI_ACT_SET, 256, 0, c, 3);
@@ -261,7 +261,7 @@ static void t_get(void)
 
 	mib_init(&mib);
 
-	/* Get ONU2-G(257,0) attr 6 "Total priority queue num" (default 8) */
+	/*@ Get ONU2-G(257,0) attr 6 "Total priority queue num" (default 8) */
 	set_be16(c, 0x0400);   /* attr 6 */
 	mk_req(req, 0x0010, OMCI_ACT_GET, 257, 0, c, 2);
 	n = msg_handle(NULL, &mib, req, OMCI_BASELINE_LEN, rsp, sizeof rsp);
@@ -272,7 +272,7 @@ static void t_get(void)
 	expect(get_be16(r.content + 1) == 0x0400, "Get response echoes the attribute mask");
 	expect(get_be16(r.content + 3) == 0x0008, "Get(ONU2-G attr6) returns the default value 8");
 
-	/* Get ONU-G(256,0) attr 1 "Vendor id" (default "HWTC") */
+	/*@ Get ONU-G(256,0) attr 1 "Vendor id" (default "HWTC") */
 	set_be16(c, 0x8000);   /* attr 1 */
 	mk_req(req, 0x0011, OMCI_ACT_GET, 256, 0, c, 2);
 	n = msg_handle(NULL, &mib, req, OMCI_BASELINE_LEN, rsp, sizeof rsp);
@@ -322,7 +322,7 @@ static void t_errors(void)
 	omci_frame_baseline(req, 5, OMCI_ACT_GET | OMCI_MT_AK, 257, 0, c, 2);
 	expect(msg_handle(NULL, &mib, req, OMCI_BASELINE_LEN, rsp, sizeof rsp) == 0, "an AK frame is dropped (no reply)");
 
-	/* a bad-MIC frame is ANSWERED like stock2's (framework 2026-10-13: no MIC check on receive) */
+	/*@ a bad-MIC frame is ANSWERED like stock2's (framework 2026-10-13: no MIC check on receive) */
 	mk_req(req, 6, OMCI_ACT_GET, 257, 0, c, 2);
 	req[20] ^= 0xFF;   /* a content byte: invalidates the MIC */
 	expect(msg_handle(NULL, &mib, req, OMCI_BASELINE_LEN, rsp, sizeof rsp) == OMCI_BASELINE_LEN,
@@ -344,7 +344,7 @@ static void t_mib_upload(void)
 	n = msg_handle(NULL, &mib, req, OMCI_BASELINE_LEN, rsp, sizeof rsp);
 	expect(omci_parse(rsp, (u32)n, &r) == 0 && r.action == OMCI_ACT_MIB_UPLOAD && r.ak,
 	       "MIB-Upload response parses");
-	/* (framework, 2026-10-13) a wide ME SPLITS across upload-nexts (stock2 mib_me_copy @0x40b998): ONU data 1, ONU-G 2
+	/*@ (framework, 2026-10-13) a wide ME SPLITS across upload-nexts (stock2 mib_me_copy @0x40b998): ONU data 1, ONU-G 2
 	 * (attrs 1-3, 4-9; 10-13 not at this OMCC version), ONU2-G 2 (attrs 1-5, 6-14) — the harness's stock2 stream */
 	expect(get_be16(r.content) == 5, "MIB-Upload latched 5 entries (2/256/256/257/257)");
 
@@ -362,9 +362,9 @@ static void t_mib_upload(void)
 	expect(omci_parse(rsp, (u32)n, &r) == 0 && get_be16(r.content) == 257, "upload-next[3] = ONU2-G class 257");
 }
 
-/* ================================================================= GEM/T-CONT datapath group (#375) ======= */
+/* ================================================================= GEM/T-CONT datapath group ======= */ /*@ #375 */
 
-/* 262 T-CONT — the create/update SPLIT + destroy(alloc_id) (SPEC_me_handlers §262). */
+/*@ 262 T-CONT — the create/update SPLIT + destroy(alloc_id) (SPEC_me_handlers §262). */
 static void t_tcont_split(void)
 {
 	struct mib mib;
@@ -400,7 +400,7 @@ static void t_tcont_split(void)
 		expect(me && (me->flags & OMCI_ME_F_INITIALIZED), "T-CONT initialized after first Set");
 	}
 
-	/* second Set: Alloc-id(attr1)=0x0101 -> me_update INITIALIZED -> omci_api_tcont_set: unmapped, so the 32-slot
+	/*@ second Set: Alloc-id(attr1)=0x0101 -> me_update INITIALIZED -> omci_api_tcont_set: unmapped, so the 32-slot
 	 * FIO_GPE_TCONT_GET walk (QoS group, stock2 @0x441bee). This shim answers every GET with zeros — no slot carries
 	 * 0x101 or is free (0xff) — so OMCID-FIX(tcont no free slot) refuses instead of re-programming slot 31. The mapped /
 	 * free-slot arms: test/omcid_test_qos.c. */
@@ -415,7 +415,7 @@ static void t_tcont_split(void)
 	       ((const struct gpe_tcont *)cap.ev[31].buf)->tcont_idx == 31,
 	       "T-CONT second Set walks TCONT_GET 0..31 and issues no TCONT_SET");
 
-	/* a Set of Alloc-id = 0xffff: default_me_validate's limit for 262 attr 1 is 0..0xfff -> 3 + exec 0x8000, no update,
+	/*@ a Set of Alloc-id = 0xffff: default_me_validate's limit for 262 attr 1 is 0..0xfff -> 3 + exec 0x8000, no update,
 	 * no ioctl (DATA: the difffuzz replay of stock2, 2026-10-14: Set 262 alloc 0xffff -> 3; 0x00ff -> accepted) */
 	set_be16(c, 0x8000);
 	c[2] = 0xff; c[3] = 0xff;
@@ -433,7 +433,7 @@ static void t_tcont_split(void)
 	       "T-CONT Set alloc=0x00ff, unmapped -> success, no ioctl (stock2 tcont_delete @0x441dbe)");
 }
 
-/* 268 GEM port network CTP — Create (set-by-create), pointing at a T-CONT (SPEC_me_handlers §268). */
+/*@ 268 GEM port network CTP — Create (set-by-create), pointing at a T-CONT (SPEC_me_handlers §268). */
 static void t_gemctp(void)
 {
 	struct mib mib;
@@ -446,7 +446,7 @@ static void t_gemctp(void)
 	mib_init(&mib);
 	cap_ctx(&ctx, &mib, &cap);
 	expect(mib_me_create(&mib, 262, 1, NULL) != NULL, "T-CONT(262,1) for the CTP to point at");
-	/* the base's ONU-G traffic management option is 1: a bidirectional CTP needs a scheduler on its T-CONT with a
+	/*@ the base's ONU-G traffic management option is 1: a bidirectional CTP needs a scheduler on its T-CONT with a
 	 * priority queue (the QoS group's option-1 allocator, stock2 @0x417756) */
 	{
 		struct me *s = mib_me_create(&mib, 278, 0xff00, NULL), *q = mib_me_create(&mib, 277, 0x8000, NULL);
@@ -457,7 +457,7 @@ static void t_gemctp(void)
 		}
 	}
 
-	/* Create GEM-CTP(268,1): set-by-create attrs 1,2,3,4,5,7,9 in number order (13 B) */
+	/*@ Create GEM-CTP(268,1): set-by-create attrs 1,2,3,4,5,7,9 in number order (13 B) */
 	c[0] = 0x01; c[1] = 0x01;   /* attr1 Port id value = 0x0101 */
 	c[2] = 0x00; c[3] = 0x01;   /* attr2 T-CONT ptr = 1 */
 	c[4] = 0x03;                /* attr3 Direction = 3 (bidir) */
@@ -470,13 +470,13 @@ static void t_gemctp(void)
 	n = msg_handle(&ctx, &mib, req, OMCI_BASELINE_LEN, rsp, sizeof rsp);
 	expect(omci_parse(rsp, (u32)n, &r) == 0 && r.content[0] == OMCI_MR_OK, "GEM-CTP Create -> result 0");
 	expect(mib_me_find(&mib, 268, 1) != NULL, "GEM-CTP(268,1) instance created");
-	/* the validate reads ONU-G attr 4 through me_attr_get (stock2 @0x417998): a whole-ME read, so ONU-G's vendor-id and
+	/*@ the validate reads ONU-G attr 4 through me_attr_get (stock2 @0x417998): a whole-ME read, so ONU-G's vendor-id and
 	 * serial-number getters each read the GTC serial number first (#375 phase 3, r604 k215: stock2's two
 	 * FIO_GTC_SERIAL_NUMBER_GET before the GEM port) */
 	expect(cap.n >= 3 && cap.ev[0].cmd == OMCID_IOC_GTC_SERIAL_NUMBER_GET && cap.ev[0].size == 8 &&
 	       cap.ev[1].cmd == OMCID_IOC_GTC_SERIAL_NUMBER_GET && cap.ev[1].size == 8,
 	       "GEM-CTP Create: the validate's ONU-G read issues GTC_SERIAL_NUMBER_GET twice, first");
-	/* stock2 @0x43b4a2: GEM_PORT_GET by id next — this shim answers success, so the port counts as "already defined"
+	/*@ stock2 @0x43b4a2: GEM_PORT_GET by id next — this shim answers success, so the port counts as "already defined"
 	 * and no GEM_PORT_ADD follows (the ADD arm: test/omcid_test_qos.c) */
 	expect(cap.n >= 3 && cap.ev[2].cmd == OMCID_IOC_GPE_GEM_PORT_GET && cap.ev[2].size == 28,
 	       "GEM-CTP Create issues GEM_PORT_GET (28 B) after the ONU-G read");
@@ -494,7 +494,7 @@ static void t_gemctp(void)
 	}
 }
 
-/* 266 GEM interworking TP — Create; gem_port_id resolved from the referenced GEM-CTP (SPEC_me_handlers §266). */
+/*@ 266 GEM interworking TP — Create; gem_port_id resolved from the referenced GEM-CTP (SPEC_me_handlers §266). */
 static void t_gemiwtp(void)
 {
 	struct mib mib;
@@ -506,8 +506,8 @@ static void t_gemiwtp(void)
 
 	mib_init(&mib);
 	cap_ctx(&ctx, &mib, &cap);
-	(void)mib_me_create(&mib, 262, 1, NULL);   /* the T-CONT the CTP points at (stock2 validate @0x4179c8) */
-	/* a GEM-CTP(268,5) with Port id 0x0140 for the IWTP to reference */
+	(void)mib_me_create(&mib, 262, 1, NULL);   /*@ the T-CONT the CTP points at (stock2 validate @0x4179c8) */
+	/*@ a GEM-CTP(268,5) with Port id 0x0140 for the IWTP to reference */
 	cc[0] = 0x01; cc[1] = 0x40;   /* attr1 Port id = 0x0140 */
 	cc[2] = 0x00; cc[3] = 0x01;   /* attr2 T-CONT ptr */
 	cc[4] = 0x01;                 /* attr3 Direction = US */
@@ -518,7 +518,7 @@ static void t_gemiwtp(void)
 	mk_req(req, 0x40, OMCI_ACT_CREATE, 268, 5, cc, 13);
 	msg_handle(&ctx, &mib, req, OMCI_BASELINE_LEN, rsp, sizeof rsp);
 
-	/* Create GEM-IWTP(266,5): set-by-create attrs 1,2,3,4,7 in number order (9 B) */
+	/*@ Create GEM-IWTP(266,5): set-by-create attrs 1,2,3,4,7 in number order (9 B) */
 	cap.n = 0;
 	c[0] = 0x00; c[1] = 0x05;   /* attr1 GEM-CTP ptr = 5 */
 	c[2] = 0x01;                /* attr2 Interworking option = 1 (bridge) */
@@ -541,7 +541,7 @@ static void t_gemiwtp(void)
 	}
 }
 
-/* 272 GAL Ethernet profile — Create stores the attribute and drives NOTHING (stock2's Create runs the class init only,
+/*@ 272 GAL Ethernet profile — Create stores the attribute and drives NOTHING (stock2's Create runs the class init only,
  * 272's init 0x416f04 is trace-only; #375 phase 3, wacke r604 k210); a Set reaches the update (0x416f34) -> the
  * GPE_CFG_GET alone (a successful GET ends it, stock2 0x43b076: the OLT's value is never applied) + the 4095 payload cap
  * (stock2's cap global 0x4a2fa0 = 0x0fff); after a FAILED GET nothing either (OMCID-FIX(gal cfg get fail)). */
@@ -583,14 +583,14 @@ static void t_gal(void)
 	expect(cap.n == 1 && cap.ev[0].cmd == OMCID_IOC_GPE_CFG_GET && cap.ev[0].size == 32,
 	       "GAL Set issues CFG_GET alone (32 B): the OLT's payload size is never applied, as stock2");
 	expect(get_be16(mib_me_find(&mib, 272, 1)->data) == 1600, "GAL Set stores attr1 = 1600 in the MIB");
-	/* Nokia's 48 (anime4000's OLT): stored, the hardware untouched */
+	/*@ Nokia's 48 (anime4000's OLT): stored, the hardware untouched */
 	set_be16(c, 0x8000); c[2] = 0x00; c[3] = 0x30;
 	mk_req(req, 0x33, OMCI_ACT_SET, 272, 1, c, 4);
 	cap.n = 0;
 	n = msg_handle(&ctx, &mib, req, OMCI_BASELINE_LEN, rsp, sizeof rsp);
 	expect(omci_parse(rsp, (u32)n, &r) == 0 && r.content[0] == OMCI_MR_OK && cap.n == 1 &&
 	       cap.ev[0].cmd == OMCID_IOC_GPE_CFG_GET, "GAL Set 48 -> 0, CFG_GET alone, no CFG_SET");
-	/* OMCID-FIX(gal cfg get fail): the GET fails -> its error, no SET (stock2 SETs the zeroed buffer @0x43b086) */
+	/*@ OMCID-FIX(gal cfg get fail): the GET fails -> its error, no SET (stock2 SETs the zeroed buffer @0x43b086) */
 	ctx.dev_issue = gal_issue_get_fails;
 	set_be16(c, 0x8000); c[2] = 0x06; c[3] = 0x40;
 	mk_req(req, 0x34, OMCI_ACT_SET, 272, 1, c, 4);
@@ -609,7 +609,7 @@ static void t_gal(void)
 	expect(cap.n == 0, "GAL payload > 4095 issues no ioctl (cap)");
 }
 
-/* ================================================================= MAC-bridge group (#375 handler group 2) == */
+/*@ ================================================================= MAC-bridge group (#375 handler group 2) == */
 
 /* one request through msg_handle; the parsed response in *r (0 on success) */
 int xfer(struct omci_ctx *ctx, struct mib *mib, u16 tci, u8 action, u16 cls, u16 inst,
@@ -650,7 +650,7 @@ void mk_gem_pair(struct omci_ctx *ctx, struct mib *mib, struct cap *cap, u16 ins
 	struct omci_msg r;
 	struct fake_row *us;
 	struct me *m;
-	/* the QoS context a bidirectional CTP needs under the base's traffic management option 1 (QoS group: stock2's
+	/*@ the QoS context a bidirectional CTP needs under the base's traffic management option 1 (QoS group: stock2's
 	 * validate wants T-CONT 1, and the option-1 allocator @0x417756 a scheduler on it with priority queues) — created
 	 * as bare MIB records, like a template would; a second call finds them in place */
 	(void)mib_me_create(mib, 262, 1, NULL);
@@ -823,7 +823,7 @@ static void t_bridge_45(void)
 	       "45 Delete released the bridge index and its data");
 	expect(cap.total == 0, "45 Delete issues no ioctl");
 
-	/* the 7.5.1 reserved instance 0x8000 -> bridge 7, egress index i in slot i */
+	/*@ the 7.5.1 reserved instance 0x8000 -> bridge 7, egress index i in slot i */
 	msbp_content(c, 0, 0, 0, 0, 300);
 	cap.n = cap.total = 0;
 	expect(xfer(&ctx, &mib, 0x4b, OMCI_ACT_CREATE, 45, 0x8000, c, 17, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK,
@@ -936,7 +936,7 @@ static void t_bridge_47_gem(void)
 	expect(cap.total == 0 && omci_map_index_get(&ctx, OMCI_MAP_MACBRIDGEPORT, 0x0102, &idx) == OMCI_API_NOT_FOUND,
 	       "... with no ioctl and no port mapped");
 
-	/* Delete: the children first (79's preassign destroy: 5 ioctls, the misc group — stock2 ME 47 shutdown deletes
+	/*@ Delete: the children first (79's preassign destroy: 5 ioctls, the misc group — stock2 ME 47 shutdown deletes
 	 * 79/48/49/50 @0x41a692-0x41a6e8 before config_data_destroy @0x41a716), then 2 meter RMWs, the row cleared, the map
 	 * released */
 	cap.n = cap.total = 0;
@@ -949,7 +949,7 @@ static void t_bridge_47_gem(void)
 	expect(omci_map_index_get(&ctx, OMCI_MAP_MACBRIDGEPORT, 0x0101, &idx) == OMCI_API_NOT_FOUND &&
 	       !mib_me_find(&mib, 47, 0x0101), "47 Delete released the port index and the ME");
 
-	/* the 7.5.1 reserved port instance 0x081F -> bridge port 31 */
+	/*@ the 7.5.1 reserved port instance 0x081F -> bridge port 31 */
 	mbpcd_content(c, 1, 5, 5, 0);
 	expect(xfer(&ctx, &mib, 0x55, OMCI_ACT_CREATE, 47, 0x081F, c, 14, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
 	       omci_map_index_get(&ctx, OMCI_MAP_MACBRIDGEPORT, 0x081F, &idx) == OMCI_API_SUCCESS && idx == 31,
@@ -994,7 +994,7 @@ static void t_bridge_refresh(void)
 	       "a port with depth 0 keeps the bridge's depth");
 }
 
-/* 130 mapper with two GEM IWTP pointers; validate; DSCP profile + OMCID-FIX(dscp profile ref); Delete */
+/*@ 130 mapper with two GEM IWTP pointers; validate; DSCP profile + OMCID-FIX(dscp profile ref); Delete */
 static void t_bridge_130(void)
 {
 	struct mib mib;
@@ -1063,7 +1063,7 @@ static void t_bridge_130(void)
 	expect(rowget(&cap, OMCID_GPE_TBL_PMAPPER, 0, PM_UNMARKED_OPT) == 0 &&
 	       rowget(&cap, OMCID_GPE_TBL_PMAPPER, 0, PM_DSCP_TABLE_PTR) == 0 && ctx.api.dscp[0].ref == 1,
 	       "p-mapper row: DSCP mode, profile 0 (one reference)");
-	/* OMCID-FIX(dscp profile ref): the same Set again keeps ONE reference (stock2 would hold 2 and leak one) */
+	/*@ OMCID-FIX(dscp profile ref): the same Set again keeps ONE reference (stock2 would hold 2 and leak one) */
 	xfer(&ctx, &mib, 0x76, OMCI_ACT_SET, 130, 0x0201, c, 27, rsp, &r);
 	expect(ctx.api.dscp[0].ref == 1 && ctx.api.pmapper_dscp_ref[0] == 1,
 	       "OMCID-FIX(dscp profile ref): a repeated DSCP Set keeps one reference");
@@ -1144,7 +1144,7 @@ static void t_bridge_47_pmapper(void)
 	       "130 Set: p-mapper row updated and the walker re-wired its bridge port (tp_type 2 again)");
 }
 
-/* The self-registering group registry (2026-10-13 refactor): every group is found, every class resolves, no class id is
+/*@ The self-registering group registry (2026-10-13 refactor): every group is found, every class resolves, no class id is
  * registered twice, and the MIB's class array (what MIB-Upload walks) is sorted by class id and holds them all. */
 static void t_registry(void)
 {
@@ -1171,12 +1171,12 @@ static void t_registry(void)
 	expect(dup == 0, "registry: no class id registered twice");
 	expect(omcid_group_at(omcid_group_count()) == NULL, "registry: past the end is NULL");
 	mib_init(&m);
-	/* (framework 2026-10-13) the MIB also registers the model fallback of every class no group has: >= */
+	/*@ (framework 2026-10-13) the MIB also registers the model fallback of every class no group has: >= */
 	expect(m.nclass >= total, "registry: the MIB registered every class");
 	for (u32 g = 0; g < omcid_group_count(); g++)
 		for (u32 i = 0; i < omcid_group_at(g)->nclasses; i++) {
 			const struct me_class *k = omcid_group_at(g)->classes[i];
-			/* W1303: a persona capability registers only while the persona in force states it — none here */
+			/* a persona capability registers only while the persona in force states it — none here */ /*@ W1303 */
 			expect(mib_class_lookup(&m, k->class_id) == (k->persona_gated ? NULL : k),
 			       "registry: a group's class is the one the MIB registered (a persona capability: none, no persona)");
 		}
@@ -1184,7 +1184,7 @@ static void t_registry(void)
 		expect(m.classes[i - 1].class_id < m.classes[i].class_id, "registry: MIB class array sorted by class id");
 }
 
-/* W1091: THE persona library the daemon ships, loaded by its own loader before any test (omcid_test.h) */
+/* THE persona library the daemon ships, loaded by its own loader before any test (omcid_test.h) */ /*@ W1091 */
 long omcid_test_lib_read(void *user, const char *path, char *buf, u32 cap)
 {
 	FILE *f;
@@ -1200,7 +1200,7 @@ long omcid_test_lib_read(void *user, const char *path, char *buf, u32 cap)
 	return (long)n;
 }
 
-/* W1440 S1 (omcid_test.h): the synthetic library's text with synth_rows and synth_slot BY NAME ONLY (evidence provisional) */
+/*@ W1440 S1 (omcid_test.h): the synthetic library's text with synth_rows and synth_slot BY NAME ONLY (evidence provisional) */
 static bool syn_flip_one(char *buf, size_t cap, const char *name)
 {
 	static const char EV[] = ",\"evidence\":\"model\"";
@@ -1290,10 +1290,10 @@ int omcid_test_cev(const struct omcid_persona *p, const char *coord)
 	return x ? (int)x->ev : -1;
 }
 
-/* W1334 part T29: THE LABEL DEVICES are labels.json's entries (gen_labels.py writes the file; lib_dist.py lower_label compiles each
+/* THE LABEL DEVICES are labels.json's entries (gen_labels.py writes the file; lib_dist.py lower_label compiles each
  * into a model of its identity cells alone) — the file beside the templates' directory the tests read (omcid_test_lib_tmpl():
  * src/presets/persona/ -> src/presets/labels.json), read once. A device is a label device when its name is one of them (a local
- * profile never is). The file not read fails a check: every device would read as a model device */
+ * profile never is). The file not read fails a check: every device would read as a model device */ /*@ W1334 part T29 */
 bool omcid_test_label_device(const struct omcid_persona *d)
 {
 	static char names[16384];   /* "\n<name>\n<name>…\n" */
@@ -1337,7 +1337,7 @@ bool omcid_test_label_device(const struct omcid_persona *d)
 	return strstr(names, key) != NULL;
 }
 
-/* W1372: the tests' device shorthand laid out as format 4 (tests/fmt4_shorthand.h) */
+/* the tests' device shorthand laid out as format 4 (tests/fmt4_shorthand.h) */ /*@ W1372 */
 long omcid_test_fmt4(char *buf, u32 cap) { return t_fmt4(buf, cap); }
 
 /* omcid_test_lib_load's reader: the text at TEST_LIB_MEM, every other path through the test's reader (or the disk) — each
@@ -1372,7 +1372,7 @@ const struct omcid_library *omcid_test_lib_load(const char *text, const char *lo
 	g_tl.ls = ls;
 	l = omcid_library_refresh(text ? TEST_LIB_MEM : omcid_test_lib_file(), omcid_test_lib_tmpl(), local_dir, tl_read,
 				  ls ? tl_list : NULL, NULL);
-	/* (the reader stays the view's until the next load: a local profile's rows are read through it again for the persona in
+	/*@ (the reader stays the view's until the next load: a local profile's rows are read through it again for the persona in
 	 * force — W1334 part O6b, omcid_library.c rows_text) */
 	g_tl.text = NULL;
 	return l;
@@ -1403,7 +1403,7 @@ u8 omcid_test_why(const struct omcid_profile *p, u32 slot, u8 fact)
 	return p && slot < OMCID_SLOTS && fact < OMCID_PF__N ? p->why[slot][fact] : 0;
 }
 
-/* W1189: the tests' profile in force (omcid_test.h) */
+/* the tests' profile in force (omcid_test.h) */ /*@ W1189 */
 static const struct omcid_persona *g_test_dev, *g_test_stk;
 static struct omcid_prof_opts g_test_own;
 static void test_profile_set(void)
@@ -1447,7 +1447,7 @@ void omcid_test_persona_render(const struct omcid_rb_ops *rb)
 	omcid_cfg_resolve(&c, OMCID_OPT_P, NULL);   /* a start from the command line: nothing read */
 	if (omcid_profile_get())
 		c.prof = *omcid_profile_get();
-	omcid_profile_render_ex(rb, &c, &o, omcid_test_cli_mib());   /* W1297: not_delivered reads the MIB */
+	omcid_profile_render_ex(rb, &c, &o, omcid_test_cli_mib());   /* not_delivered reads the MIB */ /*@ W1297 */
 }
 
 bool omcid_test_cell_in_force(const char *doc, const char *id, const char *needle)
@@ -1467,7 +1467,7 @@ static void test_library_load(void)
 	expect(g_test_lib && g_test_lib->loaded, "library: the shipped persona library loads with THE loader (build/personas.json)");
 	if (g_test_lib && !g_test_lib->loaded)
 		SAY("  library: %s\n", g_test_lib->error);
-	/* W1303: OMCID_TEST_PERSONA=<device> — that device's OEM table merged before any test, as the daemon's base would be (the
+	/*@ W1303: OMCID_TEST_PERSONA=<device> — that device's OEM table merged before any test, as the daemon's base would be (the
 	 * memory measure: max RSS with no persona / each device on its own table, OMCID_TEST_ONLY naming no test; W1303 §9c) */
 	{
 		const char *pn = getenv("OMCID_TEST_PERSONA");
@@ -1489,13 +1489,13 @@ int main(void)
 {
 	/* OMCID_TEST_ONLY=<prefix>: only the self-registered tests whose name starts with it (a targeted make target, its mutants) */
 	const char *only = getenv("OMCID_TEST_ONLY");
-	test_library_load();   /* W1091: before any test (the personas are data the daemon reads at run time) */
+	test_library_load();   /* before any test (the personas are data the daemon reads at run time) */ /*@ W1091 */
 	if (only && *only) {
 		u32 nrun = 0;
 		if (__start_omcid_utests)
 			for (const struct omcid_utest *const *t = __start_omcid_utests; t < __stop_omcid_utests; t++)
 				if (!strncmp((*t)->name, only, strlen(only))) {
-					omcid_persona_mib_unbind();   /* (W1310: each test starts with no MIB built on a persona) */
+					omcid_persona_mib_unbind();   /*@ (W1310: each test starts with no MIB built on a persona) */
 					(*t)->fn();
 					nrun++;
 				}
@@ -1525,7 +1525,7 @@ int main(void)
 		u32 nreg = 0;
 		if (__start_omcid_utests)
 			for (const struct omcid_utest *const *t = __start_omcid_utests; t < __stop_omcid_utests; t++, nreg++) {
-				omcid_persona_mib_unbind();   /* (W1310: each test starts with no MIB built on a persona) */
+				omcid_persona_mib_unbind();   /*@ (W1310: each test starts with no MIB built on a persona) */
 				(*t)->fn();
 			}
 		expect(nreg >= 1, "utest registry: the self-registered tests ran (>= the selfreg control)");

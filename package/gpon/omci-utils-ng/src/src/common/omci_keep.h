@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_keep.h — the KEPT logs of OUR omcid's OMCI recording (TASKS #737, W1157, 2026-11-08). PURE tier: no system call; the
+/*@ omci_keep.h — the KEPT logs of OUR omcid's OMCI recording (TASKS #737, W1157, 2026-11-08). PURE tier: no system call; the
  * writer's file half is src/omcid/omcid_sys_keep.c, the host tests drive this machine directly (src/trace/test/trace_test.c) and
  * trace_mkring replays a tester's recording through it (`keep`).
  *

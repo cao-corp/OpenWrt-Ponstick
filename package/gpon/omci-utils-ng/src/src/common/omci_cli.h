@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_cli.h — the contract of OUR omcid's `cli` method (W914, TASKS #658 D3: omcid has ONE transport), shared by the daemon
+/*@ omci_cli.h — the contract of OUR omcid's `cli` method (W914, TASKS #658 D3: omcid has ONE transport), shared by the daemon
  * (src/omcid: sysglue/ubus_glue.c parses it, omcid_ubusapi.c answers it) and its front ends (src/pipes/omci_cli_call.c: omci_pipe,
  * omci_simulate). stdint-free on purpose: the macros only.
  *
@@ -20,7 +20,7 @@
 
 #define OMCI_CLI_OBJECT    "omcid"
 #define OMCI_CLI_METHOD    "cli"
-/* lib_cli read a request into a 64000-byte memset(0) buffer (SPEC_PIPES §1.2): 63999 bytes + the NUL */
+/*@ lib_cli read a request into a 64000-byte memset(0) buffer (SPEC_PIPES §1.2): 63999 bytes + the NUL */
 #define OMCI_CLI_LINE_MAX  63999u
 /* a page of text: under ubus's 1 MiB message (UBUS_MAX_MSGLEN) with room, mib.dump's default page size */
 #define OMCI_CLI_PAGE      (256u * 1024u)

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_glue.h — OUR omcid's door to OpenWrt's libuci and libubus (TASKS #375, the libuci / libubus step, 2026-10-14;
+/*@ omcid_glue.h — OUR omcid's door to OpenWrt's libuci and libubus (TASKS #375, the libuci / libubus step, 2026-10-14;
  * DECISIONS D32(b)). The rest of omcid is built on the rt runtime (rt.h); these translation units are ordinary musl C that
  * include <uci.h> / <libubus.h>, so the two header worlds never meet: this header uses stdint only.
  *
@@ -27,12 +27,12 @@
 /* `uci -q get <path>` in-process: the value (a list: its items joined by one space, the CLI's output), a section's type
  * for "pkg.section"; >= 0 = the length written to out (NUL-terminated, cut to cap - 1), < 0 = no such option / section. */
 long omcid_glue_uci_get(const char *path, char *out, uint32_t cap);
-/* W1230: a BATCH of reads (one configuration resolve): between begin and end every omcid_glue_uci_get shares one context —
- * each package loaded once, the values of one moment of its file; nested calls count, the outermost end frees it */
+/* a BATCH of reads (one configuration resolve): between begin and end every omcid_glue_uci_get shares one context —
+ * each package loaded once, the values of one moment of its file; nested calls count, the outermost end frees it */ /*@ W1230 */
 void omcid_glue_uci_batch_begin(void);
 void omcid_glue_uci_batch_end(void);
-/* (TASKS #675: omcid writes nothing to the UCI store — the OLT's IP-host addressing goes to netifd, below) */
-/* TASKS #620: /etc/config/<pkg> loads (0) or not (-1) — a reload refuses an unreadable gpon file */
+/*@ (TASKS #675: omcid writes nothing to the UCI store — the OLT's IP-host addressing goes to netifd, below) */
+/* /etc/config/<pkg> loads (0) or not (-1) — a reload refuses an unreadable gpon file */ /*@ TASKS #620 */
 int  omcid_glue_uci_pkg_ok(const char *pkg);
 
 /* ------------------------------------------------------------------------------------------------------ libubus */
@@ -47,21 +47,21 @@ int      omcid_glue_ubus_fd(void);                /* the ubusd socket, or -1 whi
  * a queued request stays queued, and one netifd had not carried out goes back to the queue's head: r684 RV2). */
 int      omcid_glue_ubus_service(uint64_t now_ms, int readable);
 uint64_t omcid_glue_ubus_next_due(void);          /* absolute ms of the netifd request's next timer, 0 = none */
-/* queue `ubus call network add_dynamic {"name": <name>, <options>}` / `ubus call network.interface.<name> remove` (TASKS
+/*@ queue `ubus call network add_dynamic {"name": <name>, <options>}` / `ubus call network.interface.<name> remove` (TASKS
  * #675, omcid_net_ops.h), sent from the loop: 0 queued (a request still waiting for that name is replaced), -1 the queue is
  * full */
 int      omcid_glue_net_set(const char *name, const struct omcid_net_opt *o, uint32_t n);
 int      omcid_glue_net_remove(const char *name);
-/* W1035: the device netifd reports for interface `iface` (`network.interface.<iface> status` "device"), synchronous within
- * timeout_ms — on the loop's connection, or one of its own before the loop connects: 0 = in out, -1 = none */
+/* the device netifd reports for interface `iface` (`network.interface.<iface> status` "device"), synchronous within
+ * timeout_ms — on the loop's connection, or one of its own before the loop connects: 0 = in out, -1 = none */ /*@ W1035 */
 int      omcid_glue_net_device(const char *iface, char *out, uint32_t cap, int timeout_ms);
 
 /* ------------------------------------------------------------------------------------- the ubus object "omcid"
- * TASKS #620 (DESIGN_NATIVE_CONFIG §4.1): `ubus call omcid reload {"by"?, "dry_run"?, "credentials"?}` and
+ * `ubus call omcid reload {"by"?, "dry_run"?, "credentials"?}` and
  * `ubus call omcid reregister {"by"?, "reason"?}`. A call is DEFERRED (ubus_defer_request): the handler only checks and queues
  * it; omcid's loop takes it (omcid_glue_ubus_take), does the work outside libubus's dispatch and answers it
  * (omcid_glue_ubus_reply). The object is added at the first connection (libubus re-adds it on a reconnect); calls still
- * queued when the connection goes are dropped. */
+ * queued when the connection goes are dropped. */ /*@ TASKS #620 (DESIGN_NATIVE_CONFIG §4.1) */
 enum { OMCID_GLUE_REQ_RELOAD = 1, OMCID_GLUE_REQ_REREGISTER = 2 };
 struct omcid_glue_req {
 	int      kind;            /* OMCID_GLUE_REQ_* */
@@ -83,7 +83,7 @@ int  omcid_glue_ubus_take(struct omcid_glue_req *out);                    /* 1 =
 void omcid_glue_ubus_reply(uint32_t slot, const struct omcid_glue_reply *r);
 int  omcid_glue_ubus_object(void);                                        /* 1 = "omcid" is registered with ubusd */
 
-/* ---------------------------------------------- TASKS #632 N1.0: the API methods and the events (sysglue/omcid_rb.h)
+/*@ ---------------------------------------------- TASKS #632 N1.0: the API methods and the events (sysglue/omcid_rb.h)
  * The methods of DESIGN_N1_UBUS_API §2.2 on the same object. status / mib.state / services are answered inside the handler
  * through the rt side's inline callback (no getter, no driver call); the others are DEFERRED with the reload requests
  * (8 slots; a full queue answers {"ok": false, "error": "busy"}): omcid's loop takes ONE (omcid_glue_api_take), builds the

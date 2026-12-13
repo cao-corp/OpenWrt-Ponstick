@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_mibfile.c — the MIB TEMPLATE loader (PURE tier): stock2's cfg->mib_on_reset (0x4037b4) and its line parser
+/*@ omcid_mibfile.c — the MIB TEMPLATE loader (PURE tier): stock2's cfg->mib_on_reset (0x4037b4) and its line parser
  * (0x403cf4), with the tokenizer (0x403c70) and the escape decoder (inline @0x403ea0). TASKS #375 framework layer.
  *
  * WHAT STOCK2 DOES (DATA, md5-5a40144b omcid, decoded 2026-10-13):
@@ -66,11 +66,11 @@
 #include "omcid_qos.h"     /* omcid_omcc_mask(ctx) */
 #include "omcid_config.h"  /* the transform stage's configuration and its edit log */
 #include "omcid_uni.h"     /* r684 part IH1: THE IP host (the module's, which ip_hosts counts from) */
-#include "omcid_persona.h" /* TASKS #687: the persona's circuit-pack vendor */
-#include "omcid_present.h"   /* W1440 S3: the ANI-side card pair at the stated id */
-#include "omcid_olt.h"     /* W1344: the base's mode in force (its text's sections) */
+#include "omcid_persona.h" /* the persona's circuit-pack vendor */ /*@ TASKS #687 */
+#include "omcid_present.h"   /*@ W1440 S3: the ANI-side card pair at the stated id */
+#include "omcid_olt.h"     /* the base's mode in force (its text's sections) */ /*@ W1344 */
 #include "base/base.h"
-#include "omng_mibtok.h"   /* the line reader, the cut, the tokenizer (0x403c70) and the escape decoder (0x403ea0-0x403f6e): ONE
+#include "omng_mibtok.h"   /*@ the line reader, the cut, the tokenizer (0x403c70) and the escape decoder (0x403ea0-0x403f6e): ONE
                             * home, the profile applet's scan reads a template with them too (W1334 P1c, P1d) */
 #include <string.h>
 #include <stdio.h>
@@ -122,7 +122,7 @@ static void say(struct omcid_mibfile_res *res, const char *fmt, ...)
 	va_end(ap);
 }
 
-/* OMCID-FIX(creation names refused attributes)
+/*@ OMCID-FIX(creation names refused attributes)
  * W1334 part M12: a creation the load stops at — the class, the instance, the error (stock2's words) and, when its class's
  * validator refused the image, the attributes it refused (struct mib create_refused, OMCI order: bit 15 = attribute 1); `why`
  * follows them */
@@ -188,13 +188,13 @@ static int line_image(struct omci_ctx *ctx, struct mib *m, struct omng_mibtok_st
 		return 0;
 	inst_full = (u32)c_strto(tok, 32, false);
 	inst = (u16)inst_full;
-	if ((u16)((u32)cls_id | inst_full) == 0)   /* `or s1,v0; zeh s1; beqz` @0x403d8c */
+	if ((u16)((u32)cls_id | inst_full) == 0)   /*@ `or s1,v0; zeh s1; beqz` @0x403d8c */
 		return 0;
 	if (!(flags & OMCID_MECREATE_ACTIVE)) {
 		res->inactive++;
 		say(res, "[omcid] Managed Entity isn't active: class_id=%u instance_id=%u (line %d)", cls_id, inst, (int)line);
 	}
-	/* stock2 0x40803c omci_me_is_supported (@0x403db4): the class lookup 0x40be04 alone, 0 or -8 */
+	/*@ stock2 0x40803c omci_me_is_supported (@0x403db4): the class lookup 0x40be04 alone, 0 or -8 */
 	cls = mib_class_lookup(m, cls_id);
 	if (!cls) {
 		res->unsupported++;
@@ -206,16 +206,16 @@ static int line_image(struct omci_ctx *ctx, struct mib *m, struct omng_mibtok_st
 	attr = 1;
 	tok = omng_mibtok_next(st, NULL);
 	while (tok) {
-		/* per attribute, stock2 asks the record (each getter: omcid_cli.c attr_info's table): the version mask
+		/*@ per attribute, stock2 asks the record (each getter: omcid_cli.c attr_info's table): the version mask
 		 * (stock2 0x407714 omci_me_attr_version_get @0x403df4), the size, the image offset (stock2 0x407c0c
 		 * omci_me_attr_offset_get @0x403e62: the entry's word +8, -7 when the attribute is absent) and the format
 		 * (stock2 0x407b6c omci_me_attr_type_get @0x403e7a) — here the model row's omcc_mask / size / fmt and the
 		 * class's me_attr offset */
 		const struct me_attr *at = class_attr(cls, (u8)attr);
 		const struct omcid_model_attr *ma = omcid_model_attr(mc, (u8)attr);
-		/* TASKS #748 (W1189, the GR241): an attribute the stock ONT in force has at an OMCC version where stock2's record
+		/* an attribute the stock ONT in force has at an OMCC version where stock2's record
 		 * leaves it out (its class fact `present`) is loaded from the template, as the MIB upload sends it (omcid_mib.c
-		 * me_copy honours the same fact) */
+		 * me_copy honours the same fact) */ /*@ TASKS #748 (W1189, the GR241) */
 		const struct omcid_lib_class *oem = omcid_persona_class_fact((u16)cls_id);
 		u32 omask = ma ? ma->omcc_mask : (at ? 0xffffu : 0u);
 		u32 fmt, dlen = 0;
@@ -253,7 +253,7 @@ static int line_image(struct omci_ctx *ctx, struct mib *m, struct omng_mibtok_st
 			}
 			break;
 		case OMCID_FMT_STR:
-			/* OMCID-FIX(short string token): the decoded token, zero-filled to size (see the file head) */
+			/*@ OMCID-FIX(short string token): the decoded token, zero-filled to size (see the file head) */
 			memcpy(data + at->offset, tok, dlen < at->size ? dlen : at->size);
 			break;
 		case OMCID_FMT_TBL:
@@ -275,10 +275,10 @@ static int line_image(struct omci_ctx *ctx, struct mib *m, struct omng_mibtok_st
 	return 1;
 }
 
-/* ---- the transform stage (TASKS #619; omcid_config.h) ---- */
+/*@ ---- the transform stage (TASKS #619; omcid_config.h) ---- */
 static void xf_log(struct omcid_mib_xform *xf, u8 kind, u16 cls, u16 from, u16 to, u8 attr, const u8 *b, u32 len);
 
-/* W866 (the file head, "THE ADDED INSTANCES"): 0, or the failed creation's error (the load fails with it) */
+/* 0, or the failed creation's error (the load fails with it) */ /*@ W866 (the file head, "THE ADDED INSTANCES") */
 static int xf_ip_hosts(struct omci_ctx *ctx, struct mib *m, struct omcid_mibfile_res *res, struct omcid_mib_xform *xf)
 {
 	static u8 zero[OMCID_ME_DATA_MAX];
@@ -352,7 +352,7 @@ static bool xf_slot_port(u16 c)
 	return c == 11 || c == 264 || c == 329 || c == 65297 || c == 65301 || c == 65305 || c == 65306;
 }
 
-/* one line through the transform stage. own: the line is the SHAPE'S TEMPLATE'S — the module's, the owner's named one, a
+/*@ one line through the transform stage. own: the line is the SHAPE'S TEMPLATE'S — the module's, the owner's named one, a
  * model's own text: the module's own instances (W1334 §5.3 THE ENGINE-OWNED CLASSES "THE SLOT MOVES THE MODULE'S OWN
  * INSTANCES", part M14 (i)) — the slot move acts on it; a line of the model's GENERATED text (a row's instance: its id is the
  * stock ONT's as decoded) takes the identity's edits alone, so the edit log holds no move and no value edit of a row's instance
@@ -364,15 +364,15 @@ static void xform_line(struct omcid_mib_xform *xf, const struct me_class *cls, u
 	u16 in = *inst, out = in;
 	if (own && xf->slot >= 0) {   /* persona-mutant:xf_own_slot */
 		u16 ss = (u16)xf->slot;
-		/* G.988 §9.1.5 / §9.1.6: the UNI's cardholder / circuit pack 0xXX01 -> 0x01SS (ANI 0x0180, POTS 0x0106 kept) */
+		/*@ G.988 §9.1.5 / §9.1.6: the UNI's cardholder / circuit pack 0xXX01 -> 0x01SS (ANI 0x0180, POTS 0x0106 kept) */
 		if ((cls_id == 5 || cls_id == 6) && (in & 0xffu) == 0x01u)
 			out = (u16)(0x0100u | ss);
-		/* §9.5.1 / §9.5.5 / §9.12.1: every port of slot 1 0x01PP -> 0xSSPP (POTS UNI-G 0x06PP kept) */
+		/* every port of slot 1 0x01PP -> 0xSSPP (POTS UNI-G 0x06PP kept) */ /*@ §9.5.1 / §9.5.5 / §9.12.1 */
 		else if (xf_slot_port(cls_id) && (in >> 8) == 0x01u)
 			out = (u16)(ss << 8 | (in & 0xffu));
 		if (out != in)
 			xf_log(xf, OMCID_XF_EDIT_MOVE, cls_id, in, out, 0, NULL, 0);
-		/* §9.2.10: a priority queue's related port (attribute 6) 0x01PPqqqq -> 0xSSPPqqqq (upstream 0x80.. kept) */
+		/* a priority queue's related port (attribute 6) 0x01PPqqqq -> 0xSSPPqqqq (upstream 0x80.. kept) */ /*@ §9.2.10 */
 		if (cls_id == 277) {
 			const struct me_attr *at = class_attr(cls, 6);
 			if (at && at->size == 4 && nstored >= 6 && data[at->offset] == 0x01u) {
@@ -389,7 +389,7 @@ static void xform_line(struct omcid_mib_xform *xf, const struct me_class *cls, u
 		static const u8 nullp[2] = { 0xff, 0xff };
 		xf_set(xf, cls, cls_id, out, data, nstored, 4, nullp, 2, OMCID_XF_EDIT_VALUE);
 	}
-	/* the identity (TASKS #621, omcid_config.h): ONU-G 256/0 vendor id + version, ONU2-G 257/0 equipment id, every circuit
+	/*@ the identity (TASKS #621, omcid_config.h): ONU-G 256/0 vendor id + version, ONU2-G 257/0 equipment id, every circuit
 	 * pack's version / vendor id / equipment id — the bytes the OLT reads (the inits write the same where stock2 reads the
 	 * EEPROM, omcid_me_equip.c). OMCID-FIX(identity from uci): stock2 takes them from the EEPROM and the template */
 	if (xf->ident && xf->id) {
@@ -403,13 +403,13 @@ static void xform_line(struct omcid_mib_xform *xf, const struct me_class *cls, u
 		if (cls_id == 257 && in == 0 && (id->equip_src == OMCID_ID_CONFIG || id->equip_pad))
 			xf_set(xf, cls, cls_id, out, data, nstored, 1, id->equip, sizeof id->equip, OMCID_XF_EDIT_IDENT);
 		if (cls_id == 6 && !(id->card_laid & (1u << gk_ucell_kind_of(6, 5)))) {
-			/* the vendor id stock2's init reads with ONU-G's — TASKS #687: the persona's OEM keeps the template's on its circuit
+			/*@ the vendor id stock2's init reads with ONU-G's — TASKS #687: the persona's OEM keeps the template's on its circuit
 			 * packs (the FGW6: BRCM) */
 			if (id->vendor_src == OMCID_ID_CONFIG && !omcid_persona_quirk(OMCID_PQ_CP_VENDOR_FROM_MIB))
 				xf_set(xf, cls, cls_id, out, data, nstored, 5, id->vendor, 4, OMCID_XF_EDIT_IDENT);
 		}
 		if (cls_id == 5 || cls_id == 6) {
-			/* W1446 IDR: THE CARD-IDENTITY DERIVATION (omcid_config.h card_src) — every kind of the class the identity lays, over
+			/*@ W1446 IDR: THE CARD-IDENTITY DERIVATION (omcid_config.h card_src) — every kind of the class the identity lays, over
 			 * the line's value (7b.3's version and r657's me6-identity are its presets 1 and all) */
 			unsigned kc, ka, kw;
 			for (u32 i = 0; i < 6u && gk_ucell_kind(i, &kc, &ka, &kw); i++)
@@ -419,7 +419,7 @@ static void xform_line(struct omcid_mib_xform *xf, const struct me_class *cls, u
 	}
 }
 
-/* filt (load_text's): 2 the line is the model's generated text's (a row's instance): THE CLASS'S INITIAL IMAGE (W1334 §5.3,
+/*@ filt (load_text's): 2 the line is the model's generated text's (a row's instance): THE CLASS'S INITIAL IMAGE (W1334 §5.3,
  * part M4b, moment (b)) — the class entry's defaults into the line's image at the attributes the row does not name, before the
  * transform stage and the instance's making (its class's init then runs on that image: omcid_persona.c); 1 the template of the
  * shape in force under a model with rows: a line of a class in its ids alone is laid only where a row in force gives its id,
@@ -436,10 +436,10 @@ static int parse_line(struct omci_ctx *ctx, struct mib *m, struct omng_mibtok_st
 		return rc;
 	if (filt == 2)
 		omcid_persona_row_image(mib_class_lookup(m, cls_id), cls_id, inst, data);   /* persona-mutant:image_row */
-	/* OMCID-FIX(mib transform stage): stock2 creates the file's lines as written; ours transforms them (UCI start) */
+	/*@ OMCID-FIX(mib transform stage): stock2 creates the file's lines as written; ours transforms them (UCI start) */
 	if (xf && xf->active)
 		xform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);
-	/* W1440 S3 (design §2.7, the M25 way: the engine's instance IS at the stated id, no conversion): under a model with rows the
+	/*@ W1440 S3 (design §2.7, the M25 way: the engine's instance IS at the stated id, no conversion): under a model with rows the
 	 * module's ANI-side card pair — the template's cardholder / circuit pack line of a PON plug-in type (0x0180) — is laid at the
 	 * id the model's rows state for a card of a PON type (omcid_present_ani_id: a class in its ids alone, a row in force; none =
 	 * where it stands). Nothing reads the template's ANI-side id (grep of src/, tools/ and the pages: a comment alone) */
@@ -456,7 +456,7 @@ static int parse_line(struct omci_ctx *ctx, struct mib *m, struct omng_mibtok_st
 		}
 		return 0;
 	}
-	/* W1435 §3.2 (part M32 (3)): the line laid at an id a row in force gives takes that row's upload statement */
+	/* the line laid at an id a row in force gives takes that row's upload statement */ /*@ W1435 §3.2 (part M32 (3)) */
 	if (filt == 1 && omcid_persona_row_hides(cls_id, inst))   /* persona-mutant:row_hides_laid */
 		flags |= OMCID_MECREATE_HIDDEN;
 	if (!mib_me_create_ex(ctx, m, cls_id, inst, flags, data, &err)) {
@@ -530,9 +530,9 @@ int omcid_mibfile_section(const char *line, u32 len, const struct omcid_persona 
 	return nid ? (any ? 1 : 0) : -1;   /* persona-mutant:mode_section */
 }
 
-/* W1334 part M2: the class a line names — its first token, after a '*' / '?' token of its own or in front (stock2's prefix
+/* the class a line names — its first token, after a '*' / '?' token of its own or in front (stock2's prefix
  * consumes the whole first token) — read without the tokenizer's state; -1 = none the build can judge (an empty, comment or
- * quoted line: the loader reads it as it always did) */
+ * quoted line: the loader reads it as it always did) */ /*@ W1334 part M2 */
 static long line_class(const char *buf)
 {
 	char tok[16];
@@ -554,7 +554,7 @@ static long line_class(const char *buf)
 	return (long)(u16)c_strto(tok, 32, true);
 }
 
-/* ONE text's lines (the loader's loop): sp / mode = the persona whose modes its section headers name and the mode they are read
+/*@ ONE text's lines (the loader's loop): sp / mode = the persona whose modes its section headers name and the mode they are read
  * in; filt (W1334 part M2, omcid_persona_inst_line): 0 every line, 1 the template of the shape in force under a model with
  * rows, 2 the model's generated text */
 static int load_text(struct omci_ctx *ctx, struct mib *m, const char *text, u32 len, struct omcid_mibfile_res *res,
@@ -571,7 +571,7 @@ static int load_text(struct omci_ctx *ctx, struct mib *m, const char *text, u32 
 		int rc;
 		OMNG_MIBTOK_GETLINE(text, len, pos, buf, n);
 		res->lines++;
-		/* OMCID-FIX(template mode sections): stock2 reads a '[' line as class 0 (skipped) and loads every line after it; a
+		/*@ OMCID-FIX(template mode sections): stock2 reads a '[' line as class 0 (skipped) and loads every line after it; a
 		 * persona's text holds the OEM's templates per mode (the Sercomm FGS202's two, W1325 §2.3) */
 		if (buf[0] == '[') {
 			use = omcid_mibfile_section(buf, n, sp, mode);
@@ -589,7 +589,7 @@ static int load_text(struct omci_ctx *ctx, struct mib *m, const char *text, u32 
 			res->mode_skipped++;
 			continue;
 		}
-		if (filt) {   /* W1334 part M2: a class the other text gives (the module's template / the model's lines) */
+		if (filt) {   /* a class the other text gives (the module's template / the model's lines) */ /*@ W1334 part M2 */
 			long c = line_class(buf);
 			if (c >= 0 && !omcid_persona_inst_line((u16)c, filt == 2))
 				continue;
@@ -609,7 +609,7 @@ int omcid_mibfile_load_x(struct omci_ctx *ctx, struct mib *m, const char *text, 
 {
 	struct omcid_mibfile_res dummy;
 	const struct omcid_persona *b = omcid_persona_get();
-	/* W1344: the mode sections of the base's own text, read in the base's mode in force (before any header: every mode) */
+	/* the mode sections of the base's own text, read in the base's mode in force (before any header: every mode) */ /*@ W1344 */
 	const struct omcid_persona *sp = omcid_persona_shape_in_force() ? b : NULL;
 	bool rows = b && b->inst;
 	int rc;
@@ -621,7 +621,7 @@ int omcid_mibfile_load_x(struct omci_ctx *ctx, struct mib *m, const char *text, 
 		xf->nedit = 0;
 		xf->edit_trunc = false;
 	}
-	/* W1334 §5.3 THE MECHANISM "The build" (part M2): under a model whose rows are compiled (omcid_library_attach), THE MODEL GIVES
+	/*@ W1334 §5.3 THE MECHANISM "The build" (part M2): under a model whose rows are compiled (omcid_library_attach), THE MODEL GIVES
 	 * every class it states — its own text whole where it is the shape, and its generated lines (omcid_library.h THE COMPILED
 	 * ROWS: the rows that hold from the start, one text per evidence word, loaded while that evidence is in force, sections in
 	 * the model's mode, an engine-owned row skipped) — and THE TEMPLATE OF THE SHAPE IN FORCE (the module's, or the owner's named
@@ -635,16 +635,16 @@ int omcid_mibfile_load_x(struct omci_ctx *ctx, struct mib *m, const char *text, 
 			rc = load_text(ctx, m, t, tl, res, xf, b, omcid_mode_of(b), 2);
 	}
 	if (!rc && xf && xf->active) {
-		rc = xf_ip_hosts(ctx, m, res, xf);   /* W866: after the last line (err_line 0: no line stopped it) */
+		rc = xf_ip_hosts(ctx, m, res, xf);   /* after the last line (err_line 0: no line stopped it) */ /*@ W866 */
 		if (rc)
 			res->err = rc;
 	}
 	return rc;
 }
 
-/* W1334 part M34: does a MIB text state class cls — the instance of its first line of that class, read as the loader reads a
+/* does a MIB text state class cls — the instance of its first line of that class, read as the loader reads a
  * line (line_class: the class; the tokenizer: the instance after it), in any section; -1 = no line of the text states it (the
- * library's rule "a class is stated by one of the model's text and its rows", omcid_library.c text_rows_one) */
+ * library's rule "a class is stated by one of the model's text and its rows", omcid_library.c text_rows_one) */ /*@ W1334 part M34 */
 long omcid_mibfile_text_inst(const char *text, u32 len, u16 cls)
 {
 	static char buf[OMNG_MIBTOK_LINE_CAP];

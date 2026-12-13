@@ -253,7 +253,7 @@
    "decision": "translated",
    "reason": null,
    "purpose": "internet",
-   "purpose_src": "olt_rule",
+   "purpose_src": "only_service",
    "router": {
     "pcp": null,
     "vid": "untagged"

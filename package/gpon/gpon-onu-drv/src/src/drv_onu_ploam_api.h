@@ -68,10 +68,10 @@
 /** ONU should REI message */
 #define PLOAM_BER_EXPIRED                   0x0400
 
-/* PLOAM_DS_RING_SIZE / _MASK (#152) live in drv_onu_ploam_interface.h, beside
-   `struct ploam_msg` — see the note there for why they cannot live here. */
+/* PLOAM_DS_RING_SIZE / _MASK live in drv_onu_ploam_interface.h, beside
+   `struct ploam_msg` — see the note there for why they cannot live here. */ /*@ #152 */
 
-/* ─────────────────────────────────────────────────────────────────────────
+/*@ ─────────────────────────────────────────────────────────────────────────
    #FAITHFUL-PORT (#152): bits of the oracle's software PLOAM alarm word at
    ploam_ctx+0x734, as extracted by `gtc_alarm_get` @0x3df10-0x3df4c. The
    names come from our own `struct gtc_alarm`, whose five ploam_* fields
@@ -87,7 +87,7 @@
 #define PLOAM_ALARM_DIS                     0x0200	/* oracle bit 9  */
 #define PLOAM_ALARM_MIS                     0x0400	/* oracle bit 10 */
 
-/** The line number this ONU reports in the upstream PST echo.
+/*@* The line number this ONU reports in the upstream PST echo.
     ⭐ The oracle NEVER writes byte 2 of that 12-byte upstream buffer — it is
     left at the 0 from `sw $zero,0x10($sp)` @0x69358 — and then compares it
     against the downstream msg[2] (`line_num`) to decide the MIS alarm. So the
@@ -150,10 +150,10 @@ int ploam_context_init(void *onu_ctrl);
 */
 int ploam_context_free(void *onu_ctrl);
 
-/** #FAITHFUL-DEVIATION(sn power cycling) — B51: cancel a queued power-level step (onu_exit, after free_irq) */
+/*@* #FAITHFUL-DEVIATION(sn power cycling) — B51: cancel a queued power-level step (onu_exit, after free_irq) */
 void ploam_sn_pl_exit(void);
 
-/** #FAITHFUL-DEVIATION(start offset in O5) — B64: the start-offset rule's COUNTER tick (onu_timer_exec, before the rotate) and
+/*@* #FAITHFUL-DEVIATION(start offset in O5) — B64: the start-offset rule's COUNTER tick (onu_timer_exec, before the rotate) and
     its lines of /proc/driver/onu/gtc_alarm (onu_gtc_alarm_dump) */
 struct onu_control;
 struct seq_file;
@@ -189,7 +189,7 @@ enum onu_errorcode ploam_us_extract(struct onu_device *p_dev,
 int onu_serial_number_send(struct ploam_context *ploam_ctx,
 			   const uint8_t repeat);
 
-/** Send a PLOAM upstream message, serialised against every other sender.
+/*@* Send a PLOAM upstream message, serialised against every other sender.
     ORACLE ploam_msg_send @0x69D30 — the ONLY caller of gtc_ploam_wr in the whole 7.5.1 oracle,
     which has 19 call sites of its own. ploam_ctx is taken but unused (oracle overwrites a0
     before use); pass NULL where no context is in scope. See patch 740. */
@@ -222,7 +222,7 @@ enum onu_errorcode ploam_state_set(struct onu_device *p_dev,
 
 /*! @} */
 
-/* #B9-PROTO(999zzzzf3): prototypes for functions that GCC 15 -Wmissing-prototypes flagged
+/*@ #B9-PROTO(999zzzzf3): prototypes for functions that GCC 15 -Wmissing-prototypes flagged
    and that CANNOT become static -- each is called from another translation unit (measured:
    1 to 7 non-comment references outside its defining .c). Declaring them is the correct fix
    for this half of B9; the 21 single-TU cases went static in 999zzzzf1 instead.

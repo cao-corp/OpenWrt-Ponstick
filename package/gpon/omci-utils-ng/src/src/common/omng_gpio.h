@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_gpio.h — a SoC pin number → this kernel's sysfs GPIO number (TASKS #550, 2026-10-09).
+/*@ omng_gpio.h — a SoC pin number → this kernel's sysfs GPIO number (TASKS #550, 2026-10-09).
  *
  * Every pin our tools and the stored configs name (sfp_pins' los pin, the ToD pin 2, …) is the SoC's own number: bank * 32 +
  * offset — what the stock 3.10 kernel's fixed GPIO bases made it. This kernel registers the falcon banks at DYNAMIC bases
@@ -64,7 +64,7 @@ static inline long omng_gpio_chip(const char *label, const char *base, const cha
 	return omng_gpio_line(base, ngpio, pin % 32u);
 }
 
-/* the sysfs number of SoC pin `pin` under <root>/sys/class/gpio ("" on the unit): >= 0, or -1 (a falcon bank is listed
+/*@ the sysfs number of SoC pin `pin` under <root>/sys/class/gpio ("" on the unit): >= 0, or -1 (a falcon bank is listed
  * but none holds the pin, the pin's bank chip cannot be read, or a path does not fit). No falcon bank listed: `pin` itself.
  * omng_gpio.c (one copy: as a static inline here GCC kept one out-of-line copy per applet; W1355, TASKS #792 O2) */
 long omng_gpio_num_at(const char *root, u32 pin);

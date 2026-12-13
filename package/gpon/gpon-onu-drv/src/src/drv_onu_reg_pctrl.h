@@ -4923,10 +4923,10 @@ struct onu_reg_pctrl
 #define PCTRL_AUXEN_EN0 0x00000001
 
 /* Fields of "Link Reset Register" */
-/** Link D2 Reset
+/*@* Link D2 Reset
     Resets the state of the Link D2 Network.0: nop1: reset arbiter/network */
 #define PCTRL_LINKRST_D2 0x00000008
-/** Link D1 Reset
+/*@* Link D1 Reset
     Resets the state of the Link D1 Network.0: nop1: reset arbiter/network */
 #define PCTRL_LINKRST_D1 0x00000004
 /** Link C2 Reset

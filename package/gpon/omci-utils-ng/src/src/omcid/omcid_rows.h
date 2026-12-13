@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_rows.h — GROWABLE storage for the tables an OLT sizes (PURE tier, host + mips) — TASKS #648 (2), W871
+/*@ omcid_rows.h — GROWABLE storage for the tables an OLT sizes (PURE tier, host + mips) — TASKS #648 (2), W871
  * (port_scoping/a4_specs/W871_mop_rows.md).
  *
  * WHY: stock2's omcid mallocs one node per table row (ME 309 acl_tbl_entry_set @0x41d3a0: IFXOS_MemAlloc(20) per row key

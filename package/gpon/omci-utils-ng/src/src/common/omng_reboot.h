@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_reboot.h — how an omci-utils-ng program reboots the unit: ONE mechanism, src/common/omng_reboot.c (TASKS #543 W637,
+/*@ omng_reboot.h — how an omci-utils-ng program reboots the unit: ONE mechanism, src/common/omng_reboot.c (TASKS #543 W637,
  * 2026-10-03; it replaced W619's per-tool `reboot` + `reboot -f` fallbacks).
  *
  * THE TWO RULES IT SERVES.
@@ -55,8 +55,8 @@
 /* Start the sequence in a detached process and return at once. 0 = started (it outlives the caller), < 0 = -errno (fork
  * failed: the caller may run omng_reboot_run itself). tick_ms = the length of one second of the sequence's OWN waits (the
  * delay, the sysrq-b grace; 1000 everywhere but the monitor's fast sandbox clock and the reboot tests); the bounds on the
- * programs it runs (ubus, reboot) are wall-clock whatever tick_ms says (W808). who / why are copied (short texts: the tool
- * and the reason, for the log). */
+ * programs it runs (ubus, reboot) are wall-clock whatever tick_ms says. who / why are copied (short texts: the tool
+ * and the reason, for the log). */ /*@ W808 */
 int omng_reboot_start(const char *who, const char *why, u32 delay_s, u32 tick_ms);
 
 /* The same sequence in THIS process. Returns only when every step failed to reset the unit (the caller decides what then). */

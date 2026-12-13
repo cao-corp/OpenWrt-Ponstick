@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <poll.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 
 int sio_open(const char *path) { int fd = open(path, O_RDWR | O_CLOEXEC, 0644); return fd < 0 ? -errno : fd; }
 int sio_close(int fd) { return close(fd) ? -errno : 0; }
@@ -23,7 +24,7 @@ int sio_ioctl(int fd, u32 req, void *arg)
 	do r = ioctl(fd, req, arg); while (r < 0 && errno == EINTR);
 	return r < 0 ? -errno : r;
 }
-/* TASKS #673: the module's children are started SPAWN-STYLE and never by fork() — this code runs on a thread of omci_ngd (the
+/*@ TASKS #673: the module's children are started SPAWN-STYLE and never by fork() — this code runs on a thread of omci_ngd (the
  * EEPROM monitor module, ngd_mod.h), and a fork() of that process copies it page by page on the next writes (the class the live
  * PON drops were traced to, ISSUE_LIVE_PON_DROPS_R660 steps 14-19). Until #673 the detached start forked an intermediate
  * that took its own session and spawned the program, and the reboot forked twice and ran omng_reboot_run in the copy.
@@ -79,9 +80,9 @@ int sio_reboot(const char *why)
 	return detach(argv, "the reboot command (omng reboot_unit)");
 }
 
-/* W922: `omng config_onu host_identity <fields>` (stdio on /dev/null, the minimal environment, every signal unblocked and at
+/* `omng config_onu host_identity <fields>` (stdio on /dev/null, the minimal environment, every signal unblocked and at
  * its default). Waited for (wait_ms > 0): up to wait_ms (TERM, grace, KILL after it). Detached (0): its own session, reaped by
- * sio_reap. */
+ * sio_reap. */ /*@ W922 */
 int sio_handover(const char *fields, int wait_ms)
 {
 	char f[128];
@@ -99,7 +100,24 @@ int sio_handover(const char *fields, int wait_ms)
 }
 int sio_poll(struct pollfd *fds, u32 n, int timeout_ms) { int r = poll(fds, n, timeout_ms); return r < 0 ? -errno : r; }
 long sio_read_vpe1_stats(char *buf, u32 cap) { return io_read_file(SFP_VPE1_STATS_PATH, buf, cap); }
-long sio_read_chip_a0(u8 *buf, u32 cap) { return io_read_file(SFP_CHIP_A0_PATH, (char *)buf, cap); }   /* W1291 */
+long sio_read_chip_a0(u8 *buf, u32 cap) { return io_read_file(SFP_CHIP_A0_PATH, (char *)buf, cap); }   /*@ W1291 */
+/* the driver takes the whole image in ONE call and returns only when the write is over; a partial or repeated write is never
+ * made here (a second call would be a second write) */ /*@ TASKS #893 b */
+long sio_write_chip_a0(const u8 *img, u32 len)
+{
+	int fd = open(SFP_CHIP_A0_PATH, O_WRONLY | O_CLOEXEC);
+	if (fd < 0) return -errno;
+	long r = write(fd, img, len);
+	if (r < 0) r = -errno;
+	close(fd);
+	return r;
+}
+int sio_chip_a0_writable(void)
+{
+	struct stat st;
+	if (stat(SFP_CHIP_A0_PATH, &st)) return -errno;
+	return (st.st_mode & S_IWUSR) ? 1 : 0;
+}
 int sio_write_file(const char *path, const char *text)
 {
 	int fd = open(path, O_WRONLY | O_CLOEXEC, 0);

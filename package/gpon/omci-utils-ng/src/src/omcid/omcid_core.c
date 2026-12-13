@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_core.c — the receive side of stock2's core: the message FIFO between the receive path and the dispatch, the
+/*@ omcid_core.c — the receive side of stock2's core: the message FIFO between the receive path and the dispatch, the
  * processing switch, failsafe mode and the message-pool count (PURE tier, host + mips). TASKS #375, slice S2 2026-10-15.
  *
  * WHAT STOCK2 DOES (DATA, md5 5a40144b omcid, mips16_dis):
@@ -25,16 +25,16 @@
  * this FIFO, in arrival order, and the daemon's loop drains it (omcid_core_drain) once processing is enabled again. */
 #include "omcid.h"
 #include "omcid_alarm.h"   /* omcid_notify_enabled: ctx+1872 is the alarm group's switch (AVCs read it too) */
-#include "omcid_ubusapi.h" /* TASKS #632 N1.0: bump site B1 + the frame's events (omcid_api_frame_done) */
-#include "omci_wire.h"     /* TASKS #632 N2.4: omio_injection_tci, the injection ids' one definition */
-#include "omcid_asked.h"   /* W1158: an OLT retransmission counted in the ledger */
-#include "omcid_olt.h"     /* W1334 §5.4.1: the OLT's request read by the identification */
-#include "omcid_qos.h"     /* W1457 UC: the traffic descriptors' unit after an OLT-G Set */
+#include "omcid_ubusapi.h" /*@ TASKS #632 N1.0: bump site B1 + the frame's events (omcid_api_frame_done) */
+#include "omci_wire.h"     /*@ TASKS #632 N2.4: omio_injection_tci, the injection ids' one definition */
+#include "omcid_asked.h"   /* an OLT retransmission counted in the ledger */ /*@ W1158 */
+#include "omcid_olt.h"     /* the OLT's request read by the identification */ /*@ W1334 §5.4.1 */
+#include "omcid_qos.h"     /*@ W1457 UC: the traffic descriptors' unit after an OLT-G Set */
 #include "base/base.h"
 #include <string.h>
 
 #define RXQ_SLOTS 256u        /* stock2's FIFO elements (above) */
-/* OMCID-FIX(rx queue bytes): stock2 mallocs each queued message (only the 256-element FIFO bounds them); ours keeps the
+/*@ OMCID-FIX(rx queue bytes): stock2 mallocs each queued message (only the 256-element FIFO bounds them); ours keeps the
  * queued frames in one static ring of 128 KiB — 256 baseline frames take 12 KiB, so the bound is reached only by
  * extended frames while processing is disabled, and the answer there is stock2's own allocation failure, -4 */
 #define RXQ_BYTES (128u * 1024u)
@@ -43,13 +43,13 @@ static struct {
 	u32 head, tail, used;      /* byte ring offsets / bytes in use (each entry: u16 length + the frame) */
 	u32 n;                     /* frames queued */
 	u8  ring[RXQ_BYTES];
-	u32 ohead;                 /* TASKS #632 N1.0: org[] of the oldest queued frame */
+	u32 ohead;                 /*@ TASKS #632 N1.0: org[] of the oldest queued frame */
 	u8  org[RXQ_SLOTS];        /* each queued frame's origin (OMCID_ORIGIN_*: the OLT's FIFO, an rmr) for its drain */
 } q;
 static u8 g_qorigin;           /* the origin omcid_core_rx queues the next frame under */
 static bool g_failsafe;        /* stock2 ctx+2414 */
 static bool g_retx_held[2];    /* a cache slot that has ever held a response (the pool count's view, above) */
-static omcid_core_held_fn g_held;    /* TASKS #632 N2.4: an rmr injection's answer, not transmitted (omcid.h) */
+static omcid_core_held_fn g_held;    /*@ TASKS #632 N2.4: an rmr injection's answer, not transmitted (omcid.h) */
 
 void omcid_core_set_held(omcid_core_held_fn fn) { g_held = fn; }
 
@@ -59,7 +59,7 @@ bool omcid_core_injection_tci(u16 tci)
 	return omio_injection_tci(tci);
 }
 
-/* OMCID-FIX(rmr injection answers held): one upstream answer through tx, unless it answers an rmr frame (origin cli) with an
+/*@ OMCID-FIX(rmr injection answers held): one upstream answer through tx, unless it answers an rmr frame (origin cli) with an
  * injection id — then not transmitted (0, "sent"), the bytes the driver would have got handed to the recording (g_held) */
 static int core_send(struct omci_ctx *ctx, const struct mib *mib, const u8 *req, omcid_core_tx_fn tx, const u8 *rsp, u32 len)
 {
@@ -81,10 +81,10 @@ void omcid_core_reset(void)
 
 u32 omcid_core_queued(void) { return q.n; }
 
-/* TASKS #634 (W802): the in-process re-registration's step 4 — the ended session's frames still queued here (processing
+/* the in-process re-registration's step 4 — the ended session's frames still queued here (processing
  * disabled by `pe 0`) are dropped, as the ended session's FIFO frames are, and the pool count's cached-response slots start
  * empty: what a new process starts with. The failsafe switch is the operator's (kept, like `pe` itself). Returns how many
- * frames were dropped. */
+ * frames were dropped. */ /*@ TASKS #634 (W802) */
 u32 omcid_core_session_drop(void)
 {
 	u32 n = q.n;
@@ -118,7 +118,7 @@ static void ring_get(u8 *p, u32 n)
 	}
 }
 
-/* omci_msg_recv 0x406f6c's queueing half: 0, -2 (len > 1976 @0x406fa6), -4 (no room: OMCID-FIX(rx queue bytes)),
+/*@ omci_msg_recv 0x406f6c's queueing half: 0, -2 (len > 1976 @0x406fa6), -4 (no room: OMCID-FIX(rx queue bytes)),
  * -15 (the FIFO's 256 elements full: msg_fifo_put @0x40e806) */
 int omcid_core_queue(const u8 *frame, u32 len)
 {
@@ -160,7 +160,7 @@ static bool dequeue(u8 *buf, u32 cap, u32 *len)
 	return true;
 }
 
-/* the failsafe response (stock2 0x409538 over the request after msg_handle failed, @0x409a6a): baseline -> the header
+/*@ the failsafe response (stock2 0x409538 over the request after msg_handle failed, @0x409a6a): baseline -> the header
  * (TCI, type = the action with AK = the request's AR, device 0x0A, class, instance) and an all-zero content: result 0.
  * OMCID-FIX(failsafe stale buffer): for any other device id stock2 rewrites only the header of whatever the response
  * buffer held (malloc'd, never cleared: what msg_handle left, or nothing it wrote — stale heap bytes) and sends it with
@@ -197,12 +197,12 @@ int omcid_core_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u3
 	bool parsed = omci_parse(frame, len, &m) == 0;
 	if (ctx && parsed && m.mic_bad)
 		ctx->run.mic_bad++;   /* (the extended-format latch is msg_handle's: omcid_notify_rx) */
-	/* a retransmission (the TCI of the last answered request of its priority): the cached response again, NOT executed
+	/*@ a retransmission (the TCI of the last answered request of its priority): the cached response again, NOT executed
 	 * (stock2 service_retransmission 0x409dc8, before the dispatch @0x40a074; omcid.h) */
 	if (omcid_retx_lookup(frame, len, &again, &again_len)) {
 		int t;
 		if (mib && mib->origin == OMCID_ORIGIN_OLT)
-			omcid_asked_retx((u16)((u32)frame[0] << 8 | frame[1]));   /* W1158: the OLT asked the same again (omcid_asked.h) */
+			omcid_asked_retx((u16)((u32)frame[0] << 8 | frame[1]));   /* the OLT asked the same again (omcid_asked.h) */ /*@ W1158 */
 		if (log)
 			log("OMCI - retransmit tid 0x%04x", (int)((u32)frame[0] << 8 | frame[1]));
 		t = core_send(ctx, mib, frame, tx, again, again_len);
@@ -210,7 +210,7 @@ int omcid_core_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u3
 			log("service_retransmission - omci_msg_send failed", 0);
 		return 0;
 	}
-	/* stock2 0x409e50 service_action (the core thread, @0x40a07e): hands the frame to the action thread (msg_handle) and
+	/*@ stock2 0x409e50 service_action (the core thread, @0x40a07e): hands the frame to the action thread (msg_handle) and
 	 * waits up to action_timeout ms (ctx+4404, 900 at init, `ats` sets it) for its "handled" event; then sends the
 	 * response when its AK bit is set and drops it otherwise ("Drop message with Ak == 0").
 	 * OMCID-FIX(no action timeout): when the wait times out stock2 sends NOTHING — the late response is cached for a
@@ -228,25 +228,25 @@ int omcid_core_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u3
 		int t = core_send(ctx, mib, frame, tx, rsp, (u32)rc);
 		if (t && log)
 			log("service_action - Got the %d error from omci_msg_send", t);
-		omcid_retx_store(frame, len, rsp, (u32)rc);   /* the action thread's store @0x409a84-0x409acc */
+		omcid_retx_store(frame, len, rsp, (u32)rc);   /*@ the action thread's store @0x409a84-0x409acc */
 		g_retx_held[(frame[0] >> 7) & 1u] = true;
 	} else if (rc < 0 && log) {
 		log("msg_handle: %d", rc);
 	}
-	/* W1334 §5.4.1 (part I1): THE IDENTIFICATION reads the OLT's request once it is answered — its MIB reset opens one, a rule of
+	/* THE IDENTIFICATION reads the OLT's request once it is answered — its MIB reset opens one, a rule of
 	 * the walk's `identify` list identifies (omcid_olt.h; nothing without a persona stating modes). A retransmission above is
-	 * no new request */
+	 * no new request */ /*@ W1334 §5.4.1 (part I1) */
 	if (parsed)
 		omcid_olt_request(mib, &m);
-	/* W1457 UC: an OLT-G Set may name the OLT — the traffic descriptors' unit is decided again (omcid_qos.h; a Huawei OLT sends
+	/*@ W1457 UC: an OLT-G Set may name the OLT — the traffic descriptors' unit is decided again (omcid_qos.h; a Huawei OLT sends
 	 * its OLT-G before every descriptor in every recording we hold, so this only matters for an OLT that names itself late) */
 	if (parsed && !m.ak && m.action == OMCI_ACT_SET && m.class_id == 131 && mib && mib->origin == OMCID_ORIGIN_OLT)
 		omcid_td_unit_refresh(ctx, mib);
-	omcid_api_frame_done(ctx, mib, frame, len, rsp, rc);   /* TASKS #632 N1.0: B1 + the frame's events */
+	omcid_api_frame_done(ctx, mib, frame, len, rsp, rc);   /*@ TASKS #632 N1.0: B1 + the frame's events */
 	return 0;
 }
 
-/* a received frame (stock2 omci_msg_recv 0x406f6c -> the core thread): handled now when processing is enabled and no
+/*@ a received frame (stock2 omci_msg_recv 0x406f6c -> the core thread): handled now when processing is enabled and no
  * earlier frame waits, else queued in arrival order. Returns omci_msg_recv's code: 0, -2, -4 or -15.
  * OMCID-FIX(pe at once): stock2's core thread tests ctx+1872 only at the top of its loop (@0x409ffc); a frame that
  * arrives while it still waits on the message event (1000 ms, @0x40a030) is taken whatever `pe` says — so `pe 0` holds
@@ -272,7 +272,7 @@ u32 omcid_core_drain(struct omci_ctx *ctx, struct mib *mib, omcid_core_tx_fn tx,
 		u8 org = q.org[q.ohead], prev = mib ? mib->origin : 0;
 		(void)dequeue(buf, sizeof buf, &len);
 		if (mib)
-			mib->origin = org;               /* TASKS #632 N1.0: the origin it was queued under */
+			mib->origin = org;               /*@ TASKS #632 N1.0: the origin it was queued under */
 		if (len)
 			(void)omcid_core_handle(ctx, mib, buf, len, tx, log);
 		if (mib)

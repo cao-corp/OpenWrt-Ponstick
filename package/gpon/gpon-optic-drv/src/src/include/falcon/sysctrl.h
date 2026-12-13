@@ -1,4 +1,4 @@
-/*
+/*@
  * falcon/sysctrl.h — SoC clock/reset control for the 4.5.0 FALC ON GPON drivers
  * on mainline Linux 6.12.
  *
@@ -41,7 +41,7 @@ static inline void sys_gpon_hw_clk_enable(unsigned int mask) { ltq_sysctl_clken(
 static inline void sys_gpon_hw_clk_disable(unsigned int mask) { ltq_sysctl_clkdis(SYSCTL_SYSGPE, mask); }
 static inline int  sys_gpon_hw_is_activated(unsigned int mask) { return ltq_sysctl_is_activated(SYSCTL_SYSGPE, mask); }
 
-/* GPON block IRQ numbers — icu virqs from the live 3.10 device /proc/interrupts.
+/*@ GPON block IRQ numbers — icu virqs from the live 3.10 device /proc/interrupts.
  * UNUSED in mod_optic: no file here references any of them (grep); mod_optic's own lines
  * are FALCON_IRQ_PMA_* (drv_optic_ll_int.h), mapped with irq_create_mapping() in drv_optic_linux.c.
  * Fixed 3.10 numbers would not map on 6.12's dynamic icu domain, so do not start using these

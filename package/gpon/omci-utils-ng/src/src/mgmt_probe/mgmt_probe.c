@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mgmt_probe.c — `omng mgmt_probe`: does the management-VLAN IP-host path work, and if not, which side is the fault on —
+/*@ mgmt_probe.c — `omng mgmt_probe`: does the management-VLAN IP-host path work, and if not, which side is the fault on —
  * the provider not carrying the VLAN to us (a), or the BNG not serving DHCP on it (b). One omci-ng/1 JSON document with
  * --json, else a short human summary (TASKS #604; evidence + design: port_scoping/a4_specs/W779_cpu_bridge_port_datapath.md;
  * document: port_scoping/omci_utils/STATUS_SCHEMA.md §22).
@@ -191,7 +191,7 @@ static void nap_ms(u32 ms)
 }
 #endif
 
-/* W855: --help on stdout (rc 0); a usage error names what was wrong, the usage on stderr, rc 2 (it was 1, unnamed) */
+/*@ W855: --help on stdout (rc 0); a usage error names what was wrong, the usage on stderr, rc 2 (it was 1, unnamed) */
 static void usage_to(int fd)
 {
 	dprintf(fd, "usage: mgmt_probe [--window MS] [--vlan N] [--dev NAME] [--iface NAME] [--json]\n"

@@ -90,7 +90,7 @@ struct lan_synce_cfg_751 {
 	uint32_t sgmii_squelch_enable;
 };
 
-/** 7.5.1 lan_synce_pin_cfg_set / lanspcs parameter set (2 tokens).
+/*@* 7.5.1 lan_synce_pin_cfg_set / lanspcs parameter set (2 tokens).
     ⚠ FIELD ORDER IS LOAD-BEARING AND SILENT IF WRONG: the handler reads synce_pin_store[0] as the
     LD pin (onu_irq_fx700_lol_set / onu_gpio_fx700_ld_cfg) and synce_pin_store[4] as the TS pin
     (onu_gpio_fx700_ts_cfg / onu_gpio_dir_input_set). LD FIRST. Confirmed three ways: the oracle's
@@ -111,7 +111,7 @@ enum synce_status {
 	SYNCE_SYNCHRONIZED = 2
 };
 
-/** 7.5.1 lan_synce_status_get / lanssg parameter set (output only, 4 B).
+/*@* 7.5.1 lan_synce_status_get / lanssg parameter set (output only, 4 B).
     The handler is `*(uint32_t *)buf = synce_status_word` (oracle @0x42ab4), and
     FIO_LAN_SYNCE_STATUS_GET declares size_out = 4, so this struct must stay 4 bytes. */
 struct lan_synce_status_751 {
@@ -154,7 +154,7 @@ struct gtc_watchdog_751 {
 	uint32_t enable;
 };
 
-/* #FAITHFUL-570: prototypes for the 7.5.1 `void *buf` ioctl handlers that the CLI
+/*@ #FAITHFUL-570: prototypes for the 7.5.1 `void *buf` ioctl handlers that the CLI
    wrappers in drv_onu_cli.c must invoke. Five of those wrappers used to parse their
    arguments and then DISCARD them (`(void)param; (void)p_dev;`) while printing
    errorcode=0 — silent no-ops. lct.sh drives lan_port_mac_cfg_set and onu.sh drives

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ocal_main.c — the `ocal` command line (TASKS #657 C6, W933).
+/*@ ocal_main.c — the `ocal` command line (TASKS #657 C6, W933).
  *
  * The optical calibration server is a MODULE of omci_ngd since W933 (src/omci_ngd/ngd_mod.h; ocal_cli.c ocal_module_run): one
  * way to run it, never a second server on the same FIFOs. The omng applet `ocal` therefore only says where it runs (its help,

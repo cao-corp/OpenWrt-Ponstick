@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* flash_health.c — `omng flash_health`: the flash part's own health registers (ECC status per 16-byte unit, the program/erase
+/*@ flash_health.c — `omng flash_health`: the flash part's own health registers (ECC status per 16-byte unit, the program/erase
  * error latches, the status/configuration registers, the factory unique ID), read through the kernel's read-only debugfs door
  * /sys/kernel/debug/spi-falcon/flash_health/ (kernel patch 918). TASKS #607 item 2; formats + semantics: fh.h; document:
  * port_scoping/omci_utils/STATUS_SCHEMA.md §23.
@@ -359,10 +359,10 @@ int main(int argc, char **argv, char **envp)
 			json = true;
 		} else if (str_eq(argv[i], "--scan") && i + 1 < argc) {
 			if ((mode = fh_mode_parse(argv[++i])) < 0) {
-				dprintf(2, "flash_health: --scan is none, linux or all, not '%s'\n", argv[i]);   /* W855: named */
+				dprintf(2, "flash_health: --scan is none, linux or all, not '%s'\n", argv[i]);   /*@ W855: named */
 				return usage();
 			}
-		} else if (str_eq(argv[i], "--help") || str_eq(argv[i], "-h")) {              /* W855 */
+		} else if (str_eq(argv[i], "--help") || str_eq(argv[i], "-h")) {              /*@ W855 */
 			usage_fd(1);
 			return 0;
 		} else {
@@ -470,7 +470,7 @@ int main(int argc, char **argv, char **envp)
 		return 2;
 	}
 	int rc = fh_exit_code(&run);
-	if (rc == 2)            /* W855: a non-zero exit is said on stderr too (the output carries the detail) */
+	if (rc == 2)            /* a non-zero exit is said on stderr too (the output carries the detail) */ /*@ W855 */
 		dprintf(2, "flash_health: the flash part's status could not be read; the output says why\n");
 	else if (rc == 1)
 		dprintf(2, "flash_health: not every health register can be read on this unit; the output says which\n");

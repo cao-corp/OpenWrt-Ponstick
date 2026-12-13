@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/*
+/*@
  * sfp_i2c_tc — OUR SFP EEPROM engine (A0h 0x50 + A2h 0x51 on the host's I2C, GPIO 39/40), replacing the vendor's closed
  * sfp_i2c_vpe.bin. Runs on TC2, parked in WAIT, woken by GPIO1's interrupt at a START — the vendor's model on a spare thread
  * context, so SMP Linux can have VPE1 (W705; ../sfp_i2c_tc.h).
@@ -36,7 +36,7 @@
 #include "../sfp_i2c_tc.h"
 #include "join.h"
 
-/* mod_sfp_i2c's region (drv_sfp_i2c.h, offsets proven in W13 §0.4) — mirrored: the engine cannot include kernel headers */
+/*@ mod_sfp_i2c's region (drv_sfp_i2c.h, offsets proven in W13 §0.4) — mirrored: the engine cannot include kernel headers */
 struct inst {
 	u8 cursor;		/* +0x000 */
 	u8 data[640];		/* +0x001 */
@@ -64,8 +64,8 @@ _Static_assert(__builtin_offsetof(struct region, processing_enable) == 0x7A8, "d
 _Static_assert(sizeof(struct sfp_tc_hdr) == 152, "engine.ld SIZEOF_HDR");
 
 #define R		((struct region *)REGION_ADDR)
-#define A0_PASSWORD	0x7E755D4Fu	/* the firmware's hard-coded master password (W13 §3.6) */
-#define UNLOCK_BIT	(1u << (34 - 32))	/* GPIO 34: low = unlocked (W13 §3.6) */
+#define A0_PASSWORD	0x7E755D4Fu	/*@ the firmware's hard-coded master password (W13 §3.6) */
+#define UNLOCK_BIT	(1u << (34 - 32))	/*@ GPIO 34: low = unlocked (W13 §3.6) */
 #define JOIN_US		30
 #define EDGE_US		2000
 
@@ -77,7 +77,7 @@ struct sfp_tc_hdr hdr;
 
 static u32 sda, scl;
 
-/* R_HELD (W1307): SDA ROSE between two looks that both saw SCL high, with TC2 away between them for at least a phase, and SCL then
+/*@ R_HELD (W1307): SDA ROSE between two looks that both saw SCL high, with TC2 away between them for at least a phase, and SCL then
  * fell (follow_rise: a STOP leaves SCL high until the next START, W1307 R-2) — SCL may have fallen and risen
  * on the next bit meanwhile (a 0, then a 1), so no STOP is known: the engine is out of step and waits for the real STOP. Taking
  * it for the STOP would end the transaction early and the engine would join the data phase that follows (a drive inside a
@@ -87,20 +87,20 @@ static u32 sda, scl;
 enum { R_TMO = -1, R_START = -2, R_STOP = -3, R_HELD = -6 };
 static int sr_whole;	/* TC2 was present across the SDA fall rx_bits last returned as R_START */
 
-/* W1307 (third look, (b)): the EARLY ACK. After the seventh address bit, when only one alignment is left, no later one is alive and
+/* the EARLY ACK. After the seventh address bit, when only one alignment is left, no later one is alive and
  * a bank of ours SERVES those seven bits, the join's verdict no longer depends on the eighth (R/W): join_address sets ack_early and
  * rx_bits pulls SDA low right after that bit's SCL fall — the join, the bank lookup and the counters then run behind the drive,
  * inside the ninth clock's low phase (the drive no longer waits for them: 187 instructions from the fall to the drive before, 20
  * from the look that saw it now — the 187 made 400 kHz at 3x NAK every read). Three guards, each a mutant of clause RE / RX:
- *  - the drive's check is the look that saw the eighth bit's fall itself, with no away in the byte (away_max): TC2 held from the
- *    fall past the ninth clock's rise sees SCL still high there, records the away, and the ordinary path judges the byte. (A
- *    separate read before the drive would only open a window between the check and the drive — a hold landing there drives under
- *    the ninth clock's high phase, a START condition: clause RA found it.)
- *  - the look right after the drive: TC2 away for a phase since the fall and the ninth clock possibly gone by under it = released
- *    at once, nothing served (E_GONE: holding on could hold the router's STOP low); else SCL high = the drive may have come after
- *    the rise — the clock is finished, nothing served (E_LATE);
- *  - an away as long as a phase between the drive and ack(): released (or, SCL high, the clock finished), nothing served (ack()).
- * The request is cleared after every bit, ended or not: left set, it drove SDA at a later bit's fall and held the bus. */
+ * - the drive's check is the look that saw the eighth bit's fall itself, with no away in the byte (away_max): TC2 held from the
+ * fall past the ninth clock's rise sees SCL still high there, records the away, and the ordinary path judges the byte. (A
+ * separate read before the drive would only open a window between the check and the drive — a hold landing there drives under
+ * the ninth clock's high phase, a START condition: clause RA found it.)
+ * - the look right after the drive: TC2 away for a phase since the fall and the ninth clock possibly gone by under it = released
+ * at once, nothing served (E_GONE: holding on could hold the router's STOP low); else SCL high = the drive may have come after
+ * the rise — the clock is finished, nothing served (E_LATE);
+ * - an away as long as a phase between the drive and ack(): released (or, SCL high, the clock finished), nothing served (ack()).
+ * The request is cleared after every bit, ended or not: left set, it drove SDA at a later bit's fall and held the bus. */ /*@ W1307 (third look, (b)) */
 enum { E_NONE, E_DRIVEN, E_LATE, E_GONE };
 static int ack_early, early;
 
@@ -113,7 +113,7 @@ static void bump(void) { hdr.seq++; }
 static inline void sda_low(void) { gw(G_OUTCLR, sda); gw(G_DIRSET, sda); }
 static inline void sda_rel(void) { gw(G_DIRCLR, sda); }
 
-/* SFP-TC-SHARE (W1307): "was TC2 away, and for how long?" — answered from TC2's OWN clock. Every look stamps CP0 Count (200 MHz =
+/*@ SFP-TC-SHARE (W1307): "was TC2 away, and for how long?" — answered from TC2's OWN clock. Every look stamps CP0 Count (200 MHz =
  * 5 ns a tick). Between two looks TC2 runs a known amount of its own code, priced at three times the 400-MHz core's one instruction
  * a cycle (TC2 shares the pipeline with two busy Linux CPUs: 7.5 ns = 1.5 ticks an instruction): every path between two looks
  * with no WORK of its own fits LOOK_TICKS, the longer ones declare theirs with WORK(n) — the target build's counts (engine/test/icount_h.c,
@@ -134,16 +134,16 @@ static inline void sda_rel(void) { gw(G_DIRCLR, sda); }
  * of aways, the longest gap, and the smallest margin a non-away gap left under its allowance (W1307 R-5). */
 #define LOOK_TICKS	100u			/* 66 instructions at 1.5 ticks (0.5 us < t_HIGH 0.6 us); the longest WORK-free path is 57 */
 #define WORK(n)		do { COST(n); allow += (u32)(n) + ((u32)(n) >> 1); } while (0)	/* n instructions at 1.5 ticks */
-/* each site's n = the instructions its path runs beyond one poll, from the target build's trace (gate 2jn clause I proves every
+/*@ each site's n = the instructions its path runs beyond one poll, from the target build's trace (gate 2jn clause I proves every
  * path fits; the simulator charges n, so its time is the build's) */
 
 static u32 t_look, allow;
-static u32 away_bit;		/* the longest away since the last bit's SCL fall, a gap over the fall included (rx_bits; ack(), W1307) */
+static u32 away_bit;		/*@ the longest away since the last bit's SCL fall, a gap over the fall included (rx_bits; ack(), W1307) */
 static u32 t_fall0;		/* the earliest that fall can have been */
 static u32 away_max;		/* the longest away since the current address byte began (join_address, the repeated START) */
 static u32 away_last;		/* the most recent away's length */
 static u32 t_edge;		/* this transaction: the last SCL edge seen */
-static u32 ph[2];		/* ... the shortest low [0] and high [1] phase (0 = none measured yet; W1307 third look: no whole clock is
+static u32 ph[2];		/*@ ... the shortest low [0] and high [1] phase (0 = none measured yet; W1307 third look: no whole clock is
 				 * shorter than both; the shortest phase of all, ph_min, is the smaller) */
 static int ph_seen;
 
@@ -172,7 +172,7 @@ static inline __attribute__((always_inline)) u32 look(void)
 	return x;
 }
 
-/* a poll inside a wait loop, right after a look of the same loop: no WORK can come between, so the allowance is LOOK_TICKS
+/*@ a poll inside a wait loop, right after a look of the same loop: no WORK can come between, so the allowance is LOOK_TICKS
  * alone and the margin (R-5) is the path's, measured by the loop's first look — 9 instructions where look() is 16: the loop's
  * pace is the engine's pace at 400 kHz (W1307 R-4) */
 static inline __attribute__((always_inline)) u32 look_next(void)
@@ -185,7 +185,7 @@ static inline __attribute__((always_inline)) u32 look_next(void)
 	return x;
 }
 
-/* the same look, called: the polling loops inline it (each poll's cost is the engine's pace at 400 kHz, W1307 R-4); the single
+/*@ the same look, called: the polling loops inline it (each poll's cost is the engine's pace at 400 kHz, W1307 R-4); the single
  * looks elsewhere share one copy (image + bss + stack must stay inside SFP_TC_WINDOW) */
 static __attribute__((noinline)) u32 look1(void)
 {
@@ -217,9 +217,9 @@ static __attribute__((noinline)) int lost(u32 g)
 	return !ph_min || g + LOOK_TICKS >= ph_min;
 }
 
-/* W1307 (third look): called at a look that sees SCL low after the byte's last fall (t_edge) — the ninth clock may have come and
+/* called at a look that sees SCL low after the byte's last fall (t_edge) — the ninth clock may have come and
  * gone since: TC2 was away since that fall or across it (away_bit) and the time since the earliest moment the fall can have been
- * (t_fall0) reaches the shortest low plus the shortest high seen (no whole clock is shorter), or those are not known yet */
+ * (t_fall0) reaches the shortest low plus the shortest high seen (no whole clock is shorter), or those are not known yet */ /*@ W1307 (third look) */
 static __attribute__((noinline)) int clock_gone(void)
 {
 	return away_bit && (!ph[0] || !ph[1] || t_look - t_fall0 + LOOK_TICKS >= ph[0] + ph[1]);
@@ -277,9 +277,9 @@ static int rx_bits(int n, int v)
 		u32 b, x, t0, as;
 		int drv;
 
-		/* SFP-TC-SHARE (W1298): the bit is sampled by the very look that sees SCL high (SDA is valid from its set-up time
+		/* SFP-TC-SHARE: the bit is sampled by the very look that sees SCL high (SDA is valid from its set-up time
 		 * before the rise). A second look after the rise could come after a hold, past the fall, and read the next bit's data:
-		 * a write address decoded as a read */
+		 * a write address decoded as a read */ /*@ W1298 */
 		t0 = t_look;
 		for (x = look(); !(x & scl); x = look_next())
 			if (t_look - t0 > EDGE_US * COUNT_PER_US) {
@@ -296,7 +296,7 @@ static int rx_bits(int n, int v)
 				if (!(x & scl))
 					break;
 				if ((x & sda) != b) {
-					/* W1307 R-2: across an away shorter than a phase SCL cannot have fallen and risen again */
+					/*@ W1307 R-2: across an away shorter than a phase SCL cannot have fallen and risen again */
 					int hid = hdr.aways != as && lost(away_last);
 
 					if (!(x & sda)) {
@@ -319,7 +319,7 @@ static int rx_bits(int n, int v)
 		drv = ack_early && !away_max;	/* the early ACK (E_NONE): never after an away in the byte */
 		if (drv)
 			gw(G_DIRSET, sda);	/* first thing after the byte's last fall; OUT is low already */
-		away_bit = hdr.aways != as ? away_last : 0;	/* W1307: a gap over the fall (ack() asks whether TC2 was away since) */
+		away_bit = hdr.aways != as ? away_last : 0;	/* a gap over the fall (ack() asks whether TC2 was away since) */ /*@ W1307 */
 		edge(1);	/* SCL fell: a high phase ended */
 		t_fall0 = t_edge - away_bit;	/* the earliest the fall can have been: the look before that gap */
 		if (drv) {	/* the look after the drive counts a hold between the fall's look and the store */
@@ -339,34 +339,34 @@ static int ack(void)
 {
 	int r, late;
 	u32 x = look1();
-	/* W1307 (third look): TC2 away for a phase since the byte's last fall (this look counts the latest one) — the ninth clock
-	 * may have come and gone: driving now would hold SDA low into the first data bit and serve a clock behind */
+	/* TC2 away for a phase since the byte's last fall (this look counts the latest one) — the ninth clock
+	 * may have come and gone: driving now would hold SDA low into the first data bit and serve a clock behind */ /*@ W1307 (third look) */
 	int gone = clock_gone(), drove = early == E_DRIVEN;
 
 	early = E_NONE;
 	if (drove) {
-		/* W1307: driven since the eighth bit's fall. SCL low = released (a NAK, or a release inside the first data bit: the
+		/* driven since the eighth bit's fall. SCL low = released (a NAK, or a release inside the first data bit: the
 		 * router reads 0xFF); SCL high = the ninth clock (the router saw our ACK: the drive came before its rise, or the look
 		 * after the drive would have said E_LATE / E_GONE), finished below, nothing served — releasing under it would itself be
-		 * a STOP condition */
+		 * a STOP condition */ /*@ W1307 */
 		late = gone;
 		if (gone && !(x & scl)) {
 			sda_rel();
 			goto refused;
 		}
 	} else {
-		/* SFP-TC-SHARE (W1298): SCL already high = the ninth clock rose before our ACK (TC2 held): the router has sampled a
+		/* SFP-TC-SHARE: SCL already high = the ninth clock rose before our ACK (TC2 held): the router has sampled a
 		 * NAK and is ending the transaction — an ACK now would make the engine serve into the router's STOP (its SDA low
 		 * under a rising SCL then reads as another device). Not ACKing here is what the router already saw; nor after an
-		 * away as long as a phase (whatever the router saw, it was not our ACK) */
+		 * away as long as a phase (whatever the router saw, it was not our ACK) */ /*@ W1298 */
 		if ((x & scl) || gone)
 			goto refused;
 		sda_low();
 		x = look1();
 		late = !!(x & scl);	/* SCL high at the first look after the drive: the drive may have come after the rise */
 	}
-	/* W1307 (third look): SCL seen high already = the ninth clock is under way: only its fall is awaited — waiting for a rise
-	 * first would take the NEXT clock's if this one falls before the next look, and hold SDA low through the first data bit */
+	/* SCL seen high already = the ninth clock is under way: only its fall is awaited — waiting for a rise
+	 * first would take the NEXT clock's if this one falls before the next look, and hold SDA low through the first data bit */ /*@ W1307 (third look) */
 	r = (x & scl) ? 0 : wait_scl(1);
 	if (!r)
 		r = wait_scl(0);
@@ -403,10 +403,10 @@ static void wait_stop(void)
 
 static u32 be32(const u8 *p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]; }
 
-/* SFP-TC-SHARE (W1298): per bank, the host's last request (req, a copy of i2c_addr) and what the engine answers now (eff) —
+/* SFP-TC-SHARE: per bank, the host's last request (req, a copy of i2c_addr) and what the engine answers now (eff) —
  * equal until the engine decides (LISTEN -> served / OFF, served -> LISTEN). A new request of the host starts the bank again
  * from it; the host re-setting the same value changes nothing (a reload never undoes the engine's decision). `consec`: foreign
- * ACKs in a row. */
+ * ACKs in a row. */ /*@ W1298 */
 static u8 req[2], eff[2], consec[2];
 
 static void bank_set(int n, u8 v)
@@ -429,7 +429,7 @@ static void bank_sync(int n)
 /* the 7-bit address a bank answers as (its A0h / A2h semantics): its effective address */
 static u8 a7_of(struct inst *b) { return eff[b == &R->inst[1]] & 0x7F; }
 
-/* firmware 0xBD0 (W647 "Read helper") */
+/*@ firmware 0xBD0 (W647 "Read helper") */
 static u8 read_next_byte(struct inst *b)
 {
 	u8 cur = b->cursor, page = b->data[127], v;
@@ -459,7 +459,7 @@ static void level_set(struct inst *b, u32 lvl)
 	gw(lvl ? G_OUTCLR : G_OUTSET, UNLOCK_BIT);
 }
 
-/* SFP-TC-WP (TASKS #624, DEVIATIONS §G "sfp_i2c write protect"): the host's new byte `v` for the data byte `old` at I2C address
+/*@ SFP-TC-WP (TASKS #624, DEVIATIONS §G "sfp_i2c write protect"): the host's new byte `v` for the data byte `old` at I2C address
  * `cur`, with the bits wp[cur] protects kept. wp[] is mod_sfp_i2c's write-protect array (+0x281, 256 bytes, one per I2C byte
  * address, set and read by the oracle ioctls wp_range_set/_clear and wp_mask_set/_get); its polarity is the oracle's own
  * i2c_eeprom_write_byte's — a SET bit KEEPS the old data bit, 0xFF protects the whole byte (W37 §1.2). In 7.5.1 nothing on the
@@ -482,12 +482,12 @@ static void store(struct inst *b, unsigned int off, u8 cur, u8 v)
 {
 	v = wp_keep(b, cur, b->data[off], v);
 	if (b->data[off] == v)
-		return;			/* an unchanged byte sets no flag (W13 §3.7) — a fully protected one neither */
+		return;			/*@ an unchanged byte sets no flag (W13 §3.7) — a fully protected one neither */
 	b->data[off] = v;
 	b->wr_flags[cur >> 3] |= (u8)(1u << (cur & 7));
 }
 
-/* firmware 0x954 / host i2c_eeprom_write_next_byte (W13 §3.4-3.6); the cursor advances on every path */
+/*@ firmware 0x954 / host i2c_eeprom_write_next_byte (W13 §3.4-3.6); the cursor advances on every path */
 static void write_next_byte(struct inst *b, u8 v)
 {
 	u8 cur = b->cursor, page = b->data[127];
@@ -538,7 +538,7 @@ static void write_next_byte(struct inst *b, u8 v)
 	b->cursor = cur + 1;
 }
 
-/* the bank serving a7, else the bank LISTENING at a7 (*listen = 1; SFP-TC-SHARE), else none; *n its index. OFF (0xFF) is never
+/*@ the bank serving a7, else the bank LISTENING at a7 (*listen = 1; SFP-TC-SHARE), else none; *n its index. OFF (0xFF) is never
  * "listening at 0x7F" (W1298 F5) */
 static struct inst *bank_of(int a7, int *listen, int *n)
 {
@@ -568,7 +568,7 @@ static __attribute__((noinline)) int ours_at(int a7, int listen_too)
 	return eff[0] == a7 || eff[1] == a7 || (listen_too && (eff[0] == (a7 | SFP_TC_LISTEN) || eff[1] == (a7 | SFP_TC_LISTEN)));
 }
 
-/* SFP-TC-SHARE (W1291, W1298 F2-F3, W1307): a LISTEN bank addressed by the host (called with SCL low before the ninth clock). Never
+/*@ SFP-TC-SHARE (W1291, W1298 F2-F3, W1307): a LISTEN bank addressed by the host (called with SCL low before the ninth clock). Never
  * drives. Eight reads in the ninth clock's high phase: all low = another device acknowledged, all high = nobody did; anything
  * else, SCL falling first, or TC2 away since the address byte began for as long as a phase (its bits or this sample may belong
  * to another clock: `held`) decides nothing (listen_undecided). Nobody = served from the next transaction — also after a foreign ACK (the
@@ -600,7 +600,7 @@ static void listen(int n, int a7)
 	wait_stop();
 }
 
-/* SFP-TC-SHARE (W1291, W1298 F2, W1307 F-E2, R-8): called right after SCL rose on a bit the engine sent as 1. SDA read low through
+/*@ SFP-TC-SHARE (W1291, W1298 F2, W1307 F-E2, R-8): called right after SCL rose on a bit the engine sent as 1. SDA read low through
  * the sample with SCL high is either another device driving its 0 — which lasts to SCL's fall — or the master setting up a STOP,
  * which releases SDA while SCL is still high (only a master moves SDA while SCL is high: a master that ACKed its last byte and
  * STOPs looks so), or our own release still rising (a weak pull-up). So the line is followed to SCL's fall: SCL falling with SDA
@@ -638,7 +638,7 @@ static int contended(int n, int a7)
 	return 1;
 }
 
-/* W1307 R-8: SDA rose with SCL high after reading low under our released 1. SCL then falling = it was our own 1 rising slowly (the
+/*@ W1307 R-8: SDA rose with SCL high after reading low under our released 1. SCL then falling = it was our own 1 rising slowly (the
  * bit goes on: keep serving); SDA falling again with SCL high = a repeated START; neither within EDGE_US = the router's STOP and an
  * idle bus. Both end the read. */
 static int follow_rise(void)
@@ -666,7 +666,7 @@ static int join_address(void)
 	struct join j;
 	int r, sym, on_time = 0, bit7 = 0;
 
-	away_max = 0;			/* SFP-TC-SHARE (W1307): this address byte's evidence starts here (the clock runs from the wake) */
+	away_max = 0;			/* SFP-TC-SHARE: this address byte's evidence starts here (the clock runs from the wake) */ /*@ W1307 */
 	ph_seen = 0;			/* ... and this transaction's phases */
 	ph[0] = ph[1] = 0;
 	x = look1();
@@ -694,11 +694,11 @@ static int join_address(void)
 	} else {
 		join_init(&j, 0, 0);
 	}
-	WORK(75);	/* join_init and the first join_decide, to rx_bits' first look (W1307 R-4: a late join pays no more than it runs) */
+	WORK(75);	/*@ join_init and the first join_decide, to rx_bits' first look (W1307 R-4: a late join pays no more than it runs) */
 	early = E_NONE;
 	for (r = join_decide(&j); r == JOIN_MORE; r = join_feed(&j, sym)) {
-		/* W1307: the next symbol is the byte's last and either value is accepted (one alignment, s = 0 or 1, none later), and a
-		 * bank of ours serves the seven bits seen: ACK right after its fall (E_NONE) */
+		/* the next symbol is the byte's last and either value is accepted (one alignment, s = 0 or 1, none later), and a
+		 * bank of ours serves the seven bits seen: ACK right after its fall (E_NONE) */ /*@ W1307 */
 		if (j.n >= 7) {		/* s = 1 or 0: the seventh address bit is in */
 			WORK(11);	/* the early-ACK test */
 			if (!j.late && j.own == 1u << (8 - j.n) && ours_at((int)(j.bits & 0x7F), 0)) {
@@ -724,11 +724,11 @@ static int join_address(void)
 		}
 		if (sym == R_START && !sr_whole) {
 			hdr.held++;
-			return R_HELD;		/* W1307: an SDA fall across TC2 away inside the address byte: no START known */
+			return R_HELD;		/* an SDA fall across TC2 away inside the address byte: no START known */ /*@ W1307 */
 		}
 		if (sym < 0)
 			return sym;
-		WORK(154);	/* this symbol's join (join_feed + join_decide), from the bit's SCL fall to the next look; after the
+		WORK(154);	/*@ this symbol's join (join_feed + join_decide), from the bit's SCL fall to the next look; after the
 				 * last symbol the bank lookup up to ack()'s look too (W1307 third look: the count of the longest) */
 	}
 	if (r < 0) {
@@ -755,7 +755,7 @@ static void transaction(int a)
 		int r, cnt = 0, lis, n = 0;
 
 		if (a < 0) {
-			away_max = 0;		/* W1307: the re-addressed byte's own evidence starts here */
+			away_max = 0;		/* the re-addressed byte's own evidence starts here */ /*@ W1307 */
 			a = rx_bits(8, 0);	/* a repeated START: in step, plain receive */
 			addr_whole = 1;
 			WORK(84);		/* from its eighth bit's fall: the bank lookup, up to the ACK */
@@ -776,7 +776,7 @@ static void transaction(int a)
 			listen(n, a >> 1);
 			return;
 		}
-		/* SFP-TC-SHARE (W1307 R-1 and the third look, replacing W1298 §9 F13): no ACK for an address byte that a clock hidden
+		/*@ SFP-TC-SHARE (W1307 R-1 and the third look, replacing W1298 §9 F13): no ACK for an address byte that a clock hidden
 		 * from TC2 could have made out of SOMEONE ELSE's transaction. A hidden clock drops one of the byte's eight bits and takes
 		 * the ACK slot for the last, so within 0xA0-0xA3 every byte can become another: 0xA1 ACKed by a device at 0x50 reads 0xA2
 		 * (594 of 20,000 held reads at 400 kHz, W1298 §9.6), 0xA2 ACKed by a device at 0x51 reads 0xA0, 0xA1 NAKed reads 0xA3, 0xA2
@@ -848,7 +848,7 @@ static void transaction(int a)
 				b->write_pending = 1;
 				return;
 			}
-			if (r == R_HELD) {	/* W1307: out of step — the bytes taken stay taken (as at a STOP), the rest is the router's */
+			if (r == R_HELD) {	/* out of step — the bytes taken stay taken (as at a STOP), the rest is the router's */ /*@ W1307 */
 				b->write_pending = 1;
 				wait_stop();
 				return;
@@ -867,7 +867,7 @@ static void transaction(int a)
 	}
 }
 
-/* SFP-A0-CHIP (TASKS #640, W842; DEVIATIONS §G `SFP-TC-SHARE`, which replaced that row in W1291): the address A0h starts at.
+/*@ SFP-A0-CHIP (TASKS #640, W842; DEVIATIONS §G `SFP-TC-SHARE`, which replaced that row in W1291): the address A0h starts at.
  * An address byte carries a 7-bit address (bank_of compares a >> 1, 0..0x7F), so 0xFF never matches: the bank is OFF and every
  * transaction at 0x50 is someone else's. The oracle-era firmware (e2bc335d: the 7.5.1 stack, stock2, FS) starts it at 0x50; the
  * vendor's own later builds (Huawei's official MA5671A image and Nokia's G-010S-P images, 1e0f2346 / 578feaec; the community
@@ -878,7 +878,7 @@ static void transaction(int a)
  * it sets 0x50 first. */
 #define SFP_TC_A0_OFF	0xFF
 
-/* sfp_i2c_data_init @0x77C (§12 "Shared struct") */
+/*@ sfp_i2c_data_init @0x77C (§12 "Shared struct") */
 static void data_init(void)
 {
 	struct inst *b0 = &R->inst[0], *b1 = &R->inst[1];
@@ -891,13 +891,13 @@ static void data_init(void)
 	b0->unknown_3c8[0] = 0;
 	b0->unlock_level = 0;
 	b1->state = 1;
-	b1->i2c_addr = SFP_TC_OFF;	/* SFP-TC-SHARE (W1298): like bank 0 — the host's -d yes sets it from the census */
+	b1->i2c_addr = SFP_TC_OFF;	/* SFP-TC-SHARE: like bank 0 — the host's -d yes sets it from the census */ /*@ W1298 */
 	b1->write_pending = 0;
 	b1->password[0] = b1->password[1] = b1->password[2] = b1->password[3] = 0;
 	b1->unknown_3c8[0] = 0;
 	b1->unlock_level = 0;
-	join_tables();			/* W1298 B1: the incremental join's tables */
-	hdr.margin_min = ~0u;		/* W1307 R-5: no gap measured yet */
+	join_tables();			/*@ W1298 B1: the incremental join's tables */
+	hdr.margin_min = ~0u;		/*@ W1307 R-5: no gap measured yet */
 	req[0] = req[1] = SFP_TC_OFF;	/* SFP-TC-SHARE: no decision yet */
 	consec[0] = consec[1] = 0;
 	bank_set(0, SFP_TC_OFF);
@@ -908,7 +908,7 @@ static void data_init(void)
 	}
 }
 
-/* one wake: follow every transaction of OUR bus that is under way, then go back to sleep. `pend`: an SDA fall of our line
+/*@ one wake: follow every transaction of OUR bus that is under way, then go back to sleep. `pend`: an SDA fall of our line
  * latched (the pin's capture) and not answered yet; `woke`: WAIT returned, and the capture is read here, AFTER the first
  * look — nothing comes between a wake and that look but the BUSY store (W1239 step 0: the first look already lands ~2 us
  * after a START, behind the shared CPU's exception entry).
@@ -924,7 +924,7 @@ void engine_serve(int woke, u32 pend)
 
 	hdr.wakes++;
 	x = gpeek();
-	look_restart();			/* W1307: the wake's latency is not TC2 away inside a transaction */
+	look_restart();			/* the wake's latency is not TC2 away inside a transaction */ /*@ W1307 */
 	if (woke && !start_phase(x))
 		pend = gcap() & sda;
 	if (!pend && !start_phase(x)) {
@@ -946,7 +946,7 @@ void engine_serve(int woke, u32 pend)
 		} else {
 			break;
 		}
-		/* drop the edges latched meanwhile and arm the pin NOW, so the next START latches while this thread finishes: the
+		/*@ drop the edges latched meanwhile and arm the pin NOW, so the next START latches while this thread finishes: the
 		 * capture latches nothing while the pin is masked (W1239 step 0), and Linux masks it while this thread is BUSY */
 		gw(G_IRNCR, sda);
 		gw(G_IRNENSET, sda);
@@ -964,7 +964,7 @@ out:
 	bump();
 }
 
-/* one idle step: ack the fall it read, re-arm, then sleep — unless a fall of ours is pending or a START is already under way
+/*@ one idle step: ack the fall it read, re-arm, then sleep — unless a fall of ours is pending or a START is already under way
  * (SFP-TC-OWN: the capture is read before the ack, and after WAIT returns right behind engine_serve's first look; a busy bus
  * without either is not ours). The
  * firmware acks and parks (its 0x950 delay slot, then WAIT), so a START landing between its last transaction and that ack is
@@ -987,7 +987,7 @@ void engine_step(void)
 	u32 x, pend;
 	int woke;
 
-	bank_sync(0);			/* W1298 D1: hdr.bank follows a new request of the host within a wake, not at the router's */
+	bank_sync(0);			/*@ W1298 D1: hdr.bank follows a new request of the host within a wake, not at the router's */
 	bank_sync(1);			/* next read of that address */
 	hdr.state = SFP_TC_ST_IDLE;
 	sync_mem();

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fm_test.c — unit tests of fm_core.c, `omng flash_map`'s pure tier (W950). Host x86_64 + ASan/UBSan and MIPS under qemu. Every
+/*@ fm_test.c — unit tests of fm_core.c, `omng flash_map`'s pure tier (W950). Host x86_64 + ASan/UBSan and MIPS under qemu. Every
  * assertion name starts with "fm:"; the mutation runner (test/fm_mutate.py) keys on them.
  *
  * Expected values are stated by hand: the spare's slot variables (DATA, device_backup/spare/spare_mtd1_*.bin — the dumps are read
@@ -97,7 +97,7 @@ static void t_layout(void)
 	tset(&e, "image1_addr", "0xb0800000");
 	fm_layout_parse(tget, &e, &l);
 	expect(l.kind == FM_L_TWO && l.b == 0x800000, "fm:layout.lowercase");
-	/* W1186: max_kernel_size in U-Boot's 0x form (a tester's unit holds 0x400000) is the same value, as U-Boot reads it */
+	/* max_kernel_size in U-Boot's 0x form (a tester's unit holds 0x400000) is the same value, as U-Boot reads it */ /*@ W1186 */
 	spare_env(&e);
 	tset(&e, "max_kernel_size", "0x400000");
 	fm_layout_parse(tget, &e, &l);
@@ -110,7 +110,7 @@ static void t_layout(void)
 		{ "kernel1_from_sf", "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}" },
 		{ "kernel1_from_sf_std", "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}" },
 		{ "kernel0_offs", "0xD0000" }, { "kernel0_offs", "C0000" }, { "image0_addr", "0xB00D0000" },
-		{ "max_kernel_size", "0X210000" }, { "max_kernel_size", "0x" }, { "max_kernel_size", "123456789" },   /* W1186: U-Boot refuses / misreads */
+		{ "max_kernel_size", "0X210000" }, { "max_kernel_size", "0x" }, { "max_kernel_size", "123456789" },   /* U-Boot refuses / misreads */ /*@ W1186 */
 		{ "addmtdparts0", "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(linux),8192k(image0)" },
 		{ "addmtdparts0", "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7400k(linux),8216k(image1)" },
 		{ "addmtdparts0", "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(linux),8128k(image1)" },
@@ -134,7 +134,7 @@ static void t_layout(void)
 	expect(l.kind == FM_L_TWO, "fm:layout.std_absent");
 }
 
-/* W1175: the Nokia G-010S-A (CIG board). Its slot variables, DATA from one unit's complete flash dump (2026-11-08, private,
+/*@ W1175: the Nokia G-010S-A (CIG board). Its slot variables, DATA from one unit's complete flash dump (2026-11-08, private,
  * kept outside the repository): U-Boot 2015.04-lantiq-gpon-1.3.6.1, two 6 MiB slots followed by Nokia's configfs / logfs / ri /
  * sfp / ribackup, and a select_image that picks the slot from commit / next_active (a one-shot trial when they differ) — not
  * committed_image. Every job of ours must read it as "not supported": a layout move or a copy-over would write image1's
@@ -184,9 +184,9 @@ static void t_g010sa(void)
 	tset(&e, "select_image", SEL);
 	fm_layout_parse(tget, &e, &l);
 	expect(l.kind == FM_L_UNSUPPORTED && str_eq(l.why, "addmtdparts0"), "fm:g010sa.nokia_partitions");
-	/* the TARGET of the designed conversion (W1175 §6): the A's own boot commands kept (boot_image0 with addip, the plain
+	/* the TARGET of the designed conversion: the A's own boot commands kept (boot_image0 with addip, the plain
 	 * `sf probe 0` reads), the MA5671A select_image + a boot-counter reset, the 7424k / 8192k map, image1 at 0x800000 — must
-	 * read exactly as an MA5671A / G-010S-P two-slot layout, so every job of ours treats a converted A as one */
+	 * read exactly as an MA5671A / G-010S-P two-slot layout, so every job of ours treats a converted A as one */ /*@ W1175 §6 */
 	cig_env(&e);
 	char conv[sizeof SEL + 32];
 	snprintf(conv, sizeof conv, "%.*ssetenv boot_fail 0;exit 0", (int)(sizeof SEL - 1 - strlen("exit 0")), SEL);
@@ -306,7 +306,7 @@ static void t_decide(void)
 	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_NO_FIT, "fm:copy.no_fit");
 	f.span = 0x800000 - 5 * FM_BLOCK;
 	expect(fm_copy_decide(&f, 1, &t) == 0, "fm:copy.fit_exact");
-	/* 5 blocks left: a 31,000-byte archive fits (1 + 1 + JFFS2's 3), 40,000 bytes do not (1 + 2 + 3) — W1034 F2 */
+	/*@ 5 blocks left: a 31,000-byte archive fits (1 + 1 + JFFS2's 3), 40,000 bytes do not (1 + 2 + 3) — W1034 F2 */
 	expect(fm_copy_decide(&f, 31000, &t) == 0, "fm:copy.settings_fit");
 	expect(fm_copy_decide(&f, 40000, &t) == OMNG_FR_NO_FIT, "fm:copy.settings_blocks");
 	expect(fm_copy_decide(&f, 0, &t) == 0, "fm:copy.no_settings");
@@ -345,7 +345,7 @@ static void t_decide(void)
 		expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_SINGLE && t == -1, "fm:single.copy");
 		expect(fm_layout_decide(&f, true, 0, 1, &op) == OMNG_FR_SAME && op == FM_OP_NONE, "fm:single.same");
 		expect(fm_layout_decide(&f, false, FM_FACTORY_B, 1, &op) == 0 && op == FM_OP_SHRINK, "fm:single.to_factory");
-		/* the shrink's new overlay holds the settings and their restore (W1034 F2): the minimum boundary 0x600000 leaves 5
+		/*@ the shrink's new overlay holds the settings and their restore (W1034 F2): the minimum boundary 0x600000 leaves 5
 		 * blocks — the smallest archive fits, 40,000 bytes do not; 258,000 bytes need 5 + 8 + 3 = 16 blocks (0x6B0000) */
 		expect(fm_layout_decide(&f, false, 0x600000, 1, &op) == 0 && op == FM_OP_SHRINK, "fm:shrink.settings_min");
 		expect(fm_layout_decide(&f, false, 0x600000, 40000, &op) == OMNG_FR_NO_FIT, "fm:shrink.settings_40k");
@@ -616,7 +616,7 @@ static void t_dump(const char *path, const char *tag)
 		struct fm_layout l;
 		fm_layout_parse(dget, &e, &l);
 		snprintf(nm, sizeof nm, "fm:dump.%s.copy%u", tag, c);
-		if (str_eq(tag, "g010sa")) {          /* W1175: a G-010S-A's real env reads as not supported, at its select_image */
+		if (str_eq(tag, "g010sa")) {          /* a G-010S-A's real env reads as not supported, at its select_image */ /*@ W1175 */
 			expect(l.kind == FM_L_UNSUPPORTED && str_eq(l.why, "select_image"), nm);
 			good++;
 			continue;

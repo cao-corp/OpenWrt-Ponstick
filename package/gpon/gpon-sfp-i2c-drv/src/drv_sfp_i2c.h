@@ -1,4 +1,4 @@
-/*
+/*@
  * drv_sfp_i2c.h — SFP EEPROM emulation (mod_sfp_i2c) for the Lantiq/Intel FALC ON GPON SFP.
  *
  * PORTED FROM THE 7.5.1 BINARY ORACLE. There is no public source for this module; every offset,
@@ -27,7 +27,7 @@
 #include <linux/stddef.h>      /* offsetof() — not guaranteed by linux/types.h */
 #include <linux/build_bug.h>   /* static_assert() */
 
-/* ------------------------------------------------------------------------------------------------
+/*@ ------------------------------------------------------------------------------------------------
  * THE SHARED REGION (7.5.1: Linux and the VPE1 firmware; here: Linux and OUR engine on TC2, drv_sfp_i2c.c SECTION 5c)
  *
  * ⚠⚠ `SFP_I2C_SLAVE_BASE` IS A HARD-CODED KSEG0 ADDRESS WITH NO RELOCATION — the oracle materialises
@@ -45,7 +45,7 @@
 #define SFP_I2C_INSTANCES       2               /* two minors, "sfp_eeprom0" and "sfp_eeprom1" */
 #define SFP_I2C_INSTANCE_STRIDE 0x3D0u          /* 976 B */
 
-/* Emulated-EEPROM geometry. `data[]` is 640 bytes per minor = this minor's flat 256-byte I2C window + three
+/*@ Emulated-EEPROM geometry. `data[]` is 640 bytes per minor = this minor's flat 256-byte I2C window + three
  * 128-byte banks reached through the 0x70/0x71/0x72 page select (A2h only; W37 §1.3). `wp[]` has one byte per
  * I2C byte ADDRESS (256): our engine applies wp[addr] to that address on every page (SFP-TC-WP). */
 #define SFP_I2C_DATA_SIZE       640u
@@ -53,7 +53,7 @@
 #define SFP_I2C_FLAG_BYTES      32u             /* 32 B == a 256-bit bitmap, one bit per data byte */
 #define SFP_I2C_FLAG_BITS       256u
 
-/*
+/*@
  * ⚠ TRAP: `data[]` STARTS AT INSTANCE +0x001, NOT +0x000 — +0x000 is the byte cursor.
  *   `((u8 *)inst)[offset]` is therefore off by one and clobbers the cursor at offset 0. The decisive
  *   evidence is the fops handing the kernel helpers `dev + 1`:
@@ -69,7 +69,7 @@ struct sfp_i2c_instance {
 	u8  wr_flags[SFP_I2C_FLAG_BYTES];       /* +0x381 .. +0x3A0 "written" bitmap; poll() scans these */
 	u8  rd_flags[SFP_I2C_FLAG_BYTES];       /* +0x3A1 .. +0x3C0 "read" bitmap */
 	u8  state;                              /* +0x3C1 — see the ⚠ below: NOT a gate, a DEAD LOAD */
-	/* 🔴 CORRECTED 2026-08-19 (W14). This field was documented as "MUST be 0x53 or the dispatcher
+	/*@ 🔴 CORRECTED 2026-08-19 (W14). This field was documented as "MUST be 0x53 or the dispatcher
 	 *    rejects (-5)". THAT WAS WRONG, and acting on it would have been severe: the 0x53 test in
 	 *    sfp_i2c_eeprom_ioctl is on **_IOC_TYPE(cmd)**, not on this byte. The oracle really does
 	 *    `lbu $4,0x3c1($3)` at +0x24 — and then KILLS $4 at +0x2c with `ext $4,$5,0x8,0x8`
@@ -88,7 +88,7 @@ struct sfp_i2c_instance {
 	 * emitted code for a race that nothing on this hardware can currently lose. */
 	u8  write_pending;
 	u32 password;                           /* +0x3C4 the host-entered unlock password */
-	/* +0x3C8: 4 bytes that NO function in EITHER module reads or writes — measured on both sides,
+	/*@ +0x3C8: 4 bytes that NO function in EITHER module reads or writes — measured on both sides,
 	 * not assumed. ⇒ BOUNDED, not open work: only the EEPROM engine touches it — OUR engine's data_init
 	 * (engine/sfp_i2c_tc.c, the transcription of the vendor firmware's sfp_i2c_data_init @0x77C) zeroes
 	 * byte 0, and nothing reads it. Do not file this as a decode task. */
@@ -96,7 +96,7 @@ struct sfp_i2c_instance {
 	u32 unlock_level;                       /* +0x3CC access level; see the 32-bit trap below */
 };
 
-/*
+/*@
  * ⚠ TRAP: `wp[]` IS ONE WHOLE BYTE PER DATA BYTE, BIT-GRANULAR WITHIN IT — a set bit PROTECTS the
  *   matching data bit, so 0xFF suppresses the byte entirely. It is NOT a bitmap. `wr_flags`/`rd_flags`
  *   four displacements away ARE bitmaps (1 bit per index, LSB-first). Both conventions live in this
@@ -109,7 +109,7 @@ struct sfp_i2c_instance {
  *   OUR engine (sfp_i2c_tc.bin, engine/sfp_i2c_tc.c wp_keep, SFP-TC-WP) enforces it since #624.
  */
 
-/* ⚠ TRAP: `processing_enable` and `unlock_level` MUST stay 32-bit fields.
+/*@ ⚠ TRAP: `processing_enable` and `unlock_level` MUST stay 32-bit fields.
  *   The oracle writes +0x7A8 with a full word even though the value is masked to 8 bits, and reads
  *   +0x3CC with `lw`. Narrow either to u8 and, on BIG-ENDIAN MIPS, GCC's `sb`/`lbu` lands on the
  *   MOST significant byte: the doorbell would be written at 0x7A8 instead of 0x7AB, and the unlock
@@ -140,14 +140,14 @@ static_assert(offsetof(struct sfp_i2c_region, processing_enable) == 0x7A8, "door
 static_assert(sizeof(struct sfp_i2c_region) == SFP_I2C_REGION_SIZE, "region != 0x7AC");
 static_assert(sizeof(u32) == 4, "u32 assumption");
 
-/* ------------------------------------------------------------------------------------------------
+/*@ ------------------------------------------------------------------------------------------------
  * GPIOs. SDA/SCL numbers are also published into the region so cleanup_module can find them.
  * ⚠ GPIO 34's number is deliberately NOT stored there — which is exactly why stock never frees it.
  *   Ours frees it by its constant in sfp_i2c_exit (#FAITHFUL-FIX(sfp_i2c gpio34 free), 2026-09-23).
  * ---------------------------------------------------------------------------------------------- */
 #define SFP_I2C_GPIO_SDA        39
 #define SFP_I2C_GPIO_SCL        40
-/* ⚠ "driven LOW on unlock, HIGH on failure" DESCRIBES CODE THAT CANNOT RUN (W38, 2026-08-20).
+/*@ ⚠ "driven LOW on unlock, HIGH on failure" DESCRIBES CODE THAT CANNOT RUN (W38, 2026-08-20).
  * `i2c_eeprom_write_next_byte` is the sole consumer of `__gpio_set_value` — 2 relocations, both its
  * own — and that function is unreachable in the shipped .ko (confirmed by a census of all 256
  * relocations, closed in both the data and computed-`jalr` directions). ⇒ **GPIO 34 is never driven
@@ -159,11 +159,11 @@ static_assert(sizeof(u32) == 4, "u32 assumption");
 #define SFP_I2C_SYSCTL_MODULE   0
 #define SFP_I2C_SYSCTL_MASK     0x02000000u     /* bit 25 */
 
-/* The engine's image is SFP_TC_FW_NAME (sfp_i2c_tc.h), requested by the BARE name like 7.5.1's "sfp_i2c_vpe.bin" (mod_onu,
+/*@ The engine's image is SFP_TC_FW_NAME (sfp_i2c_tc.h), requested by the BARE name like 7.5.1's "sfp_i2c_vpe.bin" (mod_onu,
  * by contrast, requests its PE firmware under "sfu/"): it belongs at /lib/firmware/sfp_i2c_tc.bin. 7.5.1's vendor blob, its
  * name and its 0xC0DAFEED fixup table are not part of this port since W915 (#FAITHFUL-DEVIATION(sfp_i2c one engine)). */
 
-/* ------------------------------------------------------------------------------------------------
+/*@ ------------------------------------------------------------------------------------------------
  * THE ioctl ABI
  *
  * `nr` = cmd & 0xff, valid 0..13. `size` = a 13-bit field at bit 16, extracted by
@@ -199,7 +199,7 @@ static_assert(sizeof(u32) == 4, "u32 assumption");
 #define SFP_I2C_IO_BUF_SIZE     672u                        /* == 0x2A0, the size threshold */
 #define SFP_I2C_IOC_MAGIC       0x53u   /* 'S' — the _IOC_TYPE every command must carry */
 #define SFP_I2C_IOC_TYPE(cmd)   (((cmd) >> 8) & 0xffu)
-/* ⚠ RENAMED from SFP_I2C_STATE_MAGIC 2026-08-19. Same constant, completely different meaning: 0x53
+/*@ ⚠ RENAMED from SFP_I2C_STATE_MAGIC 2026-08-19. Same constant, completely different meaning: 0x53
  *    is ASCII 'S', the ioctl TYPE byte, and it is compared against the COMMAND — never against
  *    instance->state. The old name encoded the misreading described at `state` above, so it is gone
  *    rather than aliased; an alias would have let the wrong reading survive a grep. */
@@ -209,7 +209,7 @@ static_assert(sizeof(u32) == 4, "u32 assumption");
  * oracle spec calls this out explicitly because they are easy to "tidy" into one another.
  */
 #define SFP_I2C_ERR_BUFSIZE     (-0x16)  /* -22 EINVAL — dispatcher: claimed size >= 672 */
-/* ⚠ "bad state byte" USED TO BE LISTED HERE AND IS REFUTED (W35 D13, corrected 2026-08-20) — that
+/*@ ⚠ "bad state byte" USED TO BE LISTED HERE AND IS REFUTED (W35 D13, corrected 2026-08-20) — that
  * was the `instance+0x3C1 == 0x53` gate, which does not exist: the `lbu` at
  * sfp_i2c_eeprom_ioctl+0x24 is a DEAD LOAD, overwritten at +0x2c before any branch. The three real
  * producers of -5 are a wrong _IOC_TYPE, nr >= 14, and a row whose id != nr. */
@@ -253,7 +253,7 @@ struct sfp_i2c_instance;
  *   in C, so every handler below is declared with all three and ignores what it does not use. The
  *   aliasing is preserved because the dispatcher still passes one buffer twice.
  */
-/*
+/*@
  * The 12-byte userland CONTROL BLOCK that `arg` points at — the last unknown in this module, decoded
  * 2026-08-19 (W14_SFP_I2C_EEPROM_IOCTL_CTRL_BLOCK.md). The oracle keeps it at sp+0x10 and copies it
  * both ways with a length that is the literal 0xc at all three sites (+0x8c, +0xac, +0x214), so the

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_present_bound.c — THE BOUNDARY (W1440 S4b, omcid_present.h): what the OLT is answered and what the hardware is
+/*@ omcid_test_present_bound.c — THE BOUNDARY (W1440 S4b, omcid_present.h): what the OLT is answered and what the hardware is
  * programmed with when a model's QoS entities are BOUND at other ids than the engine's. Every check is named "present bound …".
  *
  * THE FIXTURE (a synthetic binding — no shipped model builds a BOUND entry yet; S4c's rule will): the module's own 8-T-CONT plan
@@ -20,7 +20,7 @@
 #include "omcid_present.h"
 #include "omcid_persona.h"   /* struct omcid_inst_idval: a row's values */
 #include "omcid_ubusapi.h"   /* omcid_mib_origin */
-#include "omcid_equip.h"     /* omcid_equip_test_result: the unsolicited test result (W1440 part HV) */
+#include "omcid_equip.h"     /* omcid_equip_test_result: the unsolicited test result */ /*@ W1440 part HV */
 #include "crc32/crc32.h"
 #include <string.h>
 #include <stdio.h>
@@ -246,7 +246,7 @@ static bool env_up(struct omci_ctx **ctx, struct mib **m)
 static bool bind_all(struct mib *m)
 {
 	static const u16 cl[3] = { 262, 277, 278 };
-	/* the stated value as a model's row states it (W1440 S4c: a bound entry points at the row's values at its shown id) */
+	/*@ the stated value as a model's row states it (W1440 S4c: a bound entry points at the row's values at its shown id) */
 	static const u8 mqs[2] = { STATED_MQS >> 8, STATED_MQS & 0xff };
 	static const struct omcid_inst_val v2 = { 2, 2, mqs };
 	static const struct omcid_inst_idval row = { STATED_Q, 1, &v2 };
@@ -372,7 +372,7 @@ static void expect_record(const struct me_class *k, u16 cls, u16 inst, u16 mask,
 	}
 }
 
-/* the bound run's upload against the unbound run's through the test's map, AS A SET (W1440 S4c: a presented class is uploaded in
+/*@ the bound run's upload against the unbound run's through the test's map, AS A SET (W1440 S4c: a presented class is uploaded in
  * the OLT's order, shown ids ascending — the swapped T-CONTs and the moved queue block change places): every record of the bound
  * run equals one unused record of the unbound run converted -> mismatching records */
 static struct mib *g_lay_mib;
@@ -626,7 +626,7 @@ static void t_present_bound_internal(void)
 }
 OMCID_UTEST(t_present_bound_internal);
 
-/* W1440 §2.2 EGRESS (part HV): the unsolicited TEST RESULT goes engine -> shown as alarms and AVCs do (omcid_equip_test_result
+/*@ W1440 §2.2 EGRESS (part HV): the unsolicited TEST RESULT goes engine -> shown as alarms and AVCs do (omcid_equip_test_result
  * calls omcid_present_rsp_out). The fixture binds the ANI-G (engine 0x8001) at a shown id of its own — no model binds an ANI-G
  * today (only 262 / 277 / 278 are bound), the primitive takes any class — and the frame the daemon would send names that shown id;
  * unbound, the engine's own */

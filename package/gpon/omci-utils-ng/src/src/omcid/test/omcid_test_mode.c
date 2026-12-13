@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_mode.c — W1079 (the user, 2026-11-03, final: "if the OLT asks for a ME, we should always assume the OEM ONT has it
+/*@ omcid_test_mode.c — W1079 (the user, 2026-11-03, final: "if the OLT asks for a ME, we should always assume the OEM ONT has it
  * and we should fake, unless of course we have data (logs, firmware) that tell us the OEM ONT does not have it and replies in
  * some other way"): WHICH ANSWER RULE a session gets, and the rules of the default policy W1079 added (omcid_persona.h "THE
  * RULE", "THE DEFAULT POLICY" 2. / 3., "THE RESOURCE REFUSAL"). Every serial below is synthetic.
@@ -43,10 +43,10 @@
 #include "omcid_rbjson.h"
 #include "omcid_rows.h"
 #include "../common/omng_prof_rows.h"
-#include "omcid_asked.h"   /* W1164: the owner's record of an OEM value refusal */
-#include "omcid_profile.h" /* W1189: the resolved profile */
-#include "omcid_qos.h"     /* W1164: omcid_traffic_management_opt, the option the module runs */
-#include "omcid_olt.h"     /* W1344: the kept OLT, the modes */
+#include "omcid_asked.h"   /* the owner's record of an OEM value refusal */ /*@ W1164 */
+#include "omcid_profile.h" /* the resolved profile */ /*@ W1189 */
+#include "omcid_qos.h"     /* omcid_traffic_management_opt, the option the module runs */ /*@ W1164 */
+#include "omcid_olt.h"     /* the kept OLT, the modes */ /*@ W1344 */
 #include "str/str.h"
 #include <stdio.h>
 #include <string.h>
@@ -63,8 +63,8 @@ static void t_mode_select(void)
 	expect(omcid_persona_match("HWTC", "MA5671A-G1") == NULL && omcid_persona_match("SPGA", "SPGMAC") == NULL &&
 	       omcid_persona_match(NULL, NULL) == NULL && omcid_persona_match("", "") == NULL,
 	       "mode select: the ONU-G strings alone never select the MA5671A (nor does no identity)");
-	/* TASKS #707 (the user, 2026-11-05): the MA5671A's own firmware is chosen only by gpon.onu.persona — no identity, no
-	 * serial selects it */
+	/* the MA5671A's own firmware is chosen only by gpon.onu.persona — no identity, no
+	 * serial selects it */ /*@ TASKS #707 (the user, 2026-11-05) */
 	expect(own->unsupported == OMCID_UNSUP_REFUSE && omcid_persona_shape(own) && own->nids == 0 && omcid_test_cnum(own, "257.2") == 160 && omcid_test_cnum(own, "256.4") == 2 &&
 	       omcid_test_ctext(own, "256.2") && str_eq(omcid_test_ctext(own, "256.2"), "CC4.A") && own->family_name &&
 	       str_eq(own->family_name, "lantiq") && !own->nsink && omcid_test_pol(&own->policy, 0, 0, OMCID_GU_1, 0, 0) && own->next_len == 8 &&
@@ -82,15 +82,15 @@ static void t_mode_select(void)
 	       "mode select: the serial makers' stacks (W1081-W1083, W1088); another maker or none -> no stack; ALCL none (W1303: two "
 	       "software families — CIG's and Nokia's — under that code: a device names its stack); PTIN none (W1414: Broadcom's "
 	       "gateways, Lantiq's SFU and a BroadLight ONT under that code) — the broadcom family is a model's own");
-	/* W1091: what each stack APPLIES — Huawei's facts are maker consensus, FiberHome's rest on one image (provisional: listed,
-	 * never applied) */
-	/* (W1372, W1334 §5.5: every statement carries its own evidence; the resolver holds a provisional one) */
+	/* what each stack APPLIES — Huawei's facts are maker consensus, FiberHome's rest on one image (provisional: listed,
+	 * never applied) */ /*@ W1091 */
+	/*@ (W1372, W1334 §5.5: every statement carries its own evidence; the resolver holds a provisional one) */
 	expect(hw && hw->nknown > 150 && hw->nrefusals >= 2 && hw->nclasses >= 2 &&
 	       hw->fact_ev[OMCID_PF_KNOWN] == OMCID_PEV_MAKER && hw->refusals[0].evidence == OMCID_PEV_MAKER && fh && fh->nknown &&
 	       fh->nsuccess && fh->fact_ev[OMCID_PF_KNOWN] == OMCID_PEV_PROVISIONAL &&
 	       fh->fact_ev[OMCID_PF_SUCCESS] == OMCID_PEV_PROVISIONAL, "mode select: the Huawei stack states its maker facts; "
 	       "FiberHome's one image is provisional (its known / success classes stated provisional: held by the resolver)");
-	/* TASKS #707 (W1086: 0x85 in every Huawei ONT build read): the Huawei stack presents OMCC 0x85; no other stack names one */
+	/* the Huawei stack presents OMCC 0x85; no other stack names one */ /*@ TASKS #707 (W1086: 0x85 in every Huawei ONT build read) */
 	expect(hw && omcid_test_cnum(hw, "257.2") == 0x85 && fh && omcid_test_cnum(fh, "257.2") < 0 && omcid_test_cnum(omcid_persona_family_named("broadcom"), "257.2") < 0 &&
 	       omcid_test_cnum(omcid_persona_family_of("ZTEG"), "257.2") < 0 && omcid_test_cnum(omcid_persona_family_named("cig"), "257.2") < 0,
 	       "mode select: the Huawei stack presents OMCC 0x85 (133), the other stacks none");
@@ -170,7 +170,7 @@ static void t_mode_config(void)
 	{
 		static char buf[OMNG_PERSONA_DOC_MAX];   /* (persona.json's bound: the member holds cells[] since part O5a (4)) */
 		bool ok = m_render(&c, buf, sizeof buf);
-		/* W1414 (part I3): PTIN names no family — the code is said, the family null */
+		/* PTIN names no family — the code is said, the family null */ /*@ W1414 (part I3) */
 		expect(ok && omcid_test_cell_in_force(buf, "unsupported", "\"value\":\"default\"") &&
 		       strstr(buf, "\"serial_maker_code\":\"PTIN\"") &&
 		       strstr(buf, "\"family\":null") && !strstr(buf, "\"own\"") && !strstr(buf, "0000A001") && !strstr(buf, "B002"),
@@ -185,8 +185,8 @@ static void t_mode_config(void)
 		       !strstr(buf, "B002"), "mode config: omcid.json says the family a serial's maker code names and who chose it (the "
 		       "serial: HWTC -> huawei) — never the rest of the serial");
 	}
-	/* TASKS #707 (the user, 2026-11-05): the stick's OWN serial is a Huawei ONT's — the huawei stack, its OMCC 0x85
-	 * presented; the module's template and layout stay (a stack never shapes the MIB) */
+	/* the stick's OWN serial is a Huawei ONT's — the huawei stack, its OMCC 0x85
+	 * presented; the module's template and layout stay (a stack never shapes the MIB) */ /*@ TASKS #707 (the user, 2026-11-05) */
 	m_resolve(&c, veip, own_env);
 	expect(c.prof.base == NULL && c.prof.matched == NULL && str_eq(c.serial_prefix, "HWTC") && c.prof.family &&
 	       str_eq(c.prof.family->name, "huawei") && c.prof.family_by == OMCID_FAM_SERIAL && c.tmpl_src == OMCID_SRC_AUTO &&
@@ -204,14 +204,14 @@ static void t_mode_config(void)
 		       "mode config: a named template (gpon.onu.mib_file) keeps the stack's presented OMCC");
 	}
 	{
-		/* W1079: an ANSWER persona (no template of its own: the ZTE F601, chosen by its identity) applies with any template
-		 * and keeps the module's template and layout options */
+		/* an ANSWER persona (no template of its own: the ZTE F601, chosen by its identity) applies with any template
+		 * and keeps the module's template and layout options */ /*@ W1079 */
 		static const struct mkv z_veip[] = { { "gpon.onu.vendor_id", "ZTEG" }, { "gpon.onu.equipment_id", "F601" },
 						     { "gpon.onu.uni_type", "veip" }, { "gpon.onu.pon_slot", "3" }, { NULL, NULL } };
 		static const struct mkv z_plain[] = { { "gpon.onu.vendor_id", "ZTEG" }, { "gpon.onu.equipment_id", "F601" }, { NULL, NULL } };
 		static const struct mkv z_named[] = { { "gpon.onu.vendor_id", "ZTEG" }, { "gpon.onu.equipment_id", "F601" },
 						      { "gpon.onu.mib_file", "data_1g_8q_us1280_ds512.ini" }, { NULL, NULL } };
-		/* TASKS #748 (W1171): the G-010G-R is a TEMPLATE device now (its MIB upload as CIG's MecMgr gives an ISAM) */
+		/* the G-010G-R is a TEMPLATE device now (its MIB upload as CIG's MecMgr gives an ISAM) */ /*@ TASKS #748 (W1171) */
 		static const struct mkv g_veip[] = { { "gpon.onu.vendor_id", "ALCL" }, { "gpon.onu.equipment_id", "G-010G-R" },
 						     { "gpon.onu.uni_type", "veip" }, { "gpon.onu.pon_slot", "3" }, { NULL, NULL } };
 		static const struct mkv g_pptp[] = { { "gpon.onu.vendor_id", "ALCL" }, { "gpon.onu.equipment_id", "G-010G-R" },
@@ -223,7 +223,7 @@ static void t_mode_config(void)
 		expect(z && !omcid_persona_shape(z) && c.prof.base == z && c.tmpl_src == OMCID_SRC_AUTO &&
 		       str_eq(c.tmpl, "/etc/mibs/data_1v_8q.ini") && c.xf.slot == 3 && c.prof.shape[OMCID_SH_TEMPLATE].from == OMCID_BY_MODULE,
 		       "mode config: an answer persona (the ZTE F601's identity) keeps the module's template and layout");
-		/* W1189 (R2): the device names its own stack — the F601 the zte one, whatever the serial's maker (here HWTC) */
+		/* the device names its own stack — the F601 the zte one, whatever the serial's maker (here HWTC) */ /*@ W1189 (R2) */
 		expect(c.prof.family && str_eq(c.prof.family->name, "zte") && c.prof.family_by == OMCID_FAM_MODEL && c.id.omcc == 0xa2 &&
 		       omcid_prof_from(&c.prof, "omcc") == OMCID_BY_MODEL,
 		       "mode config: the device's own stack comes before the serial maker's (the F601: zte, not huawei's OMCC — the "
@@ -235,7 +235,7 @@ static void t_mode_config(void)
 		m_resolve(&c, z_named, fac);
 		expect(z && c.prof.base == z && c.tmpl_src == OMCID_SRC_UCI,
 		       "mode config: an answer persona applies with a named template (gpon.onu.mib_file)");
-		/* W1334 §5.6 R4 (part O4a): the owner's uni_type and pon_slot win under any base — his PPTP is the G-010G-R's own port
+		/*@ W1334 §5.6 R4 (part O4a): the owner's uni_type and pon_slot win under any base — his PPTP is the G-010G-R's own port
 		 * type (its router point 11: kept, C3), his slot transforms its text; his VEIP is another: the module's VEIP template */
 		m_resolve(&c, g_pptp, fac);
 		expect(g && omcid_persona_shape(g) && c.prof.base == g && str_eq(c.tmpl, "persona:g010g_r") && c.id.omcc == 0xa0 &&
@@ -248,7 +248,7 @@ static void t_mode_config(void)
 		       c.prof.why[omcid_prof_slot(0, OMCID_PEV_MODEL)][OMCID_PF_SINK] == OMCID_PW_SHAPE,
 		       "mode config: the owner's VEIP over the G-010G-R's PPTP text: the module's VEIP template with his slot, the device "
 		       "in force (OMCC 0xA0, option 2), its sinks not");
-		/* W1189 (R4): a named template replaces the SHAPE only — the device stays in force (its answer facts, its presented
+		/*@ W1189 (R4): a named template replaces the SHAPE only — the device stays in force (its answer facts, its presented
 		 * values); its shape-bound facts (the sinks, the router point) do not apply. Until r680 it set the device aside whole */
 		m_resolve(&c, g_named, fac);
 		expect(g && c.prof.base == g && c.tmpl_src == OMCID_SRC_UCI && !c.prof.shape_device &&
@@ -340,10 +340,10 @@ static int md_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 
 static void mfix(const struct omcid_persona *p)
 {
-	omcid_olt_reset();            /* W1344: no OLT kept (a new process) */
+	omcid_olt_reset();            /* no OLT kept (a new process) */ /*@ W1344 */
 	omcid_test_persona_set(NULL);
 	omcid_test_persona_set(p);
-	omcid_test_stack_set(NULL);   /* W1091: a test that wants a stack sets it after mfix */
+	omcid_test_stack_set(NULL);   /* a test that wants a stack sets it after mfix */ /*@ W1091 */
 	mib_init(&M);
 	cap_ctx(&C, &M, &K);
 	K.fake = true;
@@ -392,7 +392,7 @@ static u8 f84(u16 inst, u16 vid, u8 op)
 	return msend(OMCI_ACT_CREATE, 84, inst, c, 26);
 }
 
-/* the W1066 corpus refusals: [0] Create 292, [1] Create 84 with no ME 47, [2] Set of PPTP 0x0102 (absent), [3] a refused
+/*@ the W1066 corpus refusals: [0] Create 292, [1] Create 84 with no ME 47, [2] Set of PPTP 0x0102 (absent), [3] a refused
  * value on an ME the module has (ME 84 forward operation 0x40), [4] the Get of the PPTP just Set */
 static void refusals(u8 out[5])
 {
@@ -467,7 +467,7 @@ static bool noted(u16 cls, u16 inst, u8 action, u8 result)
 			return true;
 	return false;
 }
-/* the last answer's content bytes from `from` on are all 0 (TASKS #748: MecMgr's refusals carry nothing else) */
+/*@ the last answer's content bytes from `from` on are all 0 (TASKS #748: MecMgr's refusals carry nothing else) */
 static bool zero_after(u32 from)
 {
 	for (u32 i = from; i < g_r.content_len; i++)
@@ -487,16 +487,16 @@ static void t_mode_probe(void)
 	       "mode probe: a Get of a class omcid lacks (ME 441, no Nokia OLT) -> 0 with no attribute, recorded (omcid's 4)");
 	expect(msend(OMCI_ACT_TEST, 11, 0x0103, c, 0) == OMCI_MR_OK && noted(11, 0x0103, OMCI_ACT_TEST, OMCI_MR_UNKNOWN_ME_INST),
 	       "mode probe: a Test of it -> 0, recorded");
-	/* W1091: a refusal is the STOCK ONT's (the device / the stack in force), never the OLT's maker's */
+	/* a refusal is the STOCK ONT's (the device / the stack in force), never the OLT's maker's */ /*@ W1091 */
 	omcid_test_olt_row(&M, "ALCL", NULL);
 	expect(get1(441, 1, 0x8000) == OMCI_MR_OK, "mode probe: ME 441 behind a Nokia (ALCL) OLT, no stock-ONT data -> faked (the "
 	       "OLT's maker decides nothing)");
 	mfix(omcid_persona_find("g010g_r"));
 	expect(get1(441, 0, 0x8000) == OMCI_MR_UNKNOWN_ME && !noted(441, 0, OMCI_ACT_GET, OMCI_MR_UNKNOWN_ME),
 	       "mode probe: the Nokia G-010G-R (its firmware has no ME 441) -> 4, omcid's own (CIG's byte for byte, W936)");
-	/* TASKS #748 (W1171, CIG MecMgr run offline): absent_instance_5 — an instance the G-010G-R does not hold, of a class it
+	/* absent_instance_5 — an instance the G-010G-R does not hold, of a class it
 	 * has, is refused 5 (never faked, never stored); unknown_class_4 — a class outside its class set is refused 4, whatever
-	 * the module holds of it */
+	 * the module holds of it */ /*@ TASKS #748 (W1171, CIG MecMgr run offline) */
 	expect(get1(65296, 0, 0x8000) == OMCI_MR_UNKNOWN_ME_INST && zero_after(1) && !noted(65296, 0, OMCI_ACT_GET, OMCI_MR_UNKNOWN_ME),
 	       "mode probe: a Get of an ALU class instance the G-010G-R's MIB does not hold (65296 #0 outside its template) -> 5, "
 	       "not faked (MecMgr: 46 #0, 65305 #0x0102)");
@@ -511,7 +511,7 @@ static void t_mode_probe(void)
 	       "lacks (336) -> 4, every other byte 0 (MecMgr: no libmib table)");
 	expect(get1(287, 0, 0x8000) == OMCI_MR_UNKNOWN_ME && zero_after(1),
 	       "mode probe: ME 287 (the OMCI ME omcid serves itself) -> 4 under the G-010G-R (MecMgr answers the ISAM's Get 4)");
-	/* TASKS #781: the rest of the self-description classes under the G-010G-R in its ALU mode — the ISAM's Get next of 287 (MecMgr,
+	/*@ TASKS #781: the rest of the self-description classes under the G-010G-R in its ALU mode — the ISAM's Get next of 287 (MecMgr,
 	 * W1171's harness on sudo's r677 session: sequence 0-6 -> 4, every other byte 0); 288 (libmib has no table of it) and 289
 	 * (libmib's only table of it is Huawei-type HwVoipImageOld, not taken in ALU mode): MecMgr's receive path answers a class
 	 * MIB_GetTableIndexByClassId finds no table of 4 (@0x4c8754-0x4c889c) */
@@ -531,15 +531,15 @@ static void t_mode_probe(void)
 	}
 	expect(msend(OMCI_ACT_CREATE, 441, 1, c, 0) == OMCI_MR_UNKNOWN_ME && omcid_accept_kind(441, 1, NULL) == 0,
 	       "mode probe: a Create of a class the G-010G-R lacks (441) -> omcid's 4, nothing stored");
-	/* W1297: its layout comes from its libmib table (CesServProf, created by the OLT): an ME of the persona's class, not the
-	 * default policy's store (the answers are the same) */
+	/* its layout comes from its libmib table (CesServProf, created by the OLT): an ME of the persona's class, not the
+	 * default policy's store (the answers are the same) */ /*@ W1297 */
 	expect(msend(OMCI_ACT_CREATE, 21, 0x0101, c, 0) == OMCI_MR_OK && omcid_accept_kind(21, 0x0101, NULL) == 0 &&
 	       mib_me_find(&M, 21, 0x0101) && omcid_persona_lib_of(mib_me_find(&M, 21, 0x0101)->cls),
 	       "mode probe: a Create of a class the G-010G-R has and omcid lacks (21, CES service profile) -> done, an ME of "
 	       "the persona's class (its libmib layout)");
 	expect(get1(21, 0x0101, 0x8000) == OMCI_MR_OK && get1(21, 0x0102, 0x8000) == OMCI_MR_UNKNOWN_ME_INST,
 	       "mode probe: what the OLT created reads back (MecMgr: Get 21 #0x0101 -> 0); another instance -> 5");
-	/* W1320: absent_instance_5 never answers a Create (the quirk's DATA: CIG's MecMgr and the Realtek stack check no instance on a
+	/*@ W1320: absent_instance_5 never answers a Create (the quirk's DATA: CIG's MecMgr and the Realtek stack check no instance on a
 	 * Create). Since W1297 the G-010G-R lays out every class of its own (21 above is an ME of its class, not the default policy's
 	 * store), so a Create reaches the accept path only for a class the stock ONT knows that no layout describes — the D-Link
 	 * DPN-FX3060V (the Realtek stack's class set, the same quirk) and ME 58: kept as the default policy keeps it, never 5 */
@@ -569,7 +569,7 @@ static void t_mode_probe(void)
 	expect(msend(OMCI_ACT_TEST, 247, 1, c, 0) != OMCI_MR_OK && !noted(247, 1, OMCI_ACT_TEST, OMCI_MR_UNKNOWN_ME_INST) &&
 	       !noted(247, 1, OMCI_ACT_TEST, OMCI_MR_UNKNOWN_ME),
 	       "mode probe: the ZTE F601 (it refuses ME 247's Test) keeps omcid's answer, not recorded");
-	{   /* (W1443 PF: the F601's rows in force — say what a Get of its 247 #0 attribute 3 gets now) */
+	{   /*@ (W1443 PF: the F601's rows in force — say what a Get of its 247 #0 attribute 3 gets now) */
 		u8 r247 = get1(247, 0, 0x2000);
 		SAY("    mode probe: a Get of ME 247 #0 attribute 3 under the F601 -> result %u\n", (unsigned)r247);
 		expect(r247 == OMCI_MR_OK, "mode probe: a Get of ME 247 under the F601 is answered (no refusal row names it)");
@@ -582,7 +582,7 @@ static void t_mode_probe(void)
 OMCID_UTEST(t_mode_probe);
 
 /* ------------------------------------------------------------------------------------------------ resource refusal */
-/* a Set of an existing ME 84's filter list: its update deletes the old GPE tagging filter and creates the new one — a
+/*@ a Set of an existing ME 84's filter list: its update deletes the old GPE tagging filter and creates the new one — a
  * refused create is the class's 3 (stock2 vtfd_update -13; dp_set: update failure -> 3 + the whole mask). (Its CREATE
  * ignores the update's result, as stock2's init does @0x424c72: no refusal there to report — omcid_me_vlan.c.) */
 static u8 set84(u16 inst, u16 vid)
@@ -671,8 +671,8 @@ static void t_mode_resource(void)
 }
 OMCID_UTEST(t_mode_resource);
 
-/* ------------------------------------------------------------------------------------------------ TASKS #735 (W1159) */
-/* the requests a Huawei OLT sent that our omcid refused (Laz, Micallan, r660-r677), answered as the Huawei stock ONT answers
+/*@ ------------------------------------------------------------------------------------------------ TASKS #735 (W1159) */
+/*@ the requests a Huawei OLT sent that our omcid refused (Laz, Micallan, r660-r677), answered as the Huawei stock ONT answers
  * them under the Huawei stack (an HWTC serial): Create 292 -> 4 (11 of 12 HGU stacks and a Huawei HGU's own log: the class is
  * not there - a refusal row of the stack, never faked), Create 334 with an ANI-G parent -> 0 (a Huawei HGU accepts it,
  * hw_issue119: the default policy stores it, read back by Get current data), Set 278 Policy -> 0 and read back (the
@@ -730,8 +730,8 @@ static void t_mode_huawei(void)
 }
 OMCID_UTEST(t_mode_huawei);
 
-/* ------------------------------------------------------------------------------------------------ TASKS #686 (W1289) */
-/* a Get naming an attribute the class does not define (ONU-G attribute 16; ONU-G attribute 1 beside it), as the stock ONT of
+/*@ ------------------------------------------------------------------------------------------------ TASKS #686 (W1289) */
+/*@ a Get naming an attribute the class does not define (ONU-G attribute 16; ONU-G attribute 1 beside it), as the stock ONT of
  * the persona in force answers it (omcid_me_base.c omcid_get_result): no persona and the CIG / ALCL stack -> G.988's 9 with the
  * attribute in the optional-attribute mask (an I-240G-R recorded); the G-010G-R (quirk get_undefined_attr_9_masks, W1293 /
  * W1296: its MecMgr's SingleGet) -> 9, the attribute mask = the attributes returned, optional = the undefined ones, execution =
@@ -776,9 +776,9 @@ static void t_mode_get_undef(void)
 		snprintf(t, sizeof t, "mode undefined attr: Get ONU-G attr 1 alone under %s -> 0, mask 0x8000", T[i].why);
 		expect(undef_get(256, 0, 0x8000, &am, &opt, &exec) == OMCI_MR_OK && am == 0x8000 && opt == 0 && exec == 0, t);
 	}
-	/* W1293 / W1296: the G-010G-R past the value budget — ONU-G 1 (4 B) + 2 (14 B) fit, 3 (8 B) does not: MecMgr's mask =
+	/* the G-010G-R past the value budget — ONU-G 1 (4 B) + 2 (14 B) fit, 3 (8 B) does not: MecMgr's mask =
 	 * the two returned, execution = attribute 3 (validSet & ~succ), optional = attribute 16; with no undefined attribute the
-	 * same request answers 0 with the two (result 0 when opt is 0) */
+	 * same request answers 0 with the two (result 0 when opt is 0) */ /*@ W1293 / W1296 */
 	mfix(omcid_persona_find("g010g_r"));
 	expect(undef_get(256, 0, 0xe001, &am, &opt, &exec) == OMCI_MR_ATTR_FAILED && am == 0xc000 && opt == 0x0001 &&
 	       exec == 0x2000, "mode undefined attr: the G-010G-R, ONU-G 1-3 + 16 -> 9, mask 0xc000, optional 0x0001, execution 0x2000");
@@ -796,7 +796,7 @@ static void t_mode_get_undef(void)
 	       exec == 0x0500, "mode undefined attr: no persona, 268 attrs 1-9 + 16 -> 9, optional 0x0001, execution 0x0500");
 	expect(undef_get(268, 1, 0xff80, &am, &opt, &exec) == OMCI_MR_ATTR_FAILED && am == 0 && opt == 0 && exec == 0x0500,
 	       "mode undefined attr: 268 attrs 1-9 alone keep stock2's 9, execution 0x0500, optional 0");
-	/* W1293 / W1296: the G-010G-R beside the undefined attribute: the mask names the attributes returned, packed (MecMgr's walk
+	/*@ W1293 / W1296: the G-010G-R beside the undefined attribute: the mask names the attributes returned, packed (MecMgr's walk
 	 * takes validSet only). W1342 (TASKS #782, W1306 A1): what the OLT is shown is the G-010G-R's class — 268's attributes 6
 	 * and 8 are defined and readable there (libmib option 1), so they are returned too where stock2's prop 0x100 flagged them:
 	 * mask 0xff80, the values in place, execution 0 */
@@ -822,8 +822,8 @@ static void t_mode_get_undef(void)
 }
 OMCID_UTEST(t_mode_get_undef);
 
-/* ------------------------------------------------------------------------------------------------ TASKS #691 (W1284) */
-/* ME 278 attribute 3 (Policy) on the Broadcom family: the FGW6's class table marks only attribute 2 read-only (W1065). The fgw6
+/*@ ------------------------------------------------------------------------------------------------ TASKS #691 (W1284) */
+/*@ ME 278 attribute 3 (Policy) on the Broadcom family: the FGW6's class table marks only attribute 2 read-only (W1065). The fgw6
  * device states it as its own (model evidence): the Set is stored and read back, where its promiscuous rule alone answered 0 and
  * kept nothing. The broadcom family holds the same fact as provisional (one image). A PTIN serial without a device has NO family
  * since W1414 (part I3: three software stacks under that code): omcid's own read-only answer (9), and the owner's +family.classes
@@ -852,7 +852,7 @@ static void t_mode_broadcom_278(void)
 	c[0] = 0x40; c[1] = 0x00; c[2] = 0x80; c[3] = 0x01;
 	expect(msend(OMCI_ACT_SET, 278, 0xff00, c, 4) == OMCI_MR_OK && get_be16(ts->data + 2) == 0,
 	       "mode broadcom 278: fgw6 — attribute 2 stays read-only (promiscuous 0, nothing kept)");
-	/* a PTIN serial no device matches: no family (W1414) — omcid's own answer */
+	/* a PTIN serial no device matches: no family — omcid's own answer */ /*@ W1414 */
 	mfix(NULL);
 	omcid_test_stack_set(omcid_persona_family_of("PTIN"));
 	ts = mib_me_create(&M, 278, 0xff00, NULL);
@@ -869,7 +869,7 @@ static void t_mode_broadcom_278(void)
 }
 OMCID_UTEST(t_mode_broadcom_278);
 
-/* ------------------------------------------------------------------------------------------------ W1164 (TASKS #745) */
+/*@ ------------------------------------------------------------------------------------------------ W1164 (TASKS #745) */
 /* a Set of one 1-byte attribute of ONU-G (the OLT's frame); the answer's result */
 static u8 onug_set(u16 mask, u8 v)
 {
@@ -879,7 +879,7 @@ static u8 onug_set(u16 mask, u8 v)
 	return msend(OMCI_ACT_SET, 256, 0, c, 3);
 }
 
-/* W1344: the OLT changes to vendor v — this session's OLT-G row, the OLT-G update's call (the kept record stored when a persona
+/*@ W1344: the OLT changes to vendor v — this session's OLT-G row, the OLT-G update's call (the kept record stored when a persona
  * in force states modes), then a MIB build (it fixes every mode on the record) */
 static void mode_olt(const u8 v[4])
 {
@@ -890,7 +890,7 @@ static void mode_olt(const u8 v[4])
 	(void)mib_me_create(&M, 11, 0x0101, NULL);   /* (mfix's PPTP, gone with the rebuild) */
 }
 
-/* the Huawei ONU-G (the library's huawei stack, classes 256; hw_issue119's two OPEN rows): attribute 4 RW — stored, read back, and the
+/*@ the Huawei ONU-G (the library's huawei stack, classes 256; hw_issue119's two OPEN rows): attribute 4 RW — stored, read back, and the
  * traffic management the module RUNS unchanged (OMCID-FIX(tm mode own)); the values its Set refuses (`refuse`): attribute 4 or 6
  * above 1 -> 3, attribute 6 = 1 -> 9 while the OLT is not another maker's — nothing carried out, the OEM's answer kept by the
  * default policy, the owner's record "oem_refuses"; omcid's own answers with no stack and on the CLI */
@@ -926,7 +926,7 @@ static void t_mode_huawei_onug(void)
 	}
 	expect(onug_set(0x0400, 2) == OMCI_MR_PARAM_ERR && onug_set(0x0400, 0) == OMCI_MR_OK,
 	       "mode huawei onu-g: battery backup 2 -> 3, 0 -> 0");
-	/* W1344: the rule holds in the huawei engine's mode `huawei` (its OLT type: OMCI_PRO_IsThirdPartyOlt), decided on the OLT
+	/*@ W1344: the rule holds in the huawei engine's mode `huawei` (its OLT type: OMCI_PRO_IsThirdPartyOlt), decided on the OLT
 	 * the module KEPT — a fresh start (no record) is Huawei, R020 OMCI_PRO_OltIdentifyInit. W1334 §5.4.1 (g): a family's list
 	 * shapes no MIB and follows the record at once, as the HGU applies a new type at the Set */
 	omcid_test_olt_row(&M, "    ", NULL);
@@ -976,7 +976,7 @@ static void t_mode_huawei_onug(void)
 		 * the rule is its own stack's answer, no answer rule rewrites it */
 		fs.kind = OMCID_PK_MODEL;
 		fs.unsupported = OMCID_UNSUP_SUCCESS;
-		fs.unsupported_set = true;   /* (the entry states its rule: the resolver reads no other, W1189 R3) */
+		fs.unsupported_set = true;   /*@ (the entry states its rule: the resolver reads no other, W1189 R3) */
 		omcid_test_stack_set(NULL);
 		omcid_test_persona_set(&fs);
 		c[2] = 1;
@@ -990,7 +990,7 @@ static void t_mode_huawei_onug(void)
 }
 OMCID_UTEST(t_mode_huawei_onug);
 
-/* W1440 part HV: the stock ONT's refusal of a Set comes BEFORE the module's own "attribute not writable" — the household ONT7
+/*@ W1440 part HV: the stock ONT's refusal of a Set comes BEFORE the module's own "attribute not writable" — the household ONT7
  * answers 1 to the OLT's Set of ONU-G attribute 6, which its model shows read-only (W1417 §2.0 row 13). Here ONU-G attribute 4
  * (read-only in the module's class, no stack restating it) with a rule refusing every value with result 1: the rule's 1, nothing
  * written; a Set the rule does not name (attribute 6, writable) carried out; a read-only attribute no rule names (attribute 5)
@@ -1027,7 +1027,7 @@ static void t_mode_refuse_before_wr(void)
 }
 OMCID_UTEST(t_mode_refuse_before_wr);
 
-/* ------------------------------------------------------------------------------------------------ TASKS #745 (W1163) */
+/*@ ------------------------------------------------------------------------------------------------ TASKS #745 (W1163) */
 /* an EXTENDED request (device id 0x0B, AR set, no MIC) through the dispatcher: the answer's content in g_r */
 static u8 xsend(u8 action, u16 cls, u16 inst, const u8 *c, u16 n)
 {
@@ -1065,12 +1065,12 @@ static u32 dl_shaped(u8 action)
 	return r.clen;
 }
 
-/* the extended answers' content lengths (TASKS #745; W1163, W1164) — the table in force: under the Huawei stack its 11 HGU
+/* the extended answers' content lengths — the table in force: under the Huawei stack its 11 HGU
  * stacks' (OMCI_PRO_SetOutMsgLength's table, OMCI_PRO_SetFailOutMsgLength) as a Huawei HGU answered a Huawei OLT (hw_issue119):
  * a Set 1 (5 when refused with 9), a Create 3 whatever its result, a Get 7 + its values, a refused Get 7, MIB upload 2, Start /
  * End download 6 / 5; under ma5671a_own (its own rule) stock2's: a refusal msg_handle makes itself (4 / 5 / 2 / 7) the result
  * alone, a Set 5; with no stack, and under a stack whose lengths are provisional (ALCL), G.988's: a Set 5, a refused Create 3, a
- * refused Get 7, Start / End download 3 / 2. A baseline answer is never shaped */
+ * refused Get 7, Start / End download 3 / 2. A baseline answer is never shaped */ /*@ TASKS #745; W1163, W1164 */
 static void t_mode_ext_len(void)
 {
 	u8 c[8], base_hw[OMCI_FRAME_MAX], base_none[OMCI_FRAME_MAX];
@@ -1116,14 +1116,14 @@ static void t_mode_ext_len(void)
 		/* a Get refused (an ONU-G instance the module lacks: 5) -> the header alone; stock2's the result alone */
 		snprintf(t, sizeof t, "mode ext len (%s): a Get refused -> content length %u", who, own ? 1u : 7u);
 		expect(xsend(OMCI_ACT_GET, 256, 9, c, 2) == OMCI_MR_UNKNOWN_ME_INST && g_r.content_len == (own ? 1u : 7u), t);
-		/* Start / End software download (item 3, W1164): Huawei's 6 / 5, G.988's and stock2's 3 / 2 */
+		/* Start / End software download: Huawei's 6 / 5, G.988's and stock2's 3 / 2 */ /*@ item 3, W1164 */
 		snprintf(t, sizeof t, "mode ext len (%s): Start / End download -> content length %u / %u (%u / %u)", who,
 			 hw ? 6u : 3u, hw ? 5u : 2u, (unsigned)dl_shaped(OMCI_ACT_SW_DL_START), (unsigned)dl_shaped(OMCI_ACT_SW_DL_END));
 		expect(dl_shaped(OMCI_ACT_SW_DL_START) == (hw ? 6u : 3u) && dl_shaped(OMCI_ACT_SW_DL_END) == (hw ? 5u : 2u), t);
 		/* MIB upload: the command count (2 bytes) in every mode */
 		snprintf(t, sizeof t, "mode ext len (%s): MIB upload -> content length 2", who);
 		expect(xsend(OMCI_ACT_MIB_UPLOAD, 2, 0, NULL, 0) != 0xff && g_r.content_len == 2u, t);
-		/* W1162 x W1163 (W1189: the owner's gpon.onu.persona_answer row): a fixed answer keeps the frame the profile builds —
+		/*@ W1162 x W1163 (W1189: the owner's gpon.onu.persona_answer row): a fixed answer keeps the frame the profile builds —
 		 * the result is the row's, the extended length the table's (Huawei's and G.988's: a Get's 7 header bytes;
 		 * ma5671a_own names no Get 6: the result alone, as built) */
 		{

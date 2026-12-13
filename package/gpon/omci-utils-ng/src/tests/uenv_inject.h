@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* uenv_inject.h — force-included (-include) ONLY into the test build of lib/uenv/uenv.c that tests/uenv_fault.c links
+/*@ uenv_inject.h — force-included (-include) ONLY into the test build of lib/uenv/uenv.c that tests/uenv_fault.c links
  * (REVIEW_RT_ENV F1 regression, after W487's f1/inject.h). It renames every I/O call the write path makes, so the
  * harness can count them, kill the process before any one of them, fail any one (or two), or flip a byte of what a
  * read returned. The rest of uenv.c is compiled unchanged; the shipped library never sees this header.

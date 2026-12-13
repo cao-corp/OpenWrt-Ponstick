@@ -648,7 +648,7 @@ int ucf_apply_delta(ucf_pkg *p, const char *text, u32 len, u32 *applied, u32 *sk
 		bool semi;
 		c.eol_comment = false;
 		char *arg = parse_str(&c, &semi);
-		/* out of arena is not a malformed line: the delta was not applied whole (W1433 AU4, APP-01: a commit that took it
+		/*@ out of arena is not a malformed line: the delta was not applied whole (W1433 AU4, APP-01: a commit that took it
 		 * for one dropped the pending changes); the caller grows its arena and starts again */
 		if (!arg && p->a->failed && !failed0) { ret = -ENOMEM; break; }
 		bool line_ok = arg != NULL && !semi;
@@ -783,7 +783,7 @@ int ucf_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, const struct u
 	sb_init(&sb, dpath, sizeof dpath);
 	if (!sb_path_join(&sb, savedir(d), pkg)) return -ENAMETOOLONG;
 
-	/* no O_CREAT: like `uci set` on a package that does not exist, this is -ENOENT, never a new empty file.
+	/*@ no O_CREAT: like `uci set` on a package that does not exist, this is -ENOENT, never a new empty file.
 	 * W487 U1: the fd is opened BEFORE the lock is ours. A committer that held the lock meanwhile has renamed a NEW
 	 * file over the path, so once we get the lock our fd may be the old, unlinked inode — parsing it and renaming our
 	 * result over the path would silently drop that commit. So: after the lock, the locked fd must still be the file
@@ -801,7 +801,7 @@ int ucf_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, const struct u
 		if (r) goto out;
 		struct stat at;
 		r = stat(path, &at) ? -errno : 0;
-		if (r) goto out;                                   /* the package was removed meanwhile */
+		if (r) goto out;                                   /*@ the package was removed meanwhile */
 		if (at.st_dev == st.st_dev && at.st_ino == st.st_ino) break;
 		close(fd);
 		fd = -1;
@@ -917,7 +917,7 @@ int ucf_commit_ops(const char *pkg, const struct ucf_op *ops, u32 nops, const st
 	return ucf_commit_edit(pkg, ops_edit, &c, d, a, changed);
 }
 
-/* TASKS #493 / #574: see ucf.h "GROWING BUFFERS" */
+/* see ucf.h "GROWING BUFFERS" */ /*@ TASKS #493 / #574 */
 bool ucf_grow(void **mem, u32 *cap, void *stat_mem, u32 want, u32 max)
 {
 	if (*cap >= max) return false;
@@ -979,7 +979,7 @@ int ucf_load_grow(ucf_pkg *p, struct arena *a, const char *pkg, const struct ucf
 	return -ENOMEM;
 }
 
-/* (W1436: each call's own buffers, mapped for the read and returned — re-entrant; until then two function-static 64 KiB
+/*@ (W1436: each call's own buffers, mapped for the read and returned — re-entrant; until then two function-static 64 KiB
  * buffers, one caller at a time per process, and a package of 64 KiB or more unreadable) */
 int ucf_get_str(const char *path, char *out, u32 cap)
 {

@@ -28,7 +28,7 @@
 */
 enum gpe_arb_mode gpearb_mode_get(void);
 
-/* #FAITHFUL-520: oracle-faithful mode set WITHOUT the block reset that
+/*@ #FAITHFUL-520: oracle-faithful mode set WITHOUT the block reset that
    gpearb_init performs (the LAN config path must use this one). */
 void gpearb_mode_set(enum gpe_arb_mode arb_mode);
 

@@ -18,9 +18,9 @@ PKG_RELEASE:=108
 # pp_driver_rev.h at prepare time, printed after the 7.5.1 banner and as modinfo `peterpon=` (#FAITHFUL-DEVIATION(driver build
 # tag), DEVIATIONS §B). port_scoping/scripts/driver_rev.py (gate 2jr) fails a build whose driver source changed while this did
 # not — bump it to the new image's label with `driver_rev.py --record <label>`, never by hand.
-PP_DRIVER_REV:=r696
+PP_DRIVER_REV:=r703
 
-PKG_MAINTAINER:=Pedro Teixeira <pedroteixeira@metric4.io>
+PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=BSD-2-Clause-Patent GPL-2.0
 
 PKG_FIXUP:=autoreconf
@@ -28,6 +28,8 @@ PKG_EXTMOD_SUBDIRS:=src netdev led-trigger
 PKG_CHECK_FORMAT_SECURITY:=0
 
 include $(INCLUDE_DIR)/package.mk
+# (W1455 KT) the .ko is built against the gate-only kernel tree: the shipped falcon kernel has no loadable-module support
+include $(TOPDIR)/package/gpon/ko-gate.mk
 
 define Build/Prepare
 	$(call Build/Prepare/Default)
@@ -40,12 +42,12 @@ define KernelPackage/gpon-onu-drv
   # +gpon-stack-firmware (W911, TASKS #658 W904 F6): mod_onu's gpei loads lib/firmware/sfu/*.bin (the GPE + TSE images) — the
   # driver is the firmware's consumer, so the driver names it (until W911 the firmware package depended on the kmods instead)
   DEPENDS:=@TARGET_lantiq_falcon +kmod-ltq-ifxos +kmod-gpon-optic-drv +gpon-stack-firmware
-  FILES:= \
-	$(PKG_BUILD_DIR)/src/mod_onu.ko \
-	$(PKG_BUILD_DIR)/netdev/mod_onu_netdev.ko \
-	$(PKG_BUILD_DIR)/led-trigger/mod_onu_led_trigger.ko
-  # AUTOLOAD re-enabled for the Huawei-clone hands-off boot (stock-like: ifxos(10)->optic(30)->onu(35))
-  AUTOLOAD:=$(call AutoLoad,35,mod_onu mod_onu_netdev mod_onu_led_trigger)
+  # BUILT IN, NOT INSTALLED (the owner, 2026-12-06, TASKS #876; W1455 BI2): mod_onu, mod_onu_led_trigger and mod_onu_netdev
+  # are linked into the kernel from THIS package's src/ (kernel patch 931, target/linux/lantiq/gpon-builtin.sh). The package
+  # still builds src/mod_onu.ko, led-trigger/mod_onu_led_trigger.ko and netdev/mod_onu_netdev.ko — the objects every oracle
+  # gate reads (build_verify.sh's FRESHKO) — but installs none: no FILES, no AUTOLOAD (the modules.d entry
+  # 35-gpon-onu-drv loaded them in the order mod_onu, mod_onu_led_trigger, mod_onu_netdev; drivers/gpon/onu/Kbuild links
+  # them so). The empty package keeps the dependencies (the GPE firmware above, which mod_onu loads at run time).
 endef
 
 define KernelPackage/gpon-onu-drv/description

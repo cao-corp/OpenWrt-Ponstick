@@ -71,7 +71,7 @@
     9990 byte is the hardware limit of the on-chip PHYs.
     A smaller value (such as 1518) may be defined instead. */
 #ifndef ONU_GPE_MAX_ETHERNET_FRAME_LENGTH
-/* #FAITHFUL-999zzzzt4 (W325 wave 4): 9990 IS THE ORACLE'S VALUE AT BOTH FUNCTIONAL USES, each measured:
+/*@ #FAITHFUL-999zzzzt4 (W325 wave 4): 9990 IS THE ORACLE'S VALUE AT BOTH FUNCTIONAL USES, each measured:
    lan_port_cfg_set @0x44850 accepts `max_frame_size <= 9990' (`sltiu $2,$20,0x2707' @0x44a78/
    @0x44ab0, tested @0x44ae4, else $LC41 + -5) and ictrlg_init @0x581c0 writes 0x2706 into
    ICTRLG MAXSIZE0 (`addiu $3,$zero,0x2706' @0x581f4 -> pdu_size_max[0]). The 4.5.0 cap of 2047

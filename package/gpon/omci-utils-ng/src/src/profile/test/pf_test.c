@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* pf_test.c — unit tests of `omng profile`'s PURE part (pf_scan.c, pf_doc.c; pf.h). Host x86_64 + ASan/UBSan and MIPS under qemu.
+/*@ pf_test.c — unit tests of `omng profile`'s PURE part (pf_scan.c, pf_doc.c; pf.h). Host x86_64 + ASan/UBSan and MIPS under qemu.
  * Every check name starts with "pf:"; the mutation runner (test/pf_mutate.py) keys on them.
  *
  * The values are SYNTHETIC canaries (ZQ…, 192.0.2.x, locally administered MACs; never a real unit's value in any notation —
@@ -10,7 +10,7 @@
 #include "profile_fields.h"
 #include "omng_prof_rows.h"
 #include "omng_ident.h"      /* the identity grammar's renderer: a spelling the product writes (P1c) */
-#include "../../../tests/fmt4_shorthand.h"   /* W1372: the tests' device shorthand laid out as format 4 */
+#include "../../../tests/fmt4_shorthand.h"   /* the tests' device shorthand laid out as format 4 */ /*@ W1372 */
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -179,7 +179,7 @@ static void t_scan(void)
 	doc1(d, sizeof d, "\"label\":", "at 192.0.2.77", "");
 	expect(needle_in(d, "device.label"), "pf:address-text");
 	/* a key holding a value; a number holding a value (the raw pass) */
-	/* (W1334 part P1d: a hit in a key is named by its parent's path, never by the key's text) */
+	/*@ (W1334 part P1d: a hit in a key is named by its parent's path, never by the key's text) */
 	snprintf(d, sizeof d, "{\"device\":{\"" LOID "\":1}}");
 	{
 		struct pf_hit kh;
@@ -211,7 +211,7 @@ static void t_scan(void)
 	expect(hit_in(d, "device.classes[0].get"), "pf:shape-base64-run");
 	doc1(d, sizeof d, "\"sw_images\":[{\"image\":0,\"version\":", "414c434c4638453544364332000000", "}]");
 	expect(hit_in(d, "device.sw_images[0].version"), "pf:shape-serial-in-hex-bytes");
-	/* W1433 part AU1: a shape AFTER a NUL — the characters' text ends there, the bytes view reads on (its shapes too) */
+	/* a shape AFTER a NUL — the characters' text ends there, the bytes view reads on (its shapes too) */ /*@ W1433 part AU1 */
 	doc1(d, sizeof d, "\"label\":", "a\\u0000 x 021a.2b3c.4d5e", "");
 	expect(hit_in(d, "device.label"), "pf:shape-after-nul-mac");
 	doc1(d, sizeof d, "\"mib_text\":", "256 0 ALCL 1\\u0000\\n6 0x0101 ALCLF8E5D6C2\\n", "");
@@ -262,7 +262,7 @@ static void t_shipped(const char *lib, const char *pdir)
 			bool clean = pf_scan_json(&g_s, t, (u32)n, &h);
 			if (!clean) SAY("  (shipped library: %s holds %s)\n", h.field, h.what);
 			expect(clean, "pf:shipped-library-clean: no shape in build/personas.json");
-			/* W1320: since W1297 / W1303 an OEM's own ME tables (the G-010G-R's CamelCase ME names, the shapes' hardest
+			/*@ W1320: since W1297 / W1303 an OEM's own ME tables (the G-010G-R's CamelCase ME names, the shapes' hardest
 			 * control) are documents of their own beside the index — oem_tables/<sha256>.json, named by its "oem_tables"
 			 * array: the shipped library is the index AND every document it names, each read and scanned */
 			const char *ix = strstr(t, "\"oem_tables\":[");
@@ -312,17 +312,17 @@ static void t_shipped(const char *lib, const char *pdir)
 }
 
 /* ------------------------------------------------------------------------------------------------------ the spellings (P1c) */
-/* W1334 part P1c: A CREDENTIAL IS KNOWN BY ITS BYTES. Each cloning credential this synthetic unit holds, learned as profile.c
+/* A CREDENTIAL IS KNOWN BY ITS BYTES. Each cloning credential this synthetic unit holds, learned as profile.c
  * learns it (the env's notations, the configuration's text), spelled in each notation an export's text can carry — the identity
  * grammar (\xHH either case, \0 padding, omng_ident_render), JSON's escapes (\uXXXX, \" \\), a mix of both, hex of its bytes
  * (contiguous, with one separator, with 0x) — at each place of an export an owner's or a model's text stands: every case must
- * refuse, naming the place and the credential (never by a shape). PF_P1C_TABLE=1 prints the table (part P1c.md). */
+ * refuse, naming the place and the credential (never by a shape). PF_P1C_TABLE=1 prints the table (part P1c.md). */ /*@ W1334 part P1c */
 #define P1C_SERIAL "ZQTC6A97629B"
 static const u8 P1C_SERIAL_WIRE[] = { 'Z', 'Q', 'T', 'C', 0x6a, 0x97, 0x62, 0x9b };
 #define P1C_PW_ENV "0x5a 0x51 0x22 0x50 0x5c 0x57 0x20 0x37 0x6b"   /* the env's notation of ZQ"P\W 7k: a quote, a backslash, a blank */
 #define P1C_LOID "ZQ LOIDBETA72"                                     /* the second reader's case (L_G1bP carriers2b.py) */
 #define P1C_LPWD "ZQLPWD8811"
-static const u8 P1C_A0[] = { 'Z', 'Q', 0xe9, 'A', '0', 'S', 'N', '7', '7', '8', '8' };   /* EEPROM bytes (W1334 part M7) */
+static const u8 P1C_A0[] = { 'Z', 'Q', 0xe9, 'A', '0', 'S', 'N', '7', '7', '8', '8' };   /* EEPROM bytes */ /*@ W1334 part M7 */
 static struct pf_needles g_p1c;
 
 static void p1c_needles(void)
@@ -607,7 +607,7 @@ static void t_p1c_word(void)
 		if (!ok) SAY("  (%s: %s %s)\n", C[i].name, clean ? "clean" : h.field, clean ? "" : h.what);
 		expect(ok, C[i].name);
 	}
-	/* a JSON array's numbers are no hex notation: a rows document's consecutive ids 31..38 are not "12345678" (P1c §P1c.9: the
+	/*@ a JSON array's numbers are no hex notation: a rows document's consecutive ids 31..38 are not "12345678" (P1c §P1c.9: the
 	 * squeeze once joined them through the ',', refusing 3 shipped exports for that value) — and its real hex spellings stay seen */
 	pf_needle_add(s, "the PLOAM password", PF_V_TEXT, "12345678");
 	snprintf(d, sizeof d, "{\"model\":{\"mib_rows_text\":\"{\\\"instances\\\":{\\\"rows\\\":[{\\\"class\\\":262,"
@@ -626,11 +626,11 @@ static void t_p1c_word(void)
 }
 
 /* ------------------------------------------------------------------------------------------- the second reader's cases (P1d) */
-/* W1334 part P1d: the scan reads a template EXACTLY as omcid's loader does (omng_mibtok.h: its lines, its '#' cut, its tokenizer —
+/* the scan reads a template EXACTLY as omcid's loader does (omng_mibtok.h: its lines, its '#' cut, its tokenizer —
  * a quoted token ends at its quote —, its decoder; a token the decoder refuses refuses the member), gives every text not walked
  * as a JSON document its JSON-ESCAPE VIEW (lib/json's reader, again until nothing changes), knows a needle holding a byte 0x80-0xff
  * in UTF-8, names a hit in a KEY by its parent's path (never the key's text), and refuses a document nested past 32. Each case of
- * the second reader (L_P1cP, its VERDICT) is a check here; with them the classes they stand for (P1d.md). Synthetic values */
+ * the second reader (L_P1cP, its VERDICT) is a check here; with them the classes they stand for (P1d.md). Synthetic values */ /*@ W1334 part P1d */
 #define P1D_LOID "ZQ LOID 4471 WXYZ"
 #define P1D_PW "Zq\"7#p\\W2m"
 
@@ -997,7 +997,7 @@ static void t_allow(void)
 	       "pf:deny-never-rows (the IP host's MAC address among them)");
 }
 
-/* (W1334 §5.5: omcid's answer is library format 4 — the device's entry, then its model) */
+/*@ (W1334 §5.5: omcid's answer is library format 4 — the device's entry, then its model) */
 static const char ANSWER[] =
 	"{\"device\":{\"name\":\"fgw6\",\"label\":\"MEO FGW6\",\"oem\":\"Altice\",\"match\":[{\"vendor_id\":\"PTIN\"}],\"lines\":[{}],"
 	"\"evidence\":\"model\",\"model\":\"fgw6\"},\"model\":{\"id\":\"fgw6\","
@@ -1042,7 +1042,7 @@ static void t_writer(void)
 	expect(!jv_get(d, "based_on.other", &v) && jv_get_str(d, "based_on.key", t, sizeof t) && str_eq(t, "0123456789abcdef"),
 	       "pf:writer-based-on");
 	expect(!jv_get(d, "changes.0.x", &v) && jv_get_str(d, "changes.1.row", t, sizeof t), "pf:writer-changes");
-	/* (W1334 part O6b: the family's switches are folded into the model by omcid — a member of the answer the writer does not
+	/*@ (W1334 part O6b: the family's switches are folded into the model by omcid — a member of the answer the writer does not
 	 * know, r683's stack rows among them, is never written) */
 	expect(!jv_get(d, "stack_rows", &v), "pf:writer-no-stack-rows");
 	expect(jv_get_str(d, "line.operator", t, sizeof t) && str_eq(t, "MEO") && jv_get_str(d, "line.country", t, sizeof t) &&
@@ -1087,11 +1087,11 @@ static int import_of(const char *text, struct pf_imp *imp, char *dev, char *why)
 	return pf_import_read(x, (u32)strlen(x), imp, &d, why, 300);
 }
 
-/* W1432 §5 (part P1b): the loader's one-shot answer the plan projects — `omcid --check-profile FILE --resolve`'s line, its
+/* the loader's one-shot answer the plan projects — `omcid --check-profile FILE --resolve`'s line, its
  * persona.cells[] and owner.changes[] as omcid renders them (the members the projection reads, verbatim): a common row whose
  * owner's value differs (same false), one equal by MEANING but not by spelling (same true: never carried — the applet compares
  * nothing), a row the owner states nothing of (same null), a SHAPE row (same false), and the owner's settings as read — an option
- * taken, an option THE validator refused */
+ * taken, an option THE validator refused */ /*@ W1432 §5 (part P1b) */
 static const char RESOLVED[] =
 	"{\"ok\":true,\"error\":null,\"name\":\"x_fgw6\",\"devices\":95,\"stacks\":12,\"local\":[],"
 	"\"persona\":{\"v\":2,\"cells\":["
@@ -1153,7 +1153,7 @@ static void t_import(void)
 	       jv_get_str(d, "device.model", t, sizeof t) && str_eq(t, "x_fgw6") && jv_get_str(d, "model.id", t, sizeof t) &&
 	       str_eq(t, "x_fgw6"),
 	       "pf:import-installed-form");
-	/* THE PLAN (W1334 §5.6 "Writers", "overrides[] — THE IMPORT PLAN'S ALONE"; W1432 §5, part P1b): THE resolver's answer
+	/*@ THE PLAN (W1334 §5.6 "Writers", "overrides[] — THE IMPORT PLAN'S ALONE"; W1432 §5, part P1b): THE resolver's answer
 	 * about the candidate, projected — the applet compares nothing */
 	sb_init(&sb, plan, sizeof plan);
 	expect(pf_plan(&imp, jv_at(RESOLVED, RESOLVED + strlen(RESOLVED)), &sb, why, sizeof why) == 0, "pf:plan-ok");
@@ -1188,14 +1188,14 @@ static void t_import(void)
 		expect(pf_plan(&imp, jv_at(nores, nores + strlen(nores)), &sb, why, sizeof why) != 0 && strstr(why, "no answer"),
 		       "pf:plan-needs-the-resolve");
 	}
-	/* W1382 (W1334 §5.5): a model's identity is its cells — the older form is refused at the read, by name */
+	/* a model's identity is its cells — the older form is refused at the read, by name */ /*@ W1382 (W1334 §5.5) */
 	{
 		static const char *const old = "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_v\",\"label_values\":{"
 					       "\"sw_version\":\"V1.03.30.038\"}}}";
 		expect(import_of(old, &imp, dev, why) != 0, "pf:import-older-form-refused");
 		expect(strstr(why, "label_values") != NULL, "pf:import-older-form-named");
 	}
-	/* W1334 Part 4: an older format (r681-r683 wrote format 3) — ONE plain reason, read before any member */
+	/*@ W1334 Part 4: an older format (r681-r683 wrote format 3) — ONE plain reason, read before any member */
 	{
 		static const char old_x[] = "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"label_values\":"
 					    "{\"sw_version\":\"V1\"}},\"older\":1}";
@@ -1211,7 +1211,7 @@ static void t_import(void)
 	static const struct { const char *text, *want, *name; } R[] = {
 		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"extra\":1}", "member", "pf:refuse-unknown-top" },
 		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"secret_field\":1}}", "does not know", "pf:refuse-unknown-field" },
-		/* (W1334 part O6b: r683's stack rows — the family's switches are folded into the model document) */
+		/*@ (W1334 part O6b: r683's stack rows — the family's switches are folded into the model document) */
 		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"stack_rows\":[\"-family.refusals\"]}", "does not know: stack_rows", "pf:refuse-stack-rows" },
 		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"mib\":\"fgw6.ini\"}}", "template", "pf:refuse-mib-by-name" },
 		/* (r684 part IM1: the IP host's MAC address is this unit's — no field of a profile, by its option's name or its row's) */
@@ -1219,7 +1219,7 @@ static void t_import(void)
 		  "pf:refuse-iphost-mac" },
 		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"model\":{\"iphost_mac\":\"02:00:5e:10:00:01\"}}",
 		  "does not know: iphost_mac", "pf:refuse-iphost-mac-model" },
-		/* (W1334 Part 4: an older format's one plain reason; a format-4 file that is no export is refused as before) */
+		/*@ (W1334 Part 4: an older format's one plain reason; a format-4 file that is no export is refused as before) */
 		{ "{\"format\":2,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"}}", "made by an earlier firmware", "pf:refuse-format" },
 		{ "{\"format\":4,\"device\":{\"name\":\"x_a\"}}", "kind export", "pf:refuse-not-export" },
 		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"X_Bad!\"}}", "name", "pf:refuse-bad-name" },

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* profile_fields.h — PROFILE_FIELDS: every value of the ONT identity ("persona") the module can present, ONE ROW PER FIELD
+/*@ profile_fields.h — PROFILE_FIELDS: every value of the ONT identity ("persona") the module can present, ONE ROW PER FIELD
  * (TASKS #734; the build spec port_scoping/a4_specs/W1189_identity_build_spec.md §1.1, §1.6). PURE: a table, no code but one
  * lookup.
  *
@@ -80,7 +80,7 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ONE COPY of each table below (found by the outside review of 2026-11-30: as `static` tables of this header they were one copy
+/*@ ONE COPY of each table below (found by the outside review of 2026-11-30: as `static` tables of this header they were one copy
  * per translation unit that used them — six of PROFILE_FIELDS in omcid, five in omng). They are DEFINED in ONE file,
  * src/common/omng_prof_rows.c (`#define PROFILE_FIELDS_DEF` before its includes; every program that reads a table links it) and
  * declared everywhere else. Each table's row count stays a constant every file can size an array with (PROFILE_FIELDS_N ...):
@@ -108,19 +108,19 @@ const struct profile_field PROFILE_FIELDS[] = {
 	{ "vendor_id", "label", "256.1, 6.5", "gpon.onu.vendor_id", "cells.256.1", NULL, "the EEPROM's, else SPGA", "value", true, "diagnostic", "256.1", NULL, "Vendor ID", "values", true, NULL },
 	{ "equipment_id", "label", "257.1", "gpon.onu.equipment_id", "cells.257.1", NULL, "the EEPROM's, else SPGMAC", "value", true, "personal", "257.1", NULL, "Equipment ID", "values", true, NULL },
 	{ "ont_version", "label", "256.2", "gpon.onu.ont_version", "cells.256.2", NULL, "the EEPROM's", "value", true, "personal", "256.2", NULL, "ONT version", "values", true, NULL },
-	/* (W1334 §5.5: the model's `cells` are THE carrier of the identity — the software images' versions and, with all three flags
+	/*@ (W1334 §5.5: the model's `cells` are THE carrier of the identity — the software images' versions and, with all three flags
 	 * of both images, an ME 7 picture) */
 	{ "sw_version_0", "label", "7.0.1", "gpon.onu.omcid_version", "cells.7.0.1", NULL, "the boot loader's image0_version", "value", true, "personal", "7.0.1", NULL, "Software version", "values", true, NULL },
 	{ "sw_version_1", "label", "7.1.1", "gpon.onu.omcid_version2", "cells.7.1.1", NULL, "the boot loader's image1_version", "value", true, "personal", "7.1.1", NULL, "Software version (image 1)", "values", true, NULL },
 	/* ==== model: what the stock ONT model is — scalars the OLT reads ==== */
 	{ "omcc", "model", "257.2", "gpon.onu.omcc_version", "cells.257.2", "cells.257.2", "160", "value", true, "diagnostic", "257.2", NULL, "OMCC version", "values", true, NULL },
 	{ "tm_option", "model", "256.4", NULL, "cells.256.4", NULL, "the template's", "value", true, "diagnostic", "256.4", "enum:0|1|2", "Traffic management option", "values", false, "The OLT reads this number to decide how to set up the module's upload queues. 0: each queue in priority order. 1: each queue gets a fixed share of the upload speed. 2: both. By default this module reports 2. A wrong value can leave uploads slow or not working. Change it only if a setup guide for this line names a value, or if uploads fail while everything else works. Known values: T&W firmware reports 2 to Huawei OLTs and 0 to others; Vivo and Movistar lines use 1." },
-	/* (W1334 §5.6 step 6, part O2: no option — an owner's value is typed with its own padding, \0 or blanks; the MODEL's padding
+	/*@ (W1334 §5.6 step 6, part O2: no option — an owner's value is typed with its own padding, \0 or blanks; the MODEL's padding
 	 * applies to what a value leaves unfilled. The form is the model member's, which the loader reads by it) */
 	{ "ident_pad", "model", "the padding of the label values", NULL, "ident_pad", NULL, "nul", "value", true, "diagnostic", NULL, "enum:nul|space", "Padding of the identity texts", "values", false, NULL },
 	{ "card_identity", "model", "6.4, 6.5, 6.9", NULL, "cp_hw_ver_sync", NULL, "0", "value", true, "diagnostic", NULL, NULL, "Card identity", "values", false, NULL },
 	{ "iop_mask", "model", NULL, NULL, "iop_mask", NULL, "0", "value", true, "diagnostic", NULL, NULL, "Compatibility switches", "iop", false, NULL },
-	/* W1334 §5.5: the cells no option sets (until step 6's custom profile: home cell:COORD) */
+	/* the cells no option sets (until step 6's custom profile: home cell:COORD) */ /*@ W1334 §5.5 */
 	{ "product_code", "model", "257.3", NULL, "cells.257.3", NULL, "the template's", "value", true, "diagnostic", "257.3", "num:0:65535", "Vendor product code", "values", false, "The product code the OLT reads in ONU2-G. Where the model states none, the MIB's own value is sent." },
 	{ "sw_committed_0", "model", "7.0.2", NULL, "cells.7.0.2", NULL, "the unit's", "value", true, "diagnostic", "7.0.2", "enum:0|1", "Image 0 committed", "values", false, "Whether software image 0 is the committed one, as the OLT reads it. The unit's own state is sent unless the model states both images." },
 	{ "sw_active_0", "model", "7.0.3", NULL, "cells.7.0.3", NULL, "the unit's", "value", true, "diagnostic", "7.0.3", "enum:0|1", "Image 0 active", "values", false, "Whether software image 0 is the running one, as the OLT reads it. The unit's own state is sent unless the model states both images." },
@@ -146,7 +146,7 @@ const struct profile_field PROFILE_FIELDS[] = {
 	{ "test_readings", "model", "the ANI-G test result", NULL, "test_readings", NULL, "none", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "ext_lengths", "model", "the answers", NULL, "ext_lengths", "ext_lengths", "G.988's lengths", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "refusals", "model", "the answers", NULL, "refusals", "refusals", "the default policy", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
-	/* (W1334 §5.5: a model's `unsupported` — never a family's; the policy's slots and behaviours, a model's or a family's. W1334
+	/*@ (W1334 §5.5: a model's `unsupported` — never a family's; the policy's slots and behaviours, a model's or a family's. W1334
 	 * §5.6, step 6 (part O3): the owner states each in the custom profile — `unsupported`, the slots, the behaviours, the card
 	 * identity, the IOP mask and Dying Gasp as items of its `list policy` (PROFILE_POLICY's rows), the class set, the class
 	 * facts and the fixed answers as its `list class` / `attr` / `answer`, the switches as its `list fact`) */
@@ -154,19 +154,19 @@ const struct profile_field PROFILE_FIELDS[] = {
 	{ "policy", "model", "the answers", NULL, "policy", "policy", "none", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "class_set", "model", "the answers", NULL, "known_classes success_classes absent_classes", "known_classes success_classes absent_classes", "every class assumed present", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "class_facts", "model", "the answers, the MIB upload", NULL, "classes", "classes", "omcid's model", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
-	/* W1299: the OEM table a base is built on — named (id + content sha256), resolved from the module's library on import */
+	/* the OEM table a base is built on — named (id + content sha256), resolved from the module's library on import */ /*@ W1299 */
 	{ "oem_tables", "model", "the answers, the MIB upload", NULL, "oem_tables", NULL, "none", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "fixed_answers", "model", "the answers", NULL, "fixed_answers", "fixed_answers", "none", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "dying_gasp", "model", "PLOAM", NULL, "dying_gasp", NULL, "true", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
-	/* W1344 (W1334 step 4): what the stock ONT does per OLT maker — its named modes (a model's own, or its OEM table's:
+	/*@ W1344 (W1334 step 4): what the stock ONT does per OLT maker — its named modes (a model's own, or its OEM table's:
 	 * travels with the table), the rules that identify the OLT they are decided on (`identify`, W1334 §5.4.1: stated beside
 	 * the modes, hashed and exported with them — part I2), and the modes whose MIB the model does not know */
 	{ "modes", "model", "the answers, the MIB upload", NULL, "modes identify mib_not_known", "modes identify", "none", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
-	/* (W1334 §5.6, part O6b; W1422 L9: the model's `leaves` — the facts of its family its own evidence sets aside. No value the
+	/*@ (W1334 §5.6, part O6b; W1422 L9: the model's `leaves` — the facts of its family its own evidence sets aside. No value the
 	 * OLT reads and no option: an export carries it, so the importing unit sets the same statements aside) */
 	{ "leaves", "model", NULL, NULL, "leaves", NULL, "none", "meta", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	/* ==== family · change · router-advice ==== */
-	/* (W1334 §5.5: the family is a LAYER the resolver walks — the model's own, else the serial's maker code's — never the
+	/*@ (W1334 §5.5: the family is a LAYER the resolver walks — the model's own, else the serial's maker code's — never the
 	 * owner's choice: no option) */
 	{ "family", "family", NULL, NULL, "family", NULL, "by the serial's maker code", "meta", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "base", "change", NULL, "gpon.onu.persona", NULL, NULL, "automatic", "meta", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
@@ -190,7 +190,7 @@ const struct profile_field PROFILE_FIELDS[] = {
 	{ "hardware.schedulers", "hardware", "278", NULL, NULL, NULL, "the module", "meta", false, NULL, NULL, NULL, NULL, NULL, false, NULL },
 	{ "hardware.firmware_slots", "hardware", "7 (the real slots)", NULL, NULL, NULL, "the module", "meta", false, NULL, NULL, NULL, NULL, NULL, false, NULL },
 	{ "hardware.measurements", "hardware", "the measured values", NULL, NULL, NULL, "the module", "meta", false, NULL, NULL, NULL, NULL, NULL, false, NULL },
-	/* (r684 part IM1, TASKS #824: the ONE MAC address the OLT reads — attribute 2 of the module's IP host (ME 134: the instance
+	/*@ (r684 part IM1, TASKS #824: the ONE MAC address the OLT reads — attribute 2 of the module's IP host (ME 134: the instance
 	 * bound to the host interface, omcid_me_uni.c THE IP HOST — 0 under the module's MIB, 1 under the PTIN-family models; r684
 	 * part IH1) and of ME 347 — is the host interface's own, read when the OLT reads it (omcid_me_uni.c omcid_iphost_netdev_mac); its home is that interface's
 	 * device section (N3), never an identity option. ONU Configuration › What the OLT sees shows it read-only by this row's name,
@@ -203,14 +203,14 @@ const struct profile_field PROFILE_FIELDS[] = {
 #define PROFILE_FIELDS_N 63u
 PROFILE_TABLE(struct profile_field, PROFILE_FIELDS, PROFILE_FIELDS_N);
 
-/* THE DOCUMENT FORMAT this firmware reads — the shipped library, an installed local profile, an export: library format 4
+/*@ THE DOCUMENT FORMAT this firmware reads — the shipped library, an installed local profile, an export: library format 4
  * (W1334 §5.5) — and the ONE plain reason a document of an older format is refused with wherever it arrives (the loader,
  * omcid_library.c; the applet's import and local read, src/profile/pf_doc.c), read before any other member: r681-r683 wrote
  * format 3, either form of its software versions. No converter (the user, 2026-11-17: a beta re-enters what changed) */
 #define PROFILE_FORMAT 4
 #define PROFILE_FORMAT_EARLIER "made by an earlier firmware: make it again on this one"
 
-/* PROFILE_GROUPS (W1334 §5.5 "THE TABLES") — the groups the pages list the rows in, in page order: id · title · lead (English,
+/*@ PROFILE_GROUPS (W1334 §5.5 "THE TABLES") — the groups the pages list the rows in, in page order: id · title · lead (English,
  * msgids). A group no row sits in names a place of the ONT Profile page all the same — `profiles`, its list of the custom
  * profiles: the place a first-boot notice row names (gpon_config_migrate IDENTITY_RESET, `group:profiles`); the page draws it as
  * that section, never as a section of rows */
@@ -230,7 +230,7 @@ const struct profile_group PROFILE_GROUPS[] = {
 #define PROFILE_GROUPS_N 6u
 PROFILE_TABLE(struct profile_group, PROFILE_GROUPS, PROFILE_GROUPS_N);
 
-/* PROFILE_FACTS (W1334 §5.5 "The fact kinds", W1410) — THE VOCABULARY OF THE FACT KINDS and its ONE home: ONE ROW PER KIND of the
+/*@ PROFILE_FACTS (W1334 §5.5 "The fact kinds", W1410) — THE VOCABULARY OF THE FACT KINDS and its ONE home: ONE ROW PER KIND of the
  * resolver's units table (omcid_profile.c UNIT), in the order of omcid_persona.h's enum OMCID_PF_* — THE ROW INDEX IS THE KIND
  * (omcid_persona.h asserts the count; omcid_test_profile.c t_persona_fact_kinds that each OMCID_PF_* names its row). Its readers
  * keep no list of their own: the custom profile's switch grammar (omng_prof_rows.c: a KIND of `list fact` is a `sw` row's kind),
@@ -267,7 +267,7 @@ const struct profile_fact PROFILE_FACTS[] = {
 #define PROFILE_FACTS_N 14u
 PROFILE_TABLE(struct profile_fact, PROFILE_FACTS, PROFILE_FACTS_N);
 
-/* PROFILE_POLICY (W1334 §5.5 "THE TABLES", §5.5.2 F1) — THE VOCABULARY of the answer policy and its ONE HOME: the slots of a
+/*@ PROFILE_POLICY (W1334 §5.5 "THE TABLES", §5.5.2 F1) — THE VOCABULARY of the answer policy and its ONE HOME: the slots of a
  * model's or a family's `policy` and their words, the six behaviours, a model's `unsupported`, and the settings the pages show
  * beside them. The library loader (omcid_library.c) and the compiler (presets/lib_dist.py, through tools/profile_fields_src.py,
  * the one reader of this source) read it; neither keeps a list of its own — nor does the owner's grammar: an item of the

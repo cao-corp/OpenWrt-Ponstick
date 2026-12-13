@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* envguard_co.c — W523: config_onu's env writer (co_sys.c co_env_set; CONFIG_ONU_MTD_WRITE=0, CONFIG_ONU_SANDBOX: a
+/*@ envguard_co.c — W523: config_onu's env writer (co_sys.c co_env_set; CONFIG_ONU_MTD_WRITE=0, CONFIG_ONU_SANDBOX: a
  * FILE-backed env only, no /dev/onu0) run on ONE batch from the command line, inside src/common/envguard_test.py's chroot:
  *   envguard_co [pw-clear] NAME=VALUE [NAME=VALUE ...]       (an empty VALUE deletes)
  * pw-clear (W1036): co_env_set_pw_clear — the envguard's exception armed (the PLOAM password's removal).

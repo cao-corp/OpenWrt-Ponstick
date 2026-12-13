@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_stall.h — what a stalled omcid was doing, saved before the restart that ends it (TASKS #583, W740).
+/*@ co_stall.h — what a stalled omcid was doing, saved before the restart that ends it (TASKS #583, W740).
  *
  * The 2026-10-08 live boot (r635): omcid stopped taking the OLT's OMCI messages ~51 s after boot and was killed ~3 min
  * later; nothing of its state survived, so the cause could not be named. config_onu's stall restarts (the monitor's

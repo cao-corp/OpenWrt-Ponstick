@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_accept.c — TASKS #689 "Added" (W1066): THE DEFAULT ANSWER POLICY (omcid_persona.h; omcid_accept.c) — every OLT
+/*@ omcid_test_accept.c — TASKS #689 "Added" (W1066): THE DEFAULT ANSWER POLICY (omcid_persona.h; omcid_accept.c) — every OLT
  * session with no persona. Each rule one by one, on omcid's own MIB and a fake driver that counts every request:
  *
  *   t_accept_unknown    an unknown class: Create / Set / Get / Delete answered from the store (no layout: the write read back
@@ -28,7 +28,7 @@
 #include "omcid_ubusapi.h"
 #include "omcid_vlan.h"
 #include "omcid_rbjson.h"
-#include "omcid_rows.h"   /* TASKS #746: the store's memory rule (omcid_rows_mem_set, omcid_rows_mapped) */
+#include "omcid_rows.h"   /* the store's memory rule (omcid_rows_mem_set, omcid_rows_mapped) */ /*@ TASKS #746 */
 #include "str/str.h"
 #include <stdio.h>
 #include <string.h>
@@ -177,7 +177,7 @@ static void t_accept_refused(void)
 	u8 c[32];
 	u32 before;
 	fix();
-	/* ME 84 at an id with no ME 47 (stock2 refuses it, 3 — tester2 / Daniil's VEIP-id filter, W1066 §0) */
+	/*@ ME 84 at an id with no ME 47 (stock2 refuses it, 3 — tester2 / Daniil's VEIP-id filter, W1066 §0) */
 	before = g_issued;
 	expect(filter84(0x0e01, 100, 0x10) == OMCI_MR_OK && !mib_me_find(&M, 84, 0x0e01) &&
 	       omcid_accept_kind(84, 0x0e01, NULL) == 1 && g_issued == before,
@@ -190,7 +190,7 @@ static void t_accept_refused(void)
 	expect(olt(OMCI_ACT_SET, 84, 0x0e01, c, 3) == OMCI_MR_OK && olt_get(84, 0x0e01, 0x4000) == OMCI_MR_OK &&
 	       g_r.content[3] == 0x12 && g_issued == before, "accept refused: a Set of it is stored and read back, nothing driven");
 	expect(filter84(0x0e01, 100, 0x10) == OMCI_MR_INSTANCE_EXISTS, "accept refused: its second Create -> 7");
-	/* ME 171 associated with a PPTP the module lacks (anime4000's 0x0102 - 0x0104) — a table class */
+	/*@ ME 171 associated with a PPTP the module lacks (anime4000's 0x0102 - 0x0104) — a table class */
 	c[0] = 2; c[1] = 0x01; c[2] = 0x02;
 	before = g_issued;
 	expect(olt(OMCI_ACT_CREATE, 171, 0x0102, c, 3) == OMCI_MR_OK && !mib_me_find(&M, 171, 0x0102) &&
@@ -279,7 +279,7 @@ static void t_accept_held(void)
 }
 OMCID_UTEST(t_accept_held);
 
-/* TASKS #746: MemAvailable under the unit's floor (omng_mem.h) — every growth of a growable table refused */
+/* MemAvailable under the unit's floor (omng_mem.h) — every growth of a growable table refused */ /*@ TASKS #746 */
 static long low_mem(void *user)
 {
 	(void)user;
@@ -310,9 +310,9 @@ static void t_accept_exceptions(void)
 	mib_reset(&M);
 	(void)omcid_mib_origin(&M, OMCID_ORIGIN_OLT);
 	expect(omcid_accept_stored(NULL) == 0, "accept: a MIB reset empties the store");
-	/* TASKS #746 (W1163): the store GROWS under the memory floor — 600 entries (hw_issue119's Huawei HGU session filled the
+	/* the store GROWS under the memory floor — 600 entries (hw_issue119's Huawei HGU session filled the
 	 * old 48); with MemAvailable under the floor the next growth is refused: a RESOURCE REFUSAL (omcid's own answer, cause
-	 * memory, counted), never answered done; memory back, the store grows again; a MIB reset gives its mapping back */
+	 * memory, counted), never answered done; memory back, the store grows again; a MIB reset gives its mapping back */ /*@ TASKS #746 (W1163) */
 	{
 		u32 full = 0, n = 0, got = 0;
 		bool ok = true;
@@ -353,11 +353,11 @@ static void t_accept_exceptions(void)
 }
 OMCID_UTEST(t_accept_exceptions);
 
-/* W1430 (f), W1440 part C7: WHAT THE OLT CONFIGURED ON WHAT THE MODULE LACKS IS THE ENGINE'S RECORD under a model's own `success`
+/* WHAT THE OLT CONFIGURED ON WHAT THE MODULE LACKS IS THE ENGINE'S RECORD under a model's own `success`
  * rule (the FGW6's) as under the default policy — the ANSWER stays the model's, byte for byte: every write is answered and counted
  * as the rule answers it, and a Get of a recorded instance answers exactly as a Get of an id nobody wrote (no Get reads the record);
  * the placement's readers see the record (ME 171's rows included); a Delete ends it; a growth the memory floor refuses records
- * nothing and changes nothing else (no refusal noted). Under a `refuse` model nothing is recorded */
+ * nothing and changes nothing else (no refusal noted). Under a `refuse` model nothing is recorded */ /*@ W1430 (f), W1440 part C7 */
 static void t_accept_model_record(void)
 {
 	const struct omcid_persona *fgw6 = omcid_persona_find("fgw6"), *own = omcid_persona_find("ma5671a_own");
@@ -501,8 +501,8 @@ static void t_accept_record(void)
 	       "accept record: persona.json's persona says the default policy (its row unsupported), the count and the requests");
 	if (!omcid_test_cell_in_force(buf, "unsupported", "\"value\":\"default\""))
 		SAY("  %s\n", buf);
-	/* W1071: the Connection assistant scopes the record to the current set-up by last_s (the newest request of each entry, on
-	 * omcid's clock); the record outlives MIB resets, so at its cap the entry whose newest request is the oldest gives way */
+	/* the Connection assistant scopes the record to the current set-up by last_s (the newest request of each entry, on
+	 * omcid's clock); the record outlives MIB resets, so at its cap the entry whose newest request is the oldest gives way */ /*@ W1071 */
 	omcid_persona_clock_set(fake_now);
 	g_fake_ms = 7400;
 	c[0] = 0x80;

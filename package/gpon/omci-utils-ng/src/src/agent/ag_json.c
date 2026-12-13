@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag_json.c — the agent applet's document files (ag.h): a whole file of any size up to AG_JV_FILE_MAX into a heap buffer that
+/*@ ag_json.c — the agent applet's document files (ag.h): a whole file of any size up to AG_JV_FILE_MAX into a heap buffer that
  * grows, then read in place by THE JSON reader (lib/json/json.h, W1091: the value functions moved there, one reader for the
  * applet and omcid). The status documents are read into the caller's fixed buffer (<= 64 KiB) by the callers themselves. */
 #include "ag.h"

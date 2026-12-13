@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_swimage.c — the unit tests of the "swimage" group (ME 7 Software image + the software-download actions;
+/*@ omcid_test_swimage.c — the unit tests of the "swimage" group (ME 7 Software image + the software-download actions;
  * omcid_me_swimage.c, omcid_swimage.h) in its REFUSE mode (gpon.onu.olt_fw_download = refuse, TASKS #622): #375's read-only
  * ME 7, byte for byte — every test below runs with that mode set (sw_setup), so this file IS the proof that `refuse` keeps
  * today's answers. The default PRETEND mode (D36) is test/omcid_test_swdl.c. Registered with OMCID_UTEST; each test builds
@@ -112,7 +112,7 @@ static void sw_setup(const char *mtd, bool clock)
 	S.mtd = mtd;
 	S.no_clock = !clock;
 	omcid_swimage_config_reset();
-	omcid_swimage_mode_set(OMCID_SWDL_REFUSE);        /* TASKS #622: this file pins the REFUSE mode */
+	omcid_swimage_mode_set(OMCID_SWDL_REFUSE);        /* this file pins the REFUSE mode */ /*@ TASKS #622 */
 	omcid_equip_config_reset();
 	memset(&h, 0, sizeof h);
 	h.env_get = s_env_get; h.reboot = s_reboot; h.test_defer = s_defer;
@@ -140,7 +140,7 @@ static void sw_done(void)
 static void expect_no_writes(const char *what)
 {
 	char n[96];
-	/* (no env write: omcid has no env-write hook since TASKS #632 (b), OMCID-FIX(o7 latch not in the env) — by construction) */
+	/*@ (no env write: omcid has no env-write hook since TASKS #632 (b), OMCID-FIX(o7 latch not in the env) — by construction) */
 	strlcpy(n, what, sizeof n);
 	strlcat(n, ": no ioctl on /dev/onu0 or /dev/optic0", sizeof n);
 	expect(g_cap.total == 0, n);
@@ -260,7 +260,7 @@ static void t_sw_crc(void)
 	c = omcid_swimage_crc_update(c, b + 31, 100);
 	c = omcid_swimage_crc_update(c, b + 131, 69);
 	expect(~c == crc32_aal5(b, sizeof b), "swimage crc: chained in 3 chunks == one shot");
-	/* the table stock2 uses (@0x48205c): T[1] = 0x04c11db7, T[2] = 0x09823b6e */
+	/*@ the table stock2 uses (@0x48205c): T[1] = 0x04c11db7, T[2] = 0x09823b6e */
 	expect(omcid_swimage_crc_update(0, (const u8 *)"\x01", 1) == 0x04c11db7u &&
 	       omcid_swimage_crc_update(0, (const u8 *)"\x02", 1) == 0x09823b6eu, "swimage crc: stock2's table entries 1 and 2");
 }
@@ -295,7 +295,7 @@ static void t_sw_boot(void)
 	expect(d0[14] == 1 && d0[15] == 1 && d0[16] == 1, "swimage boot: image0 committed / active / valid");
 	expect(memcmp(d1, "SHORT", 5) == 0 && zeros(d1 + 5, 9), "swimage boot: image1 version zero-padded");
 	expect(d1[14] == 0 && d1[15] == 0 && d1[16] == 1, "swimage boot: image1 not committed, not active, valid");
-	/* stock2 omci_api init 0x441ad8's order (SPEC §1 startup stream) — is_valid is cached before version reads it */
+	/*@ stock2 omci_api init 0x441ad8's order (SPEC §1 startup stream) — is_valid is cached before version reads it */
 	{
 		static const char *const want[6] = { "image0_is_valid", "committed_image", "image0_version",
 						     "image1_is_valid", "committed_image", "image1_version" };
@@ -435,7 +435,7 @@ static void t_sw_download(void)
 	       "swimage end: CRC + size match -> [6] busy (0x4235c4)");
 	expect(omcid_swimage_dl_state(1, &st, NULL, NULL) && st == 0, "swimage end: the refused store leaves it idle");
 	expect(data7(1)[16] == 0 && zeros(data7(1), 14), "swimage end: RAM is_valid 0, version zero (callback 0x4236ea)");
-	/* the OLT re-sends End: 1 (stock2 after its store thread failed: state 0 @0x4234c4) */
+	/*@ the OLT re-sends End: 1 (stock2 after its store thread failed: state 0 @0x4234c4) */
 	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 1, "swimage end re-sent: [1]");
 	expect(sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 3 && zeros(r.content + 1, 31),
 	       "swimage activate after the download: [3] (RAM is_valid 0, 0x4232f4)");
@@ -495,7 +495,7 @@ static void t_sw_end_paths(void)
 	sw_done();
 }
 
-/* Activate / Commit of a VALID idle image (no download): stock2 would write SRAM + committed_image and answer 0 —
+/*@ Activate / Commit of a VALID idle image (no download): stock2 would write SRAM + committed_image and answer 0 —
  * OMCID-FIX(swdl no activate) / OMCID-FIX(swdl no commit): 3, nothing written, nothing changed */
 static void t_sw_activate_valid(void)
 {
@@ -616,7 +616,7 @@ static void t_sw_mib_reset(void)
 	S.nmtd = 0;
 	expect(xfer(&g_ctx, &g_mib, 0x0710, OMCI_ACT_MIB_RESET, 2, 0, NULL, 0, rsp, &r) == 0 && r.content[0] == 0,
 	       "swimage reset: MIB-Reset answered 0");
-	/* the MIB-Reset re-runs OTHER groups' inits (ONU-G reads its vendor id through the EEPROM ioctl seam): the recorders
+	/*@ the MIB-Reset re-runs OTHER groups' inits (ONU-G reads its vendor id through the EEPROM ioctl seam): the recorders
 	 * restart for what follows (an env write is impossible: no hook since TASKS #632 (b)) */
 	S.nreboot = S.ndefer = S.nsfp = S.nuni = 0;
 	g_cap.total = g_cap.n = 0;

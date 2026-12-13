@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_test.c — unit tests of ngd_pure.c (host x86_64 + ASan/UBSan, and MIPS under qemu); since W895 also ngd_api.c (t_api). */
+/*@ ngd_test.c — unit tests of ngd_pure.c (host x86_64 + ASan/UBSan, and MIPS under qemu); since W895 also ngd_api.c (t_api). */
 #include "ngd.h"
 #include "ngd_api.h"
 #include "str/str.h"
@@ -130,7 +130,7 @@ static void t_state(void)
 	ngd_state_parse(&r, junk, sizeof junk - 1);
 	expect(!r.have_olt && r.last_pid == 0 && r.resets == 4, "state parse junk (an older daemon's keys ignored)");
 }
-/* (TASKS #658 F3, W907: the OLT-G decode's cases moved with it — ngd_olt_decode became omcid's pol_olt_note, tested in
+/*@ (TASKS #658 F3, W907: the OLT-G decode's cases moved with it — ngd_olt_decode became omcid's pol_olt_note, tested in
  *  src/omcid/pol/test/rules_entry_test.c t_olt; the text form stays here, ngd_attr_text is still this daemon's) */
 static void t_olt(void)
 {
@@ -195,7 +195,7 @@ static bool has(const char *hay, const char *needle)
 	return strstr(hay, needle) != NULL;
 }
 
-/* gpon.onu.omci_record (TASKS #486 P1): absent = 1, the usual UCI false spellings = 0, anything else = 1 */
+/*@ gpon.onu.omci_record (TASKS #486 P1): absent = 1, the usual UCI false spellings = 0, anything else = 1 */
 static void t_trace_enabled(void)
 {
 	static const struct { const char *text; u32 want; } c[] = {
@@ -217,14 +217,14 @@ static void t_trace_enabled(void)
 			SAY("  omci_record case %u: got %u\n", i, ngd_trace_enabled(c[i].text, strlen(c[i].text)));
 		}
 	expect(ok, "omci_record: absent/1/yes/empty = record, 0/no/off/false/disabled = off, a longer key is another key");
-	/* the whole file is read (Wake's lib_hook read 4095 bytes; the daemon reads up to NGD_GPON_MAX) */
+	/*@ the whole file is read (Wake's lib_hook read 4095 bytes; the daemon reads up to NGD_GPON_MAX) */
 	static char big[6000];
 	memset(big, '#', 5000);
 	strcpy(big + 5000, "\n\toption omci_record '0'\n");
 	expect(ngd_trace_enabled(big, strlen(big)) == 0, "trace: omci_record past byte 4095 is read");
 }
 
-/* TASKS #632 W832: ngd_omci_parse — omci_stats.json read back at omcid's start (the counters continue across a restart) only
+/*@ TASKS #632 W832: ngd_omci_parse — omci_stats.json read back at omcid's start (the counters continue across a restart) only
  * when the renderer gives the section's bytes back; max = the maximal document t_json just rendered (every counter 2^32-1, a
  * full ring, the longest tally) */
 static void tput(struct omio_stats *pg, u32 dir, u32 cls, u32 inst, u32 action, u32 result, u32 clk);
@@ -292,7 +292,7 @@ static void t_omci_parse(const char *max, u32 maxlen)
 	expect(ngd_omci_parse(b, (u32)strlen(b), &out2, scratch, sizeof scratch) == -1, "parse: a number over 2^32-1 -> refused");
 }
 
-/* ngd.json body (the envelope tail is omng_publish's): shape, bounds, and nothing secret — W1224: no member written as a
+/*@ ngd.json body (the envelope tail is omng_publish's): shape, bounds, and nothing secret — W1224: no member written as a
  * constant; and the counters' renderer, ngd_omci_json — OUR omcid's omci_stats.json section (src/omcid/omcid_sys_stats.c) */
 static void t_json(void)
 {
@@ -319,8 +319,8 @@ static void t_json(void)
 	expect(!has(b, "uptime_s") && !has(b, "updated_s"), "json body has no envelope times");
 	expect(has(b, "\"olt\":{\"known\":true,\"hex\":\"48015443\",\"ascii\":\"H.TC\",\"vendor_id\":\"H\\\\x01TC\","
 		      "\"equipment_id\":\"EQ\\\"1\\\\x5c\",\"olt_version\":null}"), "json olt hex + printable ascii + OLT-G identity");
-	/* W1224: the members written as constants are gone — cfg, the recipe cycle's and the datagrams' state keys, olt.override_*,
-	 * the neutral counters `omci`, olt_remote, the engine, the five unsubscribed event counters */
+	/* the members written as constants are gone — cfg, the recipe cycle's and the datagrams' state keys, olt.override_*,
+	 * the neutral counters `omci`, olt_remote, the engine, the five unsubscribed event counters */ /*@ W1224 */
 	expect(!has(b, "\"cfg\"") && !has(b, "\"fired\"") && !has(b, "\"fallback") && !has(b, "\"override_") && !has(b, "\"omci\":") &&
 	       !has(b, "\"olt_remote\"") && !has(b, "\"engine\"") && !has(b, "\"spawn") && !has(b, "\"write_fail\"") &&
 	       !has(b, "\"last_seq\"") && !has(b, "\"provisioned\"") && !has(b, "\"policy_loaded\""),
@@ -401,7 +401,7 @@ static void t_json(void)
 	memset(&pg, 0xff, sizeof pg);
 	static struct ngd_err maxerr[OMIO_ERR_SLOTS];
 	for (u32 i = 0; i < OMIO_ERR_SLOTS; i++) maxerr[i] = (struct ngd_err){ OMIO_DIR_DOWN, 65535, 65535, 31, 15, 0xffffffffu };
-	static struct ngd_tally maxtally;                     /* #592: the tally at its longest */
+	static struct ngd_tally maxtally;                     /* the tally at its longest */ /*@ #592 */
 	memset(&maxtally, 0xff, sizeof maxtally);
 	maxtally.n = NGD_TALLY_N;
 	maxtally.seen = maxtally.partial = true;              /* (bools: never 0xff, UBSan) */
@@ -428,10 +428,10 @@ static void t_json(void)
 }
 
 
-/* (TASKS #658 F3, W907: the re-run and vlan_injector-run machines moved to omcid's src/omcid/pol/pol_runs.c, their cases to
+/*@ (TASKS #658 F3, W907: the re-run and vlan_injector-run machines moved to omcid's src/omcid/pol/pol_runs.c, their cases to
  *  src/omcid/pol/test/pol_trig_test.c t_mach_rerun / t_mach_inj) */
 
-/* TASKS #511: gpon.onu.olt_vendor (the fallback run's machine and need names moved to omcid: pol_trig_test.c t_mach_fb) */
+/* gpon.onu.olt_vendor (the fallback run's machine and need names moved to omcid: pol_trig_test.c t_mach_fb) */ /*@ TASKS #511 */
 static void tput(struct omio_stats *pg, u32 dir, u32 cls, u32 inst, u32 action, u32 result, u32 clk)
 {
 	u32 n = pg->err_head;
@@ -470,7 +470,7 @@ static void t_tally(void)
 	expect(!t.seen && t.n == 0, "tally: no page, nothing read");
 	ngd_tally_sync(&t, &pg);
 	expect(t.seen && !t.partial && t.n == 0 && t.cycle_s == 0, "tally: the first look at an empty page is complete");
-	/* the live unit's r639 bring-up (MEO, Huawei OLT; W768 §1): identity / vendor probes refused BEFORE the first MIB reset */
+	/*@ the live unit's r639 bring-up (MEO, Huawei OLT; W768 §1): identity / vendor probes refused BEFORE the first MIB reset */
 	tput(&pg, OMIO_DIR_UP, 373, 0, 9, 4, 37);
 	tput(&pg, OMIO_DIR_UP, 350, 0, 9, 4, 37);
 	tput(&pg, OMIO_DIR_UP, 350, 0, 9, 4, 37);
@@ -537,7 +537,7 @@ static void t_tally(void)
 	sb_init(&sb, b, sizeof b);
 	ngd_tally_json(&sb, NULL);
 	expect(str_eq(b, "null"), "tally json: none = null");
-	/* (TASKS #658 F3, W907: ngd_tally_instance is deleted — the tally lives in omcid since N2.7 and starts with each instance) */
+	/*@ (TASKS #658 F3, W907: ngd_tally_instance is deleted — the tally lives in omcid since N2.7 and starts with each instance) */
 	/* a full table: the READ seen longest ago makes room (its answers counted as dropped); with only writes, dropped */
 	ngd_tally_init(&t);
 	memset(&pg, 0, sizeof pg);
@@ -586,7 +586,7 @@ static void t_tally(void)
 	for (k = 0; k < 30; k++) tput(&pg, OMIO_DIR_UP, 350, 0, 9, 4, 11);
 	ngd_tally_sync(&t, &pg);
 	expect(t.partial && t.lost == 0 && tn(&t, 350, 0, 9, 4) == OMIO_ERR_SLOTS, "tally: a late first look reads the ring's 16");
-	/* TASKS #632 N2.7: the tally OUR omcid keeps (omcid_sys_stats.c) starts at omcid's start — what the ring holds then is an
+	/*@ TASKS #632 N2.7: the tally OUR omcid keeps (omcid_sys_stats.c) starts at omcid's start — what the ring holds then is an
 	 * earlier omcid's: not counted, not partial; the answers after it are */
 	ngd_tally_baseline(&t, &pg);
 	expect(t.seen && !t.partial && t.n == 0 && t.err_seen == pg.err_head && t.resets_seen == pg.mib_reset && t.cycle_s == 10,
@@ -601,7 +601,7 @@ static void t_tally(void)
 #if !defined(__mips__)
 #include <stdlib.h>
 #include <sys/stat.h>
-/* TASKS #632 N2.7: omci_stats.json as OUR omcid writes it (omcid_sys_stats.c: the envelope + ngd_omci_json of its page, ring and
+/*@ TASKS #632 N2.7: omci_stats.json as OUR omcid writes it (omcid_sys_stats.c: the envelope + ngd_omci_json of its page, ring and
  * tally) for test-status-json (NGD_STATUS_JSON=<dir> on the host: <dir>/omci_stats/omci_stats.json + .canaries). The canary sits
  * in clock_s — the one word no renderer publishes (TASKS #632 W832: the page's reserved words, the canary's place until then,
  * went with the page): it shows in the document, as a decimal number, only if the renderer leaked the clock word */
@@ -657,7 +657,7 @@ static void status_fixture(void)
 static void status_fixture(void) {}
 #endif
 
-/* ================================================================== W895 (TASKS #657 C1 + C3): versions and events (ngd_api.c) */
+/*@ ================================================================== W895 (TASKS #657 C1 + C3): versions and events (ngd_api.c) */
 /* a recording sink: every event as one line "<type> k=v k=v …", the subscriber switchable, a send that can fail */
 static char rec[8192];
 static char cur[512];

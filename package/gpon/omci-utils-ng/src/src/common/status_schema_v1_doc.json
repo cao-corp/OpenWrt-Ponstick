@@ -95,6 +95,32 @@
     },
     "ddm.raw[5]": {
      "m": "raw DDM words: temperature vcc bias tx rx"
+    },
+    "chip_write.supported": {
+     "m": "the module can write the board's own chip; armed = sfp_eeprom.default.chip_write is 1"
+    },
+    "chip_write.why_not": {
+     "v": "no_chip|second_device|engine|kernel",
+     "m": "engine = the module answers A0h itself; kernel = the driver has no write"
+    },
+    "chip_write.state": {
+     "v": "never|ok|refused|failed",
+     "m": "the driver's last write (refused: nothing was put on the bus)"
+    },
+    "chip_write.reason": {
+     "v": "target|no_chip|second_device|engine|router_unlocked|in_progress|bus_busy|wp_control|not_ready|nak|unchanged|verify|unread|journal|pending|unreadable",
+     "m": "why the last write was refused or failed (null: none, or ok): target = the new content changes more than the six vendor fields and the checksums; no_chip / second_device / engine as why_not; router_unlocked = the router unlocked the EEPROM with its password; in_progress = another write ran; bus_busy = the router kept the bus busy (tried again at the next start); wp_control = the write protect did not follow its pin (the pad io34: /sys/kernel/debug/pinctrl/pinctrl/pinconf-pins); not_ready = the chip stopped answering mid-write; nak / unchanged = the chip is protected in a way the module cannot lift (it cannot be written); verify = it holds other values than written; unread = not read back (checked at the next start); the module's own stops before the driver (state refused): journal = the record before a write not saved, pending = an unfinished write could not be completed first, unreadable = the chip could not be read; a newer driver's word passes through"
+    },
+    "chip_write.at": {
+     "u": "s",
+     "m": "end of that write, on the updated_s clock"
+    },
+    "chip_write.away": {
+     "m": "own thread held off mid-bit, counted as a loss"
+    },
+    "chip_write.journal": {
+     "v": "none|pending|bad",
+     "m": "pending: completed at the next start while armed; bad: damaged, moved aside, never used"
     }
    }
   },
@@ -626,7 +652,7 @@
      "m": "the Ethertype the VLAN rule filters on (eapol = 0x888E, IEEE 802.1X; code N = another G.988 filter code)"
     },
     "services[].us[].router_vid": {
-     "m": "VLAN id the router sends; any / untagged where frames cross unchanged"
+     "m": "VLAN id the router sends; any / untagged where frames cross unchanged. Listed only when a frame of that form reaches this service: the router point's rules match first, so a form an earlier rule takes elsewhere is not listed here"
     },
     "services[].absent_uni": {
      "m": "a service of a UNI this module does not have"
@@ -660,6 +686,9 @@
     "local.tvlan[].router_outer": {
      "m": "the owner's outer VLAN of a pair outer.V:V (the service on V reaches the router inside it); null = none"
     },
+    "local.tvlan[].olt_outer": {
+     "m": "the operator's outer VLAN of a pair R:V.R: the router's VLAN R (router_vid, and olt_vid: the inner tag the operator gets) travels inside it, added towards the operator and removed towards the router; null = none"
+    },
     "local.tvlan[].placed": {
      "m": "this translation pair's rule is in force (false: why says what stops it); a pair x:V (router_vid none) is in force when the router port's VLAN handling drops VLAN V both ways"
     },
@@ -669,7 +698,7 @@
     },
     "local.tvlan[].carried": {
      "v": "yes|no|unknown",
-     "m": "a service of the OLT passes the operator-side VLAN of the pair (null while not in force)"
+     "m": "a service of the OLT passes the operator-side VLAN of the pair (for R:V.R: olt_outer, the VLAN outside; null while not in force)"
     },
     "local.mgmt_placed": {
      "m": "the management VLAN's port on the module is in force (null: no management VLAN set)"
@@ -747,7 +776,7 @@
      "m": "the router-side > operator-side VLAN pairs the OLT's own rules give the service ([] = none reaches it)"
     },
     "services[].stacked": {
-     "m": "the service's TWO-TAG forms at the router port: a router frame in that form reaches the operator with two tags whose outer is the service's VLAN, its own innermost tag kept as the inner, and the operator's frame comes back to the router in the same form (the router port's rules walked both ways, first match); [] = none. The OLT's forms are described, not chosen; the owner's outer tag (delivery.choice stacked, by owner) is listed first, olt_outer null"
+     "m": "the service's TWO-TAG forms at the router port: a router frame in that form reaches the operator with two tags whose outer is the service's VLAN, its own innermost tag kept as the inner, and the operator's frame comes back to the router in the same form (the router port's rules walked both ways, first match); [] = none. The OLT's forms are described, not chosen; the owner's outer tag (delivery.choice stacked, by owner) is listed first, olt_outer null; the owner's R:V.R (delivery.choice nested, by owner) is listed first too, router_outer null"
     },
     "services[].stacked[].router_outer": {
      "m": "the outer VLAN the router's frame carries, which becomes olt_outer; null = the router's frame has no outer tag of its own: its tag rides inside olt_outer (the operator's VLAN is added over it)"
@@ -774,11 +803,11 @@
     },
     "services[].purpose": {
      "v": "internet|tv|voice|management|unknown",
-     "m": "what the service is for, as far as the module can tell (purpose_src says how)"
+     "m": "what the service is for, only as far as the OLT's set-up states it (purpose_src says how): tv, voice and management by an item the OLT created; internet only for the line's ONE delivered unicast service nothing else names; with two or more such services each stays unknown (which one takes the router's untagged frames names none)"
     },
     "services[].purpose_src": {
-     "v": "multicast|rf_video|sip|mgmt_vlan|olt_rule|owner|only_service",
-     "m": "how the purpose was decided"
+     "v": "multicast|rf_video|sip|mgmt_vlan|only_service",
+     "m": "how the purpose was decided: multicast / rf_video (tv), sip (voice), mgmt_vlan (management), only_service (internet: the line's one unnamed service); null with unknown"
     },
     "services[].router": {
      "m": "what the router sends and receives for the service: vid (a VLAN id, untagged, any) and pcp (the priority a rule keys on); null when not delivered"
@@ -790,15 +819,15 @@
      "m": "the OLT's Create of this bridge port was stored and answered done, not carried out"
     },
     "services[].delivery.choice": {
-     "v": "tagged|untagged|vlan|stacked|any|none",
-     "m": "how the service reaches the router now, as the router RECEIVES it (the router port's VLAN rules walked, first match; a priority tag counts as untagged): tagged = with the operator's VLAN; untagged; vlan = with another VLAN (router.vid); stacked = with two tags: the operator's VLAN inside the owner's outer VLAN (delivery.outer, tvlan outer.V:V), the outer removed towards the operator; any = every VLAN crosses; none = not delivered; null = not known (delivered unknown)"
+     "v": "tagged|untagged|vlan|stacked|nested|any|none",
+     "m": "how the service reaches the router now, as the router RECEIVES it (the router port's VLAN rules walked, first match; a priority tag counts as untagged): tagged = with the operator's VLAN; untagged; vlan = with another VLAN (router.vid); stacked = with two tags: the operator's VLAN inside the owner's outer VLAN (delivery.outer, tvlan outer.V:V), the outer removed towards the operator; nested = with the router's own VLAN (router.vid), which the module carries inside the operator's VLAN (delivery.olt_vid, tvlan R:V.R): the operator's VLAN added outside it towards the operator and removed towards the router; any = every VLAN crosses; none = not delivered; null = not known (delivered unknown)"
     },
     "services[].delivery.by": {
      "v": "engine|owner",
      "m": "whose choice that is: the module's own (engine), or a uvlan / tvlan setting of the owner's naming the service's VLAN that is in force and is what the router receives (owner)"
     },
     "services[].delivery.olt_vid": {
-     "m": "the operator VLAN an owner's choice for this service keys on (uvlan N / tvlan R:N with N = it); null = the service has no VLAN of its own (none, several, every VLAN, or one another service also takes): not choosable"
+     "m": "the operator VLAN an owner's choice for this service keys on (uvlan N / tvlan R:N or R:N.R with N = it); null = the service has no VLAN of its own (none, several, every VLAN, or one another service also takes): not choosable"
     },
     "services[].delivery.outer": {
      "m": "with choice stacked: the owner's outer VLAN (tvlan outer.V:V) the router receives and sends the service inside (TPID 0x8100), taken off towards the operator; null = none"
@@ -1464,6 +1493,10 @@
    "cad": "on demand",
    "m": "which stick: board, flash, firmware images, boot loader",
    "fields": {
+    "board.verdict": {
+     "v": "certain|converted_layout|likely|conflicting|unknown",
+     "m": "certain = U-Boot and the flash map name one row (or U-Boot with its row's converted map and that conversion's boot settings: board.converted); converted_layout = the row's U-Boot with exactly its converted map (this firmware's layout) but other boot settings: the board by its U-Boot; likely = one of the two matches; conflicting = they name two rows; unknown = neither"
+    },
     "board.model": {
      "m": "the one name to call this unit by: the board's model whose maker the factory marks name, else the only model its EEPROM fits; null = not decided (board.name stands)"
     },
@@ -1484,7 +1517,10 @@
      "m": "what answered the router's I2C bus at start: a0 = address 0x50, a2 = 0x51, each free|occupied|unknown; null = the driver measured nothing"
     },
     "eeprom.chip_valid": {
-     "m": "the A0h bytes read from the device at 0x50: true = SFF-8472 module data with a right checksum, false = not; null = nothing read"
+     "m": "the A0h bytes read from the device at 0x50 hold module data (the SFF-8472 identifier 03h 04h): true / false; null = nothing read"
+    },
+    "eeprom.chip_cc_ok": {
+     "m": "both checksums of those bytes are right (CC_BASE, CC_EXT); false with chip_valid true = module data with a wrong checksum (a write cut short), still the chip; null = nothing read"
     },
     "eeprom.chip_br": {
      "m": "what the physical EEPROM chip states to the router (only when eeprom.verdict is chip; null = not read): A0h byte 12, the nominal bit rate in units of 100 MBd"
@@ -1497,6 +1533,12 @@
     },
     "user_set.chip_vendor": {
      "m": "the physical EEPROM chip's own vendor name and part number (chip_pn) as it presents them to the router (A0h bytes 20-35 / 40-55): only when eeprom.verdict is chip; whatever its seller programmed, so it never names the board"
+    },
+    "user_set.chip_oui": {
+     "m": "the chip's vendor OUI (A0h bytes 37-39) as XX:XX:XX, revision (chip_rev, bytes 56-59) and date code (chip_date, bytes 84-91) as it presents them to the router: only when eeprom.verdict is chip; null when the field is blank (the OUI 00:00:00, SFF-8472's unspecified)"
+    },
+    "user_set.chip_sn": {
+     "m": "the chip's vendor serial number (A0h bytes 68-83) as it presents it to the router: only when eeprom.verdict is chip; personal like the emulated EEPROM's (sfp_i2c identity.vendor_sn): shown on the unit, never in a report made without consent"
     },
     "eeprom.contention": {
      "m": "[A0h, A2h]: transactions in which another device drove the I2C line while the emulated EEPROM answered (the emulation stopped and listened again)"

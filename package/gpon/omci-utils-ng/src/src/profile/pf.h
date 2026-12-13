@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* pf.h — `omng profile`: the owner's ONT profile (the identity, "persona") taken out of one module and into another (TASKS #734;
+/*@ pf.h — `omng profile`: the owner's ONT profile (the identity, "persona") taken out of one module and into another (TASKS #734;
  * the build spec port_scoping/a4_specs/W1189_identity_build_spec.md §1.7 export / import / intake, §1.8 the applet).
  *
  * THE APPLET (profile.c, SYS):
@@ -45,8 +45,8 @@
 #include "str/str.h"
 #include "json/json.h"
 
-#define PF_LOCAL_MAX 4u                /* local profiles installed at most (W1189 §1.2) */
-#define PF_DEVICE_MAX (448u * 1024u)   /* an installed device file, at most (= OMCID_LIB_LOCAL_TEXT_MAX: its model, its rows
+#define PF_LOCAL_MAX 4u                /* local profiles installed at most */ /*@ W1189 §1.2 */
+#define PF_DEVICE_MAX (448u * 1024u)   /*@ an installed device file, at most (= OMCID_LIB_LOCAL_TEXT_MAX: its model, its rows
                                           document and its template inline, W1334 part O6b) */
 #define PF_FILE_MAX (480u * 1024u)     /* an export document, at most: PF_DEVICE_MAX + 32 KiB (the device + the rest: based_on,
                                           changes, line, verdict, the provenance texts the import leaves out; pf_doc.c asserts) */
@@ -56,7 +56,7 @@
 /* ------------------------------------------------------------------------------------------------------------- the scan */
 #define PF_NEEDLE_MIN 6u               /* a value shorter than this is reported as not scannable, never searched */
 #define PF_NEEDLE_BYTES 64u
-#define PF_NEEDLE_N 128u              /* (W1446 ED1: 64 until the unit's own card values joined — up to 48 of them) */
+#define PF_NEEDLE_N 128u              /*@ (W1446 ED1: 64 until the unit's own card values joined — up to 48 of them) */
 enum pf_vkind {
 	PF_V_TEXT,                     /* the value as typed (a LOID, a LOID password, the A0h serial) */
 	PF_V_SERIAL,                   /* a GPON serial: its text, its 8-hex tail and its 8 bytes */
@@ -78,7 +78,7 @@ void pf_needles_init(struct pf_needles *s);
 /* one value of this unit (name: plain words, e.g. "the GPON serial") -> its needles; a value too short, or one byte repeated (the
  * vendor default PLOAM password), becomes a pf_skip — said, never silently dropped. The name is kept by pointer (a literal). */
 void pf_needle_add(struct pf_needles *s, const char *name, enum pf_vkind kind, const char *value);
-/* W1446 ED1 (4): one value of this unit given as BYTES (b[0..n): a card value of gpon.onu.unit_cell, zero bytes inside it kept) — its
+/*@ W1446 ED1 (4): one value of this unit given as BYTES (b[0..n): a card value of gpon.onu.unit_cell, zero bytes inside it kept) — its
  * trailing zero padding dropped, then as pf_needle_add's text kind (its forms: the bytes, as hex, as base64) */
 void pf_needle_add_bytes(struct pf_needles *s, const char *name, const u8 *b, u32 n);
 
@@ -134,7 +134,7 @@ struct pf_imp {
  * its template and rows inline as the export carried them). 0, or -1 and why */
 int pf_import_read(const char *text, u32 n, struct pf_imp *imp, strbuf *dev, char *why, u32 cap);
 
-/* THE PLAN (W1334 §5.6 "Writers", "`overrides[]` — THE IMPORT PLAN'S ALONE"; W1419; W1432 §5, part P1b): what an upload names
+/*@ THE PLAN (W1334 §5.6 "Writers", "`overrides[]` — THE IMPORT PLAN'S ALONE"; W1419; W1432 §5, part P1b): what an upload names
  * before anything is installed — THE RESOLVER's answer about the candidate, projected. `omcid --check-profile STAGED --resolve`
  * (the loader's one-shot, the same with omcid running or stopped) resolves the unit's saved configuration with the candidate as
  * the installed document of its name and gpon.onu.persona = that name laid over it, and answers `persona` and `owner` as the

@@ -34,7 +34,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=gpon-stack-bin
 PKG_VERSION:=7.5.1
 PKG_RELEASE:=8
-PKG_MAINTAINER:=Pedro Teixeira <pedroteixeira@metric4.io>
+PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=proprietary
 
 # Files-only package: no PKG_SOURCE, so the default Build/Prepare (which unpacks a tarball) must be

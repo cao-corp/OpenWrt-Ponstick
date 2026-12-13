@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gd_host.c — the PURE core of `omng goi_decode` on the host (ASan/UBSan), for goi_decode_test.py.
+/*@ gd_host.c — the PURE core of `omng goi_decode` on the host (ASan/UBSan), for goi_decode_test.py.
  *   gd_host [--value F] [--cfg F] [--defaults F] [--age F] [--tab N F]... [--proc F] [--rx HEX44] [--source S]
  *   gd_host --conv TEXT CONV NUM DEN     one conversion: prints "<u32> <sat>" (CONV = U S M R RS)
  *   gd_host --norm CFG DEF|- OUT         the P0/P1 normaliser's plan (gd_norm, TASKS #544): prints one JSON line

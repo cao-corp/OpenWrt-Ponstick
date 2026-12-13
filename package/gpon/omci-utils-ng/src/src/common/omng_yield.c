@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_yield.c — ask the logger for memory (omng_yield.h; TASKS #643, W857). The daemon (omcid, MIPS) and the host tests: plain
+/*@ omng_yield.c — ask the logger for memory (omng_yield.h; TASKS #643, W857). The daemon (omcid, MIPS) and the host tests: plain
  * system calls only (lib/io and lib/mono are MIPS-only), so the same file runs in both. */
 #include "omng_yield.h"
 #include <errno.h>

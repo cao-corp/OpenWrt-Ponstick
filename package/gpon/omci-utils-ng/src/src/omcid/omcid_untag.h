@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_untag.h — the router's own discovery frames (TASKS #692, W1090; decision Q15 of
+/*@ omcid_untag.h — the router's own discovery frames (TASKS #692, W1090; decision Q15 of
  * port_scoping/isp_compat/OMCI_ENGINE_DECISIONS_2026-11-03.md). PURE tier (host + mips).
  *
  * WHAT IT WATCHES: the router's DHCP (DISCOVER / REQUEST) and PPPoE discovery (PADI / PADR) frames as they enter the module's
@@ -50,9 +50,9 @@ struct omci_ctx;
 #define OMCID_UT_EXC_DHCP      20u
 #define OMCID_UT_EXC_PPPOE     26u
 #define OMCID_UT_EXC_MASK      ((1u << OMCID_UT_EXC_PPPOE_BC) | (1u << OMCID_UT_EXC_DHCP) | (1u << OMCID_UT_EXC_PPPOE))
-#define OMCID_UT_LAN_PORT      0u       /* the router's port: lport 0, the module's one Ethernet port (W1108 §3) */
+#define OMCID_UT_LAN_PORT      0u       /* the router's port: lport 0, the module's one Ethernet port */ /*@ W1108 §3 */
 #define OMCID_UT_GEM_PROFILE   5u       /* every GEM port's (omcid_qos.h OMCID_EXC_PROFILE_GEM, omcid_api_gem.c binds it) */
-#define OMCID_UT_EXC_QUEUE_LO  176u     /* the queues the "exc" netdev reads: CPU egress port 0x46's (W1110 §2, §4) */
+#define OMCID_UT_EXC_QUEUE_LO  176u     /* the queues the "exc" netdev reads: CPU egress port 0x46's */ /*@ W1110 §2, §4 */
 #define OMCID_UT_EXC_QUEUE_HI  183u
 
 #define OMCID_UT_CHECK_MS   180000u     /* the check's window after it is armed */
@@ -86,10 +86,10 @@ bool omcid_ut_exc_on(void);
 void omcid_ut_reset(void);
 /* the daemon's exit: the exception bits cleared when they are set (no one reads the copies). 0 = done or nothing to do. A crash
  * leaves them set: they went on only over rows that COPY (the precondition above), so the frames are still forwarded and only
- * the copies wait on the exc queue — INFERENCE (W1110 §1) */
+ * the copies wait on the exc queue — INFERENCE */ /*@ W1110 §1 */
 int  omcid_ut_stop(struct omci_ctx *ctx);
 
-/* the published state (the Service Map's service_check member, STATUS_SCHEMA.md §39) */
+/*@ the published state (the Service Map's service_check member, STATUS_SCHEMA.md §39) */
 /* UNAVAILABLE: the observer's precondition does not hold (above) — nothing was watched */
 enum { OMCID_UT_C_OFF, OMCID_UT_C_WATCHING, OMCID_UT_C_ANSWERED, OMCID_UT_C_UNANSWERED, OMCID_UT_C_NO_REQUEST,
        OMCID_UT_C_UNAVAILABLE };

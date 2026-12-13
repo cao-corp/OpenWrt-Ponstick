@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_reboot.c — the ONE way an omci-utils-ng program reboots the unit (TASKS #543, W637). The sequence and why each step
+/* omng_reboot.c — the ONE way an omci-utils-ng program reboots the unit. The sequence and why each step
  * is there: omng_reboot.h. Linked by monitor, config_onu, unit_env and the applet `omng reboot_unit` (one copy in omng:
  * src/omng/tool.mk OMNG_SHARED).
  *
@@ -7,7 +7,7 @@
  * and $OMNG_REBOOT_BIN/reboot and the trigger is $OMNG_REBOOT_SYSRQ; with either variable unset that step is SKIPPED (logged),
  * so a test build run outside a chroot can never reach the host's own `reboot` or /proc/sysrq-trigger; the line leave (step 2c)
  * reads omcid's identity document (persona.json) from $OMNG_REBOOT_PERSONA_DOC, and with it unset the leave is SKIPPED (logged)
- * too. */
+ * too. */ /*@ TASKS #543, W637 */
 #include "base/base.h"
 #include "mono/mono.h"
 #include "proc/proc.h"
@@ -23,7 +23,7 @@
 #include <sys/wait.h>
 #include "omng_reboot.h"
 #include "omng_line.h"
-#include "omng_status.h"   /* OMNG_PERSONA_DOC (W1408) */
+#include "omng_status.h"   /* OMNG_PERSONA_DOC */ /*@ W1408 */
 
 #define SYSRQ_TRIGGER "/proc/sysrq-trigger"
 #define KMSG "/dev/kmsg"
@@ -44,7 +44,7 @@ static bool prog(const char *name, char *out, u32 cap)
 {
 	const char *d = getenv("OMNG_REBOOT_BIN");
 	if (!d || d[0] != '/') return false;
-	return snprintf(out, cap, "%s/%s", d, name) < (int)cap;   /* W753: a cut path is refused, never run */
+	return snprintf(out, cap, "%s/%s", d, name) < (int)cap;   /* a cut path is refused, never run */ /*@ W753 */
 }
 static const char *trigger(void) { return getenv("OMNG_REBOOT_SYSRQ"); }
 static const char *kmsg(void) { return getenv("OMNG_REBOOT_KMSG"); }
@@ -56,7 +56,7 @@ static const char *kmsg(void) { return KMSG; }
 static const char *persona_doc(void) { return OMNG_PERSONA_DOC; }
 #endif
 
-/* How long a program this sequence runs (ubus, reboot) may take: WALL-CLOCK seconds, never tick_ms-scaled. tick_ms is the
+/*@ How long a program this sequence runs (ubus, reboot) may take: WALL-CLOCK seconds, never tick_ms-scaled. tick_ms is the
  * length of one second of THIS sequence's own waits (the delay, the sysrq-b grace): 1000 in every shipped caller, shorter
  * only on the monitor's fast sandbox clock — and a fake clock speeds up our sleeps, never the programs we start. W808
  * (r658's bless): at the monitor sandbox's 20-ms tick the 10-s ubus bound was 200 ms of real time, so a stub `ubus` that
@@ -116,12 +116,12 @@ static int sysrq_b(const char *who)
 	return w == 1 ? 0 : w < 0 ? (int)w : -EIO;
 }
 
-/* step 2b (TASKS #661, W937): the requester in the KERNEL log. Only the kernel log survives a reboot (the previous boot's console
+/* step 2b: the requester in the KERNEL log. Only the kernel log survives a reboot (the previous boot's console
  * is kept in pstore, and the logger's BUILD.txt carries it), so after an unexplained reboot this line is what names who asked:
  * "omci-ng: reboot requested by <who>: <why>" at priority notice (5; the console prints every level: ignore_loglevel). Syslog
  * (the line above it) is lost with the reboot. O_APPEND: on the unit a no-op (a character device), in a sandbox whose dev/kmsg
  * is a regular file the monitor also reads, the line goes after its records instead of over them. A failure is logged, never
- * a reason to stop: the reboot matters more than its note. */
+ * a reason to stop: the reboot matters more than its note. */ /*@ TASKS #661, W937 */
 static void kmsg_put(const char *who, char *m, int n, const char *what)
 {
 	const char *k = kmsg();
@@ -146,9 +146,9 @@ static void kmsg_note(const char *who, const char *why)
 }
 
 #if defined(__mips__)
-/* step 2c (TASKS #688): the leave, with the decision omcid published; when it did anything, one more kernel-log line after
+/* step 2c: the leave, with the decision omcid published; when it did anything, one more kernel-log line after
  * step 2b's: "omci-ng: before the reboot: <the Dying_Gasp's outcome>, the PON line off" — so a tester's report shows whether
- * the OLT was told */
+ * the OLT was told */ /*@ TASKS #688 */
 static void line_leave(const char *who)
 {
 	const char *doc = persona_doc();
@@ -173,7 +173,7 @@ void omng_reboot_run(const char *who, const char *why, u32 delay_s, u32 tick_ms)
 	say(LOG_NOTICE, who, "rebooting (%s)", why);
 	kmsg_note(who, why);                                  /* step 2b (test-reboot's mutant m3 deletes this line) */
 #if defined(__mips__)
-	/* step 2c (TASKS #672 (3), #688; #CLONE-DELTA(Dying_Gasp on a deliberate leave)): the ONE deliberate leave (omng_line.h).
+	/*@ step 2c (TASKS #672 (3), #688; #CLONE-DELTA(Dying_Gasp on a deliberate leave)): the ONE deliberate leave (omng_line.h).
 	 * The persona's decision as omcid publishes it (persona.json, the row dying_gasp of persona.cells[]; none = on): on = in O5
 	 * Dying_Gasp x3, ~1 s, the line off, then the reset;
 	 * off (ma5671a_own) = 7.5.1: nothing — the reset stops the light, as on stock (W967 Q2). What was done goes to the kernel
@@ -209,7 +209,7 @@ static void detach(void)
 	sigprocmask(SIG_SETMASK, &none, NULL);
 }
 
-/* A FORK, deliberately (tools/no_fork_check.py LEDGER, W1038): the child runs OUR sequence, no program is started by it; every
+/*@ A FORK, deliberately (tools/no_fork_check.py LEDGER, W1038): the child runs OUR sequence, no program is started by it; every
  * caller is single-threaded (a threaded one — the EEPROM monitor inside omci_ngd — spawns `omng reboot_unit` instead, which comes
  * here in its own one-shot process), and the one resident caller, the monitor, calls it as its last act: the unit goes down
  * within the watchdog's 25-30 s, so the copy-on-write class of the live PON drops cannot matter, and a recovery reboot that

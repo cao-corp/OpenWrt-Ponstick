@@ -20,7 +20,7 @@ this software module.
 #include "drv_onu_lan_interface.h"
 #include "drv_onu_gpe_api.h"
 #include "drv_onu_gpe_tables_api.h"
-#include "drv_onu_ll_cop.h"	/* #FAITHFUL-999zzzzhq ONU_GPE_COP_GET / _SET */
+#include "drv_onu_ll_cop.h"	/*@ #FAITHFUL-999zzzzhq ONU_GPE_COP_GET / _SET */
 #include "drv_onu_event_interface.h"
 #include "drv_onu_ll_eim.h"
 #include "drv_onu_ll_sys.h"
@@ -34,7 +34,7 @@ this software module.
 #include "drv_onu_ll_gpearb.h"
 #include "drv_onu_register.h"
 #include "drv_onu_timer.h"
-#include <linux/jiffies.h>	/* #FAITHFUL-DEVIATION(host lane sync confirm): the looks' times */
+#include <linux/jiffies.h>	/*@ #FAITHFUL-DEVIATION(host lane sync confirm): the looks' times */
 
 /** If defined the standard PHY loop is used, otherwise a Lantiq special GPHY 
  loop is used. */
@@ -51,12 +51,12 @@ this software module.
 typedef enum onu_errorcode (*lan_mode_set_t) (	struct onu_control *const ctrl,
 						const struct lan_port_cfg *in);
 
-/* #FAITHFUL-999zzzzl5 (task #354): oracle global_onu_locks+0xd8 == slot 9, the object
+/*@ #FAITHFUL-999zzzzl5 (task #354): oracle global_onu_locks+0xd8 == slot 9, the object
    999zzzzk0 added.  The HI16/LO16 pair @0x43a30/@0x43a44 loads it into $20 and both
    lan_loop_ctrl RMW regions pass $20 as a0. */
 extern onu_lock_t gpe_cfg_lock;
 
-/* #FAITHFUL-999zzzzo3 (task #366, W275/W278): THE xMII/PHY MACRO-INSTANCE INDEX, PER
+/*@ #FAITHFUL-999zzzzo3 (task #366, W275/W278): THE xMII/PHY MACRO-INSTANCE INDEX, PER
    PHYSICAL LAN PORT.  The oracle keeps a 4-entry int8_t array at onu_control+0xFDD5
    (stride 1 -- W152 6's "stride 0x124" is REFUTED; 0xFDD5..0xFDD8 sits just below the
    12-byte portmap blob at 0xFDD9).  13 accesses in the whole module, all at displacement
@@ -76,7 +76,7 @@ extern onu_lock_t gpe_cfg_lock;
    that would change what a reader sees before lan_cfg_set has ever run. */
 STATIC int8_t lan_xmii_idx[ONU_GPE_MAX_ETH_UNI];
 
-/* #FAITHFUL-999zzzzo4 (task #366, W275 §2.4 / W278): the oracle's loop engine is a SEPARATE
+/*@ #FAITHFUL-999zzzzo4 (task #366, W275 §2.4 / W278): the oracle's loop engine is a SEPARATE
    function from the ABI handler.  `lan_loop_cfg_set' @0x47904 is a 164-byte wrapper that does the
    range / mux / en_fct rejections and then TAIL-JUMPS (`j 0x436ac' @0x47998) with
    `addiu $5,$zero,0x1' in the delay slot; the body is `lan_loop_ctrl' @0x436ac (1648 B, named by
@@ -88,10 +88,10 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 					const struct lan_loop_cfg *param);
 STATIC enum onu_errorcode lan_port_loops_clear(struct onu_control *ctrl,
 					       const uint8_t idx);
-/* #FAITHFUL-999zzzzzzzzz7 (W379 R2.2): the shared en_fct's tail, defined with the en_fct below. */
+/*@ #FAITHFUL-999zzzzzzzzz7 (W379 R2.2): the shared en_fct's tail, defined with the en_fct below. */
 STATIC enum onu_errorcode lan_port_worker_tail(struct onu_control *ctrl, const uint8_t port, const bool enable);
 
-/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894 (V3 items 1/2/11): the per-port handler slots of 7.5.1's LAN port
+/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894 (V3 items 1/2/11): the per-port handler slots of 7.5.1's LAN port
    record P(p) = ctrl+0xfdf0+0x124p, as FILE-STATICS (PROCESS 17: divergent onu_control offsets; BSS zero = the oracle's
    zeroed onu_control). P+0x18 (en_fct) and P+0x1c (poll) stay ctrl->lan_port_en_fct[] / ctrl->lan_port_sts_fct[].
      P+0x10  lan_pwr_down_fct[]   the en_fct's PHY power-down call (`lw 0x10($fp)' @0x48bd8/0x48c2c, `jalr' @0x48c94 /
@@ -108,7 +108,7 @@ static enum onu_errorcode (*lan_pwr_down_fct[ONU_GPE_MAX_ETH_UNI])(struct onu_co
 static int (*lan_hw_enable_fct[ONU_GPE_MAX_ETH_UNI])(struct onu_control *ctrl, const uint8_t port, const bool enable);
 static enum onu_errorcode (*lan_link_change_fct[ONU_GPE_MAX_ETH_UNI])(struct onu_control *ctrl, const uint8_t port,
 								      const struct lan_link_status *st);
-/* the ONE en_fct every setup installs (oracle anon@0x48720) and the ONE PHY poll (anon@0x47408), both defined with the
+/*@ the ONE en_fct every setup installs (oracle anon@0x48720) and the ONE PHY poll (anon@0x47408), both defined with the
    SGMII layer below; phy_is_lantiq is used by lan_phy_capability_cfg_apply, which precedes it. */
 STATIC int lan_port_en(struct onu_control *ctrl, const uint8_t port_num, const bool enable);
 STATIC enum onu_errorcode lan_phy_poll(struct onu_control *ctrl, const uint8_t port);
@@ -194,7 +194,7 @@ STATIC enum onu_errorcode lan_phy_capability_cfg_apply(struct onu_control *ctrl,
 		return ret;
 	}
 
-	/* #FAITHFUL-PORT(475 an_adv lantiq gate) — 999zzzzzzzzz8894, V3 item 6: 7.5.1's phy_an_adv_set @0x424e0 calls
+	/*@ #FAITHFUL-PORT(475 an_adv lantiq gate) — 999zzzzzzzzz8894, V3 item 6: 7.5.1's phy_an_adv_set @0x424e0 calls
 	   phy_is_lantiq (`jal' @0x4260c) between the GCTRL write and the MMD 7.0x3c EEE advertisement; a non-Lantiq PHY
 	   (`bnez' @0x42614) gets a level-1 print ($LC11 @0x4267c) and rc 0 (`move $2,$zero' @0x42684), no MMD access. */
 	if (phy_is_lantiq(ctrl, phy_addr) != ONU_STATUS_OK) {
@@ -227,7 +227,7 @@ STATIC enum onu_errorcode lan_phy_capability_cfg_apply(struct onu_control *ctrl,
 
 int32_t lan_wire751_mdio_get(const uint8_t port);
 
-/* #FAITHFUL-999zzzzw4 (W391 §5): 7.5.1 reads a port's MDIO address as `lb ctrl+0xFE1F+0x124p' (12 sites) — the low
+/*@ #FAITHFUL-999zzzzw4 (W391 §5): 7.5.1 reads a port's MDIO address as `lb ctrl+0xFE1F+0x124p' (12 sites) — the low
    byte of the mdio_dev_addr lan_port_cfg_set stored (wire +0x08, `slti 0x20' @0x448f4, record copy @0x44e38-0x44e94),
    i.e. our lan_wire751_mdio_get(). ctrl->mdio_dev_addr[] is written only by lan_cfg_set, whose 7.5.1 marshal fills
    it with -1, so every copper-PHY consumer here saw "no PHY" whatever `onu lanpcs' configured. */
@@ -293,7 +293,7 @@ enum onu_errorcode lan_gphy_firmware_download(struct onu_device *p_dev,
 */
 enum onu_errorcode lan_init(struct onu_device *p_dev)
 {
-	/* 999zzzzc3: `ctrl` is now needed for the state reset at the tail — the oracle keeps it in
+	/*@ 999zzzzc3: `ctrl` is now needed for the state reset at the tail — the oracle keeps it in
 	   $17 across the whole body and reads `p_dev+0x2d94` for it at @0x42a8c. */
 	struct onu_control *ctrl = p_dev->ctrl;
 
@@ -320,7 +320,7 @@ enum onu_errorcode lan_init(struct onu_device *p_dev)
 			top_pdi.eim_strb_gen1_ctl);
 	}
 
-	/* 🔴 #FAITHFUL-PORT(999zzzzc3 / W170 §6): W170 GAP 3: lan_init's FOUR AUTOPOLL DISABLES
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzc3 / W170 §6): W170 GAP 3: lan_init's FOUR AUTOPOLL DISABLES
 	   AND ITS STATE RESET. Our `lan_init` was 108 B against the oracle's 184 B, and the
 	   callee-set delta was EXACTLY `eim_phy_autopoll_enable_set x4` — steps 1-5 above all
 	   matched one-for-one. Verified in the binary personally, not taken from the spec:
@@ -341,7 +341,7 @@ enum onu_errorcode lan_init(struct onu_device *p_dev)
 	(void)eim_phy_autopoll_enable_set(1, false);
 	(void)eim_phy_autopoll_enable_set(0, false);
 
-	/* 🔴 THE ORACLE'S STEP 10, WHICH NO EDGE INSTRUMENT CAN SEE BECAUSE IT IS A STORE AND NOT
+	/*@ 🔴 THE ORACLE'S STEP 10, WHICH NO EDGE INSTRUMENT CAN SEE BECAUSE IT IS A STORE AND NOT
 	   A CALL: `sb $zero,-0x214($3)` @0x42a9c with `$3 = ctrl + 0x10000`, i.e. it clears the
 	   byte at `ctrl+0xFDEC` — the LAN-CONFIGURED flag, which W170 §6 measures as the FIRST
 	   test in both `lan_port_cfg_set` (@0x44890) and `lan_port_capability_cfg_set` (@0x44458),
@@ -352,7 +352,7 @@ enum onu_errorcode lan_init(struct onu_device *p_dev)
 	     4.5.0 field the old lan_cfg_set stored before its MDIO -1 exit) is no longer a gate and has no reader but
 	     lan_cfg_get's internal copy, which lan_cfg_get_751 does not put on the wire. */
 	ctrl->lan_mux_mode = LAN_MUX_UNDEFINED;
-	/* #FAITHFUL-999zzzzv7 (W374 D11): the store @0x42a9c IS a clear of ctrl+0xFDEC. */
+	/*@ #FAITHFUL-999zzzzv7 (W374 D11): the store @0x42a9c IS a clear of ctrl+0xFDEC. */
 	lan_cfg_configured_clear();
 
 	return ONU_STATUS_OK;
@@ -423,13 +423,13 @@ enum onu_errorcode lan_init(struct onu_device *p_dev)
    - Poll until LAN.LAN_MII_PDI_0.PCDU.TXLOCK == LOCKED
    - Poll until LAN.LAN_MII_PDI_0.PCDU.RXLOCK == LOCKED
 */
-/* #FAITHFUL-999zzzzu2 (W326) — ctrl+0xFDE8 = fw_mode: ONE writer (lan_cfg_set @0x42c48, wire word 0, stored after the
+/*@ #FAITHFUL-999zzzzu2 (W326) — ctrl+0xFDE8 = fw_mode: ONE writer (lan_cfg_set @0x42c48, wire word 0, stored after the
    -5 range test @0x42b50 and before the MDIO clock work that can fail with -1) and TWO readers (lan_cfg_get @0x42e78 ->
    wire word 0; the anonymous FE-PHY port handler @0x47ec8, which refuses with -6006 unless fw_mode == 1). A file-static
    like the other wire shadows. (999zzzzw5 moved it up here, next to its writer.) */
 static uint32_t lan_wire751_fw_mode;
 
-/* #FAITHFUL-999zzzzw5 (W395): 7.5.1's lan_cfg_set @0x42b18 (712 B), on the 16-B wire, line for line. The 4.5.0 body
+/*@ #FAITHFUL-999zzzzw5 (W395): 7.5.1's lan_cfg_set @0x42b18 (712 B), on the 16-B wire, line for line. The 4.5.0 body
    this replaces took the internal struct lan_cfg: a mux switch over six gmac tables (the 7.5.1 marshal always passed
    mux 4), a per-port MDIO-address block the oracle does not have (eim_gphy_cfg_addr_set / eim_phy_addr_set /
    eim_phy_autopoll_enable_set x4, two silent -5 exits the marshal could never reach), a dead mdio_dev_addr store, and
@@ -438,39 +438,39 @@ enum onu_errorcode lan_cfg_set(struct onu_device *p_dev,
 			       const struct lan_cfg_751 *param)
 {
 	struct onu_control *ctrl = p_dev->ctrl;
-	const bool fw_22f = (param->fw_mode == 1);		/* `bne wire+0,1' @0x42ba4 */
-	uint32_t gphy_fw_addr = ctrl->lan_gphy_fw_ram_addr;	/* ctrl+0x10308 @0x42b9c */
+	const bool fw_22f = (param->fw_mode == 1);		/*@ `bne wire+0,1' @0x42ba4 */
+	uint32_t gphy_fw_addr = ctrl->lan_gphy_fw_ram_addr;	/*@ ctrl+0x10308 @0x42b9c */
 	uint8_t i;
 
-	/* unsigned `< 6' (`sltiu $2,$2,6' @0x42b50), so MDIO_MODE_SPEED_UNDEFINED (-1) is rejected too;
+	/*@ unsigned `< 6' (`sltiu $2,$2,6' @0x42b50), so MDIO_MODE_SPEED_UNDEFINED (-1) is rejected too;
 	   the level-2 assert print precedes the -5 in the `j' delay slot @0x42b88 */
 	if (param->mdio_data_rate >= 6) {
 		ONU_DEBUG_ASSERT751("lan_cfg_set", 224, "param->mdio_data_rate < MDIO_MODE_SPEED_DEFAULT || param->mdio_data_rate > MDIO_MODE_SPEED_20M");
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	/* the RAM image only if its version tag at +8 matches (memcmp @0x42bb8 "22F" / @0x42bdc "11G") AND its address is
+	/*@ the RAM image only if its version tag at +8 matches (memcmp @0x42bb8 "22F" / @0x42bdc "11G") AND its address is
 	   non-zero (@0x42d90 / @0x42da0); otherwise the A12 ROM copy — 7.5.1 has no chip-revision test here */
 	if (memcmp(ctrl->lan_gphy_fw_version + 8, fw_22f ? "22F" : "11G", 3) != 0 ||
 	    gphy_fw_addr == 0) {
-		gphy_fw_addr = fw_22f ? GPHY_22F_FIRMWARE_A12_ROM_ADDR	/* 0xBF024000 @0x42bf8 */
-				      : GPHY_11G_FIRMWARE_A12_ROM_ADDR;	/* 0xBF018000 @0x42bec */
-		/* This is not an error message; it means the fw is overridden by the ROM version.
+		gphy_fw_addr = fw_22f ? GPHY_22F_FIRMWARE_A12_ROM_ADDR	/*@ 0xBF024000 @0x42bf8 */
+				      : GPHY_11G_FIRMWARE_A12_ROM_ADDR;	/*@ 0xBF018000 @0x42bec */
+		/*@ This is not an error message; it means the fw is overridden by the ROM version.
 		   #FAITHFUL-DEVIATION(print level info) (DEVIATIONS B44, 999zzzzzzzzz99z98): ERR in 7.5.1 (@0x42c04 li $a0,2); ours at KERN_INFO,
 		   the same gate — the image ships no phy11g.bin, so every boot takes this arm. */
-		ONU_DEBUG_ERR_INFO("GPHY Firmware loaded from ROM (%X)", gphy_fw_addr);	/* @0x42c0c */
+		ONU_DEBUG_ERR_INFO("GPHY Firmware loaded from ROM (%X)", gphy_fw_addr);	/*@ @0x42c0c */
 	}
 
-	sys_eth_gphy_boot_addr_set(0, gphy_fw_addr);		/* @0x42c18 */
-	sys_eth_gphy_boot_addr_set(1, gphy_fw_addr);		/* @0x42c24 */
+	sys_eth_gphy_boot_addr_set(0, gphy_fw_addr);		/*@ @0x42c18 */
+	sys_eth_gphy_boot_addr_set(1, gphy_fw_addr);		/*@ @0x42c24 */
 
-	lan_wire751_fw_mode = param->fw_mode;			/* `sw' in the clkdis delay slot @0x42c48 */
-	sys_eth_hw_clk_disable(SYS_ETH_CLKCLR_MDIO_CLR);	/* ltq_sysctl_clkdis(1,0x80) @0x42c44 */
-	sys_eth_hw_activate(SYS_ETH_ACT_MDIO);			/* ltq_sysctl_activate(1,0x80) @0x42c50 */
+	lan_wire751_fw_mode = param->fw_mode;			/*@ `sw' in the clkdis delay slot @0x42c48 */
+	sys_eth_hw_clk_disable(SYS_ETH_CLKCLR_MDIO_CLR);	/*@ ltq_sysctl_clkdis(1,0x80) @0x42c44 */
+	sys_eth_hw_activate(SYS_ETH_ACT_MDIO);			/*@ ltq_sysctl_activate(1,0x80) @0x42c50 */
 	/* ...sleep a little bit, otherwise 1st MDIO access fails */
-	IFXOS_MSecSleep(10);					/* @0x42c58 */
+	IFXOS_MSecSleep(10);					/*@ @0x42c58 */
 
-	/* #FAITHFUL-999zzzzgk: 7.5.1 checks this return (`bnez' @0x42c6c) and refuses with -1, printing the LITERAL -1
+	/*@ #FAITHFUL-999zzzzgk: 7.5.1 checks this return (`bnez' @0x42c6c) and refuses with -1, printing the LITERAL -1
 	   (`addiu $6,$zero,-0x1' @0x42d84) — eim_mdio_clock_rate_set's only failure value */
 	if (eim_mdio_clock_rate_set((enum mdio_mode_speed)param->mdio_data_rate) != 0) {
 		ONU_DEBUG_ERR("MDIO speed set failed, ret=%d", -1);
@@ -478,21 +478,21 @@ enum onu_errorcode lan_cfg_set(struct onu_device *p_dev,
 	}
 
 	for (i = 0; i < ONU_GPE_MAX_ETH_UNI; i++) {
-		/* #FAITHFUL-999zzzzo3 writer 0: `sb $23,0x0($2)' @0x42c9c, the first store of the 4-port loop */
+		/*@ #FAITHFUL-999zzzzo3 writer 0: `sb $23,0x0($2)' @0x42c9c, the first store of the 4-port loop */
 		lan_xmii_idx[i] = -1;
-		/* #FAITHFUL-540: the PHYSICAL lane (`subu $4,$22(=3),$18') @0x42cb4 */
+		/*@ #FAITHFUL-540: the PHYSICAL lane (`subu $4,$22(=3),$18') @0x42cb4 */
 		eim_short_preamble_enable_set((uint8_t)(ONU_GPE_MAX_ETH_UNI - 1 - i),
 					      param->mdio_short_preamble_en != 0);
 	}
 
-	/* #FAITHFUL-PORT (task #134, patch 890): the LED-shadow defaults (0x42cbc-0x42d54) and ctrl+0xFDEC = 1 (`sb 1'
+	/*@ #FAITHFUL-PORT (task #134, patch 890): the LED-shadow defaults (0x42cbc-0x42d54) and ctrl+0xFDEC = 1 (`sb 1'
 	   @0x42d6c, the last store before the epilogue), on this success path only. */
 	lan_led_cfg_defaults_apply();
 
 	return ONU_STATUS_OK;
 }
 
-/** The lan_cfg_get function is used to read back the basic configuration
+/*@* The lan_cfg_get function is used to read back the basic configuration
     of the Ethernet interface hardware module.
 */
 /** Hardware programming details: See lan_cfg_set.
@@ -503,13 +503,13 @@ enum onu_errorcode lan_cfg_get(struct onu_device *p_dev, struct lan_cfg *param)
 	uint8_t i;
 	bool short_preamble_en;
 
-	if (!lan_cfg_configured_get())		/* ctrl+0xFDEC @0x42e08 -> -0x177c; #FAITHFUL-999zzzzw5 (W396) */
-		return LAN_STATUS_NOT_INITIALIZED; /* #FAITHFUL D-wave2: oracle @0x42de0 */
+	if (!lan_cfg_configured_get())		/*@ ctrl+0xFDEC @0x42e08 -> -0x177c; #FAITHFUL-999zzzzw5 (W396) */
+		return LAN_STATUS_NOT_INITIALIZED; /*@ #FAITHFUL D-wave2: oracle @0x42de0 */
 
 	param->mdio_short_preamble_en = false;
 
 	for (i = 0; i < ONU_GPE_MAX_ETH_UNI; i++) {
-		/* #FAITHFUL-999zzzzu3 (W326 §4c): the oracle's GET (@0x42de0) has a 3-function callee closure --
+		/*@ #FAITHFUL-999zzzzu3 (W326 §4c): the oracle's GET (@0x42de0) has a 3-function callee closure --
 		   eim_short_preamble_enable_get, eim_mdio_clock_rate_get, sys_eth_mdio_is_active -- and
 		   the module has no phy-address reader at all; the 7.5.1 wire (struct lan_cfg_751) carries
 		   no per-port address. The internal field is left at its not-configured value. */
@@ -522,7 +522,7 @@ enum onu_errorcode lan_cfg_get(struct onu_device *p_dev, struct lan_cfg *param)
 	}
 
 	/* get MDIO data rate*/
-	/* #178/999zv: ORACLE @0x42de0 reads it from the EIM block. The SYS_ETH reader is
+	/*@ #178/999zv: ORACLE @0x42de0 reads it from the EIM block. The SYS_ETH reader is
 	   A1x-only and returned UNDEFINED (-1) here — the 4294967295 r118 reported. */
 	param->mdio_data_rate = eim_mdio_clock_rate_get();
 	/* check if MDIO is active*/
@@ -538,7 +538,7 @@ STATIC void lan_egress_port_enable(struct onu_control *ctrl, const uint32_t uni_
 {
 	uint32_t epn;
 
-	/* #FAITHFUL-490: oracle net-enable helper @0x433f4 (personally disasm-verified
+	/*@ #FAITHFUL-490: oracle net-enable helper @0x433f4 (personally disasm-verified
 	   @0x43400-0x43414: `$4 = 3 - port` feeds octrll_port_get) resolves the EPN of
 	   the PHYSICAL octrll (Option-B logical-UNI -> 3-idx inversion, same as the
 	   verified counter/status getters). Passing the logical id armed octrll0's
@@ -548,7 +548,7 @@ STATIC void lan_egress_port_enable(struct onu_control *ctrl, const uint32_t uni_
 	if (octrll_port_get(ONU_GPE_MAX_ETH_UNI - 1 - uni_port_id, &epn) != 0)
 		return;
 
-	/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): void, like the octrll failure above; a timed-out
+	/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): void, like the octrll failure above; a timed-out
 	   port enable does not go on to enable enqueue behind it. */
 	if(ena) {
 		if (tmu_egress_port_enable(epn, ena) != 0)
@@ -654,7 +654,7 @@ STATIC enum onu_errorcode phy_lpi_rxckst_enable(struct onu_control *ctrl,
 	return ret;
 }
 
-/* #FAITHFUL-PORT (#178, patch 999zx) — the LPI wrapper: FOUR divergences, one function.
+/*@ #FAITHFUL-PORT (#178, patch 999zx) — the LPI wrapper: FOUR divergences, one function.
    ORACLE: the name-stripped static @0x47c00 (llvm-objdump labels it `lan_loop_cfg_set+0x2fc`
    — the COMPANION TRAP; lan_loop_cfg_set ends well before it). Decoded instruction by
    instruction and personally re-verified against the .ko:
@@ -709,7 +709,7 @@ STATIC enum onu_errorcode lan_port_lpi_enable(struct onu_control *ctrl,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 8: 7.5.1's fephy_hw_enable leaf anon@0x4347c (396 B),
+/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 8: 7.5.1's fephy_hw_enable leaf anon@0x4347c (396 B),
    installed in P+0x14 by fephy_config_set (@0x47f70) and called by the shared en_fct lan_port_en with the per-port lock
    held. Re-read 2026-09-27: two 4-entry stack tables indexed by X = lan_xmii_idx[port] (stores @0x434a0-0x434fc, `sll
    $17,2' @0x43584) -- A (activate) = {0x100,0x200,0x100,0x200}, C (clken) = {0x100,0x100,0x1000000,0x2000000} -- and
@@ -721,16 +721,16 @@ STATIC enum onu_errorcode lan_port_lpi_enable(struct onu_control *ctrl,
    (port-indexed fused GMAC|GPHY masks, an extra sys_eth_gphy_reboot, GMAC0<<p clock-gated on disable). */
 STATIC int fephy_hw_enable(struct onu_control *ctrl, const uint8_t port, const bool enable)
 {
-	static const uint32_t act_x[4] = { 0x100, 0x200, 0x100, 0x200 };		/* sp+0x18.. */
-	static const uint32_t clk_x[4] = { 0x100, 0x100, 0x1000000, 0x2000000 };	/* sp+0x38.. */
+	static const uint32_t act_x[4] = { 0x100, 0x200, 0x100, 0x200 };		/*@ sp+0x18.. */
+	static const uint32_t clk_x[4] = { 0x100, 0x100, 0x1000000, 0x2000000 };	/*@ sp+0x38.. */
 	int8_t x;
 
 	(void)ctrl;
-	if (port >= ONU_GPE_MAX_ETH_UNI) {						/* @0x434ac */
+	if (port >= ONU_GPE_MAX_ETH_UNI) {						/*@ @0x434ac */
 		ONU_DEBUG_ASSERT751("fephy_hw_enable", 587, "pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
-	x = lan_xmii_idx[port];								/* `lb -0x22b' @0x4353c */
+	x = lan_xmii_idx[port];								/*@ `lb -0x22b' @0x4353c */
 	if (x == -1)
 		return LAN_STATUS_NOT_INITIALIZED;
 	if (enable) {
@@ -744,7 +744,7 @@ STATIC int fephy_hw_enable(struct onu_control *ctrl, const uint8_t port, const b
 	return 0;
 }
 
-/* #FAITHFUL-999zzzzv7 (W374 D4): fw_mode (oracle ctrl+0xFDE8) is a file-static defined with the 7.5.1 lan_cfg wire
+/*@ #FAITHFUL-999zzzzv7 (W374 D4): fw_mode (oracle ctrl+0xFDE8) is a file-static defined with the 7.5.1 lan_cfg wire
    marshal below; declared here for fephy_config_set's gate (a tentative definition, same object). */
 static uint32_t lan_wire751_fw_mode;
 
@@ -753,13 +753,13 @@ STATIC enum onu_errorcode fephy_config_set(struct onu_control *const ctrl,
 {
 	const uint8_t lane = (uint8_t)(ONU_GPE_MAX_ETH_UNI - 1 - in->index);
 
-	/* #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x47e84. */
+	/*@ #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x47e84. */
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("fephy_config_set", 616, "in->pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	/* #FAITHFUL-999zzzzv7 (W374 D4): the oracle's first test after the uni bound -- `lw $6,-0x218($3)' (ctrl+0xFDE8, fw_mode)
+	/*@ #FAITHFUL-999zzzzv7 (W374 D4): the oracle's first test after the uni bound -- `lw $6,-0x218($3)' (ctrl+0xFDE8, fw_mode)
 	   @0x47ec8, `bne $6,$3(=1),0x48094' @0x47edc -> -0x1776. The FE-PHY firmware is the only one this
 	   handler can drive. */
 	if (lan_wire751_fw_mode != 1)
@@ -768,7 +768,7 @@ STATIC enum onu_errorcode fephy_config_set(struct onu_control *const ctrl,
 	if (in->mode != LAN_MODE_EPHY || in->speed_mode > LAN_MODE_SPEED_100)
 		return LAN_STATUS_NO_SUPPORT;
 
-	/* #FAITHFUL-999zzzzo3 writers 2-4 -- oracle fephy_config_set @0x47e64 stores through a
+	/*@ #FAITHFUL-999zzzzo3 writers 2-4 -- oracle fephy_config_set @0x47e64 stores through a
 	   THREE-WAY branch whose combined effect is min(gmux_mode, 3):
 	     47f14  bnez $3,0x47f24     gmux_mode == 0 ...
 	     47f20  sb   $zero,-0x22b($5)                 ... store 0   (delay slot of `j 0x47f40')
@@ -780,15 +780,15 @@ STATIC enum onu_errorcode fephy_config_set(struct onu_control *const ctrl,
 	   (it had only looked at the two booleanising writers).  gmux_mode >= 7 is already
 	   rejected by lan_port_cfg_set, so the `> 3' arm covers 4,5,6. */
 	lan_xmii_idx[in->index] = (in->gmux_mode > 3) ? 3 : (int8_t)in->gmux_mode;
-	/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 13: P+0x14 = fephy_hw_enable (@0x47f70) and P+0x10 =
+	/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 13: P+0x14 = fephy_hw_enable (@0x47f70) and P+0x10 =
 	   phy_pwr_down_set (@0x47fa4), both stored before the EIM calls (@0x47fac). */
 	lan_hw_enable_fct[in->index] = fephy_hw_enable;
 	lan_pwr_down_fct[in->index] = phy_pwr_down_set;
 
-	/* #FAITHFUL-999zzzzv7 (W374 D5): no port disable here -- fephy_config_set @0x47e64 (0x250 B) calls only onu_debug_print,
+	/*@ #FAITHFUL-999zzzzv7 (W374 D5): no port disable here -- fephy_config_set @0x47e64 (0x250 B) calls only onu_debug_print,
 	   eim_duplex/flow/speed/fcs and the LPI helper anon@0x47c00 (re_callees), no `jal 0x48720', no jalr.
 	   The port is switched afterwards by lan_port_cfg_set's en_fct call, as for gphy. */
-	/* #FAITHFUL-999zzzzv4 (W374 B.2): every EIM MAC-lane argument is the PHYSICAL lane 3 - uni, as in all
+	/*@ #FAITHFUL-999zzzzv4 (W374 B.2): every EIM MAC-lane argument is the PHYSICAL lane 3 - uni, as in all
 	   five oracle handlers -- fephy_config_set `subu $19,$7(=3),$2' @0x47ed0, `andi 0xff' in the
 	   delay slot @0x47ee0, then duplex/flow/speed/fcs($19) @0x47fac/0x47fbc/0x47fcc/0x47fd8.
 	   This body passed the logical index. in->index < 4 is enforced by lan_port_cfg_set, the
@@ -802,7 +802,7 @@ STATIC enum onu_errorcode fephy_config_set(struct onu_control *const ctrl,
 	/* set fcs*/
 	eim_fcs_enable(lane, true);
 
-	/* V3 item 13: the shared en_fct (@0x4800c), the shared poll (@0x4803c), no link-change hook (`sw $zero' @0x48064),
+	/*@ V3 item 13: the shared en_fct (@0x4800c), the shared poll (@0x4803c), no link-change hook (`sw $zero' @0x48064),
 	   then the LPI helper. */
 	ctrl->lan_port_en_fct[in->index] = lan_port_en;
 	ctrl->lan_port_sts_fct[in->index] = lan_phy_poll;
@@ -815,7 +815,7 @@ STATIC enum onu_errorcode fephy_config_set(struct onu_control *const ctrl,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 7: 7.5.1's gphy_hw_enable leaf anon@0x480b4 (276 B),
+/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 7: 7.5.1's gphy_hw_enable leaf anon@0x480b4 (276 B),
    P+0x14 via gphy_config_set (@0x47d54). Re-read 2026-09-27: port >= 4 -> the assert print (line 0x29f @0x480f8), -5;
    X == -1 -> -6012 (`beq $16,-1' @0x48120), no print. enable: print(1, "phyLAN(%u) gphy_hw_%s", port, "enable")
    @0x48150, sys_eth_gphy_reboot(X & 0xff) @0x48158 UNCONDITIONALLY, activate(1, 1<<(3-p)) @0x48168. disable: print
@@ -826,11 +826,11 @@ STATIC int gphy_hw_enable(struct onu_control *ctrl, const uint8_t port, const bo
 	int8_t x;
 
 	(void)ctrl;
-	if (port >= ONU_GPE_MAX_ETH_UNI) {						/* @0x480bc */
+	if (port >= ONU_GPE_MAX_ETH_UNI) {						/*@ @0x480bc */
 		ONU_DEBUG_ASSERT751("gphy_hw_enable", 671, "pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
-	x = lan_xmii_idx[port];								/* `lb -0x22b' @0x48110 */
+	x = lan_xmii_idx[port];								/*@ `lb -0x22b' @0x48110 */
 	if (x == -1)
 		return LAN_STATUS_NOT_INITIALIZED;
 	if (enable) {
@@ -850,7 +850,7 @@ STATIC enum onu_errorcode gphy_config_set(struct onu_control *const ctrl,
 {
 	const uint8_t lane = (uint8_t)(ONU_GPE_MAX_ETH_UNI - 1 - in->index);
 
-	/* #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x47c98. */
+	/*@ #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x47c98. */
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("gphy_config_set", 698, "in->pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
@@ -860,18 +860,18 @@ STATIC enum onu_errorcode gphy_config_set(struct onu_control *const ctrl,
 				      || in->speed_mode == LAN_MODE_SPEED_2500)
 		return LAN_STATUS_NO_SUPPORT;
 
-	/* #FAITHFUL-999zzzzo3 writer 1 -- oracle gphy_config_set @0x47c78:
+	/*@ #FAITHFUL-999zzzzo3 writer 1 -- oracle gphy_config_set @0x47c78:
 	     47d14  lwr $3,0xf($16)     $3 = param->gmux_mode (wire +0x0C)
 	     47d20  sltu $3,$zero,$3    booleanise
 	     47d24  sb   $3,-0x22b($2)  $2 = ctrl+0x10000+pport
 	   i.e. 0 for gmux GPHY0_GMII, 1 for anything else this handler serves.  It sits
 	   before every eim_* call in the body, which is where it goes here. */
 	lan_xmii_idx[in->index] = (in->gmux_mode != 0);
-	/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 12: P+0x14 = gphy_hw_enable (@0x47d54), before the EIM
+	/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 12: P+0x14 = gphy_hw_enable (@0x47d54), before the EIM
 	   calls (@0x47d5c). No P+0x10 store and no en_fct call in this setup. */
 	lan_hw_enable_fct[in->index] = gphy_hw_enable;
 
-	/* #FAITHFUL-999zzzzv4 (W374 B.2): the EIM MAC lane is 3 - uni -- gphy_config_set `addiu $4,$zero,3' @0x47cdc,
+	/*@ #FAITHFUL-999zzzzv4 (W374 B.2): the EIM MAC lane is 3 - uni -- gphy_config_set `addiu $4,$zero,3' @0x47cdc,
 	   `subu $19,$4,$2' @0x47ce4, `andi $19,$19,0xff' (delay slot) @0x47cf0, and $19 is the $4 of all four
 	   calls (@0x47d5c/0x47d6c/0x47d7c/0x47d88). `in->index & 1' named the wrong MAC for every uni but 1
 	   (0 -> 0 not 3, 2 -> 0 not 1, 3 -> 1 not 0).
@@ -889,7 +889,7 @@ STATIC enum onu_errorcode gphy_config_set(struct onu_control *const ctrl,
 	/* set fcs*/
 	eim_fcs_enable(lane, true);
 
-	/* V3 item 12: the shared en_fct (@0x47dbc), the shared poll (@0x47dec), no link-change hook (`sw $zero' @0x47e14),
+	/*@ V3 item 12: the shared en_fct (@0x47dbc), the shared poll (@0x47dec), no link-change hook (`sw $zero' @0x47e14),
 	   then the LPI helper. */
 	ctrl->lan_port_en_fct[in->index] = lan_port_en;
 	ctrl->lan_port_sts_fct[in->index] = lan_phy_poll;
@@ -902,7 +902,7 @@ STATIC enum onu_errorcode gphy_config_set(struct onu_control *const ctrl,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 11: 7.5.1's rxmii/xmii link-change hook anon@0x447ec
+/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 11: 7.5.1's rxmii/xmii link-change hook anon@0x447ec
    (100 B), P+0x20 via rxmii_config_set (@0x49460) and xmii_config_set (@0x49808). Its only caller is lan_phy_poll
    (`jalr' @0x4766c, inside the clkdis/clken bracket), which bounds the port first; the hook has no bound of its own.
    Re-read 2026-09-27: cfg.speed (`lw -0x1d0' = cfg+0x1c @0x44810) != 0 -> return 0 (@0x4481c); else
@@ -918,7 +918,7 @@ STATIC enum onu_errorcode xmii_link_change(struct onu_control *ctrl, const uint8
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 9: 7.5.1's rxmii_hw_enable leaf anon@0x479a8 (312 B),
+/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 9: 7.5.1's rxmii_hw_enable leaf anon@0x479a8 (312 B),
    P+0x14 via rxmii_config_set (@0x49294). Re-read 2026-09-27: port >= 4 -> the assert print (line 0x2ea @0x479ec), -5;
    X == -1 -> -6012 (`beq $16,-1' @0x47a18), no print. enable: print(1, "phyLAN(%u) rxmii_hw_%s", port, "enable")
    @0x47a40, activate(1, 0x800) @0x47a4c, activate(1, 1<<(3-p)) @0x47a60, eim_xmii_reset(X, 0) @0x47a6c,
@@ -930,11 +930,11 @@ STATIC int rxmii_hw_enable(struct onu_control *ctrl, const uint8_t port, const b
 	int8_t x;
 
 	(void)ctrl;
-	if (port >= ONU_GPE_MAX_ETH_UNI) {						/* @0x479b0 */
+	if (port >= ONU_GPE_MAX_ETH_UNI) {						/*@ @0x479b0 */
 		ONU_DEBUG_ASSERT751("rxmii_hw_enable", 746, "pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
-	x = lan_xmii_idx[port];								/* `lb -0x22b' @0x47a04 */
+	x = lan_xmii_idx[port];								/*@ `lb -0x22b' @0x47a04 */
 	if (x == -1)
 		return LAN_STATUS_NOT_INITIALIZED;
 	if (enable) {
@@ -962,7 +962,7 @@ STATIC enum onu_errorcode rxmii_config_set(struct onu_control *const ctrl,
 	enum eim_xmii_mode xmii_mode;
 	enum eim_xmii_clk_rate xmii_clk_rate = EIM_XMII_CLK_RATE_125MHZ;
 
-	/* #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x49128. */
+	/*@ #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x49128. */
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("rxmii_config_set", 795, "in->pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
@@ -974,12 +974,12 @@ STATIC enum onu_errorcode rxmii_config_set(struct onu_control *const ctrl,
 
 	switch (in->mode) {
 	case LAN_MODE_RMII_PHY:
-		/* #FAITHFUL-999zzzzv7 (W374 D8): `beqz $2(speed),…' @0x49198 and `beqz duplex' @0x491a8, both -> -0x1776. */
+		/*@ #FAITHFUL-999zzzzv7 (W374 D8): `beqz $2(speed),…' @0x49198 and `beqz duplex' @0x491a8, both -> -0x1776. */
 		if (in->speed_mode == LAN_MODE_SPEED_AUTO ||
 		    in->duplex_mode == LAN_PHY_MODE_DUPLEX_AUTO)
 			return LAN_STATUS_NO_SUPPORT;
 		phy_mode = true;
-		/* #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
+		/*@ #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
 		fallthrough;
 	case LAN_MODE_RMII_MAC:
 		gmii_mode = EIM_GMII_MODE_MII;
@@ -993,7 +993,7 @@ STATIC enum onu_errorcode rxmii_config_set(struct onu_control *const ctrl,
 			return LAN_STATUS_NO_SUPPORT;
 
 		xmii_mode = EIM_XMII_MODE_RGMII;
-		/* #FAITHFUL-999zzzzv7 (W374 D7): RGMII programs GMII mode 0 -- every mode-5 arm reaches `move $23,$zero' @0x4923c,
+		/*@ #FAITHFUL-999zzzzv7 (W374 D7): RGMII programs GMII mode 0 -- every mode-5 arm reaches `move $23,$zero' @0x4923c,
 		   and $23 is eim_gmii_mode_set's $5 (delay slot @0x492f0). The 4.5.0 GMII (2) was ours. */
 		gmii_mode = EIM_GMII_MODE_AUTO;
 
@@ -1008,30 +1008,30 @@ STATIC enum onu_errorcode rxmii_config_set(struct onu_control *const ctrl,
 		return LAN_STATUS_NO_SUPPORT;
 	}
 
-	/* #FAITHFUL-999zzzzo3 writer 6 -- oracle rxmii_config_set @0x490f8:
+	/*@ #FAITHFUL-999zzzzo3 writer 6 -- oracle rxmii_config_set @0x490f8:
 	     49250  lwr  $19,0xf($16)   $19 = param->gmux_mode
 	     4925c  xori $19,$19,0x5
 	     49260  sltu $19,$zero,$19  => (gmux_mode != 5), i.e. 0 for xMII0, 1 for xMII1
 	     49264  sb   $19,-0x22b($2)
 	   and it precedes the `jal 0x48720' port-disable @0x492d4 (lan_port_en below). */
 	lan_xmii_idx[in->index] = (in->gmux_mode != 5);
-	/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 14: P+0x14 = rxmii_hw_enable (@0x49294) and P+0x10 =
+	/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 14: P+0x14 = rxmii_hw_enable (@0x49294) and P+0x10 =
 	   phy_pwr_down_set (@0x492c8), both before the disable call -- which therefore runs THIS type's leaf and power-down,
 	   as 7.5.1's does. */
 	lan_hw_enable_fct[in->index] = rxmii_hw_enable;
 	lan_pwr_down_fct[in->index] = phy_pwr_down_set;
-	/* #FAITHFUL-999zzzzv4 (W374 B.2): the xMII-side index of every eim_xmii_* call and of
+	/*@ #FAITHFUL-999zzzzv4 (W374 B.2): the xMII-side index of every eim_xmii_* call and of
 	   sys_eth_xmii_data_rate_set is THIS value -- the oracle keeps it in $19 and passes it to
 	   eim_xmii_mode_set @0x492f8, jitter_buf @0x49310, clk_dly @0x4939c, xmii_data_rate @0x493b4 and
 	   clk_rate @0x493c0. Ours used `in->index & 1'. Just stored as 0/1, so it is bounded by construction
 	   (the setters also mask with & 0x1). */
 	xmii_idx = (uint8_t)lan_xmii_idx[in->index];
 
-	/* #FAITHFUL-999zzzzv7 (W374 D8): ONE port disable, `jal 0x48720' with $6 = 0 (`move $6,$zero' @0x4929c) @0x492d4 --
+	/*@ #FAITHFUL-999zzzzv7 (W374 D8): ONE port disable, `jal 0x48720' with $6 = 0 (`move $6,$zero' @0x4929c) @0x492d4 --
 	   the 4.5.0 enable-then-disable pair had an enable the oracle does not perform. */
 	(void)lan_port_en(ctrl, in->index, false);
 
-	/* #FAITHFUL-999zzzzv4: MAC lane 3 - uni -- `addiu $2,$zero,3' / `subu $18,$2,$18' / `andi 0xff' @0x492dc-0x492e4,
+	/*@ #FAITHFUL-999zzzzv4: MAC lane 3 - uni -- `addiu $2,$zero,3' / `subu $18,$2,$18' / `andi 0xff' @0x492dc-0x492e4,
 	   then gmii @0x492ec, flow @0x49338, fcs @0x49344, duplex @0x49354, speed @0x49364, all on $18. */
 	eim_gmii_mode_set(lane, gmii_mode);
 	eim_xmii_mode_set(xmii_idx, xmii_mode);
@@ -1057,7 +1057,7 @@ STATIC enum onu_errorcode rxmii_config_set(struct onu_control *const ctrl,
 
 	eim_xmii_clk_rate_set(xmii_idx, xmii_clk_rate);
 
-	/* V3 item 14: the shared en_fct (@0x493f8), the shared poll (@0x4942c), the xMII link-change hook (@0x49460). */
+	/*@ V3 item 14: the shared en_fct (@0x493f8), the shared poll (@0x4942c), the xMII link-change hook (@0x49460). */
 	ctrl->lan_port_en_fct[in->index] = lan_port_en;
 	ctrl->lan_port_sts_fct[in->index] = lan_phy_poll;
 	lan_link_change_fct[in->index] = xmii_link_change;
@@ -1066,7 +1066,7 @@ STATIC enum onu_errorcode rxmii_config_set(struct onu_control *const ctrl,
 }
 
 #if ONU_GPE_MAX_ETH_UNI >= 3
-/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 10: 7.5.1's xmii_hw_enable leaf anon@0x47ae0 (288 B),
+/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 10: 7.5.1's xmii_hw_enable leaf anon@0x47ae0 (288 B),
    P+0x14 via xmii_config_set (@0x49670). Re-read 2026-09-27: port >= 4 -> the assert print (line 0x379 @0x47b40), -5;
    NO X test (the leaf never reads lan_xmii_idx; xmii_config_set stores 0). enable: print(1, "phyLAN(%u) xmii_hw_%s",
    port, "enable") @0x47b68, activate(1, 0x800) @0x47b74, activate(1, {1,2,4,8}[3-p]) @0x47b94, eim_xmii_reset(0, 0)
@@ -1077,7 +1077,7 @@ STATIC enum onu_errorcode rxmii_config_set(struct onu_control *const ctrl,
 STATIC int xmii_hw_enable(struct onu_control *ctrl, const uint8_t port, const bool enable)
 {
 	(void)ctrl;
-	if (port >= ONU_GPE_MAX_ETH_UNI) {						/* @0x47b04 */
+	if (port >= ONU_GPE_MAX_ETH_UNI) {						/*@ @0x47b04 */
 		ONU_DEBUG_ASSERT751("xmii_hw_enable", 889, "pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
@@ -1103,7 +1103,7 @@ STATIC enum onu_errorcode xmii_config_set(struct onu_control *const ctrl,
 	enum eim_xmii_clk_rate xmii_clk_rate = EIM_XMII_CLK_RATE_125MHZ;
 	const uint8_t lane = (uint8_t)(ONU_GPE_MAX_ETH_UNI - 1 - in->index);
 
-	/* #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x494c0. */
+	/*@ #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x494c0. */
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("xmii_config_set", 917, "in->pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
@@ -1111,13 +1111,13 @@ STATIC enum onu_errorcode xmii_config_set(struct onu_control *const ctrl,
 
 	if (in->speed_mode == LAN_MODE_SPEED_2500)
 		return LAN_STATUS_NO_SUPPORT;
-	/* #FAITHFUL-999zzzzv4 (W374 B.2): the oracle's second test -- `beq $3,$4(=6),0x4980c' @0x49528 -> -0x1776. This
+	/*@ #FAITHFUL-999zzzzv4 (W374 B.2): the oracle's second test -- `beq $3,$4(=6),0x4980c' @0x49528 -> -0x1776. This
 	   handler drives only xMII instance 0 (every eim_xmii_* call passes a literal 0), so a gmux 6 (xMII1)
 	   request is refused. Unreachable while ours dispatched on lan_mux_mode; lan_port_cfg_set's per-call
 	   selector (below) can now route gmux 6 + modes 8..13 here, exactly as the oracle's table does. */
 	if (in->gmux_mode == GMAC_xMII1)
 		return LAN_STATUS_NO_SUPPORT;
-	/* #FAITHFUL-999zzzzv7 (W374 D9): the PHY-side modes 9/11/13 need speed and duplex set -- `and $6,$3,-3' / `beq $6,9'
+	/*@ #FAITHFUL-999zzzzv7 (W374 D9): the PHY-side modes 9/11/13 need speed and duplex set -- `and $6,$3,-3' / `beq $6,9'
 	   @0x4953c/0x49540 or `mode == 13' @0x49548, then `beqz speed' @0x49550 / `beqz duplex' @0x49560,
 	   all -> -0x1776. */
 	if ((in->mode == LAN_MODE_GMII_PHY || in->mode == LAN_MODE_MII_PHY ||
@@ -1131,14 +1131,14 @@ STATIC enum onu_errorcode xmii_config_set(struct onu_control *const ctrl,
 		phy_mode = true;
 		if (in->speed_mode == LAN_MODE_SPEED_200)
 			return LAN_STATUS_NO_SUPPORT;
-		/* #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
+		/*@ #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
 		fallthrough;
 	case LAN_MODE_GMII_MAC:
 		gmii_mode = EIM_GMII_MODE_GMII;
 		break;
 	case LAN_MODE_MII_PHY:
 		phy_mode = true;
-		/* #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
+		/*@ #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
 		fallthrough;
 	case LAN_MODE_MII_MAC:
 		if (in->speed_mode == LAN_MODE_SPEED_200 ||
@@ -1148,7 +1148,7 @@ STATIC enum onu_errorcode xmii_config_set(struct onu_control *const ctrl,
 
 	case LAN_MODE_TMII_PHY:
 		phy_mode = true;
-		/* #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
+		/*@ #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
 		fallthrough;
 	case LAN_MODE_TMII_MAC:
 		if (in->speed_mode != LAN_MODE_SPEED_200)
@@ -1169,14 +1169,14 @@ STATIC enum onu_errorcode xmii_config_set(struct onu_control *const ctrl,
 	xmii_clk_rate = in->speed_mode == LAN_MODE_SPEED_100  ?
 				EIM_XMII_CLK_RATE_25MHZ  : xmii_clk_rate;
 
-	/* #FAITHFUL-999zzzzo3 writer 7 -- oracle xmii_config_set @0x49494 stores a CONSTANT 0
+	/*@ #FAITHFUL-999zzzzo3 writer 7 -- oracle xmii_config_set @0x49494 stores a CONSTANT 0
 	   (`sb $zero,-0x22b($2)' @0x49614, on the single point where all arms converge),
 	   even though this handler serves gmux 5 AND 6.  Stated as measured and deliberately
 	   NOT explained away: it is why our EIM_GMII_XMII_IDX (= 0) uses in this body were
 	   already right and are left alone.  It precedes the `jal 0x48720' @0x4967c. */
 	lan_xmii_idx[in->index] = 0;
 
-	/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 15: 7.5.1's order, re-read 2026-09-27 -- P+0x14 =
+	/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 15: 7.5.1's order, re-read 2026-09-27 -- P+0x14 =
 	   xmii_hw_enable (@0x49670), en_fct(p, 1) (`$6 = 1' @0x4963c, `jal 0x48720' @0x4967c), eim_gmii_mode_set (@0x49688),
 	   eim_xmii_mode_set (@0x49694), en_fct(p, 0) (@0x496ac), and only then, for GMII (`bne $20,2' @0x496b8),
 	   ltq_sysctl_clko_enable(1) (@0x496c0, `$4 = 1' in the delay slot). Ours ran enable+disable back to back BEFORE the two
@@ -1187,7 +1187,7 @@ STATIC enum onu_errorcode xmii_config_set(struct onu_control *const ctrl,
 	lan_hw_enable_fct[in->index] = xmii_hw_enable;
 	(void)lan_port_en(ctrl, in->index, true);
 
-	/* #FAITHFUL-999zzzzv4: MAC lane 3 - uni -- `addiu $18,$zero,3' @0x49500, `subu $18,$18,$2' @0x49504, `andi 0xff'
+	/*@ #FAITHFUL-999zzzzv4: MAC lane 3 - uni -- `addiu $18,$zero,3' @0x49500, `subu $18,$18,$2' @0x49504, `andi 0xff'
 	   (delay slot) @0x49514; gmii @0x49688, flow @0x496fc ($4 set in the delay slot @0x496cc), fcs @0x49708,
 	   duplex @0x49718, speed @0x49728. The xMII-side calls keep EIM_GMII_XMII_IDX (the oracle's literal 0). */
 	eim_gmii_mode_set(lane, gmii_mode);
@@ -1214,7 +1214,7 @@ STATIC enum onu_errorcode xmii_config_set(struct onu_control *const ctrl,
 		sys_eth_xmii_data_rate_set(EIM_GMII_XMII_IDX, in->speed_mode);
 	eim_xmii_clk_rate_set(EIM_GMII_XMII_IDX, xmii_clk_rate);
 
-	/* V3 item 15: the shared en_fct (@0x497a0), the shared poll (@0x497d4), the xMII link-change hook (@0x49808). */
+	/*@ V3 item 15: the shared en_fct (@0x497a0), the shared poll (@0x497d4), the xMII link-change hook (@0x49808). */
 	ctrl->lan_port_en_fct[in->index] = lan_port_en;
 	ctrl->lan_port_sts_fct[in->index] = lan_phy_poll;
 	lan_link_change_fct[in->index] = xmii_link_change;
@@ -1224,7 +1224,7 @@ STATIC enum onu_errorcode xmii_config_set(struct onu_control *const ctrl,
 #endif
 
 #if ONU_GPE_MAX_ETH_UNI >= 4
-/* --- MA5671A / FALC ON-S host-lane support (absent in 4.5.0) ---------------
+/*@ --- MA5671A / FALC ON-S host-lane support (absent in 4.5.0) ---------------
  * The SFP host SerDes lane (GLP regfile, phys 0x1D808C00) and TBI PCS (phys 0x1D808800).
  * #FAITHFUL-PORT(442), W454: 7.5.1 reaches both through its onu_probe-mapped pointers — `sgmii`
  * (eim_sgmii_init / eim_sgmii_tx_amplitude_get/_set, e.g. @0x52d40 lui/lw sgmii) and `sxgmii`
@@ -1239,19 +1239,19 @@ STATIC enum onu_errorcode xmii_config_set(struct onu_control *const ctrl,
 #define tbi_w32(v, o) reg_w32((v), (unsigned long *)(ONU_TBI_PCS + (o)))
 #define tbi_r32(o)    reg_r32((unsigned long *)(ONU_TBI_PCS + (o)))
 
-/* ===== #FAITHFUL-PORT (task #68, patch 930): SGMII TX amplitude + SyncE squelch =====
+/*@ ===== #FAITHFUL-PORT (task #68, patch 930): SGMII TX amplitude + SyncE squelch =====
    Oracle decode: port_scoping/SYNCE_CFG_SET_ORACLE_SPEC.md §3-§5. Prototypes and the per-function
    rationale are in drv_onu_ll_eim.h. These sit here, immediately after the glp_* macros, because
    the oracle's `sgmii` base IS our ONU_GLP_SERDES (the mapped `sgmii` pointer since #442). */
 
 #define SGMII_TX_AMPL_REG	0x74		/* oracle: sgmii + 0x74 */
-#define SGMII_TX_AMPL_MASK	0x00007FF0UL	/* oracle andi 0x7ff0 @0x52d5c */
-#define SGMII_TX_AMPL_ON	0x00000700UL	/* oracle xori/ori 0x700 @0x52d60 / @0x52d10 */
-#define SGMII_TX_AMPL_CLR	0xFFFF800FUL	/* oracle addiu $3,$zero,-0x7ff1 @0x52d00 */
+#define SGMII_TX_AMPL_MASK	0x00007FF0UL	/*@ oracle andi 0x7ff0 @0x52d5c */
+#define SGMII_TX_AMPL_ON	0x00000700UL	/*@ oracle xori/ori 0x700 @0x52d60 / @0x52d10 */
+#define SGMII_TX_AMPL_CLR	0xFFFF800FUL	/*@ oracle addiu $3,$zero,-0x7ff1 @0x52d00 */
 
 uint32_t eim_sgmii_tx_amplitude_get(void)
 {
-	/* oracle @0x52d44 lw sgmii base; @0x52d50 onu_register_read(base + 0x74);
+	/*@ oracle @0x52d44 lw sgmii base; @0x52d50 onu_register_read(base + 0x74);
 	   @0x52d5c andi 0x7ff0 ; @0x52d60 xori 0x700 ; @0x52d64 sltiu <1
 	   => 1 iff the field equals 0x700, else 0. */
 	return ((glp_r32(SGMII_TX_AMPL_REG) & SGMII_TX_AMPL_MASK) == SGMII_TX_AMPL_ON) ? 1 : 0;
@@ -1261,7 +1261,7 @@ void eim_sgmii_tx_amplitude_set(const uint8_t enable)
 {
 	uint32_t reg = glp_r32(SGMII_TX_AMPL_REG) & SGMII_TX_AMPL_CLR;
 
-	/* oracle @0x52cec beqz splits the two paths; BOTH clear the field with 0xFFFF800F and only
+	/*@ oracle @0x52cec beqz splits the two paths; BOTH clear the field with 0xFFFF800F and only
 	   the enable path ORs 0x700 back in (@0x52d10 ori vs @0x52d34 plain and). */
 	if (enable)
 		reg |= SGMII_TX_AMPL_ON;
@@ -1273,22 +1273,22 @@ void lan_sgmii_intf_squelch_force(const uint8_t squelch)
 {
 	uint32_t cur = eim_sgmii_tx_amplitude_get();
 
-	/* oracle @0x4a2fc: bne cur, (squelch & 0xff) -> return with NO register access.
+	/*@ oracle @0x4a2fc: bne cur, (squelch & 0xff) -> return with NO register access.
 	   So the postcondition is "amplitude != squelch"; when that already holds, do nothing. */
 	if (cur != (uint32_t)(squelch & 0xff))
 		return;
 
-	/* oracle @0x4a304 beqz cur: 0 -> set(1) @0x4a31c, non-0 -> set(0) @0x4a310. Both tail jumps. */
+	/*@ oracle @0x4a304 beqz cur: 0 -> set(1) @0x4a31c, non-0 -> set(0) @0x4a310. Both tail jumps. */
 	eim_sgmii_tx_amplitude_set(cur ? 0 : 1);
 }
 
-/* #FAITHFUL-999zzzzzzzzz7 (#475, W558 §INPUTS): the oracle's FOUR CONTROLLER-GLOBAL SGMII words — base ctrl+0x10000
+/*@ #FAITHFUL-999zzzzzzzzz7 (#475, W558 §INPUTS): the oracle's FOUR CONTROLLER-GLOBAL SGMII words — base ctrl+0x10000
    with NO 0x124 per-port multiply on any path (DATA): +0x32c the SerDes rate, +0x330 the sync-miss counter (u8), +0x331
    the aneg-try counter (u8; 6 = decoded), +0x334 the ACTIVE autoneg mode (seeded from cfg, rewritten by the swap).
    Ours kept the two counters per port (the SoC has one SerDes, so it was unobservable, but it is not the oracle's shape).
    ctrl+0x1xxxx -> file-static (PROCESS 17). The per-port "active" byte (P+0) is ctrl->lan_port_en_status[], shared
    with the other four workers — the old SGMII-only sgmii_active[] is gone. */
-/* #FAITHFUL-540 (task #86/#91): the oracle's SGMII rate machinery, which our port had
+/*@ #FAITHFUL-540 (task #86/#91): the oracle's SGMII rate machinery, which our port had
    no equivalent of. CL37/1000BASE-X carries NO speed field, so the oracle never decodes
    a speed from the aneg word: the resolved speed handed to the link-up commit is ALWAYS
    the global rate cache at ctrl+0x1032C (single read @0x4705c -> stat[2] @0x47068).
@@ -1309,7 +1309,7 @@ static enum lan_mode_speed sgmii_rate_sel = LAN_MODE_SPEED_AUTO;	/* G+0x32c */
 static uint8_t sgmii_sync_miss;						/* G+0x330 */
 static uint8_t sgmii_aneg_try;						/* G+0x331 */
 static uint32_t sgmii_autoneg_cache;					/* G+0x334 */
-/* #FAITHFUL-DEVIATION(host lane sync confirm) — DEVIATIONS §B B62, W1437 part SG: a loss of RECEIVE sync on a lane that
+/*@ #FAITHFUL-DEVIATION(host lane sync confirm) — DEVIATIONS §B B62, W1437 part SG: a loss of RECEIVE sync on a lane that
    is up is confirmed before the link is taken down, and a lane taken down is watched for its sync between polls.
    7.5.1 (anon@0x46e84 / @0x47174, ORA2 Q3) commits {0,0,4} at the FIRST reading with TBISTAT bit 3 clear: the egress
    port and the enqueue go off (anon@0x46d74 -> anon@0x433f4) and come back only at a later 500-ms poll, so every
@@ -1347,7 +1347,7 @@ static struct {
 	bool regular;		/* the running firing is the regular poll */
 	bool tick;		/* the running poll call is a look (set by the timer with the port's lock held) */
 } sgmii_look;
-/* #FAITHFUL-DEVIATION(host lane counters) — DEVIATIONS §B B56, W1338 (TASKS #784, W1309 §4.1): what the host lane's poll decided, since load.
+/*@ #FAITHFUL-DEVIATION(host lane counters) — DEVIATIONS §B B56, W1338 (TASKS #784, W1309 §4.1): what the host lane's poll decided, since load.
    7.5.1 keeps none of it (its only trace is ONU_DEBUG_WRN prints, silent at the ERR default). MEMORY ONLY: plain
    stores beside the oracle's own steps; read by lan_host_lane_get for /proc/driver/onu/host_lane. Writers (the LAN
    poll timer, sgmii_bringup / sgmii_mode_swap from the port ioctls) and the reader run on the CPU0 island.
@@ -1374,7 +1374,7 @@ static struct {
 } sgmii_lane = { .an = -1, .in_sync = -1 };
 _Static_assert(LAN_HOST_LANE_GONE_N == SGMII_LOOK_CONFIRM_N + 1, "the view's loss classes are the second read + each confirm look");
 
-/* #FAITHFUL-DEVIATION(host lane fallback resume) — DEVIATIONS §B B65, W1438 part LR (TASKS #859): after a loss, a lane whose
+/*@ #FAITHFUL-DEVIATION(host lane fallback resume) — DEVIATIONS §B B65, W1438 part LR (TASKS #859): after a loss, a lane whose
    partner has sent NO autonegotiation page in this link session and whose decision in it was the fallback gets that same
    decision back the moment its sync returns, instead of after 7.5.1's wait.
    7.5.1 (anon@0x46e84): the out-of-sync step clears the AN try count (@0x46f5c), so every return of sync runs tries 1..5 on
@@ -1393,7 +1393,7 @@ _Static_assert(LAN_HOST_LANE_GONE_N == SGMII_LOOK_CONFIRM_N + 1, "the view's los
 static struct {
 	bool paged;	/* a partner's AN page was read in this link session */
 	bool fallback;	/* the SERDES poll took the try-5 fallback in this link session */
-	/* #FAITHFUL-DEVIATION(host lane counters) — B56, W1438 part LR2: when the session's FIRST page was read, for the view
+	/*@ #FAITHFUL-DEVIATION(host lane counters) — B56, W1438 part LR2: when the session's FIRST page was read, for the view
 	   only (read by lan_host_lane_get and by nothing that decides). first_try: 0 none yet; 1..5 the SERDES try that read
 	   it — or, when first_look, the try a B62 look pre-empted (tries made + 1: the look took the page within 20 ms of seeing
 	   the sync, before that try's poll); 1 on the SGMII poll (which has no tries). */
@@ -1405,7 +1405,7 @@ static void sgmii_session_start(void)
 {
 	sgmii_session.paged = false;
 	sgmii_session.fallback = false;
-	sgmii_session.first_try = 0;					/* #FAITHFUL-DEVIATION(host lane counters) */
+	sgmii_session.first_try = 0;					/*@ #FAITHFUL-DEVIATION(host lane counters) */
 	sgmii_session.first_look = false;
 }
 
@@ -1414,7 +1414,7 @@ static bool sgmii_fallback_resume(const struct onu_control *ctrl, const uint8_t 
 	return sgmii_session.fallback && !sgmii_session.paged && ctrl->lan_link_status[port].up != 1;
 }
 
-/* #FAITHFUL-DEVIATION(host lane sync confirm): a confirmed loss is over — its sync is back; classed by its length. */
+/*@ #FAITHFUL-DEVIATION(host lane sync confirm): a confirmed loss is over — its sync is back; classed by its length. */
 static void sgmii_loss_close(void)
 {
 	const unsigned int ms = jiffies_to_msecs(jiffies - sgmii_look.since);
@@ -1423,7 +1423,7 @@ static void sgmii_loss_close(void)
 	sgmii_look.open = false;
 }
 
-/* #FAITHFUL-DEVIATION(host lane sync confirm) + (host lane counters): the SERDES / SGMII poll's sync reading (7.5.1: one
+/*@ #FAITHFUL-DEVIATION(host lane sync confirm) + (host lane counters): the SERDES / SGMII poll's sync reading (7.5.1: one
    eim_sgmii_tbisync_get, @0x46f1c / @0x471c8), counted, and whether the poll goes on. Returns true when the poll must
    return at once having committed nothing (a loss being confirmed, a look at a lane still dark, a look left over);
    false = the poll runs its 7.5.1 step with *sync (0 in sync, else out). Called on the CPU0 island under lan_lock[port]. */
@@ -1487,10 +1487,10 @@ static bool sgmii_lane_sync(struct onu_control *ctrl, const uint8_t port, int *s
 		return true;
 	}
 }
-/* #FAITHFUL-520: defined with the patch-500 wire shadows further down. */
+/*@ #FAITHFUL-520: defined with the patch-500 wire shadows further down. */
 int32_t lan_wire751_mdio_get(const uint8_t port);
 
-/* #FAITHFUL-AUDIT A-invtx/invrx: the 7.5.1 `lanpcs` passes invtx/invrx (SerDes TX/RX
+/*@ #FAITHFUL-AUDIT A-invtx/invrx: the 7.5.1 `lanpcs` passes invtx/invrx (SerDes TX/RX
    polarity) which the 4.5.0 struct lacks; cli_lan_port_cfg_set used to (void)-drop them.
    Store them here (driver-internal, no ABI struct change) so sgmii_serdes_init can apply
    them exactly as oracle eim_sgmii_init does (a1->0x64 bit1, arg3->0xa4 bit2). */
@@ -1506,7 +1506,7 @@ static void sgmii_polarity_set(const uint8_t port, const uint8_t invtx, const ui
 
 STATIC void sgmii_serdes_init(struct onu_control *ctrl, const uint8_t port_num)
 {
-	/* #FAITHFUL-AUDIT 2026-07-18: verbatim READ-MODIFY-WRITE transplant of oracle
+	/*@ #FAITHFUL-AUDIT 2026-07-18: verbatim READ-MODIFY-WRITE transplant of oracle
 	   eim_sgmii_init@0x5260c (personally traced with relocations, llvm-objdump -d -r).
 	   Replaces the hand-captured absolute-write snapshot. Key corrections vs the snapshot:
 	   every GLP write is RMW (preserving the runtime/reset bits the snapshot clobbered);
@@ -1515,7 +1515,7 @@ STATIC void sgmii_serdes_init(struct onu_control *ctrl, const uint8_t port_num)
 	   a0=(speed==2500)?2:1 ; a1=invtx ; arg3=invrx (oracle caller @0x431bc). The TBI-tail
 	   0x3c/0x48/0x14 writes are on the sxgmii(TBI) base — oracle-correct, kept (the audit's
 	   "misroute to TBI" finding was refuted by my reloc trace). */
-	/* #FAITHFUL-AUDIT a0-source (CORRECTED AGAIN 2026-09-12, #386, oracle @0x43198-0x431b0,
+	/*@ #FAITHFUL-AUDIT a0-source (CORRECTED AGAIN 2026-09-12, #386, oracle @0x43198-0x431b0,
 	   personally disassembled):
 	     43198: lw   $4, 0x32c($18)     ; the ONE cached per-device resolved speed
 	     431a4: xori $4, $4, 0x5
@@ -1541,7 +1541,7 @@ STATIC void sgmii_serdes_init(struct onu_control *ctrl, const uint8_t port_num)
 	const uint32_t v58 = (a0 == 2) ? 0x200  : 0x2200;
 	const uint32_t v5c = (a0 == 2) ? 0x17b  : 0x2e;
 	const uint32_t vac = (a0 == 2) ? 0x204  : 0x104;
-	/* #FAITHFUL-AUDIT (re-audit): 0x50/0xa4/0x64 base values are ALSO a0-dependent in the
+	/*@ #FAITHFUL-AUDIT (re-audit): 0x50/0xa4/0x64 base values are ALSO a0-dependent in the
 	   oracle — 2.5G(a0=2) values below are byte-identical to before (no bench change); the
 	   1000M(a0=1) branch was silently dropped (verified vs eim_sgmii_init). */
 	const uint32_t v50 = (a0 == 2) ? 0x800  : 0x0;
@@ -1557,7 +1557,7 @@ STATIC void sgmii_serdes_init(struct onu_control *ctrl, const uint8_t port_num)
 	glp_w32( glp_r32(0x54) | 0x4000, 0x54);
 	glp_w32((glp_r32(0x58) & 0xffffddff) | v58, 0x58);
 	glp_w32(v5c, 0x5c);					/* absolute (oracle) */
-	/* PMA STARTUP_CTRL 8-step ramp (absolute, oracle @0x527a8-0x5281c) */
+	/*@ PMA STARTUP_CTRL 8-step ramp (absolute, oracle @0x527a8-0x5281c) */
 	glp_w32(0x425, 0x2c); glp_w32(0x421, 0x2c); glp_w32(0x423, 0x2c); glp_w32(0x403, 0x2c);
 	glp_w32(0x443, 0x2c); glp_w32(0x453, 0x2c); glp_w32(0x45b, 0x2c); glp_w32(0x65b, 0x2c);
 	/* RX-lane 0xa4 pulse: (rd&0xffff00fd)|0xf02 -> udelay -> clear bit1 [-> +bit2 if invrx] */
@@ -1575,16 +1575,16 @@ STATIC void sgmii_serdes_init(struct onu_control *ctrl, const uint8_t port_num)
 	glp_w32((glp_r32(0x6c) & 0xffff0000) | 0x1fff, 0x6c);
 	glp_w32((glp_r32(0x70) & 0xffff00ff) | 0x800, 0x70);
 	glp_w32((glp_r32(0x74) & 0xffff800f) | 0x700, 0x74);
-	/* --- TBI PCS tail (base 0x1D808800), RMW per oracle 0x52a28-0x52a8c --- */
+	/*@ --- TBI PCS tail (base 0x1D808800), RMW per oracle 0x52a28-0x52a8c --- */
 	tbi_w32((tbi_r32(0x3c) & 0xfffffff8) | 0x2, 0x3c);	/* rx elastic buffer */
 	tbi_w32((tbi_r32(0x48) & 0xfffffff8) | 0x2, 0x48);	/* tx elastic buffer */
 	tbi_w32((tbi_r32(0x14) & 0xfffffffc) | 0x2, 0x14);	/* ENTBI */
-	/* #FAITHFUL-999zzzzzzzzz7 (#475, W550 D1/D3): eim_sgmii_init ENDS HERE (`move $2,$zero' @0x52ab8, 24 writes).
+	/*@ #FAITHFUL-999zzzzzzzzz7 (#475, W550 D1/D3): eim_sgmii_init ENDS HERE (`move $2,$zero' @0x52ab8, 24 writes).
 	   The carrier extension, advertisement, ANEGCTL and ANEG restart pulse that used to follow belong to the autoneg
 	   DISPATCH (sgmii_bringup, oracle @0x431cc-0x4328c) and to the mode swap's tail (@0x433c8, the restart's ONLY
 	   caller). Run here they fired on EVERY bring-up: a restart stock never sends and a hard-coded 0x1E0 advertisement
 	   where 7.5.1 builds the word from the configured duplex and flow control. */
-	/* #FAITHFUL-999zzzzs5 — THE RAW GMAC3 BLOCK THAT USED TO SIT HERE IS GONE. It did
+	/*@ #FAITHFUL-999zzzzs5 — THE RAW GMAC3 BLOCK THAT USED TO SIT HERE IS GONE. It did
 	   `*(0xBD8000AC) |= 0x183` and `*(0xBD8000B4) |= 0xd` — two absolute-address writes that the
 	   oracle's eim_sgmii_init @0x5260c (1208 B, 13 stores) does not make AT ALL, and `0x183`
 	   occurs ZERO times as an immediate anywhere in mod_onu.ko 7.5.1. Every bit it set is now
@@ -1608,7 +1608,7 @@ STATIC void sgmii_serdes_init(struct onu_control *ctrl, const uint8_t port_num)
 	     find (LESSONS F.18). */
 }
 
-/** #FAITHFUL-PORT eim_sgmii_rxaneg_get — oracle @0x5254c, 192 B (W107 §1).
+/*@* #FAITHFUL-PORT eim_sgmii_rxaneg_get — oracle @0x5254c, 192 B (W107 §1).
  *
  * ⭐ WHY THIS EXISTS: it was the single largest `reg_effect --diff --union` finding on mod_onu.
  * FOUR of the six registers 7.5.1 touches and our port touched NOWHERE were in this one function:
@@ -1630,7 +1630,7 @@ STATIC void sgmii_serdes_init(struct onu_control *ctrl, const uint8_t port_num)
  * ⚠ The debug print is oracle level 1, which is SILENT at our init level (ONU_DBG_ERR), matching
  *   stock — and it fires only when `istat != 0`. Its format string has no trailing newline.
  */
-/** #FAITHFUL-PORT phy_led_c_set — oracle @0x42030, 332 B (W108 §6).
+/*@* #FAITHFUL-PORT phy_led_c_set — oracle @0x42030, 332 B (W108 §6).
  *
  * Named `lan_phy_led_c_set` here to match this file's existing `lan_phy_*` convention (our
  * `lan_mmd_access` / `lan_phy_fw_ver_get` are the same renames of the oracle's `phy_mmd_access` /
@@ -1682,7 +1682,7 @@ enum onu_errorcode lan_phy_led_c_set(struct onu_control *ctrl,
 	if (ret != ONU_STATUS_OK)			/* G2, oracle passes the rc through */
 		return ret;
 
-	/* G3, capability gate -> silent 0. W108 gives the field as MDIO reg 0x1E bits [14:8]; on
+	/*@ G3, capability gate -> silent 0. W108 gives the field as MDIO reg 0x1E bits [14:8]; on
 	   BIG-ENDIAN MIPS that is exactly `struct gphy_fw_version.major` (release:1 occupies bit 15,
 	   major:7 bits 14..8, minor:8 bits 7..0), so our already-decoded struct field IS the oracle's
 	   shift-and-mask — and the two agreeing is independent corroboration of the bit range. */
@@ -1700,7 +1700,7 @@ enum onu_errorcode lan_phy_led_c_set(struct onu_control *ctrl,
 	return lan_mmd_access(ctrl, phy_addr, 0x1f, 0x01e1, 0xffff, val, NULL);
 }
 
-/** #FAITHFUL-PORT phy_led_i_set — oracle @0x4217c, 372 B (W108 §7).
+/*@* #FAITHFUL-PORT phy_led_i_set — oracle @0x4217c, 372 B (W108 §7).
  *
  * The INDIVIDUAL-LED sibling of lan_phy_led_c_set. Same shape, same MMD device, and it shares one
  * 16-byte `.rodata` template block with the c-variant covering regs 0x01E0..0x01E3 — which is why
@@ -1768,7 +1768,7 @@ enum onu_errorcode lan_phy_led_i_set(struct onu_control *ctrl,
 			      (uint16_t)(0x01e3 + 2 * lan_led_index), 0xffff, val, NULL);
 }
 
-/** #FAITHFUL-PORT phy_eee_status_get — oracle @0x426b0, 352 B (W108 §7, CONFIRMED IN FULL by
+/*@* #FAITHFUL-PORT phy_eee_status_get — oracle @0x426b0, 352 B (W108 §7, CONFIRMED IN FULL by
  * W110 §11 from the caller's side — both routes agree on every displacement).
  *
  * THREE PURE READS, all on MMD device 3 (the oracle's own names come from its `.rodata`):
@@ -1836,7 +1836,7 @@ STATIC enum onu_errorcode eim_sgmii_rxaneg_get(uint16_t *out)
 	if (istat == 0)
 		return ONU_STATUS_ERR;		/* *out UNTOUCHED on this path (oracle -1) */
 
-	/* #FAITHFUL-PORT(print level): eim_sgmii_rxaneg_get passes $a0 = 1 in the DELAY SLOT of
+	/*@ #FAITHFUL-PORT(print level): eim_sgmii_rxaneg_get passes $a0 = 1 in the DELAY SLOT of
 	   `jal onu_debug_print` @0x525b0 (`addiu $4,$zero,0x1` @0x525b4) — ONU_DBG_WRN, not MSG (W444). */
 	ONU_DEBUG_WRN("tbi_pdi_istat %2X tbistat %02X", istat, tbistat);
 
@@ -1847,7 +1847,7 @@ STATIC enum onu_errorcode eim_sgmii_rxaneg_get(uint16_t *out)
 	return ONU_STATUS_OK;
 }
 
-/* ==================================================================================================================
+/*@ ==================================================================================================================
    #FAITHFUL-999zzzzzzzzz7 (#475, W558 — the 7.5.1 SGMII host lane, decoded to instruction level from the oracle
    2026-09-27; W550 D1-D4). Everything from here to sgmii_config_set is the oracle's anonymous LAN layer:
      sgmii_link_change  anon@0x46c50  P+0x20 fptr        sgmii_status_commit anon@0x46d74
@@ -1866,7 +1866,7 @@ STATIC enum onu_errorcode sgmii_sgmii_poll(struct onu_control *ctrl, const uint8
 STATIC enum onu_errorcode sgmii_serdes_poll(struct onu_control *ctrl, const uint8_t port);
 STATIC enum onu_errorcode lan_phy_poll(struct onu_control *ctrl, const uint8_t port);
 
-/* oracle anon@0x46c50 (292 B), W558 §5: program rate/duplex/speed for a link that came up. */
+/*@ oracle anon@0x46c50 (292 B), W558 §5: program rate/duplex/speed for a link that came up. */
 STATIC enum onu_errorcode sgmii_link_change(struct onu_control *ctrl, const uint8_t port,
 					    const struct lan_link_status *st)
 {
@@ -1876,34 +1876,34 @@ STATIC enum onu_errorcode sgmii_link_change(struct onu_control *ctrl, const uint
 		ONU_DEBUG_ASSERT751("sgmii_port_update", 1023, "pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
-	/* the oracle passes (speed, duplex) into a format naming (link_status, phy_duplex) — @0x46cec, kept. */
+	/*@ the oracle passes (speed, duplex) into a format naming (link_status, phy_duplex) — @0x46cec, kept. */
 	ONU_DEBUG_WRN("sgmii_port_update link_status=%d phy_duplex=%d", (int)st->speed, (int)st->duplex);
-	s = (uint32_t)ctrl->lan_port_cfg[port].speed_mode;		/* cfg+0x1c @0x46cf4 */
-	if (s >= 6 || !((1u << s) & 0x31))				/* only AUTO / 1000 / 2500 (@0x46cfc-0x46d0c) */
+	s = (uint32_t)ctrl->lan_port_cfg[port].speed_mode;		/*@ cfg+0x1c @0x46cf4 */
+	if (s >= 6 || !((1u << s) & 0x31))				/*@ only AUTO / 1000 / 2500 (@0x46cfc-0x46d0c) */
 		return ONU_STATUS_OK;
-	(void)sys_eth_sgmii_data_rate_set(st->speed);			/* @0x46d1c, rc ignored */
-	if ((int8_t)lan_wire751_mdio_get(port) != -1)			/* `seb' of cfg+0x8's low byte @0x46d20 */
+	(void)sys_eth_sgmii_data_rate_set(st->speed);			/*@ @0x46d1c, rc ignored */
+	if ((int8_t)lan_wire751_mdio_get(port) != -1)			/*@ `seb' of cfg+0x8's low byte @0x46d20 */
 		return ONU_STATUS_OK;
-	eim_duplex_mode_set((uint8_t)(3 - port), st->duplex);		/* @0x46d40 */
-	eim_speed_mode_set((uint8_t)(3 - port), st->speed);		/* @0x46d4c */
+	eim_duplex_mode_set((uint8_t)(3 - port), st->duplex);		/*@ @0x46d40 */
+	eim_speed_mode_set((uint8_t)(3 - port), st->speed);		/*@ @0x46d4c */
 	return ONU_STATUS_OK;
 }
 
-/* oracle anon@0x46d74 (272 B), W558 §4: commit a new status; ANY change takes egress down first, an "up" re-arms it. */
+/*@ oracle anon@0x46d74 (272 B), W558 §4: commit a new status; ANY change takes egress down first, an "up" re-arms it. */
 STATIC void sgmii_status_commit(struct onu_control *ctrl, const uint8_t port, const struct lan_link_status *st)
 {
-	if (memcmp(&ctrl->lan_link_status[port], st, sizeof(*st)) == 0)	/* @0x46dc0 */
+	if (memcmp(&ctrl->lan_link_status[port], st, sizeof(*st)) == 0)	/*@ @0x46dc0 */
 		return;
-	memcpy(&ctrl->lan_link_status[port], st, sizeof(*st));		/* @0x46de8-0x46dfc */
-	lan_egress_port_enable(ctrl, port, false);			/* @0x46e08 */
-	if (st->up != 1)						/* @0x46e18 */
+	memcpy(&ctrl->lan_link_status[port], st, sizeof(*st));		/*@ @0x46de8-0x46dfc */
+	lan_egress_port_enable(ctrl, port, false);			/*@ @0x46e08 */
+	if (st->up != 1)						/*@ @0x46e18 */
 		return;
-	(void)sgmii_link_change(ctrl, port, st);			/* DIRECT jal @0x46e28, not via P+0x20 */
-	sys_eth_hw_activate(1u << (3 - port));				/* ltq_sysctl_activate(1, link << (3-p)) @0x46e3c */
-	lan_egress_port_enable(ctrl, port, true);			/* tail @0x46e64 */
+	(void)sgmii_link_change(ctrl, port, st);			/*@ DIRECT jal @0x46e28, not via P+0x20 */
+	sys_eth_hw_activate(1u << (3 - port));				/*@ ltq_sysctl_activate(1, link << (3-p)) @0x46e3c */
+	lan_egress_port_enable(ctrl, port, true);			/*@ tail @0x46e64 */
 }
 
-/* the callback map both installers use (@0x43018-0x430d8 in the bring-up, @0x49000-0x490d4 in the setup):
+/*@ the callback map both installers use (@0x43018-0x430d8 in the bring-up, @0x49000-0x490d4 in the setup):
    autoneg 0 -> the PHY/SFP callback · 1,2 -> SGMII · 3 -> SERDES · anything larger -> the PHY/SFP one (as 0). */
 STATIC void sgmii_poll_install(struct onu_control *ctrl, const uint8_t port, const uint32_t m)
 {
@@ -1917,7 +1917,7 @@ STATIC void sgmii_poll_install(struct onu_control *ctrl, const uint8_t port, con
 		ctrl->lan_port_sts_fct[port] = lan_phy_poll;
 }
 
-/* oracle anon@0x42fa8 (784 B), W558 §11: the SerDes bring-up. `fresh' = from sgmii_hw_enable (seed + install), else
+/*@ oracle anon@0x42fa8 (784 B), W558 §11: the SerDes bring-up. `fresh' = from sgmii_hw_enable (seed + install), else
    the re-kick from sgmii_serdes_poll after 9 sync misses (the 4<->5 rate hunt, only at 2.5G, mode 15, active
    autoneg 3 — at 1G the re-kick does nothing). NO autoneg restart and NO autoneg enable here (W550 D1). */
 STATIC int sgmii_bringup(struct onu_control *ctrl, const uint8_t port, const bool fresh)
@@ -1925,122 +1925,122 @@ STATIC int sgmii_bringup(struct onu_control *ctrl, const uint8_t port, const boo
 	const struct lan_port_cfg *cfg = &ctrl->lan_port_cfg[port];
 	const uint8_t eidx = (uint8_t)(3 - port);
 
-	sgmii_session_start();							/* #FAITHFUL-DEVIATION(host lane fallback resume) */
+	sgmii_session_start();							/*@ #FAITHFUL-DEVIATION(host lane fallback resume) */
 	if (fresh) {
-		sgmii_rate_sel = cfg->speed_mode ? cfg->speed_mode : LAN_MODE_SPEED_1000;	/* movn @0x42fe4 */
-		sgmii_sync_miss = 0;						/* @0x42ff4 */
-		sgmii_lane.bringups++;						/* #FAITHFUL-DEVIATION(host lane counters) */
-		sgmii_look.phase = SGMII_LOOK_NONE;				/* #FAITHFUL-DEVIATION(host lane sync confirm): */
+		sgmii_rate_sel = cfg->speed_mode ? cfg->speed_mode : LAN_MODE_SPEED_1000;	/*@ movn @0x42fe4 */
+		sgmii_sync_miss = 0;						/*@ @0x42ff4 */
+		sgmii_lane.bringups++;						/*@ #FAITHFUL-DEVIATION(host lane counters) */
+		sgmii_look.phase = SGMII_LOOK_NONE;				/*@ #FAITHFUL-DEVIATION(host lane sync confirm): */
 		sgmii_look.open = false;					/* a port (re)configuration starts over */
-		sgmii_autoneg_cache = (uint32_t)cfg->autoneg_mode;		/* @0x42ff8 */
-		if (lan_wire751_mdio_get(port) == ONU_LAN_MDIO_ADDR_NULL)	/* `bne $3,-1' @0x43008 (the whole word) */
+		sgmii_autoneg_cache = (uint32_t)cfg->autoneg_mode;		/*@ @0x42ff8 */
+		if (lan_wire751_mdio_get(port) == ONU_LAN_MDIO_ADDR_NULL)	/*@ `bne $3,-1' @0x43008 (the whole word) */
 			sgmii_poll_install(ctrl, port, sgmii_autoneg_cache);
 	} else {
-		if (cfg->speed_mode != LAN_MODE_SPEED_2500)			/* @0x430e4 */
+		if (cfg->speed_mode != LAN_MODE_SPEED_2500)			/*@ @0x430e4 */
 			return 0;
-		if (cfg->mode != LAN_MODE_TBI_PHY)				/* @0x430f8 */
+		if (cfg->mode != LAN_MODE_TBI_PHY)				/*@ @0x430f8 */
 			return 0;
-		if (sgmii_autoneg_cache != SGMII_SERDES_ANEG)			/* @0x43110 */
+		if (sgmii_autoneg_cache != SGMII_SERDES_ANEG)			/*@ @0x43110 */
 			return 0;
 		if (sgmii_rate_sel == LAN_MODE_SPEED_1000) {
-			sgmii_rate_sel = LAN_MODE_SPEED_2500;			/* @0x43148 */
+			sgmii_rate_sel = LAN_MODE_SPEED_2500;			/*@ @0x43148 */
 			ONU_DEBUG_WRN("SERDES: switch speed to 2500");
 		} else if (sgmii_rate_sel == LAN_MODE_SPEED_2500) {
-			sgmii_rate_sel = LAN_MODE_SPEED_1000;			/* @0x4312c */
+			sgmii_rate_sel = LAN_MODE_SPEED_1000;			/*@ @0x4312c */
 			ONU_DEBUG_WRN("SERDES: switch speed to 1000");
 		} else {
 			return 0;
 		}
-		sgmii_lane.rate_switches++;					/* #FAITHFUL-DEVIATION(host lane counters) */
-		sys_eth_hw_deactivate(SYS_ETH_DEACT_SGMII);			/* @0x4315c */
-		sys_eth_hw_activate(SYS_ETH_ACT_SGMII);				/* @0x43168 */
+		sgmii_lane.rate_switches++;					/*@ #FAITHFUL-DEVIATION(host lane counters) */
+		sys_eth_hw_deactivate(SYS_ETH_DEACT_SGMII);			/*@ @0x4315c */
+		sys_eth_hw_activate(SYS_ETH_ACT_SGMII);				/*@ @0x43168 */
 	}
-	(void)sys_eth_sgmii_data_rate_set(sgmii_rate_sel);			/* @0x4317c, rc ignored */
-	sgmii_aneg_try = 0;							/* @0x4318c */
-	sgmii_serdes_init(ctrl, port);						/* eim_sgmii_init @0x431bc (always 0) */
-	eim_sgmii_rxerr_count_enable();						/* #FAITHFUL-DEVIATION(host lane rx errors) */
+	(void)sys_eth_sgmii_data_rate_set(sgmii_rate_sel);			/*@ @0x4317c, rc ignored */
+	sgmii_aneg_try = 0;							/*@ @0x4318c */
+	sgmii_serdes_init(ctrl, port);						/*@ eim_sgmii_init @0x431bc (always 0) */
+	eim_sgmii_rxerr_count_enable();						/*@ #FAITHFUL-DEVIATION(host lane rx errors) */
 
-	switch (sgmii_autoneg_cache) {						/* dispatch on G+0x334 @0x431cc */
+	switch (sgmii_autoneg_cache) {						/*@ dispatch on G+0x334 @0x431cc */
 	case SGMII_MAC_ANEG:
 	case SGMII_PHY_ANEG:
-		eim_sgmii_autonegotiation_setup(sgmii_autoneg_cache);		/* @0x431f8 */
-		sgmii_lane.an = 1;						/* #FAITHFUL-DEVIATION(host lane counters): ANEGCTL 0x35 */
+		eim_sgmii_autonegotiation_setup(sgmii_autoneg_cache);		/*@ @0x431f8 */
+		sgmii_lane.an = 1;						/*@ #FAITHFUL-DEVIATION(host lane counters): ANEGCTL 0x35 */
 		eim_flow_ctrl_set(eidx, cfg->flow_control_mode ? cfg->flow_control_mode
-							       : LAN_FLOW_CONTROL_MODE_NONE);	/* `?: 4' @0x43214 */
+							       : LAN_FLOW_CONTROL_MODE_NONE);	/*@ `?: 4' @0x43214 */
 		break;
 	case SGMII_SERDES_ANEG:
-		eim_flow_ctrl_set(eidx, cfg->flow_control_mode);		/* RAW, no default (@0x43224) */
+		eim_flow_ctrl_set(eidx, cfg->flow_control_mode);		/*@ RAW, no default (@0x43224) */
 		eim_serdes_autonegotiation_setup((uint32_t)cfg->duplex_mode,
-						 (uint32_t)cfg->flow_control_mode);	/* @0x43238 */
-		sgmii_lane.an = 1;						/* #FAITHFUL-DEVIATION(host lane counters): ANEGCTL 0x37 */
+						 (uint32_t)cfg->flow_control_mode);	/*@ @0x43238 */
+		sgmii_lane.an = 1;						/*@ #FAITHFUL-DEVIATION(host lane counters): ANEGCTL 0x37 */
 		break;
-	default:								/* 0 and > 3 (the j @0x431f0) */
+	default:								/*@ 0 and > 3 (the j @0x431f0) */
 		if (cfg->mode == LAN_MODE_SGMII_SLOW || cfg->mode == LAN_MODE_SGMII_FAST)
-			eim_sgmii_carrier_ext_set(0);				/* @0x43274 */
+			eim_sgmii_carrier_ext_set(0);				/*@ @0x43274 */
 		else if (cfg->mode == LAN_MODE_TBI_MAC)
-			eim_sgmii_carrier_ext_set(1);				/* @0x43284 */
+			eim_sgmii_carrier_ext_set(1);				/*@ @0x43284 */
 		break;
 	}
 	return 0;
 }
 
-/* oracle anon@0x432b8 (316 B), W558 §7 (= W237 §6.1): the TBI_AUTODETECT swap, a no-op unless the port's mode is 15. */
+/*@ oracle anon@0x432b8 (316 B), W558 §7 (= W237 §6.1): the TBI_AUTODETECT swap, a no-op unless the port's mode is 15. */
 STATIC void sgmii_mode_swap(struct onu_control *ctrl, const uint8_t port, const uint32_t mode)
 {
 	const struct lan_port_cfg *cfg = &ctrl->lan_port_cfg[port];
 
-	if (cfg->mode != LAN_MODE_TBI_PHY)					/* @0x43308 */
+	if (cfg->mode != LAN_MODE_TBI_PHY)					/*@ @0x43308 */
 		return;
 	eim_flow_ctrl_set((uint8_t)(3 - cfg->index), cfg->flow_control_mode ? cfg->flow_control_mode
-									   : LAN_FLOW_CONTROL_MODE_NONE);	/* @0x43334 */
-	sgmii_aneg_try = 0;							/* @0x4334c, always */
+									   : LAN_FLOW_CONTROL_MODE_NONE);	/*@ @0x43334 */
+	sgmii_aneg_try = 0;							/*@ @0x4334c, always */
 	if (mode == SGMII_MAC_ANEG) {
-		ctrl->lan_port_sts_fct[port] = sgmii_sgmii_poll;		/* @0x43370 */
-		eim_sgmii_autonegotiation_setup(SGMII_MAC_ANEG);		/* @0x43374 */
-		sgmii_lane.an = 1;						/* #FAITHFUL-DEVIATION(host lane counters) */
+		ctrl->lan_port_sts_fct[port] = sgmii_sgmii_poll;		/*@ @0x43370 */
+		eim_sgmii_autonegotiation_setup(SGMII_MAC_ANEG);		/*@ @0x43374 */
+		sgmii_lane.an = 1;						/*@ #FAITHFUL-DEVIATION(host lane counters) */
 		sgmii_lane.sgmii_swaps++;
-		sgmii_autoneg_cache = SGMII_MAC_ANEG;				/* @0x43380 */
+		sgmii_autoneg_cache = SGMII_MAC_ANEG;				/*@ @0x43380 */
 	} else if (mode == SGMII_SERDES_ANEG) {
-		ctrl->lan_port_sts_fct[port] = sgmii_serdes_poll;		/* @0x43390 */
+		ctrl->lan_port_sts_fct[port] = sgmii_serdes_poll;		/*@ @0x43390 */
 		eim_serdes_autonegotiation_setup((uint32_t)cfg->duplex_mode,
-						 (uint32_t)cfg->flow_control_mode);	/* @0x433a0 */
-		sgmii_lane.an = 1;						/* #FAITHFUL-DEVIATION(host lane counters) */
+						 (uint32_t)cfg->flow_control_mode);	/*@ @0x433a0 */
+		sgmii_lane.an = 1;						/*@ #FAITHFUL-DEVIATION(host lane counters) */
 		sgmii_lane.sgmii_swaps++;
-		sgmii_autoneg_cache = SGMII_SERDES_ANEG;			/* @0x433a8 */
+		sgmii_autoneg_cache = SGMII_SERDES_ANEG;			/*@ @0x433a8 */
 	} else {
 		return;								/* no restart */
 	}
-	eim_sgmii_autoneg_restart();						/* tail @0x433c8 — its ONLY caller (D1) */
+	eim_sgmii_autoneg_restart();						/*@ tail @0x433c8 — its ONLY caller (D1) */
 }
 
-/* oracle anon@0x47174 (348 B), W558 §8: the SGMII (autoneg 1/2) poll. Link from the partner page; bit 15 is never
+/*@ oracle anon@0x47174 (348 B), W558 §8: the SGMII (autoneg 1/2) poll. Link from the partner page; bit 15 is never
    tested; page 0x4001 or bit 0 clear swaps back to SERDES. No counters, no restart here. */
 STATIC enum onu_errorcode sgmii_sgmii_poll(struct onu_control *ctrl, const uint8_t port)
 {
-	struct lan_link_status st = { 0, (enum lan_mode_duplex)3, (enum lan_mode_speed)6 };	/* @0x47198-0x471a4 */
+	struct lan_link_status st = { 0, (enum lan_mode_duplex)3, (enum lan_mode_speed)6 };	/*@ @0x47198-0x471a4 */
 	uint16_t page = 0;
-	int sync;								/* #FAITHFUL-DEVIATION(host lane counters) */
+	int sync;								/*@ #FAITHFUL-DEVIATION(host lane counters) */
 
 	if (port >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("sgmii_status_update_with_aneg", 1091, "pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
-	/* the reading (@0x471c8), counted; #FAITHFUL-DEVIATION(host lane sync confirm): an up lane's loss is confirmed first */
+	/*@ the reading (@0x471c8), counted; #FAITHFUL-DEVIATION(host lane sync confirm): an up lane's loss is confirmed first */
 	if (sgmii_lane_sync(ctrl, port, &sync))
 		return ONU_STATUS_OK;						/* nothing committed */
-	if (sync == 0) {							/* synced (@0x471d8) */
+	if (sync == 0) {							/*@ synced (@0x471d8) */
 		if (eim_sgmii_rxaneg_get(&page) != ONU_STATUS_OK)
-			return ONU_STATUS_ERR;					/* -1, NO commit (@0x4729c) */
-		sgmii_lane.an_pages++;						/* #FAITHFUL-DEVIATION(host lane counters) */
-		if (!sgmii_session.paged)					/* #FAITHFUL-DEVIATION(host lane counters) */
+			return ONU_STATUS_ERR;					/*@ -1, NO commit (@0x4729c) */
+		sgmii_lane.an_pages++;						/*@ #FAITHFUL-DEVIATION(host lane counters) */
+		if (!sgmii_session.paged)					/*@ #FAITHFUL-DEVIATION(host lane counters) */
 			sgmii_session.first_try = 1;				/* the SGMII poll: no tries */
-		sgmii_session.paged = true;					/* #FAITHFUL-DEVIATION(host lane fallback resume) */
-		ONU_DEBUG_WRN("SGMII: rxaneg %04X", page);			/* @0x47200 */
+		sgmii_session.paged = true;					/*@ #FAITHFUL-DEVIATION(host lane fallback resume) */
+		ONU_DEBUG_WRN("SGMII: rxaneg %04X", page);			/*@ @0x47200 */
 		if (page == 0x4001 || !(page & 1)) {
-			sgmii_mode_swap(ctrl, port, SGMII_SERDES_ANEG);		/* @0x47220 */
+			sgmii_mode_swap(ctrl, port, SGMII_SERDES_ANEG);		/*@ @0x47220 */
 		} else {
-			st.up = 1;						/* @0x47240 */
-			switch ((page >> 10) & 3) {				/* `ext 10,2' @0x47234 */
+			st.up = 1;						/*@ @0x47240 */
+			switch ((page >> 10) & 3) {				/*@ `ext 10,2' @0x47234 */
 			case 0: st.speed = LAN_MODE_SPEED_10; break;
 			case 1: st.speed = LAN_MODE_SPEED_100; break;
 			case 2: st.speed = LAN_MODE_SPEED_1000; break;
@@ -2050,32 +2050,32 @@ STATIC enum onu_errorcode sgmii_sgmii_poll(struct onu_control *ctrl, const uint8
 		}
 	}
 commit:
-	sgmii_status_commit(ctrl, port, &st);					/* @0x47288 */
+	sgmii_status_commit(ctrl, port, &st);					/*@ @0x47288 */
 	return ONU_STATUS_OK;
 }
 
-/* oracle anon@0x46e84 (752 B), W558 §9: the SERDES / 1000BASE-X (autoneg 3) poll. Counters are controller-global.
+/*@ oracle anon@0x46e84 (752 B), W558 §9: the SERDES / 1000BASE-X (autoneg 3) poll. Counters are controller-global.
    ⛔ Three oracle behaviours a reader will want to "fix", all DATA (W558 §9 a-c): a page with neither 0x20 nor 0x40
    commits link=1 duplex=0 and returns -1; a duplex mismatch commits link=1 with the PARTNER's duplex, skips flow
    control and returns -1; the aneg-try >= 6 and the rxaneg-failure paths return -1 WITHOUT a commit. */
 STATIC enum onu_errorcode sgmii_serdes_poll(struct onu_control *ctrl, const uint8_t port)
 {
-	struct lan_link_status st = { 0, (enum lan_mode_duplex)0, LAN_MODE_SPEED_1000 };	/* @0x46eb4-0x46ec0 */
+	struct lan_link_status st = { 0, (enum lan_mode_duplex)0, LAN_MODE_SPEED_1000 };	/*@ @0x46eb4-0x46ec0 */
 	enum onu_errorcode ret = ONU_STATUS_OK;
 	uint32_t cfg_flow, cfg_duplex, fl, ps1, ps2;
 	uint16_t page = 0;
 	uint8_t t;
-	int sync;								/* #FAITHFUL-DEVIATION(host lane counters) */
-	bool resume = false;							/* #FAITHFUL-DEVIATION(host lane fallback resume) */
+	int sync;								/*@ #FAITHFUL-DEVIATION(host lane counters) */
+	bool resume = false;							/*@ #FAITHFUL-DEVIATION(host lane fallback resume) */
 
 	if (port >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("sgmii_status_update_serdes_aneg", 1182, "pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
-	cfg_flow = (uint32_t)ctrl->lan_port_cfg[port].flow_control_mode;	/* cfg+0x18 @0x46f18 */
-	cfg_duplex = (uint32_t)ctrl->lan_port_cfg[port].duplex_mode;		/* cfg+0x14 @0x46f20 */
+	cfg_flow = (uint32_t)ctrl->lan_port_cfg[port].flow_control_mode;	/*@ cfg+0x18 @0x46f18 */
+	cfg_duplex = (uint32_t)ctrl->lan_port_cfg[port].duplex_mode;		/*@ cfg+0x14 @0x46f20 */
 
-	/* the reading (@0x46f1c), counted; #FAITHFUL-DEVIATION(host lane sync confirm): an up lane's loss is confirmed first */
+	/*@ the reading (@0x46f1c), counted; #FAITHFUL-DEVIATION(host lane sync confirm): an up lane's loss is confirmed first */
 	if (sgmii_lane_sync(ctrl, port, &sync))
 		return ONU_STATUS_OK;						/* nothing committed */
 	if (sync != 0) {							/* NOT synced */
@@ -2085,23 +2085,23 @@ STATIC enum onu_errorcode sgmii_serdes_poll(struct onu_control *ctrl, const uint
 		n = (uint8_t)(sgmii_sync_miss + 1);
 		sgmii_sync_miss = n;
 		if (sgmii_aneg_try != 0) {
-			sgmii_aneg_try = 0;					/* @0x46f5c */
-			if (n == 0) {						/* unreachable on this code (W558 §9) — kept */
-				eim_sgmii_autoneg_enable(1);			/* @0x46f60 */
-				sgmii_lane.an = 1;				/* #FAITHFUL-DEVIATION(host lane counters) */
+			sgmii_aneg_try = 0;					/*@ @0x46f5c */
+			if (n == 0) {						/* unreachable on this code — kept */ /*@ W558 §9 */
+				eim_sgmii_autoneg_enable(1);			/*@ @0x46f60 */
+				sgmii_lane.an = 1;				/*@ #FAITHFUL-DEVIATION(host lane counters) */
 				n = sgmii_sync_miss;
 			}
 		}
-		if (n >= 9) {							/* @0x46f6c */
-			sgmii_lane.rekicks++;					/* #FAITHFUL-DEVIATION(host lane counters) */
-			(void)sgmii_bringup(ctrl, port, false);			/* @0x46fa4 */
-			sgmii_sync_miss = 0;					/* @0x46fa8 */
+		if (n >= 9) {							/*@ @0x46f6c */
+			sgmii_lane.rekicks++;					/*@ #FAITHFUL-DEVIATION(host lane counters) */
+			(void)sgmii_bringup(ctrl, port, false);			/*@ @0x46fa4 */
+			sgmii_sync_miss = 0;					/*@ @0x46fa8 */
 		}
 		goto commit;							/* st = {0,0,4} */
 	}
 
 	t = sgmii_aneg_try;
-	/* #FAITHFUL-DEVIATION(host lane sync confirm): a LOOK that finds the lane back takes the partner's page if it is there
+	/*@ #FAITHFUL-DEVIATION(host lane sync confirm): a LOOK that finds the lane back takes the partner's page if it is there
 	   (the try 7.5.1 would make at its next poll, so the link comes back now) and else counts and commits nothing: the
 	   miss count, the tries and the try-5 fallback stay on the regular polls, at 7.5.1's times.
 	   #FAITHFUL-DEVIATION(host lane fallback resume) (B65): ... unless this link session's decision was the fallback and
@@ -2111,83 +2111,83 @@ STATIC enum onu_errorcode sgmii_serdes_poll(struct onu_control *ctrl, const uint
 			return ONU_STATUS_ERR;					/* NO commit, as 7.5.1's -1 paths */
 		resume = true;
 	}
-	sgmii_sync_miss = 0;							/* @0x46fc0 */
+	sgmii_sync_miss = 0;							/*@ @0x46fc0 */
 	if (resume) {
 		/* B65, a look: the session's decision, below (a look counts no try) */
 	} else if (sgmii_look.tick) {
-		sgmii_lane.an_pages++;						/* #FAITHFUL-DEVIATION(host lane counters) */
-		if (!sgmii_session.paged) {					/* #FAITHFUL-DEVIATION(host lane counters): */
+		sgmii_lane.an_pages++;						/*@ #FAITHFUL-DEVIATION(host lane counters) */
+		if (!sgmii_session.paged) {					/*@ #FAITHFUL-DEVIATION(host lane counters): */
 			sgmii_session.first_try = (uint8_t)(t + 1);		/* the try this look pre-empted */
 			sgmii_session.first_look = true;
 		}
-		sgmii_session.paged = true;					/* #FAITHFUL-DEVIATION(host lane fallback resume) */
+		sgmii_session.paged = true;					/*@ #FAITHFUL-DEVIATION(host lane fallback resume) */
 		sgmii_lane.by_fallback = 0;
 		ONU_DEBUG_WRN("SERDES: rxaneg %04X", page);
 	} else if (t < 5) {
-		sgmii_aneg_try = (uint8_t)(t + 1);				/* @0x46fd4 */
-		ONU_DEBUG_WRN("SERDES: \taneg timeout %d", t + 1);		/* @0x46fd8 */
+		sgmii_aneg_try = (uint8_t)(t + 1);				/*@ @0x46fd4 */
+		ONU_DEBUG_WRN("SERDES: \taneg timeout %d", t + 1);		/*@ @0x46fd8 */
 		if (eim_sgmii_rxaneg_get(&page) != ONU_STATUS_OK) {
-			if (!sgmii_fallback_resume(ctrl, port))		/* #FAITHFUL-DEVIATION(host lane fallback resume) */
-				return ONU_STATUS_ERR;				/* -1, NO commit (@0x46ff4) */
+			if (!sgmii_fallback_resume(ctrl, port))		/*@ #FAITHFUL-DEVIATION(host lane fallback resume) */
+				return ONU_STATUS_ERR;				/*@ -1, NO commit (@0x46ff4) */
 			resume = true;						/* the try is counted all the same */
 		} else {
-			sgmii_lane.an_pages++;					/* #FAITHFUL-DEVIATION(host lane counters) */
-			if (!sgmii_session.paged)				/* #FAITHFUL-DEVIATION(host lane counters): */
+			sgmii_lane.an_pages++;					/*@ #FAITHFUL-DEVIATION(host lane counters) */
+			if (!sgmii_session.paged)				/*@ #FAITHFUL-DEVIATION(host lane counters): */
 				sgmii_session.first_try = (uint8_t)(t + 1);	/* the try that read it, 1..5 */
-			sgmii_session.paged = true;				/* #FAITHFUL-DEVIATION(host lane fallback resume) */
+			sgmii_session.paged = true;				/*@ #FAITHFUL-DEVIATION(host lane fallback resume) */
 			sgmii_lane.by_fallback = 0;
-			ONU_DEBUG_WRN("SERDES: rxaneg %04X", page);		/* @0x47000 */
+			ONU_DEBUG_WRN("SERDES: rxaneg %04X", page);		/*@ @0x47000 */
 		}
 	} else if (t == 5) {
-		eim_sgmii_autoneg_enable(0);					/* @0x47024 */
-		sgmii_lane.an = 0;						/* #FAITHFUL-DEVIATION(host lane counters) */
+		eim_sgmii_autoneg_enable(0);					/*@ @0x47024 */
+		sgmii_lane.an = 0;						/*@ #FAITHFUL-DEVIATION(host lane counters) */
 		sgmii_lane.an_fallbacks++;
 		sgmii_lane.by_fallback = 1;
-		sgmii_session.fallback = true;					/* #FAITHFUL-DEVIATION(host lane fallback resume) */
-		page = 0x4020;							/* @0x47020 */
-		ONU_DEBUG_WRN("SERDES: fallback rxaneg %04X", page);		/* @0x47038 */
+		sgmii_session.fallback = true;					/*@ #FAITHFUL-DEVIATION(host lane fallback resume) */
+		page = 0x4020;							/*@ @0x47020 */
+		ONU_DEBUG_WRN("SERDES: fallback rxaneg %04X", page);		/*@ @0x47038 */
 	} else {
-		return ONU_STATUS_ERR;						/* t >= 6: -1, NO commit (@0x47018) */
+		return ONU_STATUS_ERR;						/*@ t >= 6: -1, NO commit (@0x47018) */
 	}
 
-	if (resume) {								/* #FAITHFUL-DEVIATION(host lane fallback resume) */
+	if (resume) {								/*@ #FAITHFUL-DEVIATION(host lane fallback resume) */
 		sgmii_lane.fallback_resumes++;
-		page = 0x4020;							/* the fallback's page, as @0x47020 */
+		page = 0x4020;							/*@ the fallback's page, as @0x47020 */
 	} else {
-		sgmii_aneg_try = 6;						/* @0x47058, always */
+		sgmii_aneg_try = 6;						/*@ @0x47058, always */
 	}
 	if (page & 1) {
-		sgmii_mode_swap(ctrl, port, SGMII_MAC_ANEG);			/* @0x4710c */
+		sgmii_mode_swap(ctrl, port, SGMII_MAC_ANEG);			/*@ @0x4710c */
 		goto commit;							/* st = {0,0,4}, ret 0 */
 	}
-	st.speed = sgmii_rate_sel;						/* the rate cache @0x4705c/0x47068 */
-	st.up = 1;								/* @0x47078 */
+	st.speed = sgmii_rate_sel;						/*@ the rate cache @0x4705c/0x47068 */
+	st.up = 1;								/*@ @0x47078 */
 	ps1 = (page >> 7) & 1;
 	ps2 = (page >> 8) & 1;
 	fl = cfg_flow;
 	if (cfg_flow == 2)
-		fl = (ps1 && ps2) ? 2 : 4;					/* @0x470bc-0x470cc */
+		fl = (ps1 && ps2) ? 2 : 4;					/*@ @0x470bc-0x470cc */
 	else if (cfg_flow < 2)
-		fl = ps1 ? 3 : (ps2 ? 1 : 4);					/* @0x4709c-0x470ac */
+		fl = ps1 ? 3 : (ps2 ? 1 : 4);					/*@ @0x4709c-0x470ac */
 	else if (cfg_flow == 3)
-		fl = ps1 ? 3 : 4;						/* @0x470b0-0x470b8 */
-	if (!(page & 0x60)) {							/* @0x470d0 */
+		fl = ps1 ? 3 : 4;						/*@ @0x470b0-0x470b8 */
+	if (!(page & 0x60)) {							/*@ @0x470d0 */
 		ret = ONU_STATUS_ERR;
 		goto commit;
 	}
 	st.duplex = (page & 0x20) ? LAN_PHY_MODE_DUPLEX_FULL : LAN_PHY_MODE_DUPLEX_HALF;
-	if (cfg_duplex != 0 && (uint32_t)st.duplex != cfg_duplex) {		/* @0x470f4 */
+	if (cfg_duplex != 0 && (uint32_t)st.duplex != cfg_duplex) {		/*@ @0x470f4 */
 		ret = ONU_STATUS_ERR;
 		goto commit;
 	}
-	eim_flow_ctrl_set((uint8_t)(3 - port), fl);				/* @0x4713c */
+	eim_flow_ctrl_set((uint8_t)(3 - port), fl);				/*@ @0x4713c */
 	ret = ONU_STATUS_OK;
 commit:
-	sgmii_status_commit(ctrl, port, &st);					/* @0x47120 */
+	sgmii_status_commit(ctrl, port, &st);					/*@ @0x47120 */
 	return ret;
 }
 
-/* #FAITHFUL-DEVIATION(host lane counters) — DEVIATIONS §B B56, W1338: the host lane's state and counters for /proc/driver/onu/host_lane. The lane is
+/*@ #FAITHFUL-DEVIATION(host lane counters) — DEVIATIONS §B B56, W1338: the host lane's state and counters for /proc/driver/onu/host_lane. The lane is
    the lowest port polled by the SERDES or SGMII callback, else the lowest port with no MDIO PHY on the fixed (autoneg 0)
    callback. Memory only (the callbacks, the rate cache, the AN try count, sgmii_lane); called on the CPU0 island. */
 void lan_host_lane_get(const struct onu_control *ctrl, struct lan_host_lane *out)
@@ -2224,10 +2224,10 @@ void lan_host_lane_get(const struct onu_control *ctrl, struct lan_host_lane *out
 	out->an_pages = sgmii_lane.an_pages;
 	out->an_fallbacks = sgmii_lane.an_fallbacks;
 	out->sgmii_swaps = sgmii_lane.sgmii_swaps;
-	out->fallback_resumes = sgmii_lane.fallback_resumes;		/* #FAITHFUL-DEVIATION(host lane fallback resume) */
-	out->an_first_try = sgmii_session.first_try;			/* #FAITHFUL-DEVIATION(host lane counters) (LR2) */
+	out->fallback_resumes = sgmii_lane.fallback_resumes;		/*@ #FAITHFUL-DEVIATION(host lane fallback resume) */
+	out->an_first_try = sgmii_session.first_try;			/*@ #FAITHFUL-DEVIATION(host lane counters) (LR2) */
 	out->an_first_look = sgmii_session.first_look;
-	/* #FAITHFUL-DEVIATION(host lane sync confirm) (B62) + (host lane rx errors) (B63) */
+	/*@ #FAITHFUL-DEVIATION(host lane sync confirm) (B62) + (host lane rx errors) (B63) */
 	out->link = out->port < 0 ? -1 : ctrl->lan_link_status[out->port].up == 1;
 	out->look = sgmii_look.phase;
 	out->looks = sgmii_lane.looks;
@@ -2242,7 +2242,7 @@ void lan_host_lane_get(const struct onu_control *ctrl, struct lan_host_lane *out
 	out->rx_code_errors_full = sgmii_lane.rx_code_errors_full;
 }
 
-/* #FAITHFUL-DEVIATION(host lane sync confirm) — DEVIATIONS §B B62: the LAN poll timer's three questions (onu_timer_exec,
+/*@ #FAITHFUL-DEVIATION(host lane sync confirm) — DEVIATIONS §B B62: the LAN poll timer's three questions (onu_timer_exec,
    drv_onu_common.c). Timer kthread timer/onu-6, CPU0 island.
    lan_poll_look_port: what this firing is — a LOOK at that port (>= 0), the regular poll of every port
    (LAN_POLL_REGULAR), or nothing (LAN_POLL_NONE: a look armed for a phase that has since ended, or for a port no longer
@@ -2270,7 +2270,7 @@ void lan_poll_look_mark(const bool on)
 	sgmii_look.tick = on;
 }
 
-/* ... and in how many ms the timer fires next: after a regular poll 500 (ONU_TIMER_LAN_PORT_POLL_VALUE, 7.5.1's re-arm
+/*@ ... and in how many ms the timer fires next: after a regular poll 500 (ONU_TIMER_LAN_PORT_POLL_VALUE, 7.5.1's re-arm
    @0x21008) unless a look is due before it; after a look, the look after it or the rest of the way to the regular
    poll, so the regular polls keep their 500-ms grid (a look is never armed past it). */
 uint32_t lan_poll_next_ms(void)
@@ -2294,12 +2294,12 @@ uint32_t lan_poll_next_ms(void)
 	return time_before(now, sgmii_look.grid_due) ? jiffies_to_msecs(sgmii_look.grid_due - now) : 0;
 }
 
-/* oracle anon@0x47408 (792 B), W558 §10: the autoneg-0 / PHY-autopoll poll. An SFP/SGMII lane (mdio == -1) reports
+/*@ oracle anon@0x47408 (792 B), W558 §10: the autoneg-0 / PHY-autopoll poll. An SFP/SGMII lane (mdio == -1) reports
    {enabled byte, configured duplex, configured speed} with NO register read; a PHY lane reads the EIM autopoll
    status under mdio_lock. The only callback that honours the loop force-link byte (P+0x84). */
 STATIC enum onu_errorcode lan_phy_poll(struct onu_control *ctrl, const uint8_t port)
 {
-	static const uint32_t clk_tab[4] = { 1, 2, 4, 8 };			/* sp+0x18 @0x47460-0x47470 */
+	static const uint32_t clk_tab[4] = { 1, 2, 4, 8 };			/*@ sp+0x18 @0x47460-0x47470 */
 	struct lan_link_status st = { 0, (enum lan_mode_duplex)3, (enum lan_mode_speed)6 };
 	const uint8_t eidx = (uint8_t)(3 - port);
 	int err = 0;
@@ -2310,29 +2310,29 @@ STATIC enum onu_errorcode lan_phy_poll(struct onu_control *ctrl, const uint8_t p
 		ONU_DEBUG_ASSERT751("lan_link_status_update", 377, "pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
-	if (lan_xmii_idx[port] == -1)						/* `lb -0x22b' @0x474c4 */
-		return LAN_STATUS_NOT_INITIALIZED;				/* -6012 @0x476c4 */
-	mdio = (int8_t)lan_wire751_mdio_get(port);				/* `lb -0x1e1' @0x474ec */
-	en = ctrl->lan_port_en_status[port] ? 1 : 0;				/* P+0 @0x474f4 */
+	if (lan_xmii_idx[port] == -1)						/*@ `lb -0x22b' @0x474c4 */
+		return LAN_STATUS_NOT_INITIALIZED;				/*@ -6012 @0x476c4 */
+	mdio = (int8_t)lan_wire751_mdio_get(port);				/*@ `lb -0x1e1' @0x474ec */
+	en = ctrl->lan_port_en_status[port] ? 1 : 0;				/*@ P+0 @0x474f4 */
 
 	if (mdio == -1) {
-		st.up = en;							/* @0x474f8-0x47508 */
+		st.up = en;							/*@ @0x474f8-0x47508 */
 		st.duplex = ctrl->lan_port_cfg[port].duplex_mode;
 		st.speed = ctrl->lan_port_cfg[port].speed_mode;
 	} else if (en) {
 		bool ape = false;
 		uint32_t s = 0;
 
-		_onu_lock_get(&ctrl->mdio_lock, "&ctrl->mdio_lock");		/* @0x4752c */
+		_onu_lock_get(&ctrl->mdio_lock, "&ctrl->mdio_lock");		/*@ @0x4752c */
 		if (eim_phy_autopoll_enable_get(eidx, &ape) != 0 || !ape ||
 		    eim_phy_autopoll_status_get(eidx, &s) != 0) {
 			onu_lock_release(&ctrl->mdio_lock);
 			err = -1;
 		} else {
-			if ((s & 0x60) == 0x60) {				/* @0x4756c */
+			if ((s & 0x60) == 0x60) {				/*@ @0x4756c */
 				static const enum lan_mode_speed sp[4] = {
 					LAN_MODE_SPEED_10, LAN_MODE_SPEED_100,
-					LAN_MODE_SPEED_1000, LAN_MODE_SPEED_AUTO };	/* 0x00/0x08/0x10/0x18 @0x47578-0x475b4 */
+					LAN_MODE_SPEED_1000, LAN_MODE_SPEED_AUTO };	/*@ 0x00/0x08/0x10/0x18 @0x47578-0x475b4 */
 
 				st.up = 1;
 				st.speed = sp[(s >> 3) & 3];
@@ -2341,43 +2341,43 @@ STATIC enum onu_errorcode lan_phy_poll(struct onu_control *ctrl, const uint8_t p
 			onu_lock_release(&ctrl->mdio_lock);
 		}
 	}
-	if (st.up == 0 && ctrl->lan_force_link[port]) {			/* P+0x84 @0x475e4-0x47608 */
+	if (st.up == 0 && ctrl->lan_force_link[port]) {			/*@ P+0x84 @0x475e4-0x47608 */
 		st.up = 1;
 		st.duplex = (enum lan_mode_duplex)3;
 		st.speed = (enum lan_mode_speed)6;
 	} else if (err) {
-		return ONU_STATUS_ERR;						/* @0x4760c */
+		return ONU_STATUS_ERR;						/*@ @0x4760c */
 	}
-	if (memcmp(&ctrl->lan_link_status[port], &st, sizeof(st)) == 0)	/* @0x47620 */
+	if (memcmp(&ctrl->lan_link_status[port], &st, sizeof(st)) == 0)	/*@ @0x47620 */
 		return ONU_STATUS_OK;
-	if (ctrl->lan_link_status[port].up != st.up && lan_link_change_fct[port]) {	/* @0x47638/0x47644 */
-		const uint32_t m = clk_tab[3 - port];				/* @0x47650 */
+	if (ctrl->lan_link_status[port].up != st.up && lan_link_change_fct[port]) {	/*@ @0x47638/0x47644 */
+		const uint32_t m = clk_tab[3 - port];				/*@ @0x47650 */
 
-		sys_eth_hw_clk_disable(m);					/* ltq_sysctl_clkdis(1, m) @0x47658 */
-		(void)lan_link_change_fct[port](ctrl, port, &st);		/* @0x4766c */
-		sys_eth_hw_clk_enable(m);					/* @0x47678 */
+		sys_eth_hw_clk_disable(m);					/*@ ltq_sysctl_clkdis(1, m) @0x47658 */
+		(void)lan_link_change_fct[port](ctrl, port, &st);		/*@ @0x4766c */
+		sys_eth_hw_clk_enable(m);					/*@ @0x47678 */
 	}
-	lan_egress_port_enable(ctrl, port, st.up != 0);				/* @0x4768c */
-	ctrl->lan_link_status[port] = st;					/* @0x476a0-0x476b4 */
+	lan_egress_port_enable(ctrl, port, st.up != 0);				/*@ @0x4768c */
+	ctrl->lan_link_status[port] = st;					/*@ @0x476a0-0x476b4 */
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzzzzzz7 (W379 R2.2, W558 §13 @0x48b78-0x48bbc): the shared en_fct's TAIL, run with the per-port lock
+/*@ #FAITHFUL-999zzzzzzzzz7 (W379 R2.2, W558 §13 @0x48b78-0x48bbc): the shared en_fct's TAIL, run with the per-port lock
    held and only after a zero rc: the enabled byte (P+0), the normalised cfg enable (P+0x28), on enable the loop
    "already reported" latch (ctrl+0x102b5+port), and — only when the line is enabled (ctrl+0xfd79) — an immediate
    status update whose rc becomes the worker's. Called only by the shared en_fct lan_port_en. */
 STATIC enum onu_errorcode lan_port_worker_tail(struct onu_control *ctrl, const uint8_t port, const bool enable)
 {
-	ctrl->lan_port_en_status[port] = enable;				/* sb @0x48b80 */
-	ctrl->lan_port_cfg[port].uni_port_en = enable;				/* sw, delay slot @0x48b88 */
+	ctrl->lan_port_en_status[port] = enable;				/*@ sb @0x48b80 */
+	ctrl->lan_port_cfg[port].uni_port_en = enable;				/*@ sw, delay slot @0x48b88 */
 	if (enable)
-		lan_loop_det_latch_clear(port);					/* @0x48b98 */
-	if (ctrl->ploam_fsm_enable)						/* `lbu -0x287' @0x48ba4 */
-		return onu_lan_status_update(ctrl, port);			/* @0x48bb4 */
-	return ONU_STATUS_OK;							/* `sw $zero,0x4c' delay slot @0x48bac */
+		lan_loop_det_latch_clear(port);					/*@ @0x48b98 */
+	if (ctrl->ploam_fsm_enable)						/*@ `lbu -0x287' @0x48ba4 */
+		return onu_lan_status_update(ctrl, port);			/*@ @0x48bb4 */
+	return ONU_STATUS_OK;							/*@ `sw $zero,0x4c' delay slot @0x48bac */
 }
 
-/* oracle anon@0x472d0 (312 B), W558 §6: the SGMII hw-enable fptr (P+0x14). A repeated enable of an already-enabled
+/*@ oracle anon@0x472d0 (312 B), W558 §6: the SGMII hw-enable fptr (P+0x14). A repeated enable of an already-enabled
    port only re-activates 0x400 and does NOT re-run the bring-up (the P+0 gate @0x473a0, W550 D4). */
 STATIC int sgmii_hw_enable(struct onu_control *ctrl, const uint8_t port, const bool enable)
 {
@@ -2386,19 +2386,19 @@ STATIC int sgmii_hw_enable(struct onu_control *ctrl, const uint8_t port, const b
 		return ONU751_VALUE_RANGE_ERR;
 	}
 	if (enable) {
-		ONU_DEBUG_WRN("phyLAN(%u) sgmii_hw_%s", port, "enable");	/* @0x4736c */
-		sys_eth_hw_activate(SYS_ETH_ACT_SGMII);				/* @0x47378 */
-		if (ctrl->lan_port_en_status[port])				/* @0x473a0 */
+		ONU_DEBUG_WRN("phyLAN(%u) sgmii_hw_%s", port, "enable");	/*@ @0x4736c */
+		sys_eth_hw_activate(SYS_ETH_ACT_SGMII);				/*@ @0x47378 */
+		if (ctrl->lan_port_en_status[port])				/*@ @0x473a0 */
 			return 0;
-		return sgmii_bringup(ctrl, port, true);				/* tail @0x47350 */
+		return sgmii_bringup(ctrl, port, true);				/*@ tail @0x47350 */
 	}
-	ONU_DEBUG_WRN("phyLAN(%u) sgmii_hw_%s", port, "disable");		/* @0x473c4 */
-	sys_eth_hw_deactivate(1u << (3 - port));				/* @0x473dc */
-	sys_eth_hw_deactivate(SYS_ETH_DEACT_SGMII);				/* @0x473e8 */
+	ONU_DEBUG_WRN("phyLAN(%u) sgmii_hw_%s", port, "disable");		/*@ @0x473c4 */
+	sys_eth_hw_deactivate(1u << (3 - port));				/*@ @0x473dc */
+	sys_eth_hw_deactivate(SYS_ETH_DEACT_SGMII);				/*@ @0x473e8 */
 	return 0;
 }
 
-/* oracle anon@0x48720 (1604 B), W558 §13 + #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894 (V3 item 2): the ONE en_fct,
+/*@ oracle anon@0x48720 (1604 B), W558 §13 + #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894 (V3 item 2): the ONE en_fct,
    installed in P+0x18 (ctrl->lan_port_en_fct[]) by all five interface setups and called directly by sgmii_config_set
    (@0x48eb0), rxmii_config_set (@0x492d4) and xmii_config_set (@0x4967c, @0x496ac). Re-read 2026-09-27 instruction by
    instruction; the addresses are at each step. The interface-specific work is in the two slots the setups fill:
@@ -2414,47 +2414,47 @@ STATIC int lan_port_en(struct onu_control *ctrl, const uint8_t port_num, const b
 	int8_t mdio;
 	int ret;
 
-	if (port_num >= ONU_GPE_MAX_ETH_UNI)					/* @0x48754, NO print */
+	if (port_num >= ONU_GPE_MAX_ETH_UNI)					/*@ @0x48754, NO print */
 		return -1;
-	ONU_DEBUG_WRN("LAN(%u) port_%s", port_num, what);			/* @0x48bfc / @0x48c44 */
-	_onu_lock_get(&ctrl->lan_lock[port_num], "&lan_port->lock");		/* @0x48c14 / @0x48c5c */
+	ONU_DEBUG_WRN("LAN(%u) port_%s", port_num, what);			/*@ @0x48bfc / @0x48c44 */
+	_onu_lock_get(&ctrl->lan_lock[port_num], "&lan_port->lock");		/*@ @0x48c14 / @0x48c5c */
 
-	if (!enable && ctrl->lan_port_cfg[port_num].mode != LAN_MODE_OFF) {	/* `lw 0x34($fp)' @0x48c1c */
-		ret = lan_port_loops_clear(ctrl, port_num);			/* @0x4878c-0x487b4 */
+	if (!enable && ctrl->lan_port_cfg[port_num].mode != LAN_MODE_OFF) {	/*@ `lw 0x34($fp)' @0x48c1c */
+		ret = lan_port_loops_clear(ctrl, port_num);			/*@ @0x4878c-0x487b4 */
 		if (ret != ONU_STATUS_OK)
 			goto release;
 	}
 
-	if (lan_pwr_down_fct[port_num]) {					/* P+0x10 `lw 0x10($fp)' @0x48bd8 / @0x48c2c */
-		mdio = (int8_t)lan_wire751_mdio_get(port_num);			/* `lb -0x1e1' @0x487e4 */
-		ONU_DEBUG_WRN("LAN(%u) port_phy_%s", port_num, what);		/* @0x48c80 / @0x48cbc */
-		ret = lan_pwr_down_fct[port_num](ctrl, mdio, !enable);		/* `jalr' @0x48c94 ($6 = 0) / @0x48cd0 ($6 = 1) */
+	if (lan_pwr_down_fct[port_num]) {					/*@ P+0x10 `lw 0x10($fp)' @0x48bd8 / @0x48c2c */
+		mdio = (int8_t)lan_wire751_mdio_get(port_num);			/*@ `lb -0x1e1' @0x487e4 */
+		ONU_DEBUG_WRN("LAN(%u) port_phy_%s", port_num, what);		/*@ @0x48c80 / @0x48cbc */
+		ret = lan_pwr_down_fct[port_num](ctrl, mdio, !enable);		/*@ `jalr' @0x48c94 ($6 = 0) / @0x48cd0 ($6 = 1) */
 		if (ret != ONU_STATUS_OK) {
-			ONU_DEBUG_ERR("LAN(%u) phy %s failed", port_num, what);	/* level 2 @0x48808 */
+			ONU_DEBUG_ERR("LAN(%u) phy %s failed", port_num, what);	/*@ level 2 @0x48808 */
 			goto release;
 		}
 	}
 
-	iqm_iqueue_enable_set(lane, enable);					/* {3,2,1,0}[port] @0x48830 / @0x48d04 / @0x48d24 */
+	iqm_iqueue_enable_set(lane, enable);					/*@ {3,2,1,0}[port] @0x48830 / @0x48d04 / @0x48d24 */
 
 	if (enable) {
-		ret = lan_hw_enable_fct[port_num] ?				/* P+0x14 @0x48840 */
-			lan_hw_enable_fct[port_num](ctrl, port_num, true) : 0;	/* `jalr' @0x48850, rc parked sp+0x4c */
-		mdio = (int8_t)lan_wire751_mdio_get(port_num);			/* re-read `lb -0x1e1' @0x4887c */
+		ret = lan_hw_enable_fct[port_num] ?				/*@ P+0x14 @0x48840 */
+			lan_hw_enable_fct[port_num](ctrl, port_num, true) : 0;	/*@ `jalr' @0x48850, rc parked sp+0x4c */
+		mdio = (int8_t)lan_wire751_mdio_get(port_num);			/*@ re-read `lb -0x1e1' @0x4887c */
 		if (mdio != -1 && lan_phy_init(ctrl, port_num, mdio) != ONU_STATUS_OK) {
-			ONU_DEBUG_ERR("LAN(%u) updating phy settings failed", port_num);	/* level 2 @0x48b00 */
-			ret = -1;						/* @0x48b08 */
+			ONU_DEBUG_ERR("LAN(%u) updating phy settings failed", port_num);	/*@ level 2 @0x48b00 */
+			ret = -1;						/*@ @0x48b08 */
 			goto release;
 		}
-		eim_phy_autopoll_enable_set(lane, true);			/* @0x48b20 */
+		eim_phy_autopoll_enable_set(lane, true);			/*@ @0x48b20 */
 	} else {
-		eim_phy_autopoll_enable_set(lane, false);			/* @0x48b38 */
-		lan_egress_port_enable(ctrl, port_num, false);			/* @0x48b48 */
-		onu_udelay(3300);						/* 0xce4 @0x48b50 */
-		ret = lan_hw_enable_fct[port_num] ?				/* P+0x14 @0x48b58; NULL -> the tail (@0x48ce8) */
-			lan_hw_enable_fct[port_num](ctrl, port_num, false) : 0;	/* `jalr' @0x48b68 */
+		eim_phy_autopoll_enable_set(lane, false);			/*@ @0x48b38 */
+		lan_egress_port_enable(ctrl, port_num, false);			/*@ @0x48b48 */
+		onu_udelay(3300);						/*@ 0xce4 @0x48b50 */
+		ret = lan_hw_enable_fct[port_num] ?				/*@ P+0x14 @0x48b58; NULL -> the tail (@0x48ce8) */
+			lan_hw_enable_fct[port_num](ctrl, port_num, false) : 0;	/*@ `jalr' @0x48b68 */
 	}
-	if (ret == 0)								/* @0x48b78 */
+	if (ret == 0)								/*@ @0x48b78 */
 		ret = lan_port_worker_tail(ctrl, port_num, enable);
 
 release:
@@ -2468,7 +2468,7 @@ STATIC enum onu_errorcode sgmii_config_set(struct onu_control *const ctrl,
 	enum gpe_arb_mode arb_mode;
 	const uint8_t lane = (uint8_t)(ONU_GPE_MAX_ETH_UNI - 1 - in->index);
 
-	/* #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x48d84. */
+	/*@ #FAITHFUL-PORT(W33 lan leaf port bound) — 999zzzzzzzzz886: 7.5.1's first test, in+0 `sltiu 0x4' @0x48d84. */
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("sgmii_config_set", 1478, "in->pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
@@ -2482,7 +2482,7 @@ STATIC enum onu_errorcode sgmii_config_set(struct onu_control *const ctrl,
 	    in->mode != LAN_MODE_TBI_MAC && in->mode != LAN_MODE_TBI_PHY)
 		return LAN_STATUS_NO_SUPPORT;
 
-	/* #FAITHFUL-999zzzzv7 (W374 D12): the oracle's three refusals, and no others (sgmii_config_set @0x48dc0-0x48e30):
+	/*@ #FAITHFUL-999zzzzv7 (W374 D12): the oracle's three refusals, and no others (sgmii_config_set @0x48dc0-0x48e30):
 	     mode 4 (SGMII_FAST) needs speed 5   `bne $3,4' @0x48dd8, `beq speed,5' @0x48dec else -0x1776 @0x48df8
 	     speed 5 needs MAC 3 (uni 0)         `bne $18,$4(=3),0x490d8' @0x48e14
 	     mode 15 (TBI_PHY) needs autoneg     `lwl/lwr 0x28' (autoneg_mode) + `beqz' @0x48e24-0x48e2c
@@ -2494,23 +2494,23 @@ STATIC enum onu_errorcode sgmii_config_set(struct onu_control *const ctrl,
 	if (in->mode == LAN_MODE_TBI_PHY && (uint32_t)in->autoneg_mode == SGMII_NO_ANEG)
 		return LAN_STATUS_NO_SUPPORT;
 
-	/* #FAITHFUL-520 (LAN_PORT_CFG_SET_ORACLE_SPEC.md §4): oracle sub_48D64 order is
+	/*@ #FAITHFUL-520 (LAN_PORT_CFG_SET_ORACLE_SPEC.md §4): oracle sub_48D64 order is
 	   DEACTIVATE -> arbiter -> EIM MAC (duplex/flow/speed/fcs) -> SGMII data rate ->
 	   gmii_mode. Ours skipped the whole EIM MAC block and keyed the arbiter off `mode`
 	   instead of `speed_mode`. */
-	/* #FAITHFUL-999zzzzo3 writer 5 -- oracle sgmii_config_set @0x48d64 stores a constant 0
+	/*@ #FAITHFUL-999zzzzo3 writer 5 -- oracle sgmii_config_set @0x48d64 stores a constant 0
 	   (`sb $zero,-0x22b($2)' @0x48e3c) on every surviving arm, immediately before the
 	   `move $6,$zero' @0x48e44 that arms the `jal 0x48720' port-disable @0x48eb0. */
 	lan_xmii_idx[in->index] = 0;
 
-	/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 16: P+0x14 = sgmii_hw_enable (@0x48e70) and P+0x10 =
+	/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 16: P+0x14 = sgmii_hw_enable (@0x48e70) and P+0x10 =
 	   phy_pwr_down_set (@0x48ea4), BOTH before the disable call (@0x48eb0) -- stored after it, the board's disable would
 	   find a NULL leaf and skip sgmii_hw_enable(0). */
 	lan_hw_enable_fct[in->index] = sgmii_hw_enable;
 	lan_pwr_down_fct[in->index] = phy_pwr_down_set;
-	lan_port_en(ctrl, in->index, false);				/* oracle @0x48eb0 */
+	lan_port_en(ctrl, in->index, false);				/*@ oracle @0x48eb0 */
 
-	/* oracle @0x48eb8-0x48ef4: arbiter mode is keyed on SPEED == 2500, and is set with
+	/*@ oracle @0x48eb8-0x48ef4: arbiter mode is keyed on SPEED == 2500, and is set with
 	   the plain mode-set (never gpearb_init's block reset), and only when it differs. */
 	arb_mode = gpearb_mode_get();
 	if (in->speed_mode == LAN_MODE_SPEED_2500) {
@@ -2520,39 +2520,39 @@ STATIC enum onu_errorcode sgmii_config_set(struct onu_control *const ctrl,
 		gpearb_mode_set(ARB_MODE_DEFAULT);
 	}
 
-	/* oracle @0x48f04-0x48f30, all on the PHYSICAL lane (3 - index):
+	/*@ oracle @0x48f04-0x48f30, all on the PHYSICAL lane (3 - index):
 	   duplex, flow control, speed (a verified no-op for 3/2500), FCS on. */
 	eim_duplex_mode_set(lane, in->duplex_mode);
 	eim_flow_ctrl_set(lane, in->flow_control_mode);
 	eim_speed_mode_set(lane, in->speed_mode);
 	eim_fcs_enable(lane, true);
 
-	/* oracle @0x48f44: the argument is (speed == AUTO ? 1000 : speed) — NOT a
+	/*@ oracle @0x48f44: the argument is (speed == AUTO ? 1000 : speed) — NOT a
 	   mode-derived 2500. The rate actually used is re-applied from the DETECTED
 	   status at link-up (see the status-commit below / oracle sub_46C50). */
 	sys_eth_sgmii_data_rate_set(in->speed_mode == LAN_MODE_SPEED_AUTO ?
 							LAN_MODE_SPEED_1000 :
 							in->speed_mode);
 
-	/* oracle @0x48f50: gmii_mode = 3 for the 2.5G lane, 0 otherwise. */
+	/*@ oracle @0x48f50: gmii_mode = 3 for the 2.5G lane, 0 otherwise. */
 	eim_gmii_mode_set(lane, in->speed_mode == LAN_MODE_SPEED_2500 ?
 					EIM_GMII_MODE_GMII_2500 :
 					EIM_GMII_MODE_AUTO);
 
-	/* #FAITHFUL-999zzzzzzzzz7 (W558 §12): the setup's last three stores, in the oracle's order — P+0x18 the en_fct
+	/*@ #FAITHFUL-999zzzzzzzzz7 (W558 §12): the setup's last three stores, in the oracle's order — P+0x18 the en_fct
 	   (@0x48f88), P+0x20 the link-change fptr (@0x48fb8), P+0x1c the poll callback: the PHY/SFP one when a PHY is
 	   configured, else the autoneg-mode map (@0x49000/0x49060/0x49098/0x490d4). P+0x14 and P+0x10 were stored before
 	   the disable call above. */
 	ctrl->lan_port_en_fct[in->index] = lan_port_en;
 	lan_link_change_fct[in->index] = sgmii_link_change;
-	/* #FAITHFUL-PORT(473 sgmii mdio word) — 999zzzzzzzzz85, W569 §20: the WHOLE word (`lwl/lwr 0x8($16)' +
+	/*@ #FAITHFUL-PORT(473 sgmii mdio word) — 999zzzzzzzzz85, W569 §20: the WHOLE word (`lwl/lwr 0x8($16)' +
 	   `beq $2,-1' @0x48fc8), as sgmii_bringup's own test (@0x43008) — not its sign-extended low byte. */
 	if (lan_wire751_mdio_get(in->index) != ONU_LAN_MDIO_ADDR_NULL)
 		ctrl->lan_port_sts_fct[in->index] = lan_phy_poll;
 	else
 		sgmii_poll_install(ctrl, in->index, (uint32_t)in->autoneg_mode);
 
-	/* #130: the 4.5.0 `onu_timer_start(ONU_TIMER_LAN_PORT_POLL, …)` that used to
+	/*@ #130: the 4.5.0 `onu_timer_start(ONU_TIMER_LAN_PORT_POLL, …)` that used to
 	   be here is REMOVED — it is an arming site the oracle does not have, and it
 	   is the source of the recurring "timer 5 is pending" boot line.
 
@@ -2588,7 +2588,7 @@ STATIC enum onu_errorcode sgmii_config_set(struct onu_control *const ctrl,
 }
 #endif
 
-/* #FAITHFUL-999zzzzv4 (W374 B.1) -- THE ORACLE'S HANDLER SELECTION, keyed on THIS CALL's gmux_mode and mode.
+/*@ #FAITHFUL-999zzzzv4 (W374 B.1) -- THE ORACLE'S HANDLER SELECTION, keyed on THIS CALL's gmux_mode and mode.
    lan_port_cfg_set @0x44850: `lwl/lwr $2,0xc/0xf($16)' @0x44d24/0x44d2c (gmux), `lwr $3,0x13($16)' @0x44d38
    (mode), `sltiu $4,$2,7' @0x44d30, table .rodata+0x1c070 (`lui 0x2'/`addiu -0x3f90' @0x44d3c/0x44d44),
    `jr $2' @0x44d50; entries (R_MIPS_32 .text) 0x44d58 0x44d64 0x44d58 0x44d64 0x44d9c 0x44d78 0x44d78:
@@ -2642,12 +2642,12 @@ STATIC lan_mode_set_t lan_port_config_set_select(const uint32_t gmux_mode,
 	}
 }
 
-/* #FAITHFUL-999zzzzv7 (W374 D2): the 7.5.1 wire shadows are needed at the oracle's single store point, which precedes the
+/*@ #FAITHFUL-999zzzzv7 (W374 D2): the 7.5.1 wire shadows are needed at the oracle's single store point, which precedes the
    handler; they are defined (with their initialiser) beside lan_port_cfg_set_751 below. */
 static int32_t lan_wire751_mdio_shadow[ONU_GPE_MAX_ETH_UNI];
 static uint32_t lan_wire751_inv_shadow[ONU_GPE_MAX_ETH_UNI][2];
 
-/* #FAITHFUL-999zzzzv7 (W374 D2/D1): THE ORACLE'S ONE STORE -- the 0x34-byte wire copy into ctrl+0xFE14+uni*0x124
+/*@ #FAITHFUL-999zzzzv7 (W374 D2/D1): THE ORACLE'S ONE STORE -- the 0x34-byte wire copy into ctrl+0xFE14+uni*0x124
    (@0x44e38-0x44e94 on the configure path, @0x44c34-0x44c90 on the mode-0 path). Ours spreads that
    record over lan_port_cfg[], the mdio / invtx / invrx shadows and the SerDes polarity table, so all four
    are written here, together, at the oracle's point: after validation and BEFORE the handler. */
@@ -2668,7 +2668,7 @@ STATIC void lan_port_cfg_store(struct onu_control *ctrl, const struct lan_port_c
    per-port functionality of the Ethernet interface hardware module.
 */
 
-/** Hardware Programming Details
+/*@* Hardware Programming Details
    - index: select one of the UNI ports (0 to 3)
    - gmux_mode + mode (eInterfaceMode): chosen PER CALL, as in 7.5.1 -- see
 	lan_port_config_set_select() (999zzzzv4, W374). gmux 0/2 + GPHY, gmux 0-3 + EPHY,
@@ -2710,7 +2710,7 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 	lan_mode_set_t config_set;
 	struct lan_port_cfg port_cfg_curr;
 
-	/* #FAITHFUL-999zzzzv4 (W374 B.1 step 1): the oracle's FIRST test -- `lbu $2,-0x214($2)' (ctrl+0xFDEC, the
+	/*@ #FAITHFUL-999zzzzv4 (W374 B.1 step 1): the oracle's FIRST test -- `lbu $2,-0x214($2)' (ctrl+0xFDEC, the
 	   LAN-configured byte) @0x44890, `bnez' @0x4489c, else `addiu $18,$zero,-0x177c' in the delay slot
 	   @0x448a8 -- before any -5.
 	   #FAITHFUL-999zzzzv7 (W374 D11): read from that flag's own shadow (raised by lan_cfg_set's tail, cleared by lan_init),
@@ -2718,7 +2718,7 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 	if (!lan_cfg_configured_get())
 		return LAN_STATUS_NOT_INITIALIZED;
 
-	/* #FAITHFUL-999zzzzv7 (W374 D10): every oracle -5 here first prints the violated condition at level 2 through
+	/*@ #FAITHFUL-999zzzzv7 (W374 D10): every oracle -5 here first prints the violated condition at level 2 through
 	   onu_debug_print(2, "%s [%d] : %s", "lan_port_cfg_set", <line>, $LCnn) -- lines 0x675..0x689, texts
 	   $LC32..$LC41 (fn_literals.py). Rendered with this tree's convention for those wrappers: the condition
 	   text at ERR level (cf. gpe_aging_time_set, 999zzzzt2). */
@@ -2726,12 +2726,12 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 		ONU_DEBUG_ASSERT751("lan_port_cfg_set", 1653, "in->pport >= ONU_LAN_MAX");
 		return ONU751_VALUE_RANGE_ERR;
 	}
-	/* #FAITHFUL-999zzzzv7 (W374 D3): wire +0x08, `slti $2,$2,0x20' @0x448f4 -- SIGNED, so -1 (no PHY) passes. */
+	/*@ #FAITHFUL-999zzzzv7 (W374 D3): wire +0x08, `slti $2,$2,0x20' @0x448f4 -- SIGNED, so -1 (no PHY) passes. */
 	if (mdio_dev_addr > 31) {
 		ONU_DEBUG_ASSERT751("lan_port_cfg_set", 1654, "in->mdio_dev_addr > 31");
 		return ONU751_VALUE_RANGE_ERR;
 	}
-	/* #FAITHFUL-999zzzzv4 (W374 B.1 steps 4-5): gmux_mode `sltiu <7' @0x44934 and mode `sltiu <0x10' @0x44974,
+	/*@ #FAITHFUL-999zzzzv4 (W374 B.1 steps 4-5): gmux_mode `sltiu <7' @0x44934 and mode `sltiu <0x10' @0x44974,
 	   each returning the literal -5 (@0x44968 / @0x449a8); the jump table's own gmux < 7 (-6006, @0x44d30)
 	   is dead in the oracle. */
 	if (param->gmux_mode >= 7) {
@@ -2756,7 +2756,7 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	/* #FAITHFUL-999zzzzv4 (W374 B.1 step 9): speed and duplex are both AUTO or both set, else the literal -5
+	/*@ #FAITHFUL-999zzzzv4 (W374 B.1 step 9): speed and duplex are both AUTO or both set, else the literal -5
 	   (@0x44a6c-0x44ae0, lines 0x67d / 0x67f). */
 	if (param->speed_mode == LAN_MODE_SPEED_AUTO &&
 	    param->duplex_mode != LAN_PHY_MODE_DUPLEX_AUTO) {
@@ -2775,12 +2775,12 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	/* get the current config -- the oracle snapshots the stored record into sp+0x18 here, BEFORE the
+	/*@ get the current config -- the oracle snapshots the stored record into sp+0x18 here, BEFORE the
 	   mode split (@0x44b44-0x44b78), and both arms read the snapshot's mode. */
 	memcpy(&port_cfg_curr, &ctrl->lan_port_cfg[param->index],
 		sizeof(struct lan_port_cfg));
 
-	/* #FAITHFUL-999zzzzv7 (W374 D1): THE MODE-0 ARM -- `bnez $4(mode),0x44c94' @0x44b74 not taken:
+	/*@ #FAITHFUL-999zzzzv7 (W374 D1): THE MODE-0 ARM -- `bnez $4(mode),0x44c94' @0x44b74 not taken:
 	     lw $2,-0x1f8(ctrl+0x10000+uni*0x124) @0x44b94  the en_fct slot (ctrl+0xFE08); its ONLY writers in the
 	          module are the five handlers, each storing anon@0x48720 (@0x47dbc/0x4800c/0x48f88/0x493f8/0x497a0),
 	          i.e. our lan_port_en_fct[], which only the handlers set either;
@@ -2810,7 +2810,7 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 		return ret;
 	}
 
-	/* #FAITHFUL-490 (task #86/#17 ROOT CAUSE): 7.5.1 programs the GMAC mux
+	/*@ #FAITHFUL-490 (task #86/#17 ROOT CAUSE): 7.5.1 programs the GMAC mux
 	   PER-PORT from lan_port_cfg's gmux field (input word @+0xc, oracle
 	   lan_port_cfg_set @0x44850) — 4.5.0's global lan_cfg_set tables are
 	   stale and muxed SGMII onto GMAC0. Personally disasm-verified:
@@ -2847,7 +2847,7 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 			if (other_mux != (enum gmac_mux_mode)param->gmux_mode)
 				continue;
 			if (ctrl->lan_port_cfg[i2].mode != LAN_MODE_OFF)
-				/* 999zzzzgl: the same -6015 the capability setter
+				/*@ 999zzzzgl: the same -6015 the capability setter
 				   returns; now named instead of cast. Oracle
 				   @0x45064 `addiu $18,$zero,-0x177f`. */
 				return LAN_STATUS_CONFIG_CONFLICT;
@@ -2858,19 +2858,19 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 	}
 
 	port_cfg_curr.max_frame_size = param->max_frame_size;
-	/* #FAITHFUL-999zzzzv4 (W374 B.1): the handler is chosen from THIS call's gmux/mode AFTER the mux-steal
+	/*@ #FAITHFUL-999zzzzv4 (W374 B.1): the handler is chosen from THIS call's gmux/mode AFTER the mux-steal
 	   pass and BEFORE the unchanged-config early-out (jump table @0x44d30-0x44dd0, memcmp @0x44df0). */
 	config_set = lan_port_config_set_select(param->gmux_mode, param->mode);
 	if (config_set == NULL)
-		return LAN_STATUS_NO_SUPPORT;	/* oracle 0x45068 `addiu $18,$zero,-0x1776' */
-	/* if only the max_frame_size was changed bypass the complete reconfiguration.
+		return LAN_STATUS_NO_SUPPORT;	/*@ oracle 0x45068 `addiu $18,$zero,-0x1776' */
+	/*@ if only the max_frame_size was changed bypass the complete reconfiguration.
 	   #FAITHFUL-999zzzzv7 (W374 D2): the oracle's memcmp is over the whole 0x34-byte wire (`addiu $6,$zero,0x34' @0x44dec),
 	   so the three wire-only fields take part too. */
 	if (memcmp(&port_cfg_curr, param, sizeof(struct lan_port_cfg)) != 0 ||
 	    lan_wire751_mdio_shadow[param->index] != mdio_dev_addr ||
 	    lan_wire751_inv_shadow[param->index][0] != invtx ||
 	    lan_wire751_inv_shadow[param->index][1] != invrx) {
-		/* #FAITHFUL-999zzzzv7 (W374 D2): THE ORACLE'S ORDER, all BEFORE `jalr $18' @0x44ee0:
+		/*@ #FAITHFUL-999zzzzv7 (W374 D2): THE ORACLE'S ORDER, all BEFORE `jalr $18' @0x44ee0:
 		     store the record          @0x44e08-0x44e94
 		     sys_eth_gmac_mux_set(3 - uni, gmux)    @0x44e9c  (#FAITHFUL-490; `lwr $5,0xf' in the delay slot)
 		     phy != -1: eim_gphy_cfg_addr_set(gmux & 0xff, phy & 0xff) @0x44ec0,
@@ -2886,7 +2886,7 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 					 (uint8_t)mdio_dev_addr);
 		}
 
-		/* #FAITHFUL-999zzzzv4: `jalr $18' @0x44ee0 with $5 = param in its delay slot @0x44ee4.
+		/*@ #FAITHFUL-999zzzzv4: `jalr $18' @0x44ee0 with $5 = param in its delay slot @0x44ee4.
 		   #FAITHFUL-999zzzzgm: a failure is announced ($LC43, level 2 @0x44f00) and returned at once
 		   (`j 0x45070'), skipping everything below. */
 		ret = config_set(ctrl, param);
@@ -2897,7 +2897,7 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 
 		if (param->uni_port_en) {
 			uint32_t ovfl;
-			/* #FAITHFUL-490: oracle @0x44f1c-0x44f28 shifts the OVFL enable by the PHYSICAL
+			/*@ #FAITHFUL-490: oracle @0x44f1c-0x44f28 shifts the OVFL enable by the PHYSICAL
 			   port (8 << (3-p), sllv via $fp=3-index). */
 			if (is_falcon_chip_a1x())
 				ovfl = EIM_EIM_IER_A1X_LAN_IG_OVFL_0_EN
@@ -2907,7 +2907,7 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 					<< (ONU_GPE_MAX_ETH_UNI - 1 - param->index);
 			eim_central_interrupt_enable_set (0x0, ovfl);
 		}
-		/* #FAITHFUL-FIX(lan_port_en_fct slot guard) -- the SLOT is tested, as the oracle does at both indirect
+		/*@ #FAITHFUL-FIX(lan_port_en_fct slot guard) -- the SLOT is tested, as the oracle does at both indirect
 		   call sites (`lw $2,-0x1f8($2)' + `beqz' @0x44b94/0x44b98 and @0x44f54/0x44f58). A NULL slot is
 		   `j 0x44e00' -> rc 0 and the tail below. */
 		if (ctrl->lan_port_en_fct[param->index] != NULL)
@@ -2915,23 +2915,23 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 				param->index, param->uni_port_en);
 	}
 
-	/* #FAITHFUL-999zzzzv7 (W374 D2): THE TAIL RUNS WHATEVER en_fct RETURNED -- `move $18,$2' @0x44f74 falls straight into
+	/*@ #FAITHFUL-999zzzzv7 (W374 D2): THE TAIL RUNS WHATEVER en_fct RETURNED -- `move $18,$2' @0x44f74 falls straight into
 	   0x44f78; the memcmp-equal path joins it at the same address with rc 0. Ours ran it only on OK. */
 	if (eim_mac_frame_length_get() < param->max_frame_size)
 		eim_mac_frame_length_set(param->max_frame_size);
 
-	/* #FAITHFUL-PORT(999zzzzs5): oracle @0x44f94-0x44f9c eim_mac_jumbo_enable((3 - index) & 0xff, 1). */
+	/*@ #FAITHFUL-PORT(999zzzzs5): oracle @0x44f94-0x44f9c eim_mac_jumbo_enable((3 - index) & 0xff, 1). */
 	eim_mac_jumbo_enable((uint8_t)(ONU_GPE_MAX_ETH_UNI - 1 - param->index),
 			     true);
 
-	/* #FAITHFUL-520 (task #93): oracle @0x44fb4 passes `3 - pport' (`subu $4,$2,$3' with $2=3). */
+	/*@ #FAITHFUL-520 (task #93): oracle @0x44fb4 passes `3 - pport' (`subu $4,$2,$3' with $2=3). */
 	ictrll_max_size_pdu_type0_set(
 		(uint16_t)(ONU_GPE_MAX_ETH_UNI - 1 - param->index),
 		param->max_frame_size);
 	ctrl->lan_port_cfg[param->index].max_frame_size =
 						param->max_frame_size;
 
-	/* 🔴 #FAITHFUL-PORT(999zzzzc4) -- W170 GAP 4a -- THE LAN PORT-INIT TRANSITION EVENT, ONU_EVENT_LAN_PORT_INIT
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzc4) -- W170 GAP 4a -- THE LAN PORT-INIT TRANSITION EVENT, ONU_EVENT_LAN_PORT_INIT
 	   (id 20) with {pport, flag} / len 8. On THIS arm only the OFF -> on transition is possible (mode 0 is
 	   the arm above), so it is the oracle's second site: `beq old,new -> return' @0x45004, `bnez old -> return'
 	   @0x4500c, then {uni, 1} and event_add @0x45034 -- the LAST act, after the tail.
@@ -2949,7 +2949,7 @@ enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 	return ret;
 }
 
-/** The lan_port_cfg_get function is used to read back the basic per-port
+/*@* The lan_port_cfg_get function is used to read back the basic per-port
    configuration of the Ethernet interface hardware module.
 */
 /** Hardware programming details: See lan_port_cfg_set.
@@ -2960,12 +2960,12 @@ enum onu_errorcode lan_port_cfg_get(struct onu_device *p_dev,
 {
 	struct onu_control *ctrl = p_dev->ctrl;
 
-	if (!lan_cfg_configured_get())		/* ctrl+0xFDEC FIRST @0x46428; #FAITHFUL-999zzzzw5 (W396) */
+	if (!lan_cfg_configured_get())		/*@ ctrl+0xFDEC FIRST @0x46428; #FAITHFUL-999zzzzw5 (W396) */
 		return LAN_STATUS_NOT_INITIALIZED;
 
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("lan_port_cfg_get", 1804, "in->pport >= ONU_LAN_MAX");
-		return ONU751_VALUE_RANGE_ERR;	/* oracle @0x464xx returns literal -5, not -6008 (D-wave1) */
+		return ONU751_VALUE_RANGE_ERR;	/*@ oracle @0x464xx returns literal -5, not -6008 (D-wave1) */
 	}
 
 	memcpy(	out, &ctrl->lan_port_cfg[in->index],
@@ -2974,7 +2974,7 @@ enum onu_errorcode lan_port_cfg_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-500 (task #43/#89): 52-byte 7.5.1 WIRE marshal for the magic-7
+/*@ #FAITHFUL-500 (task #43/#89): 52-byte 7.5.1 WIRE marshal for the magic-7
    nr 3/4 ioctls. The internal struct lan_port_cfg keeps the 4.5.0 field order
    (all in-tree/CLI callers untouched); only the ioctl boundary translates.
    Raw-memcpy of the 40-B internal struct (pre-500) put flow_control_mode at
@@ -2992,7 +2992,7 @@ enum onu_errorcode lan_port_cfg_get(struct onu_device *p_dev,
 static int32_t lan_wire751_mdio_shadow[ONU_GPE_MAX_ETH_UNI];	/* .bss — see above */
 static uint32_t lan_wire751_inv_shadow[ONU_GPE_MAX_ETH_UNI][2];
 
-/* #FAITHFUL-520: the link-up commit needs the per-port MDIO address to decide
+/*@ #FAITHFUL-520: the link-up commit needs the per-port MDIO address to decide
    whether to re-apply the EIM MAC duplex/speed (oracle sub_46C50 tests
    `(s8)mdio == -1` @0x46d20/0x46d28). */
 int32_t lan_wire751_mdio_get(const uint8_t port)
@@ -3023,7 +3023,7 @@ enum onu_errorcode lan_port_cfg_set_751(struct onu_device *p_dev,
 	cfg.autoneg_mode = (enum sgmii_autoneg_mode)param->autoneg_mode;
 	cfg.gmux_mode = param->gmux_mode;
 
-	/* #FAITHFUL-999zzzzv7 (W374 D2/D3): the wire-only fields go IN; lan_port_cfg_store writes their shadows at the oracle's
+	/*@ #FAITHFUL-999zzzzv7 (W374 D2/D3): the wire-only fields go IN; lan_port_cfg_store writes their shadows at the oracle's
 	   store point (before the handler) instead of here after a successful return. */
 	ret = lan_port_cfg_set(p_dev, &cfg, param->mdio_dev_addr,
 			       param->invtx, param->invrx);
@@ -3062,7 +3062,7 @@ enum onu_errorcode lan_port_cfg_get_751(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzu2 (W326, TASKS #407 / #90): the 16-B FIO_LAN_CFG_SET/GET wire. Since 999zzzzw5 lan_cfg_set itself
+/*@ #FAITHFUL-999zzzzu2 (W326, TASKS #407 / #90): the 16-B FIO_LAN_CFG_SET/GET wire. Since 999zzzzw5 lan_cfg_set itself
    takes this wire (it is 7.5.1's body), so the SET marshal is a pass-through kept only because the ioctl table, the CLI
    and abi_wire_check name it. fw_mode (ctrl+0xFDE8) lives above lan_cfg_set; the LAN-init gate is ctrl+0xFDEC =
    lan_cfg_configured_get() at every site (999zzzzw5, W396). */
@@ -3082,10 +3082,10 @@ enum onu_errorcode lan_cfg_get_751(struct onu_device *p_dev, struct lan_cfg_751 
 	if (ret != ONU_STATUS_OK)
 		return ret;
 
-	out->fw_mode = lan_wire751_fw_mode;			/* @0x42e78 */
-	out->mdio_data_rate = (uint32_t)cfg.mdio_data_rate;	/* @0x42e54 eim_mdio_clock_rate_get */
-	out->mdio_short_preamble_en = cfg.mdio_short_preamble_en;	/* @0x42e1c-0x42e4c, OR over the ports */
-	out->mdio_en = cfg.mdio_en;				/* @0x42e60 sys_eth_mdio_is_active */
+	out->fw_mode = lan_wire751_fw_mode;			/*@ @0x42e78 */
+	out->mdio_data_rate = (uint32_t)cfg.mdio_data_rate;	/*@ @0x42e54 eim_mdio_clock_rate_get */
+	out->mdio_short_preamble_en = cfg.mdio_short_preamble_en;	/*@ @0x42e1c-0x42e4c, OR over the ports */
+	out->mdio_en = cfg.mdio_en;				/*@ @0x42e60 sys_eth_mdio_is_active */
 	return ONU_STATUS_OK;
 }
 
@@ -3101,23 +3101,23 @@ enum onu_errorcode lan_port_enable(struct onu_device *p_dev,
 	struct onu_control *ctrl = p_dev->ctrl;
 	uint32_t ovfl;
 
-	/* #FAITHFUL-999zzzzw4 (W393 §2): the oracle's assert print @0x46b90 (level 2), and the gate is the
+	/*@ #FAITHFUL-999zzzzw4 (W393 §2): the oracle's assert print @0x46b90 (level 2), and the gate is the
 	   LAN-configured flag ctrl+0xFDEC (`lbu -0x214' @0x46ba8), not lan_mux_mode. */
 	if (param->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("lan_port_enable", 1821, "param->pport >= ONU_LAN_MAX");
-		return ONU751_VALUE_RANGE_ERR; /* #FAITHFUL D-wave2 */
+		return ONU751_VALUE_RANGE_ERR; /*@ #FAITHFUL D-wave2 */
 	}
 
 	if (!lan_cfg_configured_get() ||
 	    ctrl->lan_port_en_fct[param->index] == NULL)
 		return LAN_STATUS_NOT_INITIALIZED;
 	if (is_falcon_chip_a1x())
-		ovfl = EIM_EIM_IER_A1X_LAN_IG_OVFL_0_EN << (ONU_GPE_MAX_ETH_UNI - 1 - param->index); /* #FAITHFUL D-wave2: oracle @0x46be4 */
+		ovfl = EIM_EIM_IER_A1X_LAN_IG_OVFL_0_EN << (ONU_GPE_MAX_ETH_UNI - 1 - param->index); /*@ #FAITHFUL D-wave2: oracle @0x46be4 */
 	else
-		ovfl = EIM_EIM_IER_A2X_LAN_IG_OVFL_0_EN << (ONU_GPE_MAX_ETH_UNI - 1 - param->index); /* #FAITHFUL D-wave2: oracle @0x46be4 */
+		ovfl = EIM_EIM_IER_A2X_LAN_IG_OVFL_0_EN << (ONU_GPE_MAX_ETH_UNI - 1 - param->index); /*@ #FAITHFUL D-wave2: oracle @0x46be4 */
 	eim_central_interrupt_enable_set (0x0, ovfl);
 
-	/* #FAITHFUL-999zzzzzzzzz7: the enable flags are the worker's to write (lan_port_worker_tail, oracle @0x48b80/
+	/*@ #FAITHFUL-999zzzzzzzzz7: the enable flags are the worker's to write (lan_port_worker_tail, oracle @0x48b80/
 	   @0x48b88); 7.5.1's lan_port_enable maps a non-zero rc to -6099 and stores nothing (@0x46c1c-0x46c4f). */
 	if (ctrl->lan_port_en_fct[param->index](ctrl, param->index,
 						true) != 0)
@@ -3136,17 +3136,17 @@ enum onu_errorcode lan_port_disable(struct onu_device *p_dev,
 {
 	struct onu_control *ctrl = p_dev->ctrl;
 
-	/* #FAITHFUL-999zzzzw4 (W393 §2): assert print @0x45f1c (level 2); gate = ctrl+0xFDEC (`lbu -0x214' @0x45f34). */
+	/*@ #FAITHFUL-999zzzzw4 (W393 §2): assert print @0x45f1c (level 2); gate = ctrl+0xFDEC (`lbu -0x214' @0x45f34). */
 	if (param->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("lan_port_disable", 1844, "param->pport >= ONU_LAN_MAX");
-		return ONU751_VALUE_RANGE_ERR; /* #FAITHFUL D-wave2 */
+		return ONU751_VALUE_RANGE_ERR; /*@ #FAITHFUL D-wave2 */
 	}
 
 	if (!lan_cfg_configured_get() ||
 	    ctrl->lan_port_en_fct[param->index] == NULL)
 		return LAN_STATUS_NOT_INITIALIZED;
 
-	/* #FAITHFUL-999zzzzo4 THE TWO OURS-ONLY STATEMENTS THAT USED TO BE HERE ARE GONE, AND
+	/*@ #FAITHFUL-999zzzzo4 THE TWO OURS-ONLY STATEMENTS THAT USED TO BE HERE ARE GONE, AND
 	   REMOVING THEM IS WHAT MAKES THE PORTED CLEAR WORK AT ALL.
 	   The oracle's lan_port_disable @0x45ee4 is 168 bytes and does exactly four things: the
 	   `sltiu $2,$5,0x4' range check (-5), `lbu $3,-0x214($3)' == 0 -> -0x177c, `lw
@@ -3159,7 +3159,7 @@ enum onu_errorcode lan_port_disable(struct onu_device *p_dev,
 	   zeroing the cache first makes the incoming all-zero request compare EQUAL and the
 	   function returns ONU_STATUS_OK without touching a single register.  A producer deleted
 	   needs its consumers checked; this is the same check run in the other direction. */
-	/* #FAITHFUL-999zzzzzzzzz7: the worker's tail stores the flags (see lan_port_enable). */
+	/*@ #FAITHFUL-999zzzzzzzzz7: the worker's tail stores the flags (see lan_port_enable). */
 	if (ctrl->lan_port_en_fct[param->index](ctrl, param->index,
 						false) != 0)
 		return LAN_STATUS_ERR;
@@ -3175,7 +3175,7 @@ STATIC enum onu_errorcode lan_loop_support_get(	enum lan_mode_interface mode,
 	*mii   = false;
 	*sgmii = false;
 
-	/* #FAITHFUL-999zzzzn6 THE TWO TBI MODES BELONG TO THE SGMII ARM, NOT TO THE
+	/*@ #FAITHFUL-999zzzzn6 THE TWO TBI MODES BELONG TO THE SGMII ARM, NOT TO THE
 	   xMII/MAC ARMS.  Follows 999zzzzm7, which ported the row walk in the same body.
 	   ORACLE: lan_loop_ctrl dispatches this switch through a 16-entry jump table at
 	   .rodata+0x1C030, reached by `lw $2,-0x1dc($18)' @0x43764 (= ctrl+0xFE24 +
@@ -3235,7 +3235,7 @@ STATIC enum onu_errorcode lan_loop_support_get(	enum lan_mode_interface mode,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzl5 THE TWO SLOT-9 LOCK REGIONS THIS RMW HAD NO COUNTERPART FOR (task #354).
+/*@ #FAITHFUL-999zzzzl5 THE TWO SLOT-9 LOCK REGIONS THIS RMW HAD NO COUNTERPART FOR (task #354).
    THE ORACLE BODY.  Loop config lives in the UNNAMED function at .text+0x436ac..0x43d1c
    (llvm-objdump labels it `mdio_data_write+0x44'; that FUNC symbol is only the nearest
    preceding one, it ends at 0x436ac).  Its own name is DATA, not a guess: the range-check
@@ -3275,7 +3275,7 @@ STATIC enum onu_errorcode lan_loop_support_get(	enum lan_mode_interface mode,
    the raw callee code ($fp @0x43ac8, `move $2,$fp' @0x43cec) where ours returns LAN_STATUS_ERR.
    Both are handler-shape items with their own blast radius (reg_effect / ret_set), not lock
    parity, and neither is touched by this patch. */
-/* #FAITHFUL-999zzzzm7 THE LOGICAL->PHYSICAL PORT MAP, MOVED UP FROM ITS lan_cnt_update
+/*@ #FAITHFUL-999zzzzm7 THE LOGICAL->PHYSICAL PORT MAP, MOVED UP FROM ITS lan_cnt_update
    DECLARATION SO lan_loop_cfg_set CAN SEE IT (it sits ~250 lines below).  Same two lines,
    verbatim, not a second copy -- the pair down there is deleted by this patch.
    ORACLE: the map is ctrl+0xFDD9 (u8 count) + ctrl+0xFDDA[11] (u8 entries), written as ONE
@@ -3301,34 +3301,34 @@ STATIC enum onu_errorcode lan_port_ingress_loop_enable(struct onu_control *ctrl,
 	lpe.instance = ONU_GPE_ALL_PE_MASK;
 	lpe.index    = index;
 
-	onu_spin_lock_get(&gpe_cfg_lock, ONU_LOCK_MODE_NONE, &flags);	/* oracle @0x43a70 */
+	onu_spin_lock_get(&gpe_cfg_lock, ONU_LOCK_MODE_NONE, &flags);	/*@ oracle @0x43a70 */
 
 	lret = gpe_table_entry_intresp(ctrl, &lpe, ONU_GPE_COP_GET);
 	if (lret != ONU_STATUS_OK) {
 		onu_spin_lock_release(&gpe_cfg_lock, ONU_LOCK_MODE_NONE, flags);
-							/* oracle @0x43cb8, a3 __func__ */
+							/*@ oracle @0x43cb8, a3 __func__ */
 		ONU_DEBUG_ERR("LAN(%d) port ingress loop set failed!", index);
-							/* oracle $LC15 @0x43af0 */
+							/*@ oracle $LC15 @0x43af0 */
 		return lret;
 	}
 
-	lpe.data.message.data[3] &= ~(1u << 29);	/* oracle ins $2,$21,0x1d,0x1 @0x43aac */
+	lpe.data.message.data[3] &= ~(1u << 29);	/*@ oracle ins $2,$21,0x1d,0x1 @0x43aac */
 	if (en)
 		lpe.data.message.data[3] |= (1u << 29);
 
 	lret = gpe_table_entry_intcmd(ctrl, &lpe, ONU_GPE_COP_SET);
 
 	onu_spin_lock_release(&gpe_cfg_lock, ONU_LOCK_MODE_NONE, flags);
-							/* oracle @0x43ad4, a3 __func__ */
+							/*@ oracle @0x43ad4, a3 __func__ */
 	if (lret != ONU_STATUS_OK) {
 		ONU_DEBUG_ERR("LAN(%d) port ingress loop set failed!", index);
-		return lret;		/* #FAITHFUL-999zzzzm7 oracle @0x43ac8/@0x43cec */
+		return lret;		/*@ #FAITHFUL-999zzzzm7 oracle @0x43ac8/@0x43cec */
 	}
 
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzl5: the oracle's second inlined helper, byte-identical to the first except
+/*@ #FAITHFUL-999zzzzl5: the oracle's second inlined helper, byte-identical to the first except
    for `ins $2,$21,0x1e,0x1' @0x43b48 (bit 30) and the $LC16 text @0x43b9c.  Same object, same
    mode, same positions: get @0x43b10, release @0x43b70 (success edge) and @0x43cd8 (the
    intresp-failure edge reached by `bnez $2,0x43cc8' @0x43b34). */
@@ -3345,34 +3345,34 @@ STATIC enum onu_errorcode lan_port_mac_swap_enable(struct onu_control *ctrl,
 	lpe.instance = ONU_GPE_ALL_PE_MASK;
 	lpe.index    = index;
 
-	onu_spin_lock_get(&gpe_cfg_lock, ONU_LOCK_MODE_NONE, &flags);	/* oracle @0x43b10 */
+	onu_spin_lock_get(&gpe_cfg_lock, ONU_LOCK_MODE_NONE, &flags);	/*@ oracle @0x43b10 */
 
 	lret = gpe_table_entry_intresp(ctrl, &lpe, ONU_GPE_COP_GET);
 	if (lret != ONU_STATUS_OK) {
 		onu_spin_lock_release(&gpe_cfg_lock, ONU_LOCK_MODE_NONE, flags);
-							/* oracle @0x43cd8, a3 __func__ */
+							/*@ oracle @0x43cd8, a3 __func__ */
 		ONU_DEBUG_ERR("LAN(%d) port MAC swapping set failed!", index);
-							/* oracle $LC16 @0x43b9c */
+							/*@ oracle $LC16 @0x43b9c */
 		return lret;
 	}
 
-	lpe.data.message.data[3] &= ~(1u << 30);	/* oracle ins $2,$21,0x1e,0x1 @0x43b48 */
+	lpe.data.message.data[3] &= ~(1u << 30);	/*@ oracle ins $2,$21,0x1e,0x1 @0x43b48 */
 	if (en)
 		lpe.data.message.data[3] |= (1u << 30);
 
 	lret = gpe_table_entry_intcmd(ctrl, &lpe, ONU_GPE_COP_SET);
 
 	onu_spin_lock_release(&gpe_cfg_lock, ONU_LOCK_MODE_NONE, flags);
-							/* oracle @0x43b70, a3 __func__ */
+							/*@ oracle @0x43b70, a3 __func__ */
 	if (lret != ONU_STATUS_OK) {
 		ONU_DEBUG_ERR("LAN(%d) port MAC swapping set failed!", index);
-		return lret;		/* #FAITHFUL-999zzzzm7 oracle @0x43b60/@0x43cec */
+		return lret;		/*@ #FAITHFUL-999zzzzm7 oracle @0x43b60/@0x43cec */
 	}
 
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzo4 THE LOOP-CLEAR THE ORACLE RUNS WHEN A LAN PORT IS DISABLED.
+/*@ #FAITHFUL-999zzzzo4 THE LOOP-CLEAR THE ORACLE RUNS WHEN A LAN PORT IS DISABLED.
    In 7.5.1 this lives inside the shared `lan_port[].+0x18' hw enable/disable body
    `anon@0x48720' (1604 B, installed at all five `*_config_set' sites, reached by `jalr' from
    lan_port_enable @0x46c1c with a2=1 and lan_port_disable @0x45f64 with a2=0).  Decoded
@@ -3415,14 +3415,14 @@ STATIC enum onu_errorcode lan_port_loops_clear(struct onu_control *ctrl,
 	struct lan_loop_cfg clr;
 
 	if (ctrl->lan_port_cfg[idx].mode == LAN_MODE_OFF)
-		return ONU_STATUS_OK;		/* oracle @0x48c20 falls through to 0x48bdc */
+		return ONU_STATUS_OK;		/*@ oracle @0x48c20 falls through to 0x48bdc */
 
-	ctrl->lan_force_link[idx] = false;	/* oracle sb $zero,0x84($fp) @0x4878c */
+	ctrl->lan_force_link[idx] = false;	/*@ oracle sb $zero,0x84($fp) @0x4878c */
 
 	memset(&clr, 0, sizeof(clr));		/* oracle sw $zero,0x24..0x3c($sp) */
-	clr.index = idx;			/* oracle sw $18,0x20($sp) @0x487b8 */
+	clr.index = idx;			/*@ oracle sw $18,0x20($sp) @0x487b8 */
 
-	return lan_loop_ctrl(ctrl, false, &clr);	/* oracle jal 0x436ac @0x487b4 */
+	return lan_loop_ctrl(ctrl, false, &clr);	/*@ oracle jal 0x436ac @0x487b4 */
 }
 
 /** The LAN_LooptCfgSet function is used to enable a diagnostic loop.
@@ -3445,20 +3445,20 @@ enum onu_errorcode lan_loop_cfg_set(struct onu_device *p_dev,
 
 	if (param->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("lan_loop_cfg_set", 2068, "param->pport >= ONU_LAN_MAX");
-		return ONU751_VALUE_RANGE_ERR;	/* #FAITHFUL D-wave3: oracle @0x47904 */
+		return ONU751_VALUE_RANGE_ERR;	/*@ #FAITHFUL D-wave3: oracle @0x47904 */
 	}
 
-	if (!lan_cfg_configured_get() ||	/* ctrl+0xFDEC @0x47964, then the slot @0x4798c (999zzzzw5, W396) */
+	if (!lan_cfg_configured_get() ||	/*@ ctrl+0xFDEC @0x47964, then the slot @0x4798c (999zzzzw5, W396) */
 	    ctrl->lan_port_en_fct[param->index] == NULL)
 		return LAN_STATUS_NOT_INITIALIZED;
 
-	/* #FAITHFUL-999zzzzo4: the oracle wrapper ends here and TAIL-JUMPS into the body with
+	/*@ #FAITHFUL-999zzzzo4: the oracle wrapper ends here and TAIL-JUMPS into the body with
 	   arg1 = 1 (`j 0x436ac' @0x47998, `addiu $5,$zero,0x1' in the delay slot), i.e. the ABI
 	   path always DOES restart autonegotiation. */
 	return lan_loop_ctrl(ctrl, true, param);
 }
 
-/* #FAITHFUL-999zzzzo4 the un-merged body: oracle lan_loop_ctrl @0x436ac..0x43d1c. */
+/*@ #FAITHFUL-999zzzzo4 the un-merged body: oracle lan_loop_ctrl @0x436ac..0x43d1c. */
 STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 					const bool restart_aneg,
 					const struct lan_loop_cfg *param)
@@ -3466,16 +3466,16 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 	enum onu_errorcode ret = ONU_STATUS_OK;
 	bool phy = false, mii = false, sgmii = false, mac = false;
 
-	/* The body re-checks the index itself: `lwl/lwr $17,0x0($6)' @0x436d8, `sltiu $2,$17,0x4'
+	/*@ The body re-checks the index itself: `lwl/lwr $17,0x0($6)' @0x436d8, `sltiu $2,$17,0x4'
 	   @0x436e0, and on failure a level-2 print with __func__ = "lan_loop_ctrl" @0x4370c then
 	   `addiu $fp,$zero,-0x5' @0x43718.  It does NOT re-check mux / en_fct -- those two live
 	   only in the wrapper (@0x47964, @0x4798c), which is why they moved up and this did not. */
 	if (param->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("lan_loop_ctrl", 1964, "param->pport >= ONU_LAN_MAX");
-		return ONU751_VALUE_RANGE_ERR;	/* oracle @0x436e0 -> @0x43718 */
+		return ONU751_VALUE_RANGE_ERR;	/*@ oracle @0x436e0 -> @0x43718 */
 	}
 
-	/* #FAITHFUL-999zzzzm7 THE "NOTHING CHANGED" EARLY-OUT, WHICH OURS DID NOT HAVE.
+	/*@ #FAITHFUL-999zzzzm7 THE "NOTHING CHANGED" EARLY-OUT, WHICH OURS DID NOT HAVE.
 	   ORACLE lan_loop_ctrl: `ori $4,$zero,0xfe48' @0x43734 + `addu $4,$18,$4' (with
 	   $18 = pport*0x124, built by `sll $2,$17,0x6' / `sll $18,$17,0x3' / addu / addu /
 	   `sll $18,$18,0x2' @0x4371c-0x43730) + `addu $4,$19,$4' @0x43740 gives
@@ -3497,7 +3497,7 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 	if (ret != ONU_STATUS_OK)
 		return ret;
 
-	/* #FAITHFUL-PORT(999zzzzx3), W403 LL-16: MAC swap needs a loop. With mac_egress (+0x04) zero the
+	/*@ #FAITHFUL-PORT(999zzzzx3), W403 LL-16: MAC swap needs a loop. With mac_egress (+0x04) zero the
 	   oracle tests +0x08..+0x18 (@0x437ac-0x437f4), and only when all five are zero too does it read
 	   mac_swap_en (+0x1c, @0x437fc) — `bnez $2,0x43ce8` @0x43804 with `addiu $fp,$zero,-0x177f` in the
 	   delay slot: return -6015 before any register write or the config store. */
@@ -3507,7 +3507,7 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 	    param->mac_swap_en)
 		return LAN_STATUS_CONFIG_CONFLICT;
 
-	/* #FAITHFUL-PORT(999zzzzx3), W403 LL-15: the MAC loop is per MAC LANE, `3 - index` — the oracle
+	/*@ #FAITHFUL-PORT(999zzzzx3), W403 LL-15: the MAC loop is per MAC LANE, `3 - index` — the oracle
 	   builds `addiu $4,$zero,3` / `subu $4,$4,$17` on every path (@0x43c9c/0x43ca4, @0x4380c/0x43810,
 	   @0x437c8) and `andi $4,$4,0xff` @0x43814 before `jal eim_mac_loop_enable` @0x43818, like every
 	   other per-lane EIM call in this file. Until r551 ours passed the logical index, so on this board
@@ -3522,7 +3522,7 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 	else
 		ctrl->lan_force_link[param->index] = false;
 	if (mii) {
-		/* #FAITHFUL-999zzzzo3 reader 2 -- oracle lan_loop_ctrl @0x436ac:
+		/*@ #FAITHFUL-999zzzzo3 reader 2 -- oracle lan_loop_ctrl @0x436ac:
 		     438fc  lb   $4,-0x22b($2)   $2 = ctrl + (pport & 0xff), `lui $3,0x1' folded
 		     43904  beq  $4,$2(=-1),0x43c64 -> `j 0x43ce8' + `addiu $fp,$zero,-0x177c'
 		     43908  andi $4,$4,0x1       (delay slot) -- HERE it IS `& 1'
@@ -3549,7 +3549,7 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 				      param->index);
 			return LAN_STATUS_ERR;
 		}
-		/* restart auto-negotiation.
+		/*@ restart auto-negotiation.
 		   #FAITHFUL-999zzzzo4: gated on arg1, which the loop-CLEAR caller passes as 0.
 		   Oracle `beqz $20,0x43a0c' @0x439a8, $20 = a1 saved by `move $20,$5' @0x4373c;
 		   0x43a0c is the sgmii test, i.e. the whole phy_mdio_access @0x43a00 is skipped
@@ -3562,9 +3562,9 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 	}
 
 	if (sgmii)
-		eim_sgmii_loop_enable(!!param->sgmii_ingress_loop_en);	/* #FAITHFUL D-wave3: oracle booleanizes */
+		eim_sgmii_loop_enable(!!param->sgmii_ingress_loop_en);	/*@ #FAITHFUL D-wave3: oracle booleanizes */
 
-	/* #FAITHFUL-999zzzzhq LAN-PORT-TABLE LOOP + MAC-SWAP, PREVIOUSLY DISCARDED. The CLI
+	/*@ #FAITHFUL-999zzzzhq LAN-PORT-TABLE LOOP + MAC-SWAP, PREVIOUSLY DISCARDED. The CLI
 	   parsed lan_port_ingress_loop_en and mac_swap_en off the wire into LOCALS and threw
 	   them away, so two userland-settable LAN features returned success and did nothing.
 	   The ABI struct already carried both fields at +0x18 and +0x1c -- exactly where the
@@ -3602,7 +3602,7 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 	   in lan_port_ingress_loop_enable / lan_port_mac_swap_enable above, named for the oracle's
 	   own a3 literals. */
 	{
-		/* `ret' carries the lan_mdio_access result from the phy branch above, as the
+		/*@ `ret' carries the lan_mdio_access result from the phy branch above, as the
 		   oracle's $fp does (`move $fp,$2' @0x43a08 after phy_mdio_access, `move $2,$fp'
 		   @0x43cec).  #FAITHFUL-PORT(473 loop ctrl rc) — 999zzzzzzzzz882, RV1 row 19 / W569
 		   §24: the row walk writes the SAME $fp (`move $fp,$2' in the delay slot @0x43a9c,
@@ -3612,7 +3612,7 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 		enum onu_errorcode lret;
 		uint8_t loop_lport;
 
-		/* #FAITHFUL-999zzzzm7 THE ROW WALK.  Ours drove exactly one LAN-port-table
+		/*@ #FAITHFUL-999zzzzm7 THE ROW WALK.  Ours drove exactly one LAN-port-table
 		   row, the PHYSICAL port param->index.  The oracle walks the LOGICAL ports
 		   and drives every row whose map entry names this physical port:
 		     43a34  lbu $4,-0x227($2)   $2 = ctrl+0x10000  => bound  = cnt_lport
@@ -3658,7 +3658,7 @@ STATIC enum onu_errorcode lan_loop_ctrl(struct onu_control *ctrl,
 	return ret;
 }
 
-/** The lan_loop_cfg_get function is used to read back the per-port loop
+/*@* The lan_loop_cfg_get function is used to read back the per-port loop
     settings of the Ethernet interface hardware module.
 */
 /** Hardware programming details: See lan_loop_cfg_set.
@@ -3671,10 +3671,10 @@ enum onu_errorcode lan_loop_cfg_get(struct onu_device *p_dev,
 
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("lan_loop_cfg_get", 2088, "in->pport >= ONU_LAN_MAX");
-		return ONU751_VALUE_RANGE_ERR;	/* oracle @0x46514 returns -5 (D-wave1) */
+		return ONU751_VALUE_RANGE_ERR;	/*@ oracle @0x46514 returns -5 (D-wave1) */
 	}
 
-	if (!lan_cfg_configured_get() ||	/* ctrl+0xFDEC @0x4656c, then the slot @0x46594 (999zzzzw5, W396) */
+	if (!lan_cfg_configured_get() ||	/*@ ctrl+0xFDEC @0x4656c, then the slot @0x46594 (999zzzzw5, W396) */
 	    ctrl->lan_port_en_fct[in->index] == NULL)
 		return LAN_STATUS_NOT_INITIALIZED;
 
@@ -3708,15 +3708,15 @@ enum onu_errorcode lan_port_status_get(struct onu_device *p_dev,
 	struct lan_port_cfg lan_port_cfg;
 	uint32_t act;
 
-	if (!lan_cfg_configured_get())		/* ctrl+0xFDEC @0x450c4; #FAITHFUL-999zzzzw5 (W396) */
+	if (!lan_cfg_configured_get())		/*@ ctrl+0xFDEC @0x450c4; #FAITHFUL-999zzzzw5 (W396) */
 		return LAN_STATUS_NOT_INITIALIZED;
 
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("lan_port_status_get", 2159, "in->pport >= ONU_LAN_MAX");
-		return ONU751_VALUE_RANGE_ERR;	/* oracle @0x4510c returns -5 (D-wave1) */
+		return ONU751_VALUE_RANGE_ERR;	/*@ oracle @0x4510c returns -5 (D-wave1) */
 	}
 
-	if (ctrl->lan_port_en_fct[in->index] == NULL)	/* the slot @0x4512c */
+	if (ctrl->lan_port_en_fct[in->index] == NULL)	/*@ the slot @0x4512c */
 		return LAN_STATUS_NOT_INITIALIZED;
 
 	memcpy(	&lan_port_cfg, &ctrl->lan_port_cfg[in->index],
@@ -3736,7 +3736,7 @@ enum onu_errorcode lan_port_status_get(struct onu_device *p_dev,
 	if (act) {
 		enum lan_mode_speed speed;
 
-		/* oracle @0x451ac passes (3 - index): logical UNI index → physical GMAC
+		/*@ oracle @0x451ac passes (3 - index): logical UNI index → physical GMAC
 		   (same Option-B reversal as the SGMII config side; D-wave1). */
 		if (sys_eth_gmac_data_rate_get(ONU_GPE_MAX_ETH_UNI - 1 - in->index, &speed) !=0 ) {
 			/*
@@ -3759,7 +3759,7 @@ enum onu_errorcode lan_port_status_get(struct onu_device *p_dev,
 			out->link_status = LAN_PHY_STATUS_1000_UP;
 			break;
 		case LAN_MODE_SPEED_2500:
-			/* #FAITHFUL task #66 (A3): this case was MISSING, so a 2.5G lane fell to
+			/*@ #FAITHFUL task #66 (A3): this case was MISSING, so a 2.5G lane fell to
 			   `default` and we reported LAN_PHY_STATUS_UNKNOWN (255) where the oracle
 			   reports 5. Oracle lan_port_status_get@0x450a0: `beq $2,$3(=5), 0x45234`
 			   @0x4520c then `addiu $2,$zero,5` @0x45234.
@@ -3780,7 +3780,7 @@ enum onu_errorcode lan_port_status_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/** The function is used to read the LAN-based counters.
+/*@* The function is used to read the LAN-based counters.
 */
 enum onu_errorcode lan_counter_get(struct onu_device *p_dev,
 				   const struct lan_cnt_interval *in,
@@ -3788,17 +3788,17 @@ enum onu_errorcode lan_counter_get(struct onu_device *p_dev,
 {
 	struct onu_control *ctrl = (struct onu_control *)p_dev->ctrl;
 
-	/* #FAITHFUL-PORT(473 lan counter reply) — 999zzzzzzzzz882, W584: 7.5.1 prints the assert text ($LC44, level 2)
+	/*@ #FAITHFUL-PORT(473 lan counter reply) — 999zzzzzzzzz882, W584: 7.5.1 prints the assert text ($LC44, level 2)
 	   and returns -5 with `out' UNTOUCHED (no store in 0x48288-0x482b4). The handler memset is gone (A33's shape);
 	   the CLI wrapper zeroes its own stack reply instead, #FAITHFUL-DEVIATION(cli out zero), DEVIATIONS A67. */
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("lan_counter_get", 2260, "in->lport >= ONU_LAN_LPORT_MAX");
-		return ONU751_VALUE_RANGE_ERR;	/* oracle @0x482xx returns -5 (D-wave1) */
+		return ONU751_VALUE_RANGE_ERR;	/*@ oracle @0x482xx returns -5 (D-wave1) */
 	}
 
 	onu_interval_counter_update(ctrl, (uint16_t)in->index,
 				    LAN_COUNTER, in->reset_mask, in->curr,
-				    false,	/* fec_tick: ORACLE lan_counter_get, `sw $zero,0x1c($sp)` @0x482F4 (jal DELAY SLOT) */
+				    false,	/*@ fec_tick: ORACLE lan_counter_get, `sw $zero,0x1c($sp)` @0x482F4 (jal DELAY SLOT) */
 				    &out->val);
 
 	memcpy(&out->interval, in, sizeof(struct lan_cnt_interval));
@@ -3816,19 +3816,19 @@ enum onu_errorcode lan_counter_reset(struct onu_device *p_dev,
 
 	if (param->index >= ONU_GPE_MAX_ETH_UNI) {
 		ONU_DEBUG_ASSERT751("lan_counter_reset", 2279, "param->lport >= ONU_LAN_LPORT_MAX");
-		return ONU751_VALUE_RANGE_ERR;	/* #FAITHFUL D-wave3: oracle @0x48210 */
+		return ONU751_VALUE_RANGE_ERR;	/*@ #FAITHFUL D-wave3: oracle @0x48210 */
 	}
 
 	onu_interval_counter_update(ctrl, (uint16_t)param->index,
 				    LAN_COUNTER, param->reset_mask,
 				    (param->curr != 0),
-				    false,	/* fec_tick: ORACLE @0x4823C */
-				    NULL);	/* #FAITHFUL D-wave3: oracle @0x48214 */
+				    false,	/*@ fec_tick: ORACLE @0x4823C */
+				    NULL);	/*@ #FAITHFUL D-wave3: oracle @0x48214 */
 
 	return ONU_STATUS_OK;
 }
 
-/** The function is used to read the LAN-based counter thresholds.
+/*@* The function is used to read the LAN-based counter thresholds.
 */
 enum onu_errorcode lan_counter_threshold_get(struct onu_device *p_dev,
 					     const struct lan_port_index *in,
@@ -3837,7 +3837,7 @@ enum onu_errorcode lan_counter_threshold_get(struct onu_device *p_dev,
 	struct onu_control *ctrl = (struct onu_control *)p_dev->ctrl;
 
 	if (in->index >= ONU_GPE_MAX_ETH_UNI) {
-		/* #FAITHFUL-999zzzzt7 (W325 W4-§23): ORACLE @0x46664-0x46690 prints the assertion text through
+		/*@ #FAITHFUL-999zzzzt7 (W325 W4-§23): ORACLE @0x46664-0x46690 prints the assertion text through
 		   onu_debug_print(ONU_DBG_ERR, ...) ($LC44 @.rodata 0x12b14) and returns -5 with `out`
 		   UNTOUCHED. Ours zeroed all 372 B here and printed nothing. The zeroing moves to the
 		   CLI wrapper cli_lan_counter_threshold_get (DEVIATIONS A21's shape: the handler stays
@@ -3877,7 +3877,7 @@ enum onu_errorcode lan_counter_threshold_set(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/** The function is used to read the LAN-based counter threshold crossing
+/*@* The function is used to read the LAN-based counter threshold crossing
     alarms (TCA).
 */
 enum onu_errorcode lan_tca_get(	struct onu_device *p_dev,
@@ -3905,7 +3905,7 @@ enum onu_errorcode lan_tca_get(	struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999q (task #161) -- the LOGICAL->PHYSICAL LAN port map, and the 6th getter.
+/*@ #FAITHFUL-999q (task #161) -- the LOGICAL->PHYSICAL LAN port map, and the 6th getter.
    ORACLE lan_cnt_update @0x49838 (1604 B): `0x49884 lbu $3,-0x226($3)` with the base biased
    `lui $2,0x1` + `addu` reads *(u8*)(ctrl + 0xFDDA + index) -- the portmap array. It is
    stored to sp+0x190 in the DELAY SLOT of `beqz $4,0x49940` @0x49890, i.e. UNCONDITIONALLY
@@ -3917,7 +3917,7 @@ enum onu_errorcode lan_tca_get(	struct onu_device *p_dev,
    ⚠ THE ORACLE INDIRECTS, IT DOES NOT SUBTRACT FROM THE RAW INDEX. `3 - map[index]` and
    `3 - index` coincide ONLY under the identity map and diverge after any PORTMAP_SET, so the
    indirection is ported literally rather than folded to `3 - index`. */
-/* #FAITHFUL-999zzzzm7: `struct onu_portmap' + `extern onu_lport2pport' MOVED UP, to just
+/*@ #FAITHFUL-999zzzzm7: `struct onu_portmap' + `extern onu_lport2pport' MOVED UP, to just
    above lan_port_ingress_loop_enable -- lan_loop_cfg_set needs them too and it comes first.
    A C struct tag cannot be re-declared at file scope, so this is a move, not a copy. */
 extern enum onu_errorcode lan_egress_discard_total(struct onu_control *ctrl, uint8_t uni,
@@ -3943,7 +3943,7 @@ enum onu_errorcode lan_cnt_update(struct onu_control *ctrl,
 	if (index >= ONU_GPE_MAX_ETH_UNI)
 		return ONU751_VALUE_RANGE_ERR;
 
-	/* #FAITHFUL-999q: ORACLE @0x49884 / @0x49894 -- resolve the physical lane BEFORE the
+	/*@ #FAITHFUL-999q: ORACLE @0x49884 / @0x49894 -- resolve the physical lane BEFORE the
 	   curr branch (the oracle's store sits in that branch's delay slot, so it is
 	   unconditional). `phys` feeds ONLY the three per-port REGISTER-BLOCK getters; `lport`
 	   feeds the two TABLE getters; the raw `index` feeds every DESTINATION. See the split
@@ -3971,7 +3971,7 @@ enum onu_errorcode lan_cnt_update(struct onu_control *ctrl,
 				lan_cnt[1][ONU_COUNTER_THRESHOLD][index].tx;
 		shadow = (uint64_t *) &ctrl->
 				lan_cnt[k][ONU_COUNTER_SHADOW][index].tx;
-		/* ORACLE @0x49908: $a0 = 3 - map[index]  (`subu $4,$4,$3` @0x498fc) */
+		/*@ ORACLE @0x49908: $a0 = 3 - map[index]  (`subu $4,$4,$3` @0x498fc) */
 		src = octrll_counter_get(phys, &octrll_cnt) != 0 ?
 				shadow : (uint64_t *) &octrll_cnt;
 		for (i = 0; i < sizeof(octrll_cnt) / sizeof(uint64_t); i++) {
@@ -3987,9 +3987,9 @@ enum onu_errorcode lan_cnt_update(struct onu_control *ctrl,
 				lan_cnt[1][ONU_COUNTER_THRESHOLD][index].rx;
 		shadow = (uint64_t *) &ctrl->
 				lan_cnt[k][ONU_COUNTER_SHADOW][index].rx;
-		/* ORACLE @0x49a38: $a0 = (3 - map[index]) & 0xff */
+		/*@ ORACLE @0x49a38: $a0 = (3 - map[index]) & 0xff */
 		ictrll_counter_get(phys, &ictrll_cnt);
-		/* ORACLE @0x49a48: $a0 = map[index] RAW -- the portmap indirection WITHOUT
+		/*@ ORACLE @0x49a48: $a0 = map[index] RAW -- the portmap indirection WITHOUT
 		   the inversion (`lbu $4,0x190($sp)` @0x49a40, no subu follows; both delay-slot
 		   and next-insn writes target $23/$21, not $4). This is an IQM QUEUE number
 		   (callee: iqm + (a0<<5) + 0x2c), not a port, so it is not inverted.
@@ -4027,7 +4027,7 @@ enum onu_errorcode lan_cnt_update(struct onu_control *ctrl,
 				lan_cnt[1][ONU_COUNTER_THRESHOLD][index].mac;
 		shadow = (uint64_t *) &ctrl->
 				lan_cnt[k][ONU_COUNTER_SHADOW][index].mac;
-		/* ORACLE @0x49c04: $a0 = (3 - map[index]) & 0xff */
+		/*@ ORACLE @0x49c04: $a0 = (3 - map[index]) & 0xff */
 		eim_mac_cnt_get(phys, &mac_cnt);
 		src = (uint64_t *) &mac_cnt;
 		for (i = 0; i < sizeof(mac_cnt) / sizeof(uint64_t); i++) {
@@ -4035,7 +4035,7 @@ enum onu_errorcode lan_cnt_update(struct onu_control *ctrl,
 							&tca[i], &shadow[i],
 							src[i]);
 		}
-		/* 🔴 #FAITHFUL-999q -- THE ENTIRE 5th COUNTER BLOCK, ABSENT BEFORE THIS PATCH.
+		/*@ 🔴 #FAITHFUL-999q -- THE ENTIRE 5th COUNTER BLOCK, ABSENT BEFORE THIS PATCH.
 		   The oracle makes **5** onu_counter_value_update calls here (0x499ac, 0x49a94,
 		   0x49b6c, 0x49c4c, **0x49d0c**); we made 4. The 5th accumulates ONE slot fed by
 		   a 6th getter -- the anon @0x452b8 that our tree already implements as
@@ -4063,7 +4063,7 @@ enum onu_errorcode lan_cnt_update(struct onu_control *ctrl,
 		ret |= onu_counter_value_update(&dest[0], threshold[0], &tca[0],
 						&shadow[0], src[0]);
 
-		/* #FAITHFUL-999q: ORACLE @0x49d2c passes `addiu $6,$sp,0x190` = the MAPPED byte
+		/*@ #FAITHFUL-999q: ORACLE @0x49d2c passes `addiu $6,$sp,0x190` = the MAPPED byte
 		   (a3 = 1 byte, `addiu $7,$zero,0x1` @0x49d30 is that jal's delay slot), NOT the
 		   raw index. Identical under the identity map; correct under any other. */
 		if (ret)
@@ -4074,7 +4074,7 @@ enum onu_errorcode lan_cnt_update(struct onu_control *ctrl,
 		memcpy(lan_data, &ctrl->lan_cnt[k][ONU_COUNTER_ACC][index],
 		       sizeof(struct lan_cnt_val));
 	}
-	/* 🔴🔴 #151-SIBLINGS (999p) — THE WORST OF THE FIVE, AND THE ONLY ONE WHERE THE SHIFT
+	/*@ 🔴🔴 #151-SIBLINGS (999p) — THE WORST OF THE FIVE, AND THE ONLY ONE WHERE THE SHIFT
 	   WAS ACTUALLY WRONG RATHER THAN MERELY UNFAITHFUL.
 	   (a) NO `if (curr)` GATE. ORACLE @0x49838: the real curr branch is
 	       `beqz $4,0x49940` @0x49890 ($4 = `lbu 0x1fb($sp)` = curr); its arm computes the
@@ -4147,10 +4147,10 @@ enum onu_errorcode wol_cfg_set(struct onu_device *p_dev,
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	if (!lan_cfg_configured_get())		/* ctrl+0xFDEC @0x45560; #FAITHFUL-999zzzzw5 (W396) */
+	if (!lan_cfg_configured_get())		/*@ ctrl+0xFDEC @0x45560; #FAITHFUL-999zzzzw5 (W396) */
 		return LAN_STATUS_NOT_INITIALIZED;
 
-	if (ctrl->lan_port_en_fct[param->index] == NULL)	/* the slot @0x45584 */
+	if (ctrl->lan_port_en_fct[param->index] == NULL)	/*@ the slot @0x45584 */
 		return LAN_STATUS_NOT_INITIALIZED;
 
 	if (ctrl->lan_port_cfg[param->index].mode != LAN_MODE_GPHY &&
@@ -4189,7 +4189,7 @@ enum onu_errorcode wol_cfg_set(struct onu_device *p_dev,
 	return ret;
 }
 
-/** The wol_cfg_get function is used to read back the Wol
+/*@* The wol_cfg_get function is used to read back the Wol
    configuration of the Ethernet interface hardware module.
 */
 /** Hardware programming details: See wol_cfg_set.
@@ -4205,10 +4205,10 @@ enum onu_errorcode wol_cfg_get(struct onu_device *p_dev,
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	if (!lan_cfg_configured_get())		/* ctrl+0xFDEC @0x4673c; #FAITHFUL-999zzzzw5 (W396) */
+	if (!lan_cfg_configured_get())		/*@ ctrl+0xFDEC @0x4673c; #FAITHFUL-999zzzzw5 (W396) */
 		return LAN_STATUS_NOT_INITIALIZED;
 
-	if (ctrl->lan_port_en_fct[in->index] == NULL)	/* the slot @0x46764 */
+	if (ctrl->lan_port_en_fct[in->index] == NULL)	/*@ the slot @0x46764 */
 		return LAN_STATUS_NOT_INITIALIZED;
 
 	if (ctrl->lan_port_cfg[in->index].mode != LAN_MODE_GPHY &&
@@ -4301,7 +4301,7 @@ enum onu_errorcode mdio_enable(struct onu_device *p_dev,
 	switch (param->mode) {
 	case MDIO_EXTERNAL:
 		sys_eth_ext_phy(true, SYS_ETH_EXTPHYC_CLKSEL_F25);
-		/* #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
+		/*@ #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
 		fallthrough;
 	case MDIO_INTERNAL:
 		sys_eth_hw_activate(SYS_ETH_ACT_MDIO);
@@ -4317,7 +4317,7 @@ enum onu_errorcode mdio_enable(struct onu_device *p_dev,
 	internal and/or external MDIO bus interface.
 */
 
-/** Hardware Programming Details
+/*@* Hardware Programming Details
    - mode == MDIO_INTERNAL: gate the MDIO module clock (ltq_sysctl_clkdis(1, 0x80))
    - mode == MDIO_EXTERNAL: release the external-PHY pins (sys_eth_ext_phy(0, 1)) AND then gate the MDIO
 				  clock exactly as MDIO_INTERNAL does
@@ -4334,7 +4334,7 @@ enum onu_errorcode mdio_disable(struct onu_device *p_dev,
 	switch (param->mode) {
 	case MDIO_EXTERNAL:
 		sys_eth_ext_phy(false, SYS_ETH_EXTPHYC_CLKSEL_F25);
-		/* #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL (473 mdio disable fallthrough); emits NO code. */
+		/*@ #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL (473 mdio disable fallthrough); emits NO code. */
 		fallthrough;
 	case MDIO_INTERNAL:
 		sys_eth_hw_clk_disable(SYS_ETH_CLKCLR_MDIO_CLR);
@@ -4523,7 +4523,7 @@ enum onu_errorcode lan_port_capability_cfg_set(struct onu_device *p_dev,
 	struct onu_control *ctrl = p_dev->ctrl;
 	int8_t phy_addr;
 
-	/* #FAITHFUL-999zzzzw5 (W396): 7.5.1 tests ctrl+0xFDEC FIRST (@0x44458, -0x177c via $18 @0x447bc) — ours had no
+	/*@ #FAITHFUL-999zzzzw5 (W396): 7.5.1 tests ctrl+0xFDEC FIRST (@0x44458, -0x177c via $18 @0x447bc) — ours had no
 	   gate at all — and its three -5 exits print the assert texts $LC13 / $LC27 / $LC28 (lines 0xa76/0xa77/0xa79). */
 	if (!lan_cfg_configured_get())
 		return LAN_STATUS_NOT_INITIALIZED;
@@ -4545,7 +4545,7 @@ enum onu_errorcode lan_port_capability_cfg_set(struct onu_device *p_dev,
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	/* #FAITHFUL-999zzzzgj: 7.5.1 also rejects a capability set that does not
+	/*@ #FAITHFUL-999zzzzgj: 7.5.1 also rejects a capability set that does not
 	   ADVERTISE the mode the port is configured for. Ours accepted those.
 	   Oracle lan_port_capability_cfg_set @0x44428 (964 B against our 632):
 	     44570  lw $8,-0x1dc($7)   beqz -> skip BOTH checks   (enable gate)
@@ -4579,7 +4579,7 @@ enum onu_errorcode lan_port_capability_cfg_set(struct onu_device *p_dev,
 	   uni_port_en (cfg+4) in this function; the "enable gate" reading was wrong. Once mode != 0 the
 	   speed/duplex checks run unconditionally. */
 	if (ctrl->lan_port_cfg[param->index].mode == LAN_MODE_OFF)
-		return LAN_STATUS_NOT_INITIALIZED;	/* @0x44574 -> @0x447bc */
+		return LAN_STATUS_NOT_INITIALIZED;	/*@ @0x44574 -> @0x447bc */
 	{
 		const struct lan_port_cfg *pcfg =
 			&ctrl->lan_port_cfg[param->index];
@@ -4619,7 +4619,7 @@ enum onu_errorcode lan_port_capability_cfg_set(struct onu_device *p_dev,
 		}
 	}
 
-	/* 🔴 #FAITHFUL-999zzzzhg: WE REFUSED EEE OUTRIGHT; 7.5.1 ALLOWS IT AT THE RIGHT MDIO
+	/*@ 🔴 #FAITHFUL-999zzzzhg: WE REFUSED EEE OUTRIGHT; 7.5.1 ALLOWS IT AT THE RIGHT MDIO
 	   CLOCK RATE AND ONLY REFUSES AT THE WRONG ONE. Ours was also SILENT about it.
 	   Oracle lan_port_capability_cfg_set @0x44428, decoded instruction by instruction:
 	     44658  lwl/lwr $2,0x20($16)      param->eee  (index + 7 flags = +0x20, and our
@@ -4642,7 +4642,7 @@ enum onu_errorcode lan_port_capability_cfg_set(struct onu_device *p_dev,
 	   conclusion does not follow: the epilogue returns $18, which was ALREADY -6006, so
 	   the arm rejects. A deviation note that explains what the oracle does is a claim
 	   about the oracle and needs the same evidence as any other. */
-	/* #FAITHFUL-PORT(473 capability gate order): no PHY is -6006, silently, and it is tested BEFORE eee —
+	/*@ #FAITHFUL-PORT(473 capability gate order): no PHY is -6006, silently, and it is tested BEFORE eee —
 	   `lb $19,-0x1e1' @0x44648, `beq $19,-1' @0x44650 with `addiu $18,$zero,-0x1776' in its delay slot. Ours
 	   returned 0 ("nothing to advertise") after the eee test. */
 	phy_addr = phy_addr_get(ctrl, param->index);
@@ -4658,7 +4658,7 @@ enum onu_errorcode lan_port_capability_cfg_set(struct onu_device *p_dev,
 		   param, sizeof(*param)) == 0)
 		return ONU_STATUS_OK;
 
-	/* #FAITHFUL-PORT(473 capability gate order): the PHY settings are applied only while the port is
+	/*@ #FAITHFUL-PORT(473 capability gate order): the PHY settings are applied only while the port is
 	   enabled (`lbu -0x210' @0x446e4 = lan_port_en_status[]); a helper failure returns its rc with nothing
 	   stored (@0x44700). The store and the autoneg restart below run either way. */
 	if (ctrl->lan_port_en_status[param->index]) {
@@ -4700,10 +4700,10 @@ enum onu_errorcode lan_port_capability_cfg_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/* (lan_gphy_led_init, a 4.5.0 helper with no 7.5.1 counterpart — no such symbol in the oracle — is deleted by
+/*@ (lan_gphy_led_init, a 4.5.0 helper with no 7.5.1 counterpart — no such symbol in the oracle — is deleted by
    #FAITHFUL-999zzzzw4 now that lan_cfg_set, its only caller, no longer calls it; W391 §5) */
 
-/* (lan_phy_status_get, lan_phy_status_get_a1x and lan_phy_status_get_a2x -- 4.5.0 helpers whose only callers were the
+/*@ (lan_phy_status_get, lan_phy_status_get_a1x and lan_phy_status_get_a2x -- 4.5.0 helpers whose only callers were the
    4.5.0 gphy/rxmii status callbacks -- are deleted by #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894: every PHY type now polls
    through lan_phy_poll, 7.5.1's anon@0x47408.) */
 
@@ -4808,13 +4808,13 @@ STATIC enum onu_errorcode lan_phy_mode_control_set(struct onu_control *ctrl,
 		return ret;
 	}
 
-	/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 5: 7.5.1's phy_mode_control_set @0x42354 writes reg 0
+	/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 5: 7.5.1's phy_mode_control_set @0x42354 writes reg 0
 	   only and returns (`move $2,$zero' @0x423e8). The GCTRL multiport / CTL2 PSCL errata that followed here are
 	   phy_lantiq_cfg_set below, which the en_fct's PHY-init gates on phy_is_lantiq and on cap.mbit_1000. */
 	return ret;
 }
 
-/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 4: 7.5.1's phy_lantiq_cfg_set @0x42420 (192 B), called
+/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 4: 7.5.1's phy_lantiq_cfg_set @0x42420 (192 B), called
    only by the PHY-init (lan_phy_init) when phy_is_lantiq returned 0, rc IGNORED by the caller (@0x4898c). Re-read
    2026-09-27: GCTRL (reg 9) clr 0 set (mbit_1000 ? 0x400 : 0) (`andi $6,0xff' + `beqz' @0x42424/0x42438, reg 9
    @0x42458), rc -> return it (@0x42464) -- with mbit_1000 == 0 that is clr = set = 0 and no out pointer, which
@@ -4833,11 +4833,11 @@ STATIC enum onu_errorcode phy_lantiq_cfg_set(struct onu_control *ctrl, const int
 	struct gphy_fw_version fw;
 	enum onu_errorcode ret;
 
-	memset(&fw, 0, sizeof(fw));					/* #FAITHFUL-FIX(phy fw word) */
+	memset(&fw, 0, sizeof(fw));					/*@ #FAITHFUL-FIX(phy fw word) */
 	ret = lan_mdio_access(ctrl, phy_addr, MDIO_PHY_MODE_GCTRL, 0, mbit_1000 ? 0x400 : 0, NULL);
 	if (ret != ONU_STATUS_OK)
 		return ret;
-	ret = lan_phy_fw_ver_get(ctrl, phy_addr, &fw);			/* rc not tested (@0x4247c) */
+	ret = lan_phy_fw_ver_get(ctrl, phy_addr, &fw);			/*@ rc not tested (@0x4247c) */
 	if (fw.major < 4 || (fw.major == 4 && fw.minor < 0x35))
 		return lan_mdio_access(ctrl, phy_addr, MDIO_PHY_CTL2, 0x04, 0x0, NULL);
 	return ret;
@@ -4928,7 +4928,7 @@ STATIC enum onu_errorcode lan_phy_wol_cfg_apply(struct onu_control *ctrl,
 	return ret;
 }
 
-/* #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 3: the PHY-init arm of 7.5.1's en_fct anon@0x48720
+/*@ #FAITHFUL-PORT(475 phy-type residual) — 999zzzzzzzzz8894, V3 item 3: the PHY-init arm of 7.5.1's en_fct anon@0x48720
    (@0x4888c-0x48b10), run by lan_port_en on enable when the port has an MDIO address (mdio != -1, `beq $19,-1'
    @0x48884) -- for EVERY interface type, whatever the hw-enable leaf returned. Returns ONU_STATUS_ERR on the first
    failure; the caller prints "LAN(%u) updating phy settings failed" and returns -1 (@0x48af8-0x48b10). Re-read
@@ -4945,7 +4945,7 @@ STATIC enum onu_errorcode lan_phy_wol_cfg_apply(struct onu_control *ctrl,
    The LED records are lan_common_led_cfg[] / lan_individual_led_cfg[] (drv_onu_gpe.c, oracle ctrl+0xFEB1 / 0xFEC9 +
    lport*292, i.e. P+0xc1 / P+0xd9) -- steps 3, 6 and 7 are what the 4.5.0 lan_phy_settings_update this replaces lacked
    (it ran the Lantiq errata unconditionally inside the mode-control write and aborted on them). */
-/* the per-port LED records (drv_onu_gpe.c; oracle ctrl+0xFEB1 / 0xFEC9 + lport*292, 24 B each). External linkage for this
+/*@ the per-port LED records (drv_onu_gpe.c; oracle ctrl+0xFEB1 / 0xFEC9 + lport*292, 24 B each). External linkage for this
    one reader, typed exactly as the two definitions -- the onu_lport2pport pattern (an accessor would add an ours-only callee
    to the en_fct). */
 extern uint32_t lan_common_led_cfg[4][6];
@@ -4997,7 +4997,7 @@ STATIC enum onu_errorcode lan_phy_init(struct onu_control *ctrl, const uint8_t p
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-DEVIATION(lan watchdog orderly reboot) (W448, user decision 2026-09-24).
+/*@ #FAITHFUL-DEVIATION(lan watchdog orderly reboot) (W448, user decision 2026-09-24).
    ORACLE (lan_traffic_watchdog @0x4a0bc, called ONLY from onu_timer_exec_STUCK_WD @0x20f40, which re-arms
    timer 5 at 1000 ms; timer 5 is started once, by the first onu_line_enable_set(1) @0x1f164, and no
    onu_timer_stop site passes 5): the "LAN upstream traffic stuck" arm has NO enable flag -- it is live on
@@ -5023,7 +5023,7 @@ static bool lan_traffic_wd_reboot;
 module_param(lan_traffic_wd_reboot, bool, 0644);
 MODULE_PARM_DESC(lan_traffic_wd_reboot,
 	"LAN upstream traffic stuck: 1 = reboot cleanly (once), 0 = log only, at most once a minute (default)");
-static bool lan_traffic_wd_fired;		/* OURS: one-shot latch, #FAITHFUL-DEVIATION(lan watchdog orderly reboot) */
+static bool lan_traffic_wd_fired;		/*@ OURS: one-shot latch, #FAITHFUL-DEVIATION(lan watchdog orderly reboot) */
 static bool lan_traffic_wd_reported;		/* OURS: OFF-mode report rate limit */
 static unsigned long lan_traffic_wd_report_at;	/* OURS: jiffies of the last OFF-mode report */
 
@@ -5053,7 +5053,7 @@ enum onu_errorcode lan_traffic_watchdog (struct onu_control *ctrl)
 	static uint32_t last_mac_err[ONU_GPE_MAX_ETH_UNI] = { 0 };
 	static uint32_t gphy_err_cnt [ONU_GPE_MAX_ETH_UNI] = { 0 };
 
-	/* #FAITHFUL-PORT (999zzzzb2). ORACLE lan_traffic_watchdog @0x4a0bc polls **ALL FOUR**
+	/*@ #FAITHFUL-PORT (999zzzzb2). ORACLE lan_traffic_watchdog @0x4a0bc polls **ALL FOUR**
 	   LAN ports, not one: `$17` is zeroed @0x4a114 and the loop tail @0x4a298 compares it
 	   against a literal 4 (`addiu $2,$zero,0x4` / `0x4a2ac bne $17,$2`), stepping the three
 	   `.bss` state arrays +4 and the per-port struct pointer +0x124 each turn (@0x4a2a0-
@@ -5084,7 +5084,7 @@ enum onu_errorcode lan_traffic_watchdog (struct onu_control *ctrl)
 	   This comment used to call the gate writer-less and leave it unported: the displacement search saw only
 	   0xbd/0xc0, and the writer uses +0x20 from the sub-struct base 0xFE88+5 — the residual the old note itself named. */
 	for (i = 0; i < ONU_GPE_MAX_ETH_UNI; i++) {
-		/* #FAITHFUL-PORT(473 watchdog macerr lane) — 999zzzzzzzzz882, V2 §5 / W585: the hardware lane $19
+		/*@ #FAITHFUL-PORT(473 watchdog macerr lane) — 999zzzzzzzzz882, V2 §5 / W585: the hardware lane $19
 		   (3 counting down) is loop-wide, not a2x-only — it is also ictrll_macerr_get's argument below
 		   (`move $4,$19' @0x4a208). Hoisted out of the a2x block so the GPHY arm can use it. */
 		const uint8_t plane = (uint8_t)(3 - i);
@@ -5094,11 +5094,11 @@ enum onu_errorcode lan_traffic_watchdog (struct onu_control *ctrl)
 		if (ctrl->lan_link_status[i].up == false) {
 			continue;
 		}
-		if (ctrl->lan_port_capability_cfg[i].eee)	/* @0x4a134-0x4a13c, see above */
+		if (ctrl->lan_port_capability_cfg[i].eee)	/*@ @0x4a134-0x4a13c, see above */
 			continue;
 		if (is_falcon_chip_a2x()) {
 			bool toolong, ig_ovfl;
-			/* #FAITHFUL task #66 (A1): these leaves take the PHYSICAL lane, not the
+			/*@ #FAITHFUL task #66 (A1): these leaves take the PHYSICAL lane, not the
 			   logical port. Two independent lines of evidence, neither of which needed
 			   a bench measurement:
 			   (1) ORACLE REGISTER BOOKKEEPING, lan_traffic_watchdog@0x4a0bc: the loop
@@ -5123,7 +5123,7 @@ enum onu_errorcode lan_traffic_watchdog (struct onu_control *ctrl)
 			   the same from before */
 			if (last_rx_pcnt[i] != 0 &&
 				last_rx_pcnt[i] == ictrll_pcnt_get (plane)) {
-				/* #FAITHFUL-DEVIATION(lan watchdog orderly reboot): the oracle prints (@0x4a168, level 2) and
+				/*@ #FAITHFUL-DEVIATION(lan watchdog orderly reboot): the oracle prints (@0x4a168, level 2) and
 				   spins (@0x4a170 `j .`), relying on a hardware watchdog someone else
 				   armed. Ours prints and, only if the user enabled it, asks for ONE clean
 				   reboot; then falls through to the oracle's not-stuck path below. */
@@ -5181,7 +5181,7 @@ enum onu_errorcode lan_traffic_watchdog (struct onu_control *ctrl)
 		   upon 5 consecutive readouts, we need to see consistently at least 
 		   one additional Macerror or at least more than 127 SSD errors each time.
 		   Only in this case we restart the link */
-		/* #FAITHFUL-PORT (999zzzzb2 -- this comment REPLACES the #INTERIM-480 note, which had
+		/*@ #FAITHFUL-PORT (999zzzzb2 -- this comment REPLACES the #INTERIM-480 note, which had
 		   gone stale in the direction that matters: it said the gate below was a bench
 		   workaround "queued for the oracle-RE #2 trace" and told the next reader to replace
 		   it with the faithful one. It IS the faithful one, and has been since before the note
@@ -5206,13 +5206,13 @@ enum onu_errorcode lan_traffic_watchdog (struct onu_control *ctrl)
 			LAN_PHY_MODE_DUPLEX_AUTO) {
 			lan_mdio_access(ctrl, phy_addr_get(ctrl, i), MDIO_PHY_ERRCNT,
 				0, 0x300, &gphy_err);
-			ictrll_macerr_get (plane, &val);	/* @0x4a20c, a0 = $19 (473 watchdog macerr lane) */
+			ictrll_macerr_get (plane, &val);	/*@ @0x4a20c, a0 = $19 (473 watchdog macerr lane) */
 			if ((last_mac_err[i] != val) || 
 				((gphy_err & 0xff) > 127)) {
 				gphy_err_cnt[i]++;
 				if (gphy_err_cnt[i] > 2) {
 					ONU_DEBUG_ERR ("GPHY#%d MAC errors (SSDERR=%d)!", i, gphy_err & 0xff);
-					/* #FAITHFUL-490: the 4.5.0 `if (mux==UNDEFINED ||
+					/*@ #FAITHFUL-490: the 4.5.0 `if (mux==UNDEFINED ||
 					   en_fct==NULL) en_fct(...)` block was an INVERTED
 					   NULL check (guaranteed NULL-deref when it fired)
 					   and is NOT in the oracle: RE2_LINK_COMMIT_TRACE.md
@@ -5252,14 +5252,14 @@ int net_pdu_info_get(const uint8_t cpu_egress_port, struct onu_pdu_info *info)
 	return ssb_egress_info_read(vuni_epn[cpu_egress_port], info);
 }
 
-/* #FAITHFUL D-wave8b: PSM event bit 0, the traffic-activity / keep-awake signal.
+/*@ #FAITHFUL D-wave8b: PSM event bit 0, the traffic-activity / keep-awake signal.
    ORACLE value 1, passed as a1 at net_pdu_write+0x2e4 (@0x67ebc). Named here
    rather than in a shared header to match how the other PSM_EVENT_* constants in
    this tree are declared -- each at its own use site (drv_onu_ploam.c 0x20/0x40,
    drv_onu_common.c 0x800/0x1000). */
 #define PSM_EVENT_EGRESS_TRAFFIC            0x1
 
-/* #FAITHFUL-999zzzzp5 (#372): THE WHOLE 8-ROW PORT-DESCRIPTOR TABLE, replacing the two
+/*@ #FAITHFUL-999zzzzp5 (#372): THE WHOLE 8-ROW PORT-DESCRIPTOR TABLE, replacing the two
    single-column arrays 999zzzzo2 carried. ORACLE `.rodata+0x1E2A4`, stride 0x20, eight
    rows, ZERO relocations in [0x1E2A4,0x1E3A4) -- 256 bytes of pure data, re-dumped here
    from the oracle's FILE BYTES (.rodata file offset 0x6c8a0 + 0x1E2A4 = 0x8AB44),
@@ -5335,7 +5335,7 @@ static const struct net_port_desc net_port_desc_tbl[8] = {
 	/* 7 dbc  */	{ 2,  2,  0,  1, 0x00fa, 0xfe, 0x00, 0, 0, 0x00000001U, 0x81000000U },
 };
 
-/* #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: 7.5.1's net_is_port_up @0x67b44, EXPORTED (its mod_onu_netdev imports
+/*@ #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: 7.5.1's net_is_port_up @0x67b44, EXPORTED (its mod_onu_netdev imports
    it: open @0x74c passes the result to link_set). Moved below the descriptor table it reads. Its dispatch, instruction by
    instruction:
      `slti $2,$4,0x5` @0x67b48 — port < 5:
@@ -5374,11 +5374,11 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 	ssb_write_t ssb_write;
 	uint8_t qid, pix = 0xFF;
 	union u_onu_exception_pkt_hdr *hdr;
-	/* aligned landing pad for the exception header — see the #FAITHFUL-FIX below */
+	/*@ aligned landing pad for the exception header — see the #FAITHFUL-FIX below */
 	union u_onu_exception_pkt_hdr hdr_aligned;
 	const uint8_t *pkt = data;
 	uint32_t len = plen, hdr_len;
-	/* #FAITHFUL-999zzzzo2 (#365): the ORACLE's ARG6/ARG7 to ssb_{i,e}queue_write.
+	/*@ #FAITHFUL-999zzzzo2 (#365): the ORACLE's ARG6/ARG7 to ssb_{i,e}queue_write.
 	   `ssb_hdr` stands for descriptor A/B at sp+0x2c / sp+0x20: A's word0 is written
 	   exactly once, `sw $zero,0x2c($sp)` @0x67bf4, and B's becomes 2 only when
 	   desc.f18 & 8 — which NO shipped row sets — so hdr[0] is 0 on every reachable
@@ -5386,7 +5386,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 	   oracle's own 0x5e8a4). It is passed NON-NULL because the oracle passes a
 	   pointer, and the two are behaviourally identical only because word0 is 0. */
 	uint32_t ssb_hdr = 0;
-	uint32_t tag = 0;			/* oracle $9, 0x67c84 move $9,$zero */
+	uint32_t tag = 0;			/*@ oracle $9, 0x67c84 move $9,$zero */
 
 	if(data == NULL || plen == 0)
 		return -1;
@@ -5394,7 +5394,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 	if (!onu_is_initialized())
 		return -1;
 
-	/* #FAITHFUL-999zzzzo2, retargeted by 999zzzzp5 onto the full descriptor table: tag
+	/*@ #FAITHFUL-999zzzzo2, retargeted by 999zzzzp5 onto the full descriptor table: tag
 	   source 1 — the per-port constant. Evaluated BEFORE the port switch because the
 	   oracle evaluates it first (0x67c80) and lets the f04 == 1 block below OVERRIDE it
 	   (0x67d28..0x67d90). No shipped row sets both. */
@@ -5415,7 +5415,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 	case ONU_NET_NETDEV_LAN2_PORT:
 	case ONU_NET_NETDEV_LAN3_PORT:
 		qid = net_uni_get(netdev_port) * 8 + 0x80;
-		/* 🔴 #FAITHFUL-999zzzzp5 (#372): a1 IS 0 ON THIS ARM AND WE SEND 0xFF.
+		/*@ 🔴 #FAITHFUL-999zzzzp5 (#372): a1 IS 0 ON THIS ARM AND WE SEND 0xFF.
 		   `pix` is initialised 0xFF at the top of this function and this arm never
 		   assigns it, so every lct0..3 egress command carries RVAL(0xFF, GPIX) =
 		   0x00FF0000 in cmd[3] where 7.5.1 carries 0.
@@ -5430,7 +5430,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 		   ⚠ 999zzzzp5 deliberately did NOT fix it — it is the only WIRE-VISIBLE change in
 		     that set and it lands on lct0, this bench's management path, so it was split
 		     into this patch, which can be reverted alone without giving up the table. */
-		/* #FAITHFUL-999zzzzp9 (#372): THE FIX. `desc.b15 & 0xF` is what the oracle
+		/*@ #FAITHFUL-999zzzzp9 (#372): THE FIX. `desc.b15 & 0xF` is what the oracle
 		   selects here, and it is 0 in all four LCT rows, so this assigns 0 — but it is
 		   written as the DESCRIPTOR READ rather than as a literal `pix = 0`, because the
 		   0 is a property of the table, not of the arm: change the table and this follows.
@@ -5460,7 +5460,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 		     "harmonise" ssb_cmd_write to 0. */
 		pix = net_port_desc_tbl[netdev_port].pix_nibble & 0x0F;
 		ssb_write = ssb_equeue_write;
-		/* #FAITHFUL-999zzzzo2 (#365): tag sources 2 and 3, the ORACLE's f04 == 1
+		/*@ #FAITHFUL-999zzzzo2 (#365): tag sources 2 and 3, the ORACLE's f04 == 1
 		   arm — entered only for descriptor rows 1..4, i.e. lct0..3, i.e. exactly
 		   these four cases (0x67d28 bne $3,$2(=1) -> skip). `uni` is
 		   (int8_t)desc.f08 (0x67d30 lb, SIGNED) = 0..3 = net_uni_get(netdev_port).
@@ -5493,7 +5493,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 		}
 		break;
 
-	/* #FAITHFUL-999zzzzp5 (#372): `dbg` (row 6) IS AN EXCEPTION-HEADER PORT, not an
+	/*@ #FAITHFUL-999zzzzp5 (#372): `dbg` (row 6) IS AN EXCEPTION-HEADER PORT, not an
 	   unhandled index. Its descriptor row is byte-for-byte row 5's -- f00 2, f04 0,
 	   f08 0, f0c 3, f10 0, f14 0, f18 0, f1c 0 -- so every decision net_pdu_write makes
 	   for `exc` it makes identically for `dbg`; the two differ only in their netdev
@@ -5506,7 +5506,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 			break;
 		}
 
-		/* 🔴 #FAITHFUL-FIX(exc hdr unaligned, 2026-09-03): READ THE HEADER THROUGH AN
+		/*@ 🔴 #FAITHFUL-FIX(exc hdr unaligned, 2026-09-03): READ THE HEADER THROUGH AN
 		   ALIGNED COPY. The old code cast `pkt` (a const uint8_t* straight from
 		   skb->data) to this union and read BITFIELDS from it — and a bitfield read
 		   compiles to a 32-bit `lw`, which on MIPS requires 4-byte alignment.
@@ -5575,7 +5575,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 		}
 		break;
 
-	/* #FAITHFUL-999zzzzp5 (#372): `dbc` (row 7), the GPON DEBUG CHANNEL. Kind 1 =
+	/*@ #FAITHFUL-999zzzzp5 (#372): `dbc` (row 7), the GPON DEBUG CHANNEL. Kind 1 =
 	   direct, so net_pdu_write takes the same shape it takes for `host`: no exception
 	   header, no length adjustment, the descriptor supplies both queue arguments.
 	     a0 = f10 & 0xffff = 0xFA (`andi $4,$4,0xffff` @0x67da0 on the kind != 3 path)
@@ -5605,7 +5605,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 	}
 
 	if (ret == 0 && net_is_port_up(netdev_port)) {
-		/* #FAITHFUL-999zzzzo2 (#365): the ORACLE's own ARG6/ARG7 — net_pdu_write
+		/*@ #FAITHFUL-999zzzzo2 (#365): the ORACLE's own ARG6/ARG7 — net_pdu_write
 		   @0x67e80 `sw $9,0x18($sp)` (tag) and @0x67e7c/0x67e98 `sw $2,0x14($sp)`
 		   (&descriptor A on the ingress arm, &descriptor B on the egress arm).
 		   ⚠ REPRODUCED ORACLE BUG (999zzzzo0's header, DEVIATIONS §D style): with a
@@ -5616,7 +5616,7 @@ int net_pdu_write(const uint8_t netdev_port, const uint32_t plen,
 		ret = ssb_write(qid, pix, GPE_PDU_TYPE_ETH, len, pkt,
 				&ssb_hdr, tag);
 
-		/* #FAITHFUL D-wave8b: oracle @0x67eb8 makes psm_event_set the LAST
+		/*@ #FAITHFUL D-wave8b: oracle @0x67eb8 makes psm_event_set the LAST
 		   call in net_pdu_write, and it is tightly conditioned:
 		     - EGRESS ONLY. The ingress arm jumps over it (j @0x67e8c), and
 		       none of the five early-out paths reach it.
@@ -5649,7 +5649,7 @@ int net_pdu_read(const struct onu_pdu_info *info, uint8_t *data)
 	return ssb_egress_data_read(info, data);
 }
 
-/* #FAITHFUL-999zzzzp5 (#372): this is the descriptor's +0x00 column and nothing else, so
+/*@ #FAITHFUL-999zzzzp5 (#372): this is the descriptor's +0x00 column and nothing else, so
    it is now READ from the table instead of restated as a switch. 350-faithful (B1) got
    the two live values right -- 7.5.1 maps host to cpu-egress idx 0 and LAN0-3 + EXC to
    idx 2 (EPFC2, 0x100<<2 = 0x400; the 4.5.0 tree mapped LAN to 1, armed the wrong TMU bit
@@ -5690,7 +5690,7 @@ int net_port_get(const uint8_t uni)
 	return port;
 }
 
-/* #FAITHFUL-999zzzzp5 (#372): the ORACLE's net_uni_get @0x6814c is FOUR instructions of
+/*@ #FAITHFUL-999zzzzp5 (#372): the ORACLE's net_uni_get @0x6814c is FOUR instructions of
    table read -- `sll $4,$4,0x5` @0x68154, `lw $3,0x4($4)` @0x6815c (type), `bne $3,$2(=1)`
    @0x68164 and `lw $2,0x8($4)` @0x68170 (uni) in the `jr $ra` delay slot, else -1 at
    0x68178. Ours restated the same mapping as a switch, which was behaviourally identical
@@ -5706,7 +5706,7 @@ int net_uni_get(const uint8_t netdev_port)
 	return (int)net_port_desc_tbl[netdev_port].uni;
 }
 
-/* #FAITHFUL-999zzzzu9 (W356 §2, W358 E1): ORACLE onu_net_status_ani -- for every row of the 8-row netdev descriptor table
+/*@ #FAITHFUL-999zzzzu9 (W356 §2, W358 E1): ORACLE onu_net_status_ani -- for every row of the 8-row netdev descriptor table
    whose type (+0x04) is 2 (ANI: row 0 `host`, row 7 `dbc`), call the status callback that mod_onu_netdev
    registered for that row (`*(ops+4)(net_dev, status)`, ops/net_dev from net_cb_list_register at
    ctrl+0xFD7C+8i); returns literal 0. Called from onu_ploam_state_change's two O5 arms with 1 and 0. The type-2
@@ -5726,14 +5726,14 @@ int onu_net_status_ani(const uint8_t status)
 
 		if (net_port_desc_tbl[i].type != 2)
 			continue;
-		ops = ctrl->net_cb_list[i].ops;			/* @0x68050 */
-		if (ops != NULL && ops->status != NULL)		/* @0x68054, @0x68060 */
-			ops->status(ctrl->net_cb_list[i].net_dev, status);	/* @0x68068 */
+		ops = ctrl->net_cb_list[i].ops;			/*@ @0x68050 */
+		if (ops != NULL && ops->status != NULL)		/*@ @0x68054, @0x68060 */
+			ops->status(ctrl->net_cb_list[i].net_dev, status);	/*@ @0x68068 */
 	}
 	return 0;
 }
 
-/* #FAITHFUL-999zzzzv8 (W379 item 2): THE ORACLE'S onu_net_status_uni @0x6809c (176 B), the sibling of the walk above
+/*@ #FAITHFUL-999zzzzv8 (W379 item 2): THE ORACLE'S onu_net_status_uni @0x6809c (176 B), the sibling of the walk above
    (0x68008) and laid out right after it in 7.5.1 too. For every row whose type (+0x04) is 1 (UNI) AND whose
    uni (+0x08) is `port' (`bne $2,$18(=1)' @0x680e4, `bne $2,$20' @0x680f0) it calls the status callback
    mod_onu_netdev registered for that row (`jalr $2' @0x68110, a1 = status & 0xff) and returns literal 0
@@ -5751,14 +5751,14 @@ int onu_net_status_uni(const uint8_t port, const uint8_t status)
 
 		if (net_port_desc_tbl[i].type != 1 || net_port_desc_tbl[i].uni != (int32_t)port)
 			continue;
-		ops = ctrl->net_cb_list[i].ops;			/* @0x680f8 */
-		if (ops != NULL && ops->status != NULL)		/* @0x680fc, @0x68108 */
-			ops->status(ctrl->net_cb_list[i].net_dev, status);	/* @0x68110 */
+		ops = ctrl->net_cb_list[i].ops;			/*@ @0x680f8 */
+		if (ops != NULL && ops->status != NULL)		/*@ @0x680fc, @0x68108 */
+			ops->status(ctrl->net_cb_list[i].net_dev, status);	/*@ @0x68110 */
 	}
 	return 0;
 }
 
-/* 350-faithful (B1): aggregate per-cpu-egress-idx RX-enable refcount, private
+/*@ 350-faithful (B1): aggregate per-cpu-egress-idx RX-enable refcount, private
  * to net_rx_enable (oracle keeps it at onu_control+(idx+0x3f6e)*4+4). Arm the
  * EPFC IRQ while ANY netdev on the idx is enabled; disarm on last-down. idx∈{0,2}. */
 static uint32_t net_rx_enable_mask[3];
@@ -5781,10 +5781,10 @@ int net_rx_enable(const uint8_t netdev_port, const bool enable)
 	/* #53 instrumentation (onu onurg is broken, errorcode=-4): net_rx_enable is the sole
 	   IRNEN=0x400 arm; surface idx + both gate results + the arm bit for the first few calls
 	   (lct0 + exc). The arm at the tail runs iff init && tmu_act && mask!=0.
-	   #130: task #53 is CLOSED (the arm was confirmed a NON-defect), so this no longer
+	   task #53 is CLOSED (the arm was confirmed a NON-defect), so this no longer
 	   belongs at unconditional KERN_ERR. Kept — including the 6-shot limiter, which is
-	   what makes it usable at all — but downgraded to the gated ONU_DEBUG_MSG. */
-	/* #FAITHFUL-999zzzzhc: removed with its rate-limiter. The oracle's net_rx_enable
+	   what makes it usable at all — but downgraded to the gated ONU_DEBUG_MSG. */ /*@ #130 */
+	/*@ #FAITHFUL-999zzzzhc: removed with its rate-limiter. The oracle's net_rx_enable
 	   resolves NO .rodata string reference in its span, and this literal occurs zero times
 	   in the module -- it was bring-up instrumentation that outlived the bring-up. */
 
@@ -5805,7 +5805,7 @@ int net_rx_enable(const uint8_t netdev_port, const bool enable)
 
 int net_cb_list_register(const uint8_t netdev_port, struct net_cb *list)
 {
-	/* 999zz: ORACLE @0x679c8 `slti $2,$4,0x8` -> -1. Slots 6/7 are the tap and the
+	/*@ 999zz: ORACLE @0x679c8 `slti $2,$4,0x8` -> -1. Slots 6/7 are the tap and the
 	   class-2 sink; they are registerable but are NOT netdevs.
 	   #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: the entry is 7.5.1's two words {net_dev, ops*} (@0x679d4-0x679f8). */
 	if (netdev_port >= ONU_NET_MAX_CB_SLOT)
@@ -5815,11 +5815,11 @@ int net_cb_list_register(const uint8_t netdev_port, struct net_cb *list)
 	return 0;
 }
 
-/* #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: the oracle's EXPORTED name (__ksymtab_strings "net_buf_ops_register",
+/*@ #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: the oracle's EXPORTED name (__ksymtab_strings "net_buf_ops_register",
    imported by its mod_onu_netdev @.init.text+0x4c / cleanup_module @0x08); ours was exported as net_dev_register. */
 int net_buf_ops_register(struct net_dev *dev)
 {
-	/* #FAITHFUL-PORT (#219): the oracle's net_buf_ops_register @0x67b04 opens with
+	/*@ #FAITHFUL-PORT (#219): the oracle's net_buf_ops_register @0x67b04 opens with
 	   `beqz $4, 0x67b2c` — a NULL argument means "net_dev is being DEREGISTERED", and the
 	   NULL arm ZEROES both words of the field (@0x67b34 `sw $zero,-0x234($2)` and @0x67b38
 	   `sw $zero,0x4($3)`) rather than copying through the pointer.

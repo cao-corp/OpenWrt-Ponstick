@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_keep.c — the files of OUR omcid's KEPT logs (TASKS #737, W1157): the first provisioning, the latest re-provisioning
+/* omcid_sys_keep.c — the files of OUR omcid's KEPT logs: the first provisioning, the latest re-provisioning
  * and the distinct refused requests, beside omci.log in /var/run/omci-ng (the machine and the rules: src/common/omci_keep.h).
  * SYS tier, like its caller omcid_sys_log.c (omio_record hands it every record it wrote).
  *
- *   · at the first record of this omcid: each kept log omcid finds (a valid format-3 log of its kind and size) is mapped and
- *     continued — a pin still open when the previous omcid of this boot ended stays open (its quiet rule then judges the gap);
- *   · a new one (a pin at its MIB reset, the refused log at its first refusal) is a temp file, sized, its header written, renamed
- *     into place — a reader never sees a half-made header; the previous latest pin is replaced so, and let go;
- *   · nothing is ever truncated or rewritten in place (omci_log.h's rule): `rm` is safe; omcid then keeps writing into the
- *     removed file until it makes the next one (a pin: the next MIB reset; the refused log: until omcid's next start).
+ * · at the first record of this omcid: each kept log omcid finds (a valid format-3 log of its kind and size) is mapped and
+ * continued — a pin still open when the previous omcid of this boot ended stays open (its quiet rule then judges the gap);
+ * · a new one (a pin at its MIB reset, the refused log at its first refusal) is a temp file, sized, its header written, renamed
+ * into place — a reader never sees a half-made header; the previous latest pin is replaced so, and let go;
+ * · nothing is ever truncated or rewritten in place (omci_log.h's rule): `rm` is safe; omcid then keeps writing into the
+ * removed file until it makes the next one (a pin: the next MIB reset; the refused log: until omcid's next start).
  * Cost: what omci_keep.h says (a pin open: one record copy per message; a refusal: a walk of the refused log); three mappings
- * (128 + 128 + 64 KiB of address space, the pages written only). */
+ * (128 + 128 + 64 KiB of address space, the pages written only). */ /*@ TASKS #737, W1157 */
 #include "omcid.h"
 #include "../common/omci_keep.h"
 #include "omcid_keep.h"
@@ -83,7 +83,7 @@ static void *fresh(void *u, u32 which, u32 now_s)
 	if (g_keep.map[which])
 		munmap(g_keep.map[which], bytes);
 	if (which != OKEEP_REFUSED)
-		slog(LOG_DAEMON | LOG_INFO, "[omcid] The OLT's MIB reset began %s; it is kept in %s",   /* W1157-TEXT */
+		slog(LOG_DAEMON | LOG_INFO, "[omcid] The OLT's MIB reset began %s; it is kept in %s",   /*@ W1157-TEXT */
 			  which == OKEEP_FIRST ? "the first provisioning since the boot" : "a new provisioning", okeep_path(which));
 	return p;
 }

@@ -408,7 +408,7 @@ void iqm_interrupt_capture_get(uint32_t *capt);
 
 */
 #endif /* #ifdef INCLUDE_UNUSED_LL_FUNCTIONS*/
-/* #FAITHFUL-540: unconditionally available — the LAN port enable/disable path
+/*@ #FAITHFUL-540: unconditionally available — the LAN port enable/disable path
    needs it (oracle sub_48720). */
 void iqm_iqueue_enable_set(const uint32_t qid, bool ena);
 

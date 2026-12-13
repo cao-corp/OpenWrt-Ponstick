@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_olt.c — W1344 (W1334 step 4): THE ONE NAMED-MODE MECHANISM (src/omcid/omcid_olt.h). Every check is named
+/*@ omcid_test_olt.c — W1344 (W1334 step 4): THE ONE NAMED-MODE MECHANISM (src/omcid/omcid_olt.h). Every check is named
  * "olt mode ..." (the mutants' group, test/cli_mutants.py OLT):
  *   the daemon's round trip    an OLT-G Set -> the kept record in the file -> a restart -> the record loaded -> the mode
  *   once per change            a change of the base's mode re-registers once; the same OLT again never; the log line names
@@ -196,7 +196,7 @@ static void t_olt_mode_roundtrip(void)
 	rebuild();   /* the re-registration's build */
 	expect(str_eq(mode_name(), "alu") && omcid_persona_known(65296) && !omcid_persona_known(289) && F.reregs == 2,
 	       "olt mode: the next build -> alu; nothing queued again");
-	/* W1444 S4: a read BEFORE the hooks are in place (the configuration's shape step) latches nothing — the first build with
+	/*@ W1444 S4: a read BEFORE the hooks are in place (the configuration's shape step) latches nothing — the first build with
 	 * the hooks loads the record as before (W1443 HE2: else the build ran the model's last mode whatever OLT was kept) */
 	omcid_olt_reset();
 	omcid_olt_hooks_set(NULL);
@@ -263,7 +263,7 @@ OMCID_UTEST(t_olt_mode_first_boot);
 static void t_olt_mode_none(void)
 {
 	static const u8 v[14] = { 1, 2, 3 };
-	/* the household's: serial PTIN, no device, NO family (W1414: PTIN names none); and a family that states no modes (broadcom,
+	/*@ the household's: serial PTIN, no device, NO family (W1414: PTIN names none); and a family that states no modes (broadcom,
 	 * in force under a model of it that states none) */
 	const struct omcid_persona *fam[2] = { omcid_persona_family_of("PTIN"), omcid_persona_family_named("broadcom") };
 	static const char *const what[2] = { "the household's (no device, no family)", "a family stating no modes (broadcom)" };
@@ -341,11 +341,11 @@ static void t_olt_mode_sections(void)
 }
 OMCID_UTEST(t_olt_mode_sections);
 
-/* TASKS #781: the self-description classes under the named modes. ME 289 is omcid's Attribute class, and in the G-010G-R's CIG
+/* the self-description classes under the named modes. ME 289 is omcid's Attribute class, and in the G-010G-R's CIG
  * mode (a non-ALCL OLT: MIB_GetTableIndexByClassId takes the Huawei-type tables) libmib's HwVoipImageOld — the model's own class
  * (`replaces`). omcid's transient instance (an attribute id: (attribute - 1) << 12 | class) is its own class's rule: under the
  * model's class that id names an instance the stock ONT does not hold — the model's absent-instance answer, never an instance
- * laid on the model's class */
+ * laid on the model's class */ /*@ TASKS #781 */
 static u8 sd_get(u16 cls, u16 inst)
 {
 	u8 c[2] = { 0x80, 0x00 };
@@ -404,7 +404,7 @@ static bool uploads(struct mib *m, u16 cls, u16 inst)
 	return false;
 }
 
-/* the Sercomm FGS202's daemon MIB (W1325's device, the model sercomm_SCOMFGS202306): its firmware's TWO templates as the sections
+/*@ the Sercomm FGS202's daemon MIB (W1325's device, the model sercomm_SCOMFGS202306): its firmware's TWO templates as the sections
  * of its two modes, chosen by the OLT the module KEPT as the FGS202's omcid chooses by mib_file — huawei before any OLT and for
  * any maker's but Nokia's, alu for an ALCL OLT. vendor NULL = no record */
 static bool fgs202_build(const struct omcid_persona *g, const char *vendor)
@@ -485,7 +485,7 @@ static void t_olt_mode_fgs202_mib(void)
 }
 OMCID_UTEST(t_olt_mode_fgs202_mib);
 
-/* =========================================================================== W1334 §5.4.1 (part I1): THE IDENTIFICATION
+/*@ =========================================================================== W1334 §5.4.1 (part I1): THE IDENTIFICATION
  * the OLT's requests as a Huawei OLT's session sent them — the first frame of each in firmware_stash/omci_public/
  * huawei_ont_dumps/hw_issue119.rec (a Huawei HGU on a Huawei OLT, public; pcap2rec): the MIB reset, the ONU-G Set of battery
  * backup 1, the OLT-G Set (its OLT version — personal, D12 — replaced by fourteen 'V'), a T-CONT Set and a GEM IWTP Create,
@@ -703,7 +703,7 @@ static void t_olt_ident_walk(void)
 }
 OMCID_UTEST(t_olt_ident_walk);
 
-/* THE HOUSEHOLD'S PATH: no persona in force states modes (no device, no family: its PTIN serial names none, W1414) — and a
+/*@ THE HOUSEHOLD'S PATH: no persona in force states modes (no device, no family: its PTIN serial names none, W1414) — and a
  * family that states none (broadcom): the identification looks at no request: a MIB reset opens nothing, no rule is read,
  * nothing is kept */
 static void t_olt_ident_none(void)
@@ -890,7 +890,7 @@ static void t_olt_ident_loader(void)
 }
 OMCID_UTEST(t_olt_ident_loader);
 
-/* =========================================================================== W1334 §5.4.1 (part I2): THE IDENTIFICATION SHOWN
+/*@ =========================================================================== W1334 §5.4.1 (part I2): THE IDENTIFICATION SHOWN
  * persona.mode.kept_olt.by — the event that made the record the list in force was decided on (olt_g: the OLT's own OLT-G;
  * set N / create N: a request an `identify` rule reads); kept_olt null until an identification is held. And THE ONE LOG LINE
  * of the module's OLT-G rule changing the record after an identification made since the OLT's last MIB reset — it names no
@@ -1021,7 +1021,7 @@ static void t_olt_ident_shown(void)
 }
 OMCID_UTEST(t_olt_ident_shown);
 
-/* =========================================================================== W1334 §5.4.1 (part I2): THE RULES TRAVEL WITH THE
+/*@ =========================================================================== W1334 §5.4.1 (part I2): THE RULES TRAVEL WITH THE
  * MODES — a model's own `identify` is hashed where its modes are (omcid_profile.c k_mode: the keys) and exported beside them
  * (x_modes): a synthetic model with rules of its own, its twin without them and a second twin under another name (the control:
  * the name is in no key); the export, installed as a local profile with nothing else, resolves to the key it was made from */

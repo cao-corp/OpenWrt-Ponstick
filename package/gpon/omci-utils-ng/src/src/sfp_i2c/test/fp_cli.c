@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fp_cli.c — OUR side of the floating-point differential (test/fp_diff.py): the fp_proto.h protocol answered by omng's float
+/*@ fp_cli.c — OUR side of the floating-point differential (test/fp_diff.py): the fp_proto.h protocol answered by omng's float
  * as sfp_i2c uses it (sfp_flt.h, TASKS #617) — plain C float/double compiled with omng's flags, so every operation is a
  * call into the SAME static libgcc soft-float and musl log10 / snprintf / strtod omng links. MIPS only (a host build would test
  * glibc and the x86 FPU, which omng never runs on).

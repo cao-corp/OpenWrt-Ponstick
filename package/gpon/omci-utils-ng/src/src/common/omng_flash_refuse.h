@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_flash_refuse.h — THE refusals of the flash tools, ONE table (TASKS #797, W1399): every reason `omng flash_map` (copy, layout,
+/*@ omng_flash_refuse.h — THE refusals of the flash tools, ONE table (TASKS #797, W1399): every reason `omng flash_map` (copy, layout,
  * the map's per-action `refused`; src/flash_map/fm.h) and `omng flash_test` (src/flash_test/ft.h) can give for not touching a
  * slot — one bit, one code, one text each, in the order every list of them is printed. Both tools set these bits and read their
  * codes and texts from here; the GPON › Flash page's words are GENERATED from this table (port_scoping/scripts/flash_words.py ->
@@ -55,7 +55,7 @@
 
 struct omng_fr_row { u32 bit; const char *code, *text; };
 
-/* row i (0 .. OMNG_FR_N-1, bit 1 << i); NULL past the end. The texts are sentences in the style of the GPON pages
+/*@ row i (0 .. OMNG_FR_N-1, bit 1 << i); NULL past the end. The texts are sentences in the style of the GPON pages
  * (port_scoping/LUCI_STYLE_GUIDE.md): what stops the action and, where the owner can change it, what to do first */
 static inline const struct omng_fr_row *omng_fr_at(u32 i)
 {
@@ -116,7 +116,7 @@ static inline const char *omng_fr_text(u32 bit)
 	return "?";
 }
 
-/* ONE FIRMWARE SLOT, for both tools — decided by what the unit's partition table HAS, never by a board name: a partition "linux"
+/*@ ONE FIRMWARE SLOT, for both tools — decided by what the unit's partition table HAS, never by a board name: a partition "linux"
  * and none named image0 or image1, where that "linux" is not the single-slot layout's (0xC0000 to the end of a 16 MiB flash:
  * flash_map's own layout, which a layout change can turn back into two slots). A Zyxel PMG3000-D20B on our image is one (8 MiB:
  * "linux" from 0x70000 to its calibration block, W1305). `m` = lib/mtd's rows (sysfs offsets filled), `n` of them. */

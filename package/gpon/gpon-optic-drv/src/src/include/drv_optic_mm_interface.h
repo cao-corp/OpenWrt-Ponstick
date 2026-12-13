@@ -72,7 +72,7 @@ struct optic_mm_config {
 	uint16_t rssi_1550_scal_ref;
 	/** RF 1550 scal ref, << OPTIC_FLOAT2INTSHIFT_PSCALREF */
 	uint16_t rf_1550_scal_ref;
-	/** RSSI 1490 parabolic ref, << OPTIC_FLOAT2INTSHIFT_PSCALREF.
+	/*@* RSSI 1490 parabolic ref, << OPTIC_FLOAT2INTSHIFT_PSCALREF.
 	   ⚠ SIGNED on the 7.5.1 wire (`int16_t` in the oracle's usage[]). Same width as the
 	   uint16_t we had, so no field shifts -- but a negative reference used to read as
 	   ~65000, which is why this is a real fix and not a cosmetic retype. */
@@ -94,7 +94,7 @@ struct optic_mm_config {
 	uint16_t v0k_tref;
 } __PACKED__;
 
-/** Compile-time proof that the 7.5.1 mm_cfg wire payload is 54 bytes (patch 830, #186).
+/*@* Compile-time proof that the 7.5.1 mm_cfg wire payload is 54 bytes (patch 830, #186).
    MEASURED, not inferred: the oracle's `mm_cfg_get` @.text+0x8b00 does
    `memset(param, 0, 0x36)` -- `addiu $6, $zero, 0x36` @0x8b20, with the following `jal`'s
    R_MIPS_26 relocation naming `memset`. (llvm-objdump's own label annotation on that jal reads
@@ -188,7 +188,7 @@ struct optic_temperature {
 */
 #define FIO_MM_LASER_TEMPERATURE_GET _IOR(OPTIC_MM_MAGIC, 3, struct optic_temperature)
 
-/**
+/*@*
    Program the laser temperature: convert a nominal temperature to the corrected
    scale and store it in calibrate.temperature_ext.
 
@@ -286,7 +286,7 @@ struct optic_temperature {
    - OPTIC_STATUS_CAL_CONFIG_INCOMPLETE while the post-init settling countdown runs
    - An error code in case of error.
 */
-/* #FAITHFUL-W46 F5: the oracle's id is 0x4004cb0a, read out of mm_function_table slot 10
+/*@ #FAITHFUL-W46 F5: the oracle's id is 0x4004cb0a, read out of mm_function_table slot 10
    word 0 (.rodata+0x71c + 10*28). With OPTIC_MM_MAGIC 203 == 0xcb, nr 10, and
    sizeof(struct optic_voltage_fine) == 4 after 999zzzzc6, _IOR reproduces it exactly.
    ⛔ optic_ioctl asserts _IOC_NR(id) == index, so this MUST stay slot 10 and the table row

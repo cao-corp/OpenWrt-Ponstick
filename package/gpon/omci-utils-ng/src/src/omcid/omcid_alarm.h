@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_alarm.h — OUR omcid's alarms, AVCs and ARC (TASKS #375, the alarm group).
+/*@ omcid_alarm.h — OUR omcid's alarms, AVCs and ARC (TASKS #375, the alarm group).
  *
  * Reference behaviour = stock2's shipped omcid (md5 5a40144b, /opt/lantiq/bin/omcid), decoded with
  * port_scoping/scripts/mips16_dis.py; every stock2 VA below is a function entry (or the instruction) the behaviour was
@@ -33,42 +33,42 @@
 #include "base/base.h"
 
 /* ============================================================================ constants (DATA unless marked) */
-#define OMCID_ALARMS_NUM          224u   /* stock2 alarm_set @0x429060 `sltiu a1,224` */
-#define OMCID_ALARM_BITMAP_SIZE    28u   /* 224/8; stock2 is_alarm_bitmap_empty @0x429028 loops 28 */
-#define OMCID_MT_ALARM             16u   /* stock2 alarm_send @0x40a39c `li v0,16` -> byte 2 (G.988 Alarm) */
-#define OMCID_MT_AVC               17u   /* stock2 avc_send @0x40a164 `li v0,17` -> byte 2 (G.988 AVC) */
-#define OMCID_ALARM_COPY_TIMEOUT_MS 60000u /* stock2 @0x4200a8 / @0x41fd3e `li a2,60000` (the snapshot lifetime) */
-#define OMCID_ALARM_NEXT_PER_EXT   61u   /* records per extended Get-all-alarms-next: stock2 @0x420060 `li v1,61`, @0x41fee2 */
-#define OMCID_ALARM_REC_SIZE       32u   /* class(2) + instance(2) + bitmap(28): stock2 helper @0x41fcee/@0x41fd1e (+32) */
-#define OMCID_ALARM_MSG_EXT_LEN    29u   /* extended Alarm content = bitmap(28) + seq(1): stock2 @0x40a3d4 `li v0,29` */
-#define OMCID_AVC_BASELINE_VALUES  30u   /* baseline AVC value budget (bytes 10..39): stock2 @0x40a1e8 `sltiu v1,31` */
-#define OMCID_ANIG_INSTANCE    0x8001u   /* the ANI-G instance every driver alarm targets: stock2 @0x433b68/@0x434204 */
-#define OMCID_ONUG_INSTANCE        0u    /* the ONU-G instance (temperature alarms): stock2 @0x4341e2 `li v0,0` */
+#define OMCID_ALARMS_NUM          224u   /*@ stock2 alarm_set @0x429060 `sltiu a1,224` */
+#define OMCID_ALARM_BITMAP_SIZE    28u   /*@ 224/8; stock2 is_alarm_bitmap_empty @0x429028 loops 28 */
+#define OMCID_MT_ALARM             16u   /*@ stock2 alarm_send @0x40a39c `li v0,16` -> byte 2 (G.988 Alarm) */
+#define OMCID_MT_AVC               17u   /*@ stock2 avc_send @0x40a164 `li v0,17` -> byte 2 (G.988 AVC) */
+#define OMCID_ALARM_COPY_TIMEOUT_MS 60000u /*@ stock2 @0x4200a8 / @0x41fd3e `li a2,60000` (the snapshot lifetime) */
+#define OMCID_ALARM_NEXT_PER_EXT   61u   /*@ records per extended Get-all-alarms-next: stock2 @0x420060 `li v1,61`, @0x41fee2 */
+#define OMCID_ALARM_REC_SIZE       32u   /*@ class(2) + instance(2) + bitmap(28): stock2 helper @0x41fcee/@0x41fd1e (+32) */
+#define OMCID_ALARM_MSG_EXT_LEN    29u   /*@ extended Alarm content = bitmap(28) + seq(1): stock2 @0x40a3d4 `li v0,29` */
+#define OMCID_AVC_BASELINE_VALUES  30u   /*@ baseline AVC value budget (bytes 10..39): stock2 @0x40a1e8 `sltiu v1,31` */
+#define OMCID_ANIG_INSTANCE    0x8001u   /*@ the ANI-G instance every driver alarm targets: stock2 @0x433b68/@0x434204 */
+#define OMCID_ONUG_INSTANCE        0u    /*@ the ONU-G instance (temperature alarms): stock2 @0x4341e2 `li v0,0` */
 
-/* class properties (DATA: stock2's own enum text @0x44c289.., read at class record +0x628 = the model's "flags") */
+/*@ class properties (DATA: stock2's own enum text @0x44c289.., read at class record +0x628 = the model's "flags") */
 #define OMCID_ME_PROP_NO_UPLOAD   0x0001u
 #define OMCID_ME_PROP_HAS_ALARMS  0x0002u
 #define OMCID_ME_PROP_HAS_ARC     0x0004u
-#define OMCID_ME_PROP_PM          0x0018u /* PM_EXTERNAL|PM_INTERNAL — stock2 @0x40fe60 `prop & 24` (is-PM test) */
+#define OMCID_ME_PROP_PM          0x0018u /*@ PM_EXTERNAL|PM_INTERNAL — stock2 @0x40fe60 `prop & 24` (is-PM test) */
 
-/* ARC values (DATA: 4.5.0 omci_types.h OMCI_ARC_DISABLED 0 / OMCI_ARC_ENABLED 1; stock2 me_alarm_set @0x40b35e cmpi 1) */
+/*@ ARC values (DATA: 4.5.0 omci_types.h OMCI_ARC_DISABLED 0 / OMCI_ARC_ENABLED 1; stock2 me_alarm_set @0x40b35e cmpi 1) */
 #define OMCID_ARC_DISABLED 0u
 #define OMCID_ARC_ENABLED  1u
 
-/* Get-all-alarms retrieval mode (DATA: stock2 strings " - Regardless of ARC status" / " - Not currently under ARC";
+/*@ Get-all-alarms retrieval mode (DATA: stock2 strings " - Regardless of ARC status" / " - Not currently under ARC";
  * stock2 @0x41ffc0 `cmpi a0,1` -> only mode 1 skips ARC-enabled MEs; any other value behaves as 0) */
 #define OMCID_GAA_MODE_ALL     0u
 #define OMCID_GAA_MODE_NO_ARC  1u
 
-/* the driver event ids this module consumes (DATA: OUR driver's include/drv_onu_event_interface.h, matched to the
+/*@ the driver event ids this module consumes (DATA: OUR driver's include/drv_onu_event_interface.h, matched to the
  * jump table stock2's event thread dispatches on @0x433b08) */
-#define OMCID_ONU_EV_PLOAM_STATE        3u  /* payload {current, previous, ms} 3 x u32 — the PLOAM state change (stock2 @0x433bea) */
+#define OMCID_ONU_EV_PLOAM_STATE        3u  /*@ payload {current, previous, ms} 3 x u32 — the PLOAM state change (stock2 @0x433bea) */
 #define OMCID_ONU_EV_LINK_STATE_CHANGE 13u  /* payload {port, old, new, speed, duplex} 5 x u32 */
 #define OMCID_ONU_EV_ALARM             18u  /* payload {kind 0=SD/1=SF, active} 2 x u32 */
 #define OMCID_ONU_EV_LAN_PORT_INIT     20u  /* payload {port, flag} 2 x u32 */
-#define OMCID_ONU_EV_LAN_LOOP_DETECT   21u  /* payload {logical port} — ME 65528's handler (stock2 @0x428318, omcid_me_loopdet.c) */
+#define OMCID_ONU_EV_LAN_LOOP_DETECT   21u  /*@ payload {logical port} — ME 65528's handler (stock2 @0x428318, omcid_me_loopdet.c) */
 #define OMCID_OPTIC_EV_ALARM            4u  /* OUR optic driver OPTIC_FIFO_ALARM; payload {code, val} 2 x u32 */
-/* FIO_LAN_PORT_CFG_GET — the 52-B lan_port_cfg_751 read stock2's link-state arm issues before it acts (DATA: stock2
+/*@ FIO_LAN_PORT_CFG_GET — the 52-B lan_port_cfg_751 read stock2's link-state arm issues before it acts (DATA: stock2
  * literal 0xc0340704 @0x4342a4; SPEC_ioctl_abi D1 "LAN PORT_CFG 0x80340703/0xc0340704 (52B)") */
 #define OMCID_IOC_LAN_PORT_CFG_GET 0xc0340704u
 #define OMCID_LAN_PORT_CFG_SIZE    52u
@@ -80,17 +80,17 @@
 typedef int (*omcid_notify_fn)(struct omci_ctx *ctx, const u8 *frame, u32 len);
 void omcid_notify_hook_set(omcid_notify_fn fn);
 int  omcid_notify_issue(struct omci_ctx *ctx, const u8 *frame, u32 len);
-/* Call for EVERY parsed inbound OMCI request: an extended (0x0B) one switches the autonomous notifications to the
+/*@ Call for EVERY parsed inbound OMCI request: an extended (0x0B) one switches the autonomous notifications to the
  * extended format until MIB-Reset (stock2 @0x409614-0x409636: dev 11 with content length < 1967). */
 void omcid_notify_rx(const struct omci_msg *m);
 bool omcid_notify_extended(void);
-/* stock2 mib_reset @0x40c6f8 (`sb 10 -> ctx+4420`, BEFORE it decides whether to rebuild): back to baseline. The framework's
+/*@ stock2 mib_reset @0x40c6f8 (`sb 10 -> ctx+4420`, BEFORE it decides whether to rebuild): back to baseline. The framework's
  * mib_reset_ex calls it at every MIB reset, rebuild or not (merge 2026-10-13). */
 void omcid_notify_format_reset(void);
-/* omci_processing_enable (4.5.0 omci_interface.c:950): AVCs are sent only while enabled (stock2 avc_send @0x40a21e
+/*@ omci_processing_enable (4.5.0 omci_interface.c:950): AVCs are sent only while enabled (stock2 avc_send @0x40a21e
  * reads ctx+1872); Alarms are NOT gated. Enabled after MIB build (INFERENCE: the daemon enables processing at start). */
 void omcid_notify_enable(bool on);
-/* stock2 ctx+1872 as its readers see it: avc_send @0x40a21e, the core thread @0x409ffc (omcid_core.c: frames wait while 0) */
+/*@ stock2 ctx+1872 as its readers see it: avc_send @0x40a21e, the core thread @0x409ffc (omcid_core.c: frames wait while 0) */
 bool omcid_notify_enabled(void);
 
 /* ===================================================================== alarms (me_alarm_set and friends)
@@ -100,11 +100,11 @@ int  omcid_alarm_set(struct omci_ctx *ctx, struct me *me, u8 alarm, bool active)
 int  omcid_alarm_set_by_id(struct omci_ctx *ctx, u16 class_id, u16 instance, u8 alarm, bool active);
 int  omcid_alarm_get(struct omci_ctx *ctx, const struct me *me, u8 alarm, bool *active);
 int  omcid_alarm_bitmap_get(struct omci_ctx *ctx, const struct me *me, u8 out[OMCID_ALARM_BITMAP_SIZE]);
-/* alarm_send: build + emit one Alarm frame for (me, bitmap, seq). A TCA is this with seq 0 (stock2 tca_send @0x40a448). */
+/*@ alarm_send: build + emit one Alarm frame for (me, bitmap, seq). A TCA is this with seq 0 (stock2 tca_send @0x40a448). */
 int  omcid_alarm_send(struct omci_ctx *ctx, const struct me *me, const u8 bitmap[OMCID_ALARM_BITMAP_SIZE], u8 seq);
 u8   omcid_alarm_seq_get(void);
 void omcid_alarm_seq_reset(void);   /* stock2 CLI alarm_seq_num_reset (asnr): seq = 0 */
-/* a hidden instance (the NO_UPLOAD create flag, stock2 me+56 bit 0 passed to mib_me_create @0x40be20; ours
+/*@ a hidden instance (the NO_UPLOAD create flag, stock2 me+56 bit 0 passed to mib_me_create @0x40be20; ours
  * OMCI_ME_F_NO_UPLOAD in me->flags) sends no Alarm and no AVC (stock2 alarm_send @0x40a346 / avc_send @0x40a0f0
  * `me->flags & 0x10001`). The ADMIN_LOCK half of that same 0x10001 test, derived from the ME's own Administrative-state attribute == 1 for the
  * seven classes whose update handler maintains the flag in stock2 (6, 11, 53, 83, 256, 264, 329) */
@@ -114,15 +114,15 @@ u16  omcid_class_prop(u16 class_id);
 u16  omcid_class_avc_mask(u16 class_id);
 
 /* ===================================================================== AVC + the internal attribute write */
-/* the AVC of ONE attribute, its value read through the ME's getters (stock2 avc_send @0x40a0c4). Not sent, 0: a hidden ME,
+/*@ the AVC of ONE attribute, its value read through the ME's getters (stock2 avc_send @0x40a0c4). Not sent, 0: a hidden ME,
  * processing disabled, and (W1334 part O6j) an attribute the OLT is not shown (omcid_attr_shown `defined` false: the stock
  * ONT's record lacks it or holds it unsupported, or an owner's `=absent` row hides it) */
 int omcid_avc_send(struct omci_ctx *ctx, const struct me *me, u8 attr);
-/* W1303: an AVC naming NO attribute (mask 0, the content zero) — Nokia's omciMgr sends one for ME 441 after a reset action
+/* an AVC naming NO attribute (mask 0, the content zero) — Nokia's omciMgr sends one for ME 441 after a reset action
  * (send_avc_notification 0x10aae0 with an empty attribute struct; its parser serialises the mask from the struct, 0x409868, and
- * sends it, 0x40d340). Gated as omcid_avc_send (a hidden ME, processing disabled) */
+ * sends it, 0x40d340). Gated as omcid_avc_send (a hidden ME, processing disabled) */ /*@ W1303 */
 int omcid_avc_send_empty(struct omci_ctx *ctx, const struct me *me);
-/* An ONU-internal change of ONE attribute (stock2 me_attr_write @0x40b1d8 -> me_data_write @0x40afd8): the whole ME read
+/*@ An ONU-internal change of ONE attribute (stock2 me_attr_write @0x40b1d8 -> me_data_write @0x40afd8): the whole ME read
  * through its getters, the value put in; if it differs: the class's validate (its execution mask meeting the attribute ->
  * -EACCES, stock2 -7), the class's update with that attribute's mask on an active ME (failure -> -EIO, nothing stored) or
  * omci_hook "update" on an inactive one, the image stored, and — attribute AVC-flagged, not in suppress_avc — the AVC.
@@ -131,7 +131,7 @@ int omcid_avc_send_empty(struct omci_ctx *ctx, const struct me *me);
 int omcid_attr_write(struct omci_ctx *ctx, struct me *me, u8 attr, const void *buf, u32 size, u16 suppress_avc);
 
 /* ===================================================================== ARC */
-/* stock2 arc_interval_set @0x4291b4: drop the ME's ARC timer; if ARC == 1 and 1 <= interval <= 254 arm it for
+/*@ stock2 arc_interval_set @0x4291b4: drop the ME's ARC timer; if ARC == 1 and 1 <= interval <= 254 arm it for
  * interval minutes; store the interval. -EINVAL for a class without an ARC context. Each ARC class's own update calls it
  * after an OLT Set that touches ARC or its interval (stock2 ANI-G update @0x4106cc `mask & 384`, PPTP-UNI @0x421d34
  * `mask & 24`, POTS-UNI @0x4223ce `mask & 0x3000`: omcid_me_equip.c, omcid_me_uni.c, omcid_me_pots.c). */
@@ -161,7 +161,7 @@ int omcid_alarm_optic_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 le
  * bit, outside the MIB lock, with the bit's new state (the daemon logs the 1490 nm reading there; NULL = none) */
 typedef void (*omcid_rxlow_fn)(struct omci_ctx *ctx, bool active);
 void omcid_rxlow_hook_set(omcid_rxlow_fn fn);
-/* (the UNI-index -> LAN-port table the link events match against is the driver's port map, ctx->portmap — stock2 ctx+15173
+/*@ (the UNI-index -> LAN-port table the link events match against is the driver's port map, ctx->portmap — stock2 ctx+15173
  * count, ctx+15174 table, read by @0x4333a8 / @0x4333b0 — read through omci_api_lport2port) */
 /* Advance the module clock and fire every due timer (ARC expiry, snapshot cleanup). Call at the top of every loop
  * iteration with a monotonic ms clock (mono_ms); the timers a handler arms are relative to the last tick. */

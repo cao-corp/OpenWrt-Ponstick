@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* note.c — installed as /usr/libexec/omci-ng/omci_hook (W514: byte-identical output to Wake's omci_hook.c).
+/*@ note.c — installed as /usr/libexec/omci-ng/omci_hook (W514: byte-identical output to Wake's omci_hook.c).
  * omcid starts that file as `<cmd> <class> <instance>`. One line on stdout, then exit 0.
  * A missing argument is an empty word; extra arguments are ignored. */
 #include "base/base.h"
@@ -12,8 +12,8 @@ int main(int argc, char **argv, char **envp)
 	const char *cls = argc > 2 ? argv[2] : "";
 	const char *inst = argc > 3 ? argv[3] : "";
 	(void)envp;
-	/* W855: a person's --help / -h gets the usage (omcid never passes a word starting with '-': its commands are names such
-	 * as MIB_RESET), and any other such word is a usage error (it was logged as a command) */
+	/* a person's --help / -h gets the usage (omcid never passes a word starting with '-': its commands are names such
+	 * as MIB_RESET), and any other such word is a usage error (it was logged as a command) */ /*@ W855 */
 	if (cmd[0] == '-' && cmd[1]) {
 		bool help = !strcmp(cmd, "--help") || !strcmp(cmd, "-h");
 		if (!help) dprintf(2, "omci_hook: unknown option '%s'\n", cmd);

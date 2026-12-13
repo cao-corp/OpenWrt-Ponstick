@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_ubus.h — TASKS #632 N2.7 (DESIGN_N2_POLICY_STAGE §2.9, §3.8; DESIGN_N1_UBUS_API §7.1; W828): omci_ngd's door to OpenWrt's
+/*@ ngd_ubus.h — TASKS #632 N2.7 (DESIGN_N2_POLICY_STAGE §2.9, §3.8; DESIGN_N1_UBUS_API §7.1; W828): omci_ngd's door to OpenWrt's
  * libubus. ngd_ubus.c is ordinary musl C against <libubus.h> (as omcid's sysglue/ubus_glue.c); the rest of omci_ngd is built on the
  * lib/ headers, so the two header worlds never meet: this header uses stdint / stdbool only.
  *
@@ -27,8 +27,8 @@ enum {
 	NGD_UB_DOWN,            /* the subscribed object went away (omcid ended) */
 	NGD_UB_MIB_RESET,       /* mib.reset {gen, by, data_sync, mono_ms} */
 	NGD_UB_OLT,             /* olt.identity {vendor_id, equipment_id, version, inst, mask, mono_ms, origin, known} */
-	/* TASKS #672 (W974): omci.provisioned / omci.refused / omci.stall / recipe.run / policy.loaded fed the compatibility engine
-	 * only — the engine, the recipe executor and the policy stage are deleted, and this daemon no longer subscribes to them */
+	/* omci.provisioned / omci.refused / omci.stall / recipe.run / policy.loaded fed the compatibility engine
+	 * only — the engine, the recipe executor and the policy stage are deleted, and this daemon no longer subscribes to them */ /*@ TASKS #672 (W974) */
 	NGD_UB__N
 };
 
@@ -56,7 +56,7 @@ int  ngd_ub_connect(void);
 int  ngd_ub_fd(void);                 /* the socket while connected, else -1 */
 /* read what ubusd sent (readable != 0) and deliver it: 0 still connected, -1 the connection is gone (shut down here) */
 int  ngd_ub_service(int readable);
-/* ========================================================================== TASKS #657 C1 + C3 (W895): the object `omci_ngd`
+/*@ ========================================================================== TASKS #657 C1 + C3 (W895): the object `omci_ngd`
  * (port_scoping/a4_specs/W895_omci_ngd_ubus_object.md; W886 §4.2-§4.3). The SAME connection serves it: added after the
  * subscriber once ngd_ub_serve() enabled it (the daemon's documents exist by then), re-added at every reconnection (a failed
  * add is retried at the next ngd_ub_retry_obj(), the subscriber unaffected). A call is parsed here (blobmsg policies: a wrong
@@ -65,18 +65,18 @@ int  ngd_ub_service(int readable);
  * reply. ⛔ A reply and an event are sent only with the send headroom of ubusd's socket for them (SIOCOUTQ against SO_SNDBUF,
  * omcid's R1 rule): a wedged ubusd never blocks this loop in libubus's poll(-1) — a reply without it is answered
  * UBUS_STATUS_UNKNOWN_ERROR (counted), an event is dropped (counted; its `ev` number is gone: the subscriber sees the gap). */
-/* TASKS #657 C6 (W933): sfp_reload / sfp_debug / sfp_peek = what SIGHUP / SIGUSR1 / SIGUSR2 were to the EEPROM monitor's
+/*@ TASKS #657 C6 (W933): sfp_reload / sfp_debug / sfp_peek = what SIGHUP / SIGUSR1 / SIGUSR2 were to the EEPROM monitor's
  * process (the sfp_eeprom commit's reload, the debug toggle, one debug dump), now a module of this process (ngd_mod.h) */
 enum { NGD_UB_M_LIVE = 1, NGD_UB_M_INVENTORY, NGD_UB_M_STATUS, NGD_UB_M_EVENTS, NGD_UB_M_PUBLISH, NGD_UB_M_SFP_RELOAD,
        NGD_UB_M_SFP_DEBUG, NGD_UB_M_SFP_PEEK, NGD_UB_M__N };
 #define NGD_UB_REPLY_MAX 81920u        /* a reply's blob at most (the documents: NGD_UB_DOCS_MAX + the small members): far under
                                           ubus's 1 MiB message (ubusd disconnects a client that sends more). ⚠ libubus keeps its
                                           own send buffer at the largest message ever sent (libubus.c `b`, never shrunk) */
-#define NGD_UB_DOCS_MAX 65536u         /* the document text of one reply at most: a `live` page is cut to fit (W895 §2) */
+#define NGD_UB_DOCS_MAX 65536u         /* the document text of one reply at most: a `live` page is cut to fit */ /*@ W895 §2 */
 struct ngd_ub_call {
 	int method;                          /* NGD_UB_M_* */
 	bool have_seq, have_inv_seq, have_since, have_slow_since, slow;
-	bool watch;                          /* live: the call is the FAST heartbeat (default true; `watch: false` = a read that does
+	bool watch;                          /*@ live: the call is the FAST heartbeat (default true; `watch: false` = a read that does
 						not start or extend FAST — the assistant's, Under the hood's — W900) */
 	uint64_t seq;                        /* status / events: the version the caller holds (opaque, < 2^53) */
 	uint32_t inv_seq;                    /* inventory: the inv_seq the caller holds */
@@ -113,14 +113,14 @@ bool ngd_ub_ev_subscribed(void);
 const struct ngd_ub_rb *ngd_ub_ev_begin(void);
 int  ngd_ub_ev_send(const char *type);
 
-/* counters for events.json `daemon.ubus` (the subscriber's; ngd.json shows those) and the object's (W895: not in a document —
+/*@ counters for events.json `daemon.ubus` (the subscriber's; ngd.json shows those) and the object's (W895: not in a document —
  * the `publish` reply carries them) */
 struct ngd_ub_counts {
 	uint32_t connects, lost, sync_timeouts, objects, removed;
 	uint32_t events[NGD_UB__N];         /* parsed notifications per kind (index = NGD_UB_*) */
 	uint32_t bad;                       /* a notification of a known type that did not parse */
 	bool up, subscribed;
-	/* W895: the object omci_ngd */
+	/* the object omci_ngd */ /*@ W895 */
 	bool obj_up;                         /* added on this connection */
 	uint32_t obj_adds, obj_fail;         /* additions done / refused or unanswered */
 	uint32_t calls[NGD_UB_M__N];         /* calls answered per method (index = NGD_UB_M_*) */

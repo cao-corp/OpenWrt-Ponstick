@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ucf.h — UCI (/etc/config/<pkg>) reader and transactional writer, compatible with libuci's file format.
+/*@ ucf.h — UCI (/etc/config/<pkg>) reader and transactional writer, compatible with libuci's file format.
  *
  * MODEL OF RECORD: libuci 2025.12.02 (openwrt-build/.../uci-2025.12.02~66127cd7/{file,list,util,delta}.c), read
  * 2026-09-25. What is reproduced, and where it comes from (DATA, file:function):
@@ -110,14 +110,14 @@ int ucf_load(ucf_pkg *p, struct arena *a, const char *pkg, const struct ucf_dirs
  * An arena too small for the delta: -ENOMEM before anything is written, the delta left as it was (the caller grows and retries). */
 int ucf_commit_ops(const char *pkg, const struct ucf_op *ops, u32 nops, const struct ucf_dirs *d,
 			     struct arena *scratch, bool *changed);
-/* The same transaction with the change made by `edit` ON THE MODEL READ UNDER THE LOCK (N3, 2026-11-25: a change that must be
+/*@ The same transaction with the change made by `edit` ON THE MODEL READ UNDER THE LOCK (N3, 2026-11-25: a change that must be
  * decided from the file as it is when written — the MAC home plan — never from an earlier read another writer may have
  * changed). edit returns < 0 to abort (nothing written; returned), 0 nothing changed, > 0 changed. It may run more than once
  * when a caller retries with a larger arena: it must decide from the model alone. */
 typedef int (*ucf_edit_fn)(ucf_pkg *p, void *ctx);
 int ucf_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, const struct ucf_dirs *d, struct arena *scratch,
 		    bool *changed);
-/* GROWING BUFFERS (TASKS #493 W722 in config_onu, #574 W727 in the monitor). ucf needs about FOUR times a package's
+/*@ GROWING BUFFERS (TASKS #493 W722 in config_onu, #574 W727 in the monitor). ucf needs about FOUR times a package's
  * largest value in its arena for a commit (the file copy, parse_str's kept token, val_alloc's duplicate, the export) and
  * two to three for a load, so fixed buffers make a big package (a pasted multi-KB goi_config in /etc/config/gpon)
  * unreadable. The bounds below are THE size a tool accepts: config_onu (co_sys.c) and the monitor share them, so a gpon

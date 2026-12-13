@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag_events.c — `omng agent events`, `omng agent trace` and `omng agent live` (ag.h; W947 §3.3).
+/*@ ag_events.c — `omng agent events`, `omng agent trace` and `omng agent live` (ag.h; W947 §3.3).
  *
  * events: ONE timeline, derived at the call from what the unit already keeps (no new recorder):
  *   drop                           the frozen drop records (drops.json, omci_ngd, TASKS #701): one per exit from O5 / host-link
@@ -79,7 +79,7 @@ enum { K_BOOT, K_PLOAM, K_PLOAM_MSG, K_ALARM, K_LINK, K_OPTIC, K_DROP, K_MIB_RES
        K_RX_DIP, K_N };
 static const char *const KIND[K_N] = { "boot", "ploam", "ploam_msg", "alarm", "link", "optic", "drop", "mib_reset", "mib_upload",
 				       "refused", "omcid_start", "agent", "rx_dip" };
-/* THE VERB'S MEMORY (W1436, the outside review): the events, their extra members and the two answers — taken when `events`
+/*@ THE VERB'S MEMORY (W1436, the outside review): the events, their extra members and the two answers — taken when `events`
  * starts (events_verb), given back as it returns (ag_events). As .bss of omng they were an address range of every omng process
  * (omci_ngd and the monitor included) though only this verb ever touches them. */
 struct ev_mem {
@@ -92,7 +92,7 @@ static struct ev_mem *g_em;
 static struct ev *g_ev;         /* g_em->ev */
 static u32 g_nev;
 static strbuf g_x;              /* into g_em->extra */
-static char g_lost[12288];   /* (W1288: up to 8 gaps x 4 kinds beside the counted rows) */
+static char g_lost[12288];   /*@ (W1288: up to 8 gaps x 4 kinds beside the counted rows) */
 
 static struct ev *add(u64 t, u8 kind)
 {
@@ -122,8 +122,8 @@ static void lost_add(u8 kind, const char *source, s64 dropped, u64 from_ms)
 	strlcat(g_lost, row, sizeof g_lost);
 }
 
-/* one GAP row (W1288): kind's device was not read in [gap_from, gap_to] (gap_to < 0: still open, not read now) — dropped null
- * (no driver counts those elements), from_t_ms = the moment the source is complete again (null while open) */
+/* one GAP row: kind's device was not read in [gap_from, gap_to] (gap_to < 0: still open, not read now) — dropped null
+ * (no driver counts those elements), from_t_ms = the moment the source is complete again (null while open) */ /*@ W1288 */
 static void lost_gap(u8 kind, const char *source, u64 gap_from, s64 gap_to)
 {
 	char row[256], to[24];
@@ -164,7 +164,7 @@ static void ring(struct jv d, const char *path, u8 kind, u64 *oldest)
 			while (jit_next(&it2, &k, &v)) {
 				if (k.n == 9 && !memcmp(k.p, "\"mono_ms\"", 9)) continue;
 				if (k.n == 12 && !memcmp(k.p, "\"elapsed_ms\"", 12)) continue;   /* = driver_ms (a v1 key) */
-				/* the driver's RAW 32-bit ms clock (jiffies x 4): Linux starts jiffies 300 s before the boot (INITIAL_JIFFIES),
+				/*@ the driver's RAW 32-bit ms clock (jiffies x 4): Linux starts jiffies 300 s before the boot (INITIAL_JIFFIES),
 				 * so in the first 300 s it reads 2^32 - 300000 + uptime ms — W1022 11: 4294687992 = 20696 ms of uptime. Its
 				 * meaning is driver_mono_ms (omci_ngd puts it on this boot's monotonic clock, the axis of t_ms), kept */
 				if (k.n == 11 && !memcmp(k.p, "\"driver_ms\"", 11)) continue;
@@ -186,7 +186,7 @@ static void read_ngd(u64 since_t, bool from_start, u32 kinds)
 		{ "ngd_events.alarms", "ngd_events.lost.alarms", "alarms", K_ALARM },
 		{ "ngd_events.link", "ngd_events.lost.link", "link", K_LINK },
 		{ "ngd_events.optic_states", "ngd_events.lost.optic_states", "optic_states", K_OPTIC },
-		{ "ngd_events.rx_dips", "ngd_events.lost.rx_dips", "rx_dips", K_RX_DIP },   /* TASKS #878: the daemon's own observation */
+		{ "ngd_events.rx_dips", "ngd_events.lost.rx_dips", "rx_dips", K_RX_DIP },   /* the daemon's own observation */ /*@ TASKS #878 */
 	};
 	struct jv d = jv_file_grow(ag_p(AG_D_EVENTS), &g_evdoc), v;
 	if (!d.n) return;
@@ -205,8 +205,8 @@ static void read_ngd(u64 since_t, bool from_start, u32 kinds)
 	s64 pushed = jv_get_s64(d, "ngd_events.lost.ploam", 0), held = jv_get(d, "ngd_events.ploam_kept", &v) ? (s64)jv_count(v) : 0;
 	if (pushed > held && (kinds & (1u << K_PLOAM_MSG)) && reaches(from_start, since_t, oldest))
 		lost_add(K_PLOAM_MSG, "ploam", pushed - held, oldest == UINT64_MAX ? 0 : oldest);
-	/* THE GAPS (W1288): the windows omci_ngd did not read a device (its overflow flag, a stall, a handle down) — events.json
-	 * gaps[], newest first; a window is said for every kind that device feeds when the asked window reaches it */
+	/* THE GAPS: the windows omci_ngd did not read a device (its overflow flag, a stall, a handle down) — events.json
+	 * gaps[], newest first; a window is said for every kind that device feeds when the asked window reaches it */ /*@ W1288 */
 	struct jv gaps, gp;
 	struct jit gi;
 	u64 gap_oldest = UINT64_MAX;
@@ -232,9 +232,9 @@ static void read_ngd(u64 since_t, bool from_start, u32 kinds)
 		for (u32 i = 0; i < ARRAY_LEN(GK); i++)
 			if (kinds & (1u << GK[i])) lost_add(GK[i], "gaps", -1, gap_oldest);
 	}
-	/* AN omci_ngd RESTART OF THIS BOOT (W1288): the rings and their lost{} counters are the running daemon's, so what an earlier
+	/* AN omci_ngd RESTART OF THIS BOOT: the rings and their lost{} counters are the running daemon's, so what an earlier
 	 * omci_ngd held is gone and counted nowhere — complete only from the running one's subscription (since_ms of the device the
-	 * kind comes from; alarm: both devices). The restart count is the drop store's (it outlives a daemon: drops.json restarts) */
+	 * kind comes from; alarm: both devices). The restart count is the drop store's (it outlives a daemon: drops.json restarts) */ /*@ W1288 */
 	if (jv_get_s64(g_drops, "drops.restarts", 0) <= 0) return;
 	s64 onu = jv_get_s64(d, "ngd_events.onu.since_ms", -1), opt = jv_get_s64(d, "ngd_events.optic.since_ms", -1);
 	static const u8 RK[] = { K_PLOAM, K_PLOAM_MSG, K_ALARM, K_LINK, K_OPTIC, K_RX_DIP };
@@ -245,7 +245,7 @@ static void read_ngd(u64 since_t, bool from_start, u32 kinds)
 	}
 }
 
-/* THE DROP RECORDS (TASKS #701 / #702, W1097's drops.json, written by omci_ngd: one frozen record per exit from O5 or host-link
+/*@ THE DROP RECORDS (TASKS #701 / #702, W1097's drops.json, written by omci_ngd: one frozen record per exit from O5 or host-link
  * drop, the newest kept apart from every ring): one `drop` event per record at its mono_ms, its SCALAR members (id, state,
  * trigger, from, to, exits, …) — the record's lists (the PLOAM messages, alarms, OMCI, samples of its window) are get doc:drops.
  * The record's own `wall` is the writer's mapping; the event's is this call's (as every event's) */
@@ -272,7 +272,7 @@ static void read_drops(u64 since_t, bool from_start, u32 kinds)
 			}
 		done(x);
 	}
-	/* the store keeps its newest NGD_DROP_N records: `replaced` = the older ones of this boot it overwrote (W1288, item 3) */
+	/* the store keeps its newest NGD_DROP_N records: `replaced` = the older ones of this boot it overwrote */ /*@ W1288, item 3 */
 	s64 gone = jv_get_s64(d, "drops.replaced", 0);
 	if (gone > 0 && (kinds & (1u << K_DROP)) && reaches(from_start, since_t, oldest))
 		lost_add(K_DROP, "drops", gone, oldest == UINT64_MAX ? 0 : oldest);
@@ -330,7 +330,7 @@ static void read_recording(u64 since_t, bool from_start, u32 kinds)
 	struct trc_info inf;
 	if (rec_open(&m, &src, &inf)) return;
 	trc_select(&src, false, 0, 0);
-	/* THE BURST AT THE RING'S EDGE (W1288, TASKS #702 item 7): a recording that overwrote records may have taken the head of
+	/*@ THE BURST AT THE RING'S EDGE (W1288, TASKS #702 item 7): a recording that overwrote records may have taken the head of
 	 * the burst its oldest records belong to — that burst's event would sit at the oldest record still held and move on with
 	 * every record overwritten (a cursor then re-delivers it). A burst that starts within REF_BURST_MS of the oldest record of
 	 * a wrapped recording is therefore no event; refused is complete only from oldest + REF_BURST_MS + 1 (its lost[] row) */
@@ -398,15 +398,16 @@ static void read_recording(u64 since_t, bool from_start, u32 kinds)
 	}
 }
 
-/* TASKS #712: the OLT's MIB reset requests the recording holds in [from_ms, to_ms) — the revert timer's rate BEFORE a change
- * (ag_timer.c). -1 when the recording cannot be read; *complete = it reaches back to from_ms (else the count is a lower bound:
- * the ring kept only its newest records) */
-s32 ag_rec_olt_resets(u64 from_ms, u64 to_ms, bool *complete)
+/*@ TASKS #712: the OLT's MIB reset requests the recording holds in [from_ms, to_ms) — the revert timer's rate BEFORE a change
+ * (ag_timer.c). -1 when the recording cannot be read; *complete = it reaches back to from_ms (else the ring kept only its newest
+ * records: the count covers [*oldest_ms, to_ms), the span the timer takes the rate over — TASKS #889 c) */
+s32 ag_rec_olt_resets(u64 from_ms, u64 to_ms, bool *complete, u64 *oldest_ms)
 {
 	struct rec_map m;
 	struct trc_src src;
 	struct trc_info inf;
 	*complete = false;
+	*oldest_ms = UINT64_MAX;
 	if (rec_open(&m, &src, &inf)) return -1;
 	trc_select(&src, false, 0, 0);
 	u64 oldest = UINT64_MAX;
@@ -421,6 +422,7 @@ s32 ag_rec_olt_resets(u64 from_ms, u64 to_ms, bool *complete)
 	rec_close(&m);
 	/* (a ring that never wrapped holds everything since omcid started: complete whatever its oldest record) */
 	*complete = inf.head <= inf.held || oldest <= from_ms;
+	*oldest_ms = oldest;
 	return n;
 }
 
@@ -746,7 +748,7 @@ int ag_events(int argc, char **argv)
 }
 
 /* ---------------------------------------------------------------------------------------------------------------- trace */
-/* TASKS #739 item 2 (W1162): the RAW bytes of CHOSEN messages. A selection = the start (--since SEQ / --last N / --from-ms T) and
+/*@ TASKS #739 item 2 (W1162): the RAW bytes of CHOSEN messages. A selection = the start (--since SEQ / --last N / --from-ms T) and
  * the filters, all of which must hold: --to-ms T (before this moment), --seq A[-B] (record numbers A..B), --class N[,N…] (the
  * header's ME class), --action A[,A…] (the message type's action: a number or a name, `get`, `mib_upload_next`; a request and its
  * answer share it), --dir up|down. --last N = the newest N records THAT MATCH. --raw = each record's bytes and header only (no
@@ -1043,7 +1045,7 @@ int ag_trace(int argc, char **argv)
 	}
 	/* a filtered selection's --last N: the newest N matches (the older ones skipped) */
 	u32 skip = filtered && last && matches > last ? matches - last : 0;
-	const u32 ob_cap = AG_REPLY_MAX + 128u * 1024u;   /* (W1436: the answer, taken here and given back below; .bss until then) */
+	const u32 ob_cap = AG_REPLY_MAX + 128u * 1024u;   /*@ (W1436: the answer, taken here and given back below; .bss until then) */
 	char *ob = malloc(ob_cap);
 	if (!ob) { rec_close(&m); return ag_fail(AG_REFUSED, json, "internal", "out of memory"); }
 	strbuf sb;
@@ -1100,7 +1102,7 @@ int ag_trace(int argc, char **argv)
 }
 
 /* ----------------------------------------------------------------------------------------------------------------- live */
-/* THE MINUTE HISTORY (TASKS #702 item 9; W1093 found a router stall's footprint there — router -> module 6.5 -> 1 Mb/s): omci_ngd's
+/*@ THE MINUTE HISTORY (TASKS #702 item 9; W1093 found a router stall's footprint there — router -> module 6.5 -> 1 Mb/s): omci_ngd's
  * SLOW ring, one sample per minute for 24 h (status_schema live_slow: the metric ids). A page of it per `ubus call omci_ngd live`
  * (192 samples at most), its documents JSON strings in docs[] (the FAST one first, then the SLOW one: "slow": true). watch false:
  * a read never starts the 1-s sampling a LuCI page starts. The sample numbers (seq) count from omci_ngd's start; a sample's time
@@ -1114,7 +1116,7 @@ static u32 g_ln;
 struct lv_col { char id[48]; strbuf v; };
 static struct lv_col g_col[LV_COLS];
 static u32 g_ncol;
-/* THE VERB'S MEMORY (W1436, the outside review): ubus's answer, one document, the columns and the two answers — taken at the
+/*@ THE VERB'S MEMORY (W1436, the outside review): ubus's answer, one document, the columns and the two answers — taken at the
  * first ubus call (lv_call), given back by ag_live as it returns and by telemetry once it has read its sample
  * (ag_live_release). As .bss of omng they were an address range of every omng process. */
 struct lv_mem {
@@ -1241,7 +1243,7 @@ static void lv_take(struct jv doc, u32 after, u64 from_ms, const char *metrics, 
 	}
 }
 
-/* the newest minute sample (TASKS #739 item 7, telemetry): one call for the ring's newest seq, one for that sample */
+/*@ the newest minute sample (TASKS #739 item 7, telemetry): one call for the ring's newest seq, one for that sample */
 bool ag_live_newest(struct jv *doc, u32 *idx, u64 *t_ms)
 {
 	u32 seq = 0;

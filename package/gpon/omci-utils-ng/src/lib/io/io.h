@@ -22,7 +22,7 @@ long io_read_file(const char *path, char *buf, size_t cap);
  * Returns 0 or -errno; the temporary is unlinked on every failure path. */
 int io_replace_file(const char *path, const void *data, size_t n, int mode);
 int io_set_nonblock(int fd, bool on);
-/* n random bytes from the kernel CRNG (getrandom, else /dev/urandom); 0 or -errno (the buffer wiped). TASKS #572 */
+/*@ n random bytes from the kernel CRNG (getrandom, else /dev/urandom); 0 or -errno (the buffer wiped). TASKS #572 */
 int io_random(void *buf, size_t n);
 
 /* ---- poll ---- */
@@ -40,7 +40,7 @@ int io_flock_timeout(int fd, int op, u32 timeout_ms);
 int io_unix_connect(int fd, const char *path);               /* EINTR-retried */
 int io_unix_bind(int fd, const char *path);
 
-/* ---- host builds on glibc only (the unit is musl: nothing here applies to it) ----
+/*@ ---- host builds on glibc only (the unit is musl: nothing here applies to it) ----
  * The programs list a directory with posix_getdents (POSIX 2024; musl has it). glibc (Arch's 2.44, 2026-11-12) has not, so a host
  * test build of omng_gpio.h, config_onu, co_stall_sys, flash_health, ngd_live_sys or omcid_test_mib failed to compile. the
  * getdents64 system call returns the same records (struct linux_dirent64: the one call musl's posix_getdents makes); flags is 0 at

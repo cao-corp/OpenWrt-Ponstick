@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mp_test.c — unit tests of mp_core.c, `omng mgmt_probe`'s pure tier (TASKS #604, W779). Host x86_64 + ASan/UBSan and
+/* mp_test.c — unit tests of mp_core.c, `omng mgmt_probe`'s pure tier. Host x86_64 + ASan/UBSan and
  * MIPS under qemu. Every assertion name starts with "mp:"; the mutation runner (test/mp_mutate.py) keys on them.
  *
- *   mp_test        run every test
+ * mp_test run every test
  *
  * Every expected value is stated by hand beside the case (never computed by the code under test): the /proc/net/dev
  * parser (the right-justified name, the 16 columns, a garbled row, a device not present), the PLOAM-state parser, and
  * each verdict with its a/b diagnosis under snapshot and window inputs.
- */
+ */ /*@ TASKS #604, W779 */
 #include "mp.h"
 #include "omng_status.h"
 #include "str/str.h"
@@ -185,7 +185,7 @@ static void t_render(void)
 	struct mp_run r;
 	const char *d;
 
-	/* the (a) case: verdict + diagnosis + the static port identity (W779) + the counters */
+	/* the (a) case: verdict + diagnosis + the static port identity + the counters */ /*@ W779 */
 	base(&r);
 	d = render(&r);
 	expect(has(d, "\"version\":\"1\""), "mp:render.version");

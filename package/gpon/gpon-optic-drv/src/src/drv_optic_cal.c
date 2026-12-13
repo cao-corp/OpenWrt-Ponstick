@@ -47,7 +47,7 @@
 	Activates debug mode. Now special debug setting is used instead of
 	powerlevel depending configuration
 */
-/**
+/*@*
 	Enter or leave calibration DEBUG mode.
 
 	#FAITHFUL-PORT 7.5.1 `optic_debug_switch` @0xfaa8 (460 B).  Decode:
@@ -112,7 +112,7 @@
 enum optic_errorcode optic_debug_switch ( struct optic_control *p_ctrl,
                                           const uint32_t mode )
 {
-	/* #FAITHFUL-PORT(473 debug_switch_mode_751) — 999zzzzzzzzzzl98, W600: 7.5.1 compares the
+	/*@ #FAITHFUL-PORT(473 debug_switch_mode_751) — 999zzzzzzzzzzl98, W600: 7.5.1 compares the
 	   argument with 1 (`bne $5,$2`, $2 = 1, @0xfac8); only 1 enters the ENABLE arm, any other
 	   value the DISABLE arm. Ours took a bool, so every non-zero value enabled. */
 	const bool enable = (mode == 1);
@@ -120,7 +120,7 @@ enum optic_errorcode optic_debug_switch ( struct optic_control *p_ctrl,
 	struct optic_config_debug *debug = &(p_ctrl->config.debug);
 	struct optic_config_monitor *monitor = &(p_ctrl->config.monitor);
 	struct optic_calibrate *cal = &(p_ctrl->calibrate);
-	/* #FAITHFUL-999zzzzzzzzzze9 -- THE ORACLE INDEXES EVERY PER-BANK ARRAY HERE BY THE POWER LEVEL
+	/*@ #FAITHFUL-999zzzzzzzzzze9 -- THE ORACLE INDEXES EVERY PER-BANK ARRAY HERE BY THE POWER LEVEL
 	   ITSELF and never calls optic_powerlevel2gainbank from this function: its callee set is
 	   {IFXOS_MutexGet x2, IFXOS_MutexRelease x2, optic_mpd_tia_offset_set x2,
 	   optic_ll_mpd_gain_tia_set, optic_mpd_ota_calibration} (re_callees on the oracle, 2026-09-08),
@@ -129,7 +129,7 @@ enum optic_errorcode optic_debug_switch ( struct optic_control *p_ctrl,
 	   return the oracle does not have -- gate 2fb's negative control on this function surfaced it. */
 	const enum optic_gainbank gainbank_active = (enum optic_gainbank) powerlevel;
 
-	/* the oracle stores the argument (1) in the ENABLE arm (@0xfad4) and 0 in the DISABLE arm
+	/*@ the oracle stores the argument (1) in the ENABLE arm (@0xfad4) and 0 in the DISABLE arm
 	   (@0xfbb4) — i.e. the arm's own value */
 	p_ctrl->config.debug_mode = enable;
 
@@ -138,7 +138,7 @@ enum optic_errorcode optic_debug_switch ( struct optic_control *p_ctrl,
 		debug->tia_gain_selector = monitor->tia_gain_selector[gainbank_active];
 		debug->cal_current       = (uint8_t) monitor->cal_current[gainbank_active];
 		debug->scalefactor_mod   = monitor->scalefactor_mod[powerlevel];
-		/* #FAITHFUL-999zzzzzzzzzzi2 (W381 item 4): THESE FOUR ARE 16-BIT IN 7.5.1 (ctrl+0x718/0x71a/0x71c/0x71e). The copies
+		/*@ #FAITHFUL-999zzzzzzzzzzi2 (W381 item 4): THESE FOUR ARE 16-BIT IN 7.5.1 (ctrl+0x718/0x71a/0x71c/0x71e). The copies
 		   are `lh' + `sh' pairs @0xfb08-0xfb24 from int16 arrays (lh 0x6be/0x6c4/0x6ca/0x6d0 +2pl), and
 		   every reader of the shadows module-wide is `lh' (@0x32e4, 0x3310, 0x333c, 0x3368, 0x55dc,
 		   0x55e8, 0xb544-0xb568). Ours are int32 on both sides of the copy, so the cast makes the stored
@@ -202,7 +202,7 @@ enum optic_errorcode optic_debug_switch ( struct optic_control *p_ctrl,
 	if (IFXOS_MutexGet(&p_ctrl->access.dac_lock) != IFX_SUCCESS)
 		return OPTIC_STATUS_OK;
 
-	/* the NARROW primitive — PMA gain_ctrl [2:0] only (oracle @0xfc18) */
+	/*@ the NARROW primitive — PMA gain_ctrl [2:0] only (oracle @0xfc18) */
 	optic_ll_mpd_gain_tia_set ( monitor->tia_gain_selector[gainbank_active] );
 
 	(void) optic_mpd_tia_offset_set ( p_ctrl, gainbank_active );
@@ -215,7 +215,7 @@ enum optic_errorcode optic_debug_switch ( struct optic_control *p_ctrl,
 
 enum optic_errorcode cal_debug_enable ( struct optic_device *p_dev )
 {
-	/* #FAITHFUL-PORT(473 cal debug gate) — 999zzzzzzzzzzl91, W606 §0x10b84: the oracle's 36 B
+	/*@ #FAITHFUL-PORT(473 cal debug gate) — 999zzzzzzzzzzl91, W606 §0x10b84: the oracle's 36 B
 	   test debug_mode first (`lw 0x77c` / `beq $3,1` @0x10b90 → return 0). A second enable is a
 	   no-op; ours re-ran the enable arm and re-seeded all 19 debug shadows, discarding what the
 	   cal_dbg_* setters had written. (The note here used to call this a plain wrapper.) */
@@ -231,7 +231,7 @@ enum optic_errorcode cal_debug_enable ( struct optic_device *p_dev )
 */
 enum optic_errorcode cal_debug_disable ( struct optic_device *p_dev )
 {
-	/* #FAITHFUL-PORT(473 cal debug gate) — 999zzzzzzzzzzl91, W606 §0x10ba8: `lw 0x77c` / `beqz`
+	/*@ #FAITHFUL-PORT(473 cal debug gate) — 999zzzzzzzzzzl91, W606 §0x10ba8: `lw 0x77c` / `beqz`
 	   @0x10bb0 → return 0 — with debug mode OFF 7.5.1 does nothing. Ours ran the disable arm
 	   unconditionally: PMA TIA gain + MPD DAC writes and a full optic_mpd_ota_calibration (whose
 	   optic_ll_mpd_* sweeps busy-wait), returning its code. */
@@ -524,7 +524,7 @@ enum optic_errorcode cal_vapd_table_set ( struct optic_device *p_dev,
 	if (param == NULL)
 		return OPTIC_STATUS_ERR;
 
-	/* ⭐ THE VAPD-ENABLED GATE, AND IT IS THE SECOND THING THE ORACLE DOES. Read from the bytes:
+	/*@ ⭐ THE VAPD-ENABLED GATE, AND IT IS THE SECOND THING THE ORACLE DOES. Read from the bytes:
 	     106dc beqz  $5,0x1079c        param == NULL -> the -1 return
 	     106e0 lw    $3,0x1460($4)     DELAY SLOT: ctx = p_dev->p_ctrl
 	     106e4 lw    $4,0x644($3)      the APD-enable flag
@@ -589,7 +589,7 @@ enum optic_errorcode cal_vapd_table_get ( struct optic_device *p_dev,
 	if ((param_in == NULL) || (param_out == NULL))
 		return OPTIC_STATUS_ERR;
 
-	/* ⭐ THE SAME GATE, AND ON THIS SIDE IT ALSO WRITES A DEFINED SENTINEL PAYLOAD. Bytes:
+	/*@ ⭐ THE SAME GATE, AND ON THIS SIDE IT ALSO WRITES A DEFINED SENTINEL PAYLOAD. Bytes:
 	     10e24 lw    $3,0x644($2)      the APD-enable flag
 	     10e28 bnez  $3,0x10e50        set -> the normal path
 	     10e30 addiu $2,$zero,-0x1     $2 = -1  <-- THE SENTINEL SOURCE, NOT the return value
@@ -716,7 +716,7 @@ enum optic_errorcode cal_tcorrext_table_set ( struct optic_device *p_dev,
 	    	return OPTIC_STATUS_POOR;
 
 	temp = param->temperature - range->tabletemp_extnom_min;
-	/* #FAITHFUL-DEVIATION(temp table null), W412 CC-03: oracle @0x10808 stores through
+	/*@ #FAITHFUL-DEVIATION(temp table null), W412 CC-03: oracle @0x10808 stores through
 	   `lw 0x788' with no test; before any range set 0..0 admits temperature 0. */
 	if (p_ctrl->table_temperature_nom == NULL)
 		return OPTIC_STATUS_ERR;
@@ -757,7 +757,7 @@ enum optic_errorcode cal_tcorrext_table_get ( struct optic_device *p_dev,
 
 	memset ( param_out, 0, sizeof(struct optic_tcorrext_get_out) );
 
-	/* #FAITHFUL-DEVIATION(temp table null), W412 CC-03: the getter twin (oracle @0x10ef4). */
+	/*@ #FAITHFUL-DEVIATION(temp table null), W412 CC-03: the getter twin (oracle @0x10ef4). */
 	if (p_ctrl->table_temperature_nom == NULL)
 		return OPTIC_STATUS_ERR;
 	tab = &(p_ctrl->table_temperature_nom[temp]);
@@ -837,7 +837,7 @@ enum optic_errorcode cal_init_mod_current_get ( struct optic_device *p_dev,
 	if (param == NULL)
 		return OPTIC_STATUS_ERR;
 
-	/* #FAITHFUL-999zzzzzzzzzzj1 (W392 §3): no reply memset — 7.5.1 @0x118b4 stores nothing before its tail
+	/*@ #FAITHFUL-999zzzzzzzzzzj1 (W392 §3): no reply memset — 7.5.1 @0x118b4 stores nothing before its tail
 	   call (the sibling cal_init_bias_current_get DOES zero its reply, @0x11874, and keeps its memset). */
 
 	/* read (init) modulation current */
@@ -862,7 +862,7 @@ enum optic_errorcode cal_actual_bias_current_get ( struct optic_device *p_dev,
 
 	memset ( param, 0, sizeof(struct optic_bias) );
 
-	/* #FAITHFUL-PORT THE PREDRIVER GATE, oracle @0x118e8 — ours read the DAC unconditionally.
+	/*@ #FAITHFUL-PORT THE PREDRIVER GATE, oracle @0x118e8 — ours read the DAC unconditionally.
 	   7.5.1 asks optic_ll_fcsi_predriver_switch_get FIRST and reports ZERO unless the
 	   predriver is on:
 	     0x1190c  jal optic_ll_fcsi_predriver_switch_get(&local)
@@ -901,12 +901,12 @@ enum optic_errorcode cal_actual_mod_current_get ( struct optic_device *p_dev,
 	if (param == NULL)
 		return OPTIC_STATUS_ERR;
 
-	/* #FAITHFUL-PORT(473 mod current reply) — 999zzzzzzzzzzl991, W607 §0x11954: NO memset. 7.5.1's
+	/*@ #FAITHFUL-PORT(473 mod current reply) — 999zzzzzzzzzzl991, W607 §0x11954: NO memset. 7.5.1's
 	   25 instructions contain no store to the reply before either early exit, so the ioctl copies
 	   out whatever the previous ioctl on this fd left in its io_buf (per open, zeroed at open).
 	   The text below used to say the early exits leave the reply "zeroed"; the binary refutes it. */
 
-	/* #FAITHFUL-PORT THE PREDRIVER GATE, oracle @0x11954 — ours read the DAC unconditionally.
+	/*@ #FAITHFUL-PORT THE PREDRIVER GATE, oracle @0x11954 — ours read the DAC unconditionally.
 	   7.5.1 asks optic_ll_fcsi_predriver_switch_get FIRST and reads the DAC only if the
 	   predriver is on:
 	     0x11970  jal optic_ll_fcsi_predriver_switch_get(&local)
@@ -946,7 +946,7 @@ enum optic_errorcode cal_mpd_gain_set ( struct optic_device *p_dev,
 	if (param == NULL)
 		return OPTIC_STATUS_ERR;
 
-	/* 999zzzzp gainbank_oob_bound — THREE IOCTL-REACHABLE OUT-OF-BOUNDS KERNEL WRITES. An
+	/*@ 999zzzzp gainbank_oob_bound — THREE IOCTL-REACHABLE OUT-OF-BOUNDS KERNEL WRITES. An
 	   unprivileged `ioctl()` supplied `param->gainbank` and we indexed internal arrays with it
 	   WITHOUT ANY BOUND. `enum optic_gainbank` is an int on the wire, so a caller can pass any
 	   value; every array indexed here is `[OPTIC_GAINBANK_MAX]` = 4, so anything >= 4 writes past
@@ -982,11 +982,11 @@ enum optic_errorcode cal_mpd_gain_set ( struct optic_device *p_dev,
 	   here would be a second, gratuitous divergence. */
 	gainbank =  param->gainbank;
 
-	/* FAITHFUL: oracle `sltiu $2,$16,0x3' @0x119e4 -> -0xfa1 @0x11a50 */
+	/*@ FAITHFUL: oracle `sltiu $2,$16,0x3' @0x119e4 -> -0xfa1 @0x11a50 */
 	if (gainbank >= OPTIC_MPD_WIRE_GAINBANKS)
 		return OPTIC_STATUS_POOR;
 
-	/* #FAITHFUL-PORT(999zzzzzzzzzzj8), W412 CC-02: no power-level conversion — the oracle compares the
+	/*@ #FAITHFUL-PORT(999zzzzzzzzzzj8), W412 CC-02: no power-level conversion — the oracle compares the
 	   raw calibrate.powerlevel with the gainbank (`bne $19,$16' @0x11a30) below. */
 	if (param->tia_gain_selector > 3)
 		return OPTIC_STATUS_POOR;
@@ -994,7 +994,7 @@ enum optic_errorcode cal_mpd_gain_set ( struct optic_device *p_dev,
 	monitor->tia_gain_selector[gainbank] = param->tia_gain_selector;
 	monitor->tia_gain_selector_quality[gainbank]= OPTIC_QUALITY_CALIBRATION;
 
-	/* 7.5.1 cal_mpd_gain_set @0x119b8: `jal optic_init_mpdcf` @0x11a1c with
+	/*@ 7.5.1 cal_mpd_gain_set @0x119b8: `jal optic_init_mpdcf` @0x11a1c with
 	   `move $5,$16` in the delay slot, where $16 is the GAINBANK read from the payload
 	   (`lwl/lwr $16, 0($5)` @0x119dc). #192, patch 998.
 	   ⭐ SO THE MODE IS THE GAINBANK ITSELF, 0..2 -- the single-index arm of
@@ -1007,7 +1007,7 @@ enum optic_errorcode cal_mpd_gain_set ( struct optic_device *p_dev,
 	     anywhere. The oracle stores at @0x11a0c/@0x11a18 and calls at @0x11a1c.
 	   ⚠ rc DISCARDED, as at all three oracle sites. */
 	(void) optic_init_mpdcf ( p_ctrl, (uint8_t) gainbank );
-	/* #FAITHFUL-PORT(999zzzzzzzzzzj8), W412 CC-02: one write, the TIA gain only —
+	/*@ #FAITHFUL-PORT(999zzzzzzzzzzj8), W412 CC-02: one write, the TIA gain only —
 	   `jal optic_ll_mpd_gain_tia_set' @0x11a38 with `lbu $4,0x690($18)' (tia_gain_selector[gainbank])
 	   in the delay slot, gated on debug_mode == 0 (@0x11a24) and powerlevel == gainbank (@0x11a30);
 	   return 0. Until r551 ours went through optic_mpd_gainctrl_set, whose second read-modify-write
@@ -1062,7 +1062,7 @@ enum optic_errorcode cal_mpd_gain_get ( struct optic_device *p_dev,
 	     (0x1104c.., 0x10fb4..). Hoisting the memset above the read would turn every request into
 	     gainbank 0. Ours already had the right order — this note is here so it stays that way. */
 	if (gainbank >= OPTIC_MPD_WIRE_GAINBANKS)
-		return OPTIC_STATUS_POOR;		/* -4001, oracle @0x11088 / @0x10ff8 */
+		return OPTIC_STATUS_POOR;		/*@ -4001, oracle @0x11088 / @0x10ff8 */
 
 	memset ( param_out, 0, sizeof(struct optic_gain_get_out) );
 
@@ -1085,9 +1085,9 @@ enum optic_errorcode cal_mpd_dbg_gain_set ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;			/* -1, oracle @0x11ac4 */
+		return OPTIC_STATUS_ERR;			/*@ -1, oracle @0x11ac4 */
 
-	/* 7.5.1 cal_mpd_dbg_gain_set @0x11a74 -- THE DEBUG GATE COMES FIRST AND IT RETURNS A
+	/*@ 7.5.1 cal_mpd_dbg_gain_set @0x11a74 -- THE DEBUG GATE COMES FIRST AND IT RETURNS A
 	   POSITIVE STATUS. #192, patch 998.
 	       11a88: lw    $3, 0x77c($16)          ; the debug-mode flag
 	       11a8c: beqz  $3, 0x11acc             ; not in debug mode -> straight to the exit
@@ -1108,14 +1108,14 @@ enum optic_errorcode cal_mpd_dbg_gain_set ( struct optic_device *p_dev,
 	     tests return different codes, so GCC is not free to swap them and the order is a
 	     real property. */
 	if (p_ctrl->config.debug_mode == false)
-		return OPTIC_STATUS_CAL_DEBUG_DISABLED;		/* +4801, @0x11a90 */
+		return OPTIC_STATUS_CAL_DEBUG_DISABLED;		/*@ +4801, @0x11a90 */
 
 	if (param->tia_gain_selector > 3)
-		return OPTIC_STATUS_POOR;			/* -4001, @0x11ac8 */
+		return OPTIC_STATUS_POOR;			/*@ -4001, @0x11ac8 */
 
 	p_ctrl->config.debug.tia_gain_selector = param->tia_gain_selector;
 
-	/* 7.5.1: `jal optic_init_mpdcf` @0x11aa8 with `addiu $5,$zero,0xff` @0x11aa4 => MODE
+	/*@ 7.5.1: `jal optic_init_mpdcf` @0x11aa8 with `addiu $5,$zero,0xff` @0x11aa4 => MODE
 	   255. That is > 3, which optic_init_mpdcf treats as "refresh ONLY the debug shadow"
 	   and NOT as an error -- and this call site is precisely why that arm exists. A port
 	   that added a range check to optic_init_mpdcf would break this caller.
@@ -1124,9 +1124,9 @@ enum optic_errorcode cal_mpd_dbg_gain_set ( struct optic_device *p_dev,
 	     config.debug.tia_gain_selector to index the table. */
 	(void) optic_init_mpdcf ( p_ctrl, 0xFF );
 
-	/* debug mode is guaranteed ON here, so this is unconditional -- the oracle reaches its
+	/*@ debug mode is guaranteed ON here, so this is unconditional -- the oracle reaches its
 	   own tia-gain apply (@0x11ab0) with no further test. */
-	/* #FAITHFUL-999zzza: THE ORACLE DISCARDS THIS CALLEE'S RETURN VALUE, and the proof is a
+	/*@ #FAITHFUL-999zzza: THE ORACLE DISCARDS THIS CALLEE'S RETURN VALUE, and the proof is a
 	   DELAY SLOT. We propagated it, so this verb could hand userland a code stock never
 	   returns from here -- FINISH_PLAN §0 row 3, the row whose failure mode is an omcid
 	   crash-loop rather than a wrong number.
@@ -1199,14 +1199,14 @@ enum optic_errorcode cal_mpd_cal_current_set ( struct optic_device *p_dev,
 
 	gainbank =  param->gainbank;
 
-	/* 999zzzzp FAITHFUL: oracle cal_mpd_cal_current_set @0x1083c bounds the gainbank with
+	/*@ 999zzzzp FAITHFUL: oracle cal_mpd_cal_current_set @0x1083c bounds the gainbank with
 	   `sltiu $3,$2,0x3' @0x1084c and returns -0xfa1 @0x10890. We indexed cal_current[] and
 	   cal_current_quality[] (both [OPTIC_GAINBANK_MAX] = 4) with an unchecked ioctl value.
 	   See the header on cal_mpd_gain_set above for the full three-site analysis. */
 	if (gainbank >= OPTIC_MPD_WIRE_GAINBANKS)
 		return OPTIC_STATUS_POOR;
 
-	/* #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§6/§9): ORACLE `addiu $4,$3,-0x2` + `sltiu $4,$4,0x2` -> -0xfa1 (cal_mpd_cal_current_set
+	/*@ #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§6/§9): ORACLE `addiu $4,$3,-0x2` + `sltiu $4,$4,0x2` -> -0xfa1 (cal_mpd_cal_current_set
 	   @0x1085c/0x10860/0x10894; cal_mpd_dbg_cal_current_set @0x108b0/0x108b4/0x108d4): the accepted set is
 	   {2 = 100 uA, 3 = 1 mA}. Ours also accepted 0 (OFF) and 1 (OPEN) and STORED them, arming a
 	   calibration current stock refuses with -4001. */
@@ -1266,7 +1266,7 @@ enum optic_errorcode cal_mpd_cal_current_get ( struct optic_device *p_dev,
 	     (0x1104c.., 0x10fb4..). Hoisting the memset above the read would turn every request into
 	     gainbank 0. Ours already had the right order — this note is here so it stays that way. */
 	if (gainbank >= OPTIC_MPD_WIRE_GAINBANKS)
-		return OPTIC_STATUS_POOR;		/* -4001, oracle @0x11088 / @0x10ff8 */
+		return OPTIC_STATUS_POOR;		/*@ -4001, oracle @0x11088 / @0x10ff8 */
 
 	memset ( param_out, 0, sizeof(struct optic_cal_get_out) );
 
@@ -1293,7 +1293,7 @@ enum optic_errorcode cal_mpd_dbg_cal_current_set ( struct optic_device *p_dev,
 	if (param == NULL)
 		return OPTIC_STATUS_ERR;
 
-	/* ⭐ THE DEBUG GATE — oracle cal_mpd_dbg_cal_current_set @0x10898 (72 B):
+	/*@ ⭐ THE DEBUG GATE — oracle cal_mpd_dbg_cal_current_set @0x10898 (72 B):
 	     0x1089c lw    $5,0x1460($4)       ; ctx1 = p_dev->p_ctrl
 	     0x108a0 lbu   $4,0x77c($5)        ; the cal-debug flag
 	     0x108a4 beqz  $4,0x108d8          ; flag clear -> RETURN, no store
@@ -1313,15 +1313,15 @@ enum optic_errorcode cal_mpd_dbg_cal_current_set ( struct optic_device *p_dev,
 	     dispatcher does `sw $2,0x0($17)` after each handler call), so "worked" and "ignored
 	     because debug mode is off" are distinguishable to stock omcid only if we return it. */
 	if (p_ctrl->config.debug_mode == false)
-		return OPTIC_STATUS_CAL_DEBUG_DISABLED;		/* +4801, @0x108a8 */
+		return OPTIC_STATUS_CAL_DEBUG_DISABLED;		/*@ +4801, @0x108a8 */
 
-	/* #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§6/§9): ORACLE `addiu $4,$3,-0x2` + `sltiu $4,$4,0x2` -> -0xfa1 (cal_mpd_cal_current_set
+	/*@ #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§6/§9): ORACLE `addiu $4,$3,-0x2` + `sltiu $4,$4,0x2` -> -0xfa1 (cal_mpd_cal_current_set
 	   @0x1085c/0x10860/0x10894; cal_mpd_dbg_cal_current_set @0x108b0/0x108b4/0x108d4): the accepted set is
 	   {2 = 100 uA, 3 = 1 mA}. Ours also accepted 0 (OFF) and 1 (OPEN) and STORED them, arming a
 	   calibration current stock refuses with -4001. */
 	if ((param->cal_current != OPTIC_CAL_100UA) &&
 	    (param->cal_current != OPTIC_CAL_1MA))
-		return OPTIC_STATUS_POOR;			/* -4001, @0x108d4 */
+		return OPTIC_STATUS_POOR;			/*@ -4001, @0x108d4 */
 
 	p_ctrl->config.debug.cal_current = param->cal_current;
 
@@ -1371,7 +1371,7 @@ enum optic_errorcode cal_mpd_ref_codeword_set ( struct optic_device *p_dev,
 
 	powerlevel_set = param->powerlevel;
 
-	/* #FAITHFUL-999zzzzf5 -- `>' was OFF BY ONE and it was an OUT-OF-BOUNDS KERNEL WRITE.
+	/*@ #FAITHFUL-999zzzzf5 -- `>' was OFF BY ONE and it was an OUT-OF-BOUNDS KERNEL WRITE.
 	   OPTIC_POWERLEVEL_MAX is the COUNT (the enum runs _0, _1, _2, MAX == 3), so valid
 	   indices are 0..2 and `> MAX' accepted 3.  The five arrays indexed immediately below
 	   are all declared [OPTIC_POWERLEVEL_MAX] = [3] (drv_optic_common.h:1056-1064:
@@ -1395,7 +1395,7 @@ enum optic_errorcode cal_mpd_ref_codeword_set ( struct optic_device *p_dev,
 	if (powerlevel_set >= OPTIC_POWERLEVEL_MAX)
 		return OPTIC_STATUS_ERR;
 
-	/* 999zzzzzzzzzzl8: 16-bit stores, oracle `sh` @0x11b0c-0x11b34 (W607 §0x11adc) */
+	/*@ 999zzzzzzzzzzl8: 16-bit stores, oracle `sh` @0x11b0c-0x11b34 (W607 §0x11adc) */
 	p_ctrl->config.monitor.dcal_ref_p0[powerlevel_set] = (int16_t) param->dcal_ref_p0;
 	p_ctrl->config.monitor.dcal_ref_p1[powerlevel_set] = (int16_t) param->dcal_ref_p1;
 	p_ctrl->config.monitor.dref_p0[powerlevel_set] =     (int16_t) param->dref_p0;
@@ -1406,7 +1406,7 @@ enum optic_errorcode cal_mpd_ref_codeword_set ( struct optic_device *p_dev,
 
 	if ((p_ctrl->config.debug_mode == false) &&
 	    (powerlevel_set == powerlevel_act)) {
-		/* #FAITHFUL-999zzzzf7 -- same swap as the dbg twin above; see that comment for why our
+		/*@ #FAITHFUL-999zzzzf7 -- same swap as the dbg twin above; see that comment for why our
 		   two functions are a DIFFERENT algorithm and not a decomposition of this one.
 		   W78 SS16 row 6 gives this site FOUR guards and all four are now present: `a1 != NULL'
 		   and `(unsigned)a1[0] < 3' as early returns above (the range one was off by one until
@@ -1443,7 +1443,7 @@ enum optic_errorcode cal_mpd_ref_codeword_get ( struct optic_device *p_dev,
 
 	powerlevel = param_in->powerlevel;
 
-	/* 999zzzzv getter_index_bound — AN OUT-OF-BOUNDS *READ* FROM AN UNPRIVILEGED IOCTL, and the
+	/*@ 999zzzzv getter_index_bound — AN OUT-OF-BOUNDS *READ* FROM AN UNPRIVILEGED IOCTL, and the
 	   READ-SIDE TWIN OF A DEFECT ALREADY FIXED ON THE WRITE SIDE. `param_in->powerlevel' comes
 	   straight off the ioctl payload and indexed FOUR int32 arrays, each
 	   [OPTIC_POWERLEVEL_MAX] = 3 (drv_optic_common.h:1083-1087), with no bound at all. An index
@@ -1461,7 +1461,7 @@ enum optic_errorcode cal_mpd_ref_codeword_get ( struct optic_device *p_dev,
 	   local, so a local-keyed scan cannot see it).
 	   ⇒ I swept the WRITE side and never asked about the READ side. A getter leaks; a setter
 	   corrupts; both are reachable from the same ioctl surface. */
-	/* 🔴 999zzzzz1 — CORRECTION TO 999zzzzv, WHICH RETURNED -4001 HERE. THE ORACLE'S GETTERS
+	/*@ 🔴 999zzzzz1 — CORRECTION TO 999zzzzv, WHICH RETURNED -4001 HERE. THE ORACLE'S GETTERS
 	   REJECT WITH -1, NOT -4001, AND THE ASYMMETRY IS THE ORACLE'S OWN:
 	     · GETTER `cal_mpd_ref_codeword_get' @0x110b4 — `sltiu $2,$17,0x3' @0x110e0 then
 	       `beqz $2, 0x11138', and 0x11138 is `addiu $2,$zero,-0x1' = **-1**. It is the SAME
@@ -1481,7 +1481,7 @@ enum optic_errorcode cal_mpd_ref_codeword_get ( struct optic_device *p_dev,
 	   ⚠ `cal_mpd_offset_set' (the SETTER, same file) keeps -4001 and must not be swept into this
 	   correction — its siblings really do use -4001. */
 	if (powerlevel >= OPTIC_POWERLEVEL_MAX)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x11138 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x11138 */
 
 	memset ( param_out, 0, sizeof(struct optic_refcw_get_out) );
 
@@ -1522,7 +1522,7 @@ enum optic_errorcode cal_mpd_dbg_ref_codeword_set ( struct optic_device *p_dev,
 	if (p_ctrl->config.debug_mode == false)
 		return OPTIC_STATUS_CAL_DEBUG_DISABLED;		/* +4801 */
 
-	/* #FAITHFUL-999zzzzzzzzzzi2 (W381 item 4): 7.5.1 TRUNCATES THE WIRE WORDS TO 16 BITS HERE. Oracle
+	/*@ #FAITHFUL-999zzzzzzzzzzi2 (W381 item 4): 7.5.1 TRUNCATES THE WIRE WORDS TO 16 BITS HERE. Oracle
 	   cal_mpd_dbg_ref_codeword_set @0x11b74 reads each field as a full 32-bit word (`lwl/lwr' at
 	   +0x0/+0x4/+0x8/+0xc) and stores it with `sh' to 0x718/0x71a/0x71c/0x71e (@0x11b94, 0x11ba0,
 	   0x11bac, and 0x11bbc in the tail-call delay slot); every later read is `lh'. The cast reproduces
@@ -1532,7 +1532,7 @@ enum optic_errorcode cal_mpd_dbg_ref_codeword_set ( struct optic_device *p_dev,
 	p_ctrl->config.debug.dref_p0 =     (int16_t) param->dref_p0;
 	p_ctrl->config.debug.dref_p1 =     (int16_t) param->dref_p1;
 
-	/* #FAITHFUL-999zzzzf7 -- the oracle TAIL-CALLS optic_mpd_ota_calibration here, and it is
+	/*@ #FAITHFUL-999zzzzf7 -- the oracle TAIL-CALLS optic_mpd_ota_calibration here, and it is
 	   UNCONDITIONAL at this point.  W78 SS16 row 5: the only two guards are `a1 != NULL' and
 	   `ctrl+0x77c != 0' (cal-debug ON), and BOTH are already enforced above as early returns
 	   (-1 and +4801).  So the inner `if (debug_mode == true)' that used to wrap the calls was
@@ -1575,7 +1575,7 @@ enum optic_errorcode cal_mpd_dbg_ref_codeword_get ( struct optic_device *p_dev,
 
 	memset ( param, 0, sizeof(struct optic_dbg_refcw) );
 
-	/* #FAITHFUL-PORT(473 int16 cells) — 999zzzzzzzzzzl8, W606 §0x11154: 7.5.1 reports the four
+	/*@ #FAITHFUL-PORT(473 int16 cells) — 999zzzzzzzzzzl8, W606 §0x11154: 7.5.1 reports the four
 	   DEBUG cells unconditionally, sign-extended (`lh 0x718/0x71a/0x71c/0x71e` @0x11180-0x111a8);
 	   its only branch is the NULL test. Ours fell back to the per-powerlevel monitor value
 	   whenever a debug cell was 0 — i.e. always with debug mode off — a 4.5.0 residue. */
@@ -1609,7 +1609,7 @@ enum optic_errorcode cal_mpd_offset_set ( struct optic_device *p_dev,
 
 	gainbank =  param->gainbank;
 
-	/* 🔴 999zzzzp #FAITHFUL-DEVIATION(gainbank bound) — THE ORACLE HAS NO CHECK HERE AND THAT IS
+	/*@ 🔴 999zzzzp #FAITHFUL-DEVIATION(gainbank bound) — THE ORACLE HAS NO CHECK HERE AND THAT IS
 	   THE BUG. cal_mpd_offset_set @0x11bf0 loads the gainbank (`lwl/lwr' @0x11bfc/0x11c08) and
 	   indexes six u16 arrays straight off it (`sll $2,$3,0x1' / `addu $2,$4,$2' /
 	   `sh $6,0x4f0($2)' @0x11c14-0x11c1c); no `sltiu' exists anywhere in its 196-byte span. So an
@@ -1668,7 +1668,7 @@ enum optic_errorcode cal_mpd_offset_get ( struct optic_device *p_dev,
 
 	gainbank = param_in->gainbank;
 
-	/* 🔴 999zzzzv #FAITHFUL-DEVIATION(gainbank bound) — SECOND SITE. Same out-of-bounds READ
+	/*@ 🔴 999zzzzv #FAITHFUL-DEVIATION(gainbank bound) — SECOND SITE. Same out-of-bounds READ
 	   from an unprivileged ioctl: `param_in->gainbank' indexed SIX int16 arrays, each
 	   [OPTIC_GAINBANK_MAX] = 4 (drv_optic_common.h:558), unbounded.
 	   ⛔ AND THE ORACLE HAS NO CHECK HERE EITHER — `cal_mpd_offset_get' @0x111d0 (192 B) contains
@@ -1711,15 +1711,15 @@ enum optic_errorcode cal_mpd_dbg_offset_set ( struct optic_device *p_dev,
 					          const struct
 					          optic_dbg_tia_offset *param )
 {
-	/* #FAITHFUL-FIX(unused locals): vestigial declarations nothing reads. An unused local is
+	/*@ #FAITHFUL-FIX(unused locals): vestigial declarations nothing reads. An unused local is
 	   already optimised away, so removing them is codegen-neutral. */
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 	struct optic_calibrate *cal = &(p_ctrl->calibrate);
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x11d50 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x11d50 */
 
-	/* 999v — THE DEBUG GATE.  #FAITHFUL-PORT 7.5.1 cal_mpd_dbg_offset_set @0x11cb4 (168 B).
+	/*@ 999v — THE DEBUG GATE.  #FAITHFUL-PORT 7.5.1 cal_mpd_dbg_offset_set @0x11cb4 (168 B).
 	   ⚠ IT MUST SIT BEFORE THE SIX STORES.  The oracle exits on !debug having written NOTHING:
 	       11cc0: lw    $4, 0x77c($6)     ; config.debug_mode
 	       11cc4: beqz  $4, 0x11d54       ; -> the shared `jr $ra`
@@ -1738,7 +1738,7 @@ enum optic_errorcode cal_mpd_dbg_offset_set ( struct optic_device *p_dev,
 	     *"the family is wider than recorded"*.  This verb is the second consumer of the +4801
 	     member patch 997 added; nothing new had to be built. */
 	if (p_ctrl->config.debug_mode == false)
-		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/* +4801, oracle @0x11cc8 */
+		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/*@ +4801, oracle @0x11cc8 */
 
 	cal->dbg_dac_offset_tia_c =      param->mpd_offset_coarse;
 	cal->dbg_dac_offset_tia_f =      param->mpd_offset_fine;
@@ -1747,7 +1747,7 @@ enum optic_errorcode cal_mpd_dbg_offset_set ( struct optic_device *p_dev,
 	cal->dbg_dac_offset_delta_p1_c = param->delta_offset_p1_coarse;
 	cal->dbg_dac_offset_delta_p1_f = param->delta_offset_p1_fine;
 
-	/* 999v — UNCONDITIONAL, AND A TAIL CALL.  The oracle's @0x11d48 is `j
+	/*@ 999v — UNCONDITIONAL, AND A TAIL CALL.  The oracle's @0x11d48 is `j
 	   optic_mpd_tia_offset_set` with the sixth store (`sh $2,0x53c($6)`) in its DELAY SLOT, so
 	   the call is not guarded by anything and the callee's return value IS this function's.
 	   The `if (debug_mode == true)` wrapper that used to be here was redundant the moment the
@@ -1813,7 +1813,7 @@ enum optic_errorcode cal_mpd_offset_find ( struct optic_device *p_dev )
 {
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
-	/* #FAITHFUL-999zzzzf8 -- 7.5.1's cal_mpd_offset_find is FRAMELESS WITH ONE CALLEE TOTAL:
+	/*@ #FAITHFUL-999zzzzf8 -- 7.5.1's cal_mpd_offset_find is FRAMELESS WITH ONE CALLEE TOTAL:
 	   a single mode gate and then a TAIL CALL into optic_mpd_ota_calibration, whose value is
 	   propagated. Measured both sides with re_callees:
 	       oracle: { optic_mpd_ota_calibration x1 }               (W78 SS16 row 1)
@@ -1863,16 +1863,16 @@ enum optic_errorcode cal_mpd_level_set ( struct optic_device *p_dev,
 	enum optic_errorcode ret;
 	bool p0;
 
-	/* #FAITHFUL-PORT 7.5.1 cal_mpd_level_set (slot 39). The oracle narrows the 32-bit wire
+	/*@ #FAITHFUL-PORT 7.5.1 cal_mpd_level_set (slot 39). The oracle narrows the 32-bit wire
 	   value to 16 bits on the way in — `sh $2,0x5b0($16)` / `sh $2,0x5b2($16)` — so
 	   ctrl+0x5b0/0x5b2 hold only the low half.
 	   Our backing store is int32_t (gate 2gj/C4 pins the optic_control layout after it), and
 	   it always holds the SIGN-EXTENDED 16-bit value: every writer narrows — this one, the
 	   `+4` accumulator in optic_mpd_p0_correct (999zzzzzzzzzzl9992), optic_mpd_p_calibration,
 	   the optic_mpd_init seed, the reset — and every reader narrows too. */
-	/* 999zzzzzzzzzzl8 (W607 §0x11d5c): the store narrows to 16 bits here, as the oracle's `sh`
+	/* 999zzzzzzzzzzl8: the store narrows to 16 bits here, as the oracle's `sh`
 	   does, so optic_mpd_codeword_set sees the sign-extended low half the oracle's
-	   `lh 0x5b0/0x5b2` sees. */
+	   `lh 0x5b0/0x5b2` sees. */ /*@ W607 §0x11d5c */
 	switch (param->level_select) {
 	case 0:
 		p_ctrl->calibrate.digit_codeword_p0 = (int16_t) param->mpd_target;
@@ -1911,11 +1911,11 @@ enum optic_errorcode cal_mpd_level_get ( struct optic_device *p_dev,
 {
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 	uint8_t level_select;
-	/* 999w — the gain-correction cells are powerlevel-indexed now.  The oracle loads the
+	/*@ 999w — the gain-correction cells are powerlevel-indexed now.  The oracle loads the
 	   same field into $4 at @0x11478, in the NULL check's delay slot. */
 	uint8_t pl = p_ctrl->calibrate.powerlevel;
 
-	/* 999w — THIS TESTED `param_in` TWICE.  param_out was never checked and is memset two
+	/*@ 999w — THIS TESTED `param_in` TWICE.  param_out was never checked and is memset two
 	   lines below, so a NULL param_out was a kernel NULL deref, not an error return.  The
 	   oracle checks BOTH: `beqz $5,0x115a0` @0x11474 then `beqz $6,0x115a0` @0x1147c. */
 	if ((param_in == NULL) || (param_out == NULL))
@@ -1925,7 +1925,7 @@ enum optic_errorcode cal_mpd_level_get ( struct optic_device *p_dev,
 
 	memset ( param_out, 0, sizeof(struct optic_level_get_out) );
 
-	/* #FAITHFUL-PORT 7.5.1 cal_mpd_level_get (slot 40), all FOUR output fields.
+	/*@ #FAITHFUL-PORT 7.5.1 cal_mpd_level_get (slot 40), all FOUR output fields.
 	   ⚠ The oracle reads mpd_target/mpd_actual with `lh` = SIGN-EXTENDED from 16-bit ctrl
 	   storage and widens to int32 on the wire. The (int16_t) cast below reproduces exactly
 	   that: it truncates our still-32-bit accumulator to the 16 bits the oracle keeps, then
@@ -1993,7 +1993,7 @@ enum optic_errorcode cal_mpd_level_find ( struct optic_device *p_dev,
 	uint16_t cfr_p0, cfr_p1, corr;
 	uint8_t pl = p_ctrl->calibrate.powerlevel;
 
-	/* #FAITHFUL 999zzzk — SLOT 41 IS A DIFFERENT FUNCTION IN 7.5.1, not a smaller one.
+	/*@ #FAITHFUL 999zzzk — SLOT 41 IS A DIFFERENT FUNCTION IN 7.5.1, not a smaller one.
 	   Table row, read from .rodata+0x137c with its relocations:
 	     id 0xc00cd029 · size_in 0x0c · size_out 0x04 · handler cal_mpd_level_find
 	   IN  = { uint32_t offset_cancellation, uint32_t tia_input, uint32_t burst }
@@ -2021,13 +2021,13 @@ enum optic_errorcode cal_mpd_level_find ( struct optic_device *p_dev,
 		cfr_p1 = p_ctrl->calibrate.ratio_p1[pl];
 	}
 
-	/* THE MODE GATE, and it precedes every wire access. Oracle @0x11ea4-0x11eb0:
+	/*@ THE MODE GATE, and it precedes every wire access. Oracle @0x11ea4-0x11eb0:
 	   `lw $3,0x5fc($16)` / `bne $3,$2(=2)` -> 0x11ffc with `addiu $2,$zero,-1` in the
 	   DELAY SLOT, so the return is the literal -1. We had no gate at all. */
 	if (p_ctrl->config.mode != OPTIC_BOSA)
 		return OPTIC_STATUS_ERR;
 
-	/* 🔴 LATCH ALL THREE INPUTS BEFORE THE memset. param_in == param_out on the IOCTL
+	/*@ 🔴 LATCH ALL THREE INPUTS BEFORE THE memset. param_in == param_out on the IOCTL
 	   path — optic_ll_copy @0x1aad0-0x1aae4 passes p_dev->io_buf as BOTH — and the
 	   4-byte clear of the output lands exactly on offset_cancellation. The oracle issues
 	   its three lwl/lwr pairs @0x11eb4-0x11ec8 ahead of its four `sb $zero`
@@ -2041,7 +2041,7 @@ enum optic_errorcode cal_mpd_level_find ( struct optic_device *p_dev,
 
 	memset ( param_out, 0, sizeof(struct optic_level_find_out) );
 
-	/* ✅ THE OFFSET-CANCELLATION PRE-STEP IS PORTED AND WIRED — corrected 2026-09-02.
+	/*@ ✅ THE OFFSET-CANCELLATION PRE-STEP IS PORTED AND WIRED — corrected 2026-09-02.
 	   This block used to read "NOT PORTED YET … optic_mpd_ota_calibration (oracle @0xb5b4,
 	   224 B) and its callee optic_mpd_p_calibration (@0xaf44, 1648 B) are both ABSENT with
 	   written PORT-PENDING verdicts".  Measured: both are DEFINED in our build, and
@@ -2052,7 +2052,7 @@ enum optic_errorcode cal_mpd_level_find ( struct optic_device *p_dev,
 	   through to 0x11f00), so no caller can observe the callee's code in `ret`.
 	   ⛔ NEVER from atomic context: it holds a mutex across cfr_calibration's
 	     minutes-long sweeps. */
-	/* #FAITHFUL-999zzzzf6 -- ACTIVATED.  optic_mpd_ota_calibration has landed (264 B, all eight items of
+	/*@ #FAITHFUL-999zzzzf6 -- ACTIVATED.  optic_mpd_ota_calibration has landed (264 B, all eight items of
 	   W59 SS11.4 including the ctrl+0x576 <- ctrl+0x574 snapshot on the success path).
 	   W78 SS16 row 11 confirms BOTH guards and the return handling:
 	     guard  = `ctrl+0x5fc == 2' AND `in[0x00] != 0'
@@ -2081,7 +2081,7 @@ enum optic_errorcode cal_mpd_level_find ( struct optic_device *p_dev,
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* SENTINEL PAIR TEST — -4317 only when NEITHER level was found. Oracle
+	/*@ SENTINEL PAIR TEST — -4317 only when NEITHER level was found. Oracle
 	   @0x11f40-0x11f6c, where `addiu $3,$zero,-0x10dd` seeds -4317 and `movn $3,$zero,$4`
 	   clears it as soon as either channel is valid. */
 	ret = OPTIC_STATUS_OK;
@@ -2089,7 +2089,7 @@ enum optic_errorcode cal_mpd_level_find ( struct optic_device *p_dev,
 	    !OPTIC_LEVEL_IS_VALID(param_out->level_p1))
 		ret = OPTIC_STATUS_MPD_LEVEL_NOT_FOUND;
 
-	/* RANGE TEST + CORRECTION, per channel. See OPTIC_LEVEL_IN_CORRECTION_RANGE.
+	/*@ RANGE TEST + CORRECTION, per channel. See OPTIC_LEVEL_IN_CORRECTION_RANGE.
 	   ⚠ The `ret` bookkeeping below LOOKS like it can lose -4317 and cannot: -4317
 	   requires BOTH levels to be sentinels, and a sentinel always FAILS the range test,
 	   so neither correction block runs on that path. That is the oracle's own reasoning
@@ -2132,14 +2132,14 @@ enum optic_errorcode cal_cfratio_set ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 	uint32_t pl;
 
-	/* 999x — THE ORACLE GUARDS THIS.  cal_cfratio_set @0x108e0 opens with
+	/*@ 999x — THE ORACLE GUARDS THIS.  cal_cfratio_set @0x108e0 opens with
 	   `beqz $5, 0x1093c` and returns -1 (`addiu $2,$zero,-0x1` @0x10940).
 	   ⚠ Its NEIGHBOUR cal_mpd_powersave_set has NO such guard and we correctly do not
 	     add one there.  Two adjacent verbs, two conventions — do not normalise them. */
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x10940 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x10940 */
 
-	/* ⚠⚠ THE POWER LEVEL COMES FROM THE WIRE, NOT FROM calibrate.powerlevel.
+	/*@ ⚠⚠ THE POWER LEVEL COMES FROM THE WIRE, NOT FROM calibrate.powerlevel.
 	     @0x108e8 `lwl $2,0x0($5)` + @0x108f4 `lwr $2,0x3($5)` is an unaligned 32-bit
 	     load of wire bytes 0..3; @0x10900 `sll $3,$2,0x1` / @0x10904 `addu $3,$4,$3`
 	     then forms ctrl + 2*pl, and all three stores use that $3.
@@ -2150,7 +2150,7 @@ enum optic_errorcode cal_cfratio_set ( struct optic_device *p_dev,
 	     calibrate.powerlevel would be correct at 31 sites and SILENTLY WRONG at these 4. */
 	pl = (uint32_t) param->pl;
 
-	/* 🔴 BENCH_DEVIATION — NOT ORACLE-FAITHFUL, and consistent with 999z's slots 62/63.
+	/*@ 🔴 BENCH_DEVIATION — NOT ORACLE-FAITHFUL, and consistent with 999z's slots 62/63.
 	   The oracle applies NO bound (verified absence across 3 sites in this family) and
 	   writes out of bounds for pl > 2.  `pl` is a full 32-bit wire value, so ctrl + 2*pl
 	   reaches anywhere in the 4 GB space — an arbitrary kernel WRITE primitive from an
@@ -2178,7 +2178,7 @@ enum optic_errorcode cal_cfratio_set ( struct optic_device *p_dev,
 	   body is 25 instructions and its ONLY conditional branch is the NULL test.  Slot 54
 	   is the LIVE calibration path; slot 56 is its debug shadow and only that one is
 	   gated.  Do not copy the gate across because the names look alike. */
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x10914 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x10914 */
 }
 
 /**
@@ -2201,9 +2201,9 @@ enum optic_errorcode cal_cfratio_get ( struct optic_device *p_dev,
 	     11340: beqz $6, 0x113a8   (out == NULL)
 	     113ac: addiu $2,$zero,-0x1 */
 	if ((param_in == NULL) || (param_out == NULL))
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x113ac */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x113ac */
 
-	/* ⛔⛔ LATCH THE POWER LEVEL *BEFORE* THE memset.  THIS LINE ORDER IS LOAD-BEARING.
+	/*@ ⛔⛔ LATCH THE POWER LEVEL *BEFORE* THE memset.  THIS LINE ORDER IS LOAD-BEARING.
 	   param_in and param_out ARE THE SAME POINTER on every ioctl path we have:
 	     drv_optic_linux.c, optic_ll_copy   p_entry2(p_dev, p_dev->io_buf, p_dev->io_buf)
 	     drv_optic_linux.c, optic_ioctl     ditto, the goi and cal (RSSI-1490) special cases
@@ -2222,13 +2222,13 @@ enum optic_errorcode cal_cfratio_get ( struct optic_device *p_dev,
 	     check. */
 	pl = (uint32_t) param_in->pl;
 
-	/* 7.5.1 @0x11354-0x1136c: six `sb $zero` over out+0..out+5. */
+	/*@ 7.5.1 @0x11354-0x1136c: six `sb $zero` over out+0..out+5. */
 	memset ( param_out, 0, sizeof(struct optic_cfratio) );
 
 	/* 🔴 BENCH_DEVIATION, same call and same reasoning as cal_cfratio_set above — this
 	   direction is an out-of-bounds READ rather than a write.  See that comment for the
 	   cost and the re-eval trigger. */
-	/* 🔴 999zzzzz6 — THE REJECT CODE IS `-1` HERE, NOT `-4001`, AND THIS IS THE SAME SLIP
+	/*@ 🔴 999zzzzz6 — THE REJECT CODE IS `-1` HERE, NOT `-4001`, AND THIS IS THE SAME SLIP
 	   999zzzzz1 FIXED TWO FUNCTIONS AGO. 7.5.1 is ASYMMETRIC and the convention is per-verb:
 	     · GETTERS reject a range with **-1**. Evidence: `cal_mpd_ref_codeword_get` @0x110b4 is
 	       the one getter in this family that HAS a bound — `sltiu $2,$17,0x3` @0x110e0 — and it
@@ -2249,7 +2249,7 @@ enum optic_errorcode cal_cfratio_get ( struct optic_device *p_dev,
 	   ⭐ Found by `ret_set.py --diff --strong`, which classifies a row STRONG only when the
 	     ORACLE's whole set is `const:` so nothing transitive could produce our value. */
 	if (pl >= OPTIC_POWERLEVEL_MAX)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x11138 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x11138 */
 
 	/* ⚠⚠ THE OWNER TRAP again, and the WIRE power level rather than the active one.
 	   🔴 The _mpd word is NEW on this side too: our ancestor returned only the two
@@ -2258,7 +2258,7 @@ enum optic_errorcode cal_cfratio_get ( struct optic_device *p_dev,
 	param_out->coarse_fine_ratio_p0  = p_ctrl->calibrate.ratio_p0[pl];	/* 0x51a[pl] */
 	param_out->coarse_fine_ratio_p1  = p_ctrl->calibrate.ratio_p1[pl];	/* 0x520[pl] */
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x1134c */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x1134c */
 }
 
 /**
@@ -2274,7 +2274,7 @@ enum optic_errorcode cal_dbg_cfratio_set ( struct optic_device *p_dev,
 {
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
-	/* ⚠⚠ THE ORDER OF THESE TWO TESTS IS ABI-VISIBLE AND IT IS NULL-FIRST.
+	/*@ ⚠⚠ THE ORDER OF THESE TWO TESTS IS ABI-VISIBLE AND IT IS NULL-FIRST.
 	     7.5.1 cal_dbg_cfratio_set @0x10944:
 	       10944: beqz  $5, 0x1099c          ; param == NULL  -> the -1 epilogue
 	       10948: lw    $3, 0x1460($4)       ; DELAY SLOT: ctrl
@@ -2284,7 +2284,7 @@ enum optic_errorcode cal_dbg_cfratio_set ( struct optic_device *p_dev,
 	   ⇒ with param NULL *and* debug OFF the oracle returns -1, NOT +4801.  Swapping the
 	     two tests changes what stock userland reads in exactly that case. */
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x1099c */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x1099c */
 
 	/* 🔴 POSITIVE STATUS, AND THE STORES ARE SKIPPED.  Gate polarity: the error is
 	   returned when the flag is ZERO, i.e. calibration debug mode must be ENABLED
@@ -2292,7 +2292,7 @@ enum optic_errorcode cal_dbg_cfratio_set ( struct optic_device *p_dev,
 	   its three `sh`, so config state is left untouched — do not store and then report.
 	   All 8 module sites of the +4801 literal are SETTERS. */
 	if (p_ctrl->config.debug_mode == false)
-		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/* +4801, oracle @0x10954 */
+		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/*@ +4801, oracle @0x10954 */
 
 	/* ⚠⚠ THE OWNER TRAP: dbg_coarse_fine_ratio_mpd is a DIRECT optic_control member,
 	     the two _p cells are under .calibrate.
@@ -2302,7 +2302,7 @@ enum optic_errorcode cal_dbg_cfratio_set ( struct optic_device *p_dev,
 	p_ctrl->calibrate.dbg_ratio_p0    = param->coarse_fine_ratio_p0;	/* 0x540 */
 	p_ctrl->calibrate.dbg_ratio_p1    = param->coarse_fine_ratio_p1;	/* 0x542 */
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x10960 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x10960 */
 }
 
 /**
@@ -2318,9 +2318,9 @@ enum optic_errorcode cal_dbg_cfratio_get ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x1140c */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x1140c */
 
-	/* 7.5.1 @0x113b8-0x113cc: six `sb $zero` over out+0..out+5.  Behaviourally dead —
+	/*@ 7.5.1 @0x113b8-0x113cc: six `sb $zero` over out+0..out+5.  Behaviourally dead —
 	   all six bytes are written below — but it IS emitted, so keep it.
 	   ⚠ And it is NOT actually dead from the CLI: cli_cal_dbg_cfratio_get passes an
 	     UNINITIALISED stack struct, so deleting this as "dead" would expose stack
@@ -2334,14 +2334,14 @@ enum optic_errorcode cal_dbg_cfratio_get ( struct optic_device *p_dev,
 	param->coarse_fine_ratio_p0  = p_ctrl->calibrate.dbg_ratio_p0;		/* 0x540 */
 	param->coarse_fine_ratio_p1  = p_ctrl->calibrate.dbg_ratio_p1;		/* 0x542 */
 
-	/* ⛔ NO config.debug_mode GATE HERE, and that is not an omission.  The oracle's
+	/*@ ⛔ NO config.debug_mode GATE HERE, and that is not an omission.  The oracle's
 	   96-byte body contains no `lw $x,0x77c` and its only branch is the NULL test
 	   @0x113b0.  The getter is readable with debug mode OFF — the same asymmetry as
 	   slot 37.  ⇒ Do NOT "normalise" this against its own setter twin above. */
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x113d4 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x113d4 */
 }
 
-/* #FAITHFUL-999zzzzzzzzzze7 (W261, task #350): `cal_mpd_cfratio_find' DELETED. It was the API entry of the
+/*@ #FAITHFUL-999zzzzzzzzzze7 (W261, task #350): `cal_mpd_cfratio_find' DELETED. It was the API entry of the
    ours-only `calmcf' CLI verb and nothing else: no `cal_function_table' slot, no FIO_ macro,
    and exactly one R_MIPS_26 referrer in our own module (cli_cal_mpd_cfratio_find). The
    oracle has no such symbol and no such verb. */
@@ -2390,7 +2390,7 @@ enum optic_errorcode cal_dcdc_apd_voltage_set ( struct optic_device *p_dev,
 	enum optic_errorcode ret = OPTIC_STATUS_OK;
 	uint16_t vapd = param->voltage_val;
 
-	/* #FAITHFUL-PORT(473 apd target store) — 999zzzzzzzzzzl92, W607 §0x120b0: 7.5.1 range-checks
+	/*@ #FAITHFUL-PORT(473 apd target store) — 999zzzzzzzzzzl92, W607 §0x120b0: 7.5.1 range-checks
 	   the voltage (optic_rangecheck_apd_dcdc: level-2 "APD voltage range %d < %d < %d", -4504),
 	   stores it as the target UNCONDITIONALLY (`sh $17,0x5ac` @0x120e8) and tail-calls the ramp.
 	   Ours pre-searched the saturation — -4603 with no APD table, -4602 for a voltage it could
@@ -2405,13 +2405,13 @@ enum optic_errorcode cal_dcdc_apd_voltage_set ( struct optic_device *p_dev,
 				p_ctrl->config.range.vapd_max);
 		return OPTIC_STATUS_DCDC_APD_RANGE;			/* -4504 */
 	}
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj9), W405 OR-04: timer 1 (TIMER_SOFTIRQ) runs the same ramp over the
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj9), W405 OR-04: timer 1 (TIMER_SOFTIRQ) runs the same ramp over the
 	   same calibrate/strike state and pdi_dig_ref; its whole closure is softirq-legal (it runs
 	   there on stock), so excluding the softirq here cannot sleep. No write changes. */
 #ifdef __KERNEL__
 	local_bh_disable ();
 #endif
-	p_ctrl->calibrate.vapd_target = vapd;				/* oracle @0x120e8 */
+	p_ctrl->calibrate.vapd_target = vapd;				/*@ oracle @0x120e8 */
 	ret = optic_dcdc_apd_voltage_set ( p_ctrl, vapd, p_ctrl->calibrate.sat_target );
 #ifdef __KERNEL__
 	local_bh_enable ();
@@ -2437,7 +2437,7 @@ enum optic_errorcode cal_dcdc_apd_voltage_get ( struct optic_device *p_dev,
 
 	ret = optic_dcdc_apd_voltage_get ( p_ctrl, &voltage, &reg_error );
 
-	/* #FAITHFUL-PORT(999zzzzzzzzzzj8), W412 CC-01: the oracle tests rc FIRST (`bnez $2' @0x12140)
+	/*@ #FAITHFUL-PORT(999zzzzzzzzzzj8), W412 CC-01: the oracle tests rc FIRST (`bnez $2' @0x12140)
 	   and stores the voltage only on success; on an error the reply keeps the zeros above. Until
 	   r551 ours stored first — uninitialised stack on every error path.
 	   do not consider reg_error as it is only a single
@@ -2459,7 +2459,7 @@ enum optic_errorcode cal_fusing_get ( struct optic_device *p_dev,
 
 	memset ( param, 0, sizeof(struct optic_fusing) );
 
-	/* 7.5.1 cal_fusing_get @0x12198 calls optic_ll_fuse_format_get and stores
+	/*@ 7.5.1 cal_fusing_get @0x12198 calls optic_ll_fuse_format_get and stores
 	   the result with `sb $2,0x0($16)`; it does NOT read a cached fuses.format
 	   (the oracle's optic_ll_status_fuses_get never stores the format at all —
 	   its five `sb`s land on +0x0..+0x3 and +0x4..+0x9). */
@@ -2498,7 +2498,7 @@ enum optic_errorcode cal_measure_rssi_1490_get ( struct optic_device *p_dev,
 	struct optic_config_measurement *meas = &(p_ctrl->config.measurement);
 	struct optic_ocal *ocal = &(p_ctrl->calibrate.measurement.ocal);
 	enum optic_errorcode ret = OPTIC_STATUS_OK;
-	/* #FAITHFUL-FIX(rssi sweep rc) — W412 CC-05, user D9 2026-09-24.  Oracle @0x1231c/@0x12364 keep
+	/*@ #FAITHFUL-FIX(rssi sweep rc) — W412 CC-05, user D9 2026-09-24.  Oracle @0x1231c/@0x12364 keep
 	   the sweep's rc in sp+0x20 and @0x123b4 pass the same slot to optic_div_round_u32, which writes 0 there
 	   for a zero sum (@0x42f0), so a timed-out or signal-interrupted sweep (the 10 s EventWait arm; always
 	   when number > 208, CC-04) returned OK with average 0, and a sample the converter rejected returned OK
@@ -2533,7 +2533,7 @@ enum optic_errorcode cal_measure_rssi_1490_get ( struct optic_device *p_dev,
 
 		ret = optic_state_set ( p_ctrl, OPTIC_STATE_RUN );
 		p_ctrl->calibrate.measurement.mode = OPTIC_MEASUREMODE_INIT;
-		/* #FAITHFUL-FIX(rssi sweep rc): no samples arrived — an error, not OK (see the declaration) */
+		/*@ #FAITHFUL-FIX(rssi sweep rc): no samples arrived — an error, not OK (see the declaration) */
 		if ((int32_t) ret >= 0)
 			ret = OPTIC_STATUS_ERR;
 
@@ -2549,7 +2549,7 @@ enum optic_errorcode cal_measure_rssi_1490_get ( struct optic_device *p_dev,
 	                    cal->current_offset,
 	                    &(p_ctrl->config.fuses),
 						&rssi1490_current );
-		/* #FAITHFUL-PORT(446) W455: the sum is UNCONDITIONAL, as oracle @0x1236c (`addu $20,$20,$4` of the
+		/*@ #FAITHFUL-PORT(446) W455: the sum is UNCONDITIONAL, as oracle @0x1236c (`addu $20,$20,$4` of the
 		   lhu'd current, no sign test). The deleted sign flag was true on every path that set the current,
 		   but it was NOT set on the error returns, so the old `sum -= ...` arm read an uninitialised local. */
 		sum += rssi1490_current;
@@ -2563,7 +2563,7 @@ enum optic_errorcode cal_measure_rssi_1490_get ( struct optic_device *p_dev,
 
 #ifndef OPTIC_LIBRARY
 RSSI_1490_GET_END:
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj8), W412 CC-04: clear the pointer BEFORE the free, so the measure
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj8), W412 CC-04: clear the pointer BEFORE the free, so the measure
 	   thread's `measure_buffer == NULL' guard stops its store if the RUN-state commit failed. The
 	   oracle frees without clearing (@0x12310-0x123a4). DEVIATIONS §C `rssi sweep buffer lifetime`. */
 	{
@@ -2574,22 +2574,22 @@ RSSI_1490_GET_END:
 	}
 	IFXOS_EventDelete ( &(ocal->event_measure) );
 #endif
-	/* #FAITHFUL (checked-arith CONVERT-SAFE, checked_arith_sweep.py): the oracle calls
+	/*@ #FAITHFUL (checked-arith CONVERT-SAFE, checked_arith_sweep.py): the oracle calls
 	   optic_div_round_u32 DIRECTLY here and propagates its error; we reached it through the
 	   4.5.0 wrapper optic_uint_div_rounded, which discards the out-param. Verdict CONVERT-SAFE
 	   means our EFFECTIVE helper sequence already matches the oracle's, so only the report
 	   was missing -- no reordering. Oracle sequence: div_round_u32. */
-	sweep_ret = ret;	/* #FAITHFUL-FIX(rssi sweep rc): the divide below overwrites ret */
+	sweep_ret = ret;	/*@ #FAITHFUL-FIX(rssi sweep rc): the divide below overwrites ret */
 	param_out->average = (uint16_t) optic_div_round_u32 ( abs(sum),
 						      ocal->measure_number,
 						      &ret );
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
-	/* #FAITHFUL-999zzzzf4: the two `is_positive' stores are DELETED with the member.  The LOCAL that
+	/*@ #FAITHFUL-999zzzzf4: the two `is_positive' stores are DELETED with the member.  The LOCAL that
 	   remained as optic_calc_current_1490's out-param is gone too (#FAITHFUL-PORT(446)): 7.5.1 passes no
 	   sign flag and adds every sample (see the loop). */
 
-	return (sweep_ret != OPTIC_STATUS_OK) ? sweep_ret : ret;	/* #FAITHFUL-FIX(rssi sweep rc) */
+	return (sweep_ret != OPTIC_STATUS_OK) ? sweep_ret : ret;	/*@ #FAITHFUL-FIX(rssi sweep rc) */
 }
 
 enum optic_errorcode cal_current_offset_get( struct optic_device *p_dev,
@@ -2666,7 +2666,7 @@ enum optic_errorcode cal_rx_offset_find ( struct optic_device *p_dev )
 
 /* ------------------------------------------------------------------------- */
 
-/* ⭐⭐ COMPILE-TIME SIZE ASSERTS for the two slot-39/40 payloads (#192, patch 930).
+/*@ ⭐⭐ COMPILE-TIME SIZE ASSERTS for the two slot-39/40 payloads (#192, patch 930).
    These are STRONGER than a build_verify gate clause and they belong here rather than there,
    because the cal table's declared size_in/size_out come from `sizeof` via the TE1in/TE2
    macros — so if a sizeof drifts, the ioctl declares the wrong length and stock userland
@@ -2679,7 +2679,7 @@ enum optic_errorcode cal_rx_offset_find ( struct optic_device *p_dev )
 typedef char optic_level_set_is_5[(sizeof (struct optic_level_set) == 5) ? 1 : -1];
 typedef char optic_level_get_out_is_12[
 	(sizeof (struct optic_level_get_out) == 12) ? 1 : -1];
-/* ══════════════════════════════════════════════════════════════════════════════════════
+/*@ ══════════════════════════════════════════════════════════════════════════════════════
    999z — FIVE 7.5.1 CAL HANDLERS: the gain-correction / target-level group.
    #FAITHFUL-PORT oracle cal slots 61, 62, 63, 64, 65.
    Spec: port_scoping/IMPL_CAL_GAIN_TARGET_2026-08-13.md
@@ -2705,7 +2705,7 @@ typedef char optic_level_get_out_is_12[
      ever observed issuing pl >= 3.
    ══════════════════════════════════════════════════════════════════════════════════════ */
 
-/**
+/*@*
 	Reads back the debug override of the P0/P1 gain correction factors.
 
 	Note: These are the DEBUG shadows (7.5.1 ctrl+0x544/0x546), not the live
@@ -2718,7 +2718,7 @@ enum optic_errorcode cal_dbg_gain_correction_get ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x116b4 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x116b4 */
 
 	/* The oracle pre-clears the 4 output bytes with 4 x `sb $zero`; keep the memset even
 	   though both fields are assigned below — it is what is emitted.
@@ -2730,7 +2730,7 @@ enum optic_errorcode cal_dbg_gain_correction_get ( struct optic_device *p_dev,
 	param->corrfactor_p0 = p_ctrl->calibrate.dbg_gain_correct_p0;	/* 0x544 */
 	param->corrfactor_p1 = p_ctrl->calibrate.dbg_gain_correct_p1;	/* 0x546 */
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x1168c */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x1168c */
 }
 
 /**
@@ -2745,21 +2745,21 @@ enum optic_errorcode cal_dbg_gain_correction_set ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x10b78 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x10b78 */
 
-	/* The gate comes FIRST and returns a POSITIVE status, emitted BEFORE either store, so
+	/*@ The gate comes FIRST and returns a POSITIVE status, emitted BEFORE either store, so
 	   with debug mode off NOTHING is written.  Oracle @0x10b44. */
 	if (p_ctrl->config.debug_mode == false)
-		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/* +4801, oracle @0x10b44 */
+		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/*@ +4801, oracle @0x10b44 */
 
-	/* 🔴 BOTH STORES ARE ON THE SUCCESS PATH AND THE SECOND IS UNCONDITIONAL: the oracle
+	/*@ 🔴 BOTH STORES ARE ON THE SUCCESS PATH AND THE SECOND IS UNCONDITIONAL: the oracle
 	   puts `sh $4,0x546($3)` in the DELAY SLOT of its `jr $ra` (@0x10b74), so p1 is written
 	   whenever p0 was.  A port that stored p0 then early-returned on any condition would
 	   diverge.  No range check on either value. */
 	p_ctrl->calibrate.dbg_gain_correct_p0 = param->corrfactor_p0;	/* 0x544 */
 	p_ctrl->calibrate.dbg_gain_correct_p1 = param->corrfactor_p1;	/* 0x546 */
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x10b50 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x10b50 */
 }
 
 /**
@@ -2776,9 +2776,9 @@ enum optic_errorcode cal_gain_correction_set ( struct optic_device *p_dev,
 	enum optic_powerlevel pl;
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x10b30 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x10b30 */
 
-	/* WIRE powerlevel, not calibrate.powerlevel — the oracle builds
+	/*@ WIRE powerlevel, not calibrate.powerlevel — the oracle builds
 	   $3 = ctrl + (pl + 0x1fc)*2 from the lwl/lwr pair @0x10afc/@0x10b08 and stores with
 	   `sh $4,0x12e($3)` @0x10b20  =>  ctrl + pl*2 + 0x526. */
 	pl = param->pl;
@@ -2795,7 +2795,7 @@ enum optic_errorcode cal_gain_correction_set ( struct optic_device *p_dev,
 	   optic_mpd_codeword_calc. */
 	p_ctrl->calibrate.gain_correct_p0[pl] = param->corrfactor_p0;	/* 0x526 + 2*pl */
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x10b1c */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x10b1c */
 }
 
 /**
@@ -2813,9 +2813,9 @@ enum optic_errorcode cal_gain_correction_get ( struct optic_device *p_dev,
 	enum optic_powerlevel pl;
 
 	if ((param_in == NULL) || (param_out == NULL))
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x1166c */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x1166c */
 
-	/* ⛔⛔ LATCH `pl` BEFORE THE memset.  THIS LINE ORDER IS LOAD-BEARING.
+	/*@ ⛔⛔ LATCH `pl` BEFORE THE memset.  THIS LINE ORDER IS LOAD-BEARING.
 	   param_in and param_out ARE THE SAME POINTER — optic_ll_copy passes p_dev->io_buf
 	   twice (drv_optic_linux.c) — so the 4-byte clear below destroys the 4-byte input
 	   and every request would silently answer for OPTIC_POWERLEVEL_0.
@@ -2828,17 +2828,17 @@ enum optic_errorcode cal_gain_correction_get ( struct optic_device *p_dev,
 	/* 999zzzzz6 — `-1', not `-4001': the getter convention. Full rationale in
 	   cal_cfratio_get above; the two SETTERS in this family correctly keep -4001. */
 	if (pl >= OPTIC_POWERLEVEL_MAX)			/* BENCH_DEVIATION, see the block above */
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x1166c */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x1166c */
 
 	memset ( param_out, 0, sizeof(struct optic_gain_correction_get_out) );
 
-	/* WIRE powerlevel again.  Both reads are `lhu` = UNSIGNED (@0x11644/@0x11654); our
+	/*@ WIRE powerlevel again.  Both reads are `lhu` = UNSIGNED (@0x11644/@0x11654); our
 	   storage is uint16_t so there is no cast on this path.  The one SIGNED (`lh`) reader
 	   of these cells is optic_target_level_find. */
 	param_out->corrfactor_p0 = p_ctrl->calibrate.gain_correct_p0[pl];	/* 0x526+2pl */
 	param_out->corrfactor_p1 = p_ctrl->calibrate.gain_correct_p1[pl];	/* 0x52c+2pl */
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x11624 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x11624 */
 }
 
 /**
@@ -2863,12 +2863,12 @@ enum optic_errorcode cal_target_level_find ( struct optic_device *p_dev,
 	   not one: the only caller is our own optic_ll_copy, which always passes p_dev->io_buf
 	   twice, so neither can be NULL by construction. */
 
-	/* THE MODE GATE COMES FIRST, BEFORE ANY WIRE ACCESS.  Oracle `lw $2,0x5fc($4)` @0x124a4
+	/*@ THE MODE GATE COMES FIRST, BEFORE ANY WIRE ACCESS.  Oracle `lw $2,0x5fc($4)` @0x124a4
 	   / `bne $2,$3(=2),0x12550` @0x124a8; ctrl+0x5fc is config.mode and 2 is OPTIC_BOSA. */
 	if (p_ctrl->config.mode != OPTIC_BOSA)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x12550 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x12550 */
 
-	/* 🔴 READ ALL FOUR INPUTS BEFORE TOUCHING THE OUTPUT — param_in and param_out are THE
+	/*@ 🔴 READ ALL FOUR INPUTS BEFORE TOUCHING THE OUTPUT — param_in and param_out are THE
 	   SAME POINTER, so the memset destroys bias_current and mod_current.  The oracle issues
 	   all eight `lbu` @0x124b0-0x124cc BEFORE its four `sb $zero`. */
 	bias_current = param_in->bias_current;
@@ -2878,7 +2878,7 @@ enum optic_errorcode cal_target_level_find ( struct optic_device *p_dev,
 
 	memset ( param_out, 0, sizeof(struct optic_level_find_out) );
 
-	/* ✅ WIRED 2026-09-02 (999zzzzzzzzz4). THE BLOCKER THIS BLOCK USED TO STATE WAS REFUTED
+	/*@ ✅ WIRED 2026-09-02 (999zzzzzzzzz4). THE BLOCKER THIS BLOCK USED TO STATE WAS REFUTED
 	   BY MEASUREMENT, AND THE FUNCTION IT NAMED HAD BEEN PORTED FOR SOME TIME.
 	   It used to read: "THE CALIBRATION ITSELF IS NOT PORTED YET — TASK #212 … whose own
 	   callee optic_target_level_search (892 B, called x4) is ABSENT from our tree and needs a
@@ -2924,12 +2924,12 @@ enum optic_errorcode cal_target_level_find ( struct optic_device *p_dev,
 					&param_out->level_p0,
 					&param_out->level_p1 );
 
-	/* Oracle @0x12510 `bnez $2,0x12554`: ANY non-zero propagates VERBATIM, and it is tested
+	/*@ Oracle @0x12510 `bnez $2,0x12554`: ANY non-zero propagates VERBATIM, and it is tested
 	   BEFORE the sentinels — so a failed search never reports "not found". */
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* Oracle @0x12518-0x12548.  0 if EITHER level is valid, -4317 only when NEITHER is.
+	/*@ Oracle @0x12518-0x12548.  0 if EITHER level is valid, -4317 only when NEITHER is.
 	   OPTIC_LEVEL_IS_VALID is `(uint16_t)((uint16_t)(v)+0x7fff) < 0xfffe`, which is the
 	   oracle's own `addiu 0x7fff` / `andi 0xffff` / `sltu $3(=0xfffe)` verbatim — it rejects
 	   exactly the two sentinels 0x7FFF and 0x8000, and ⛔ a signed |v| test is NOT the same
@@ -2939,10 +2939,10 @@ enum optic_errorcode cal_target_level_find ( struct optic_device *p_dev,
 	if (OPTIC_LEVEL_IS_VALID(param_out->level_p1))
 		return OPTIC_STATUS_OK;
 
-	return OPTIC_STATUS_MPD_LEVEL_NOT_FOUND;	/* -4317, oracle @0x12534 */
+	return OPTIC_STATUS_MPD_LEVEL_NOT_FOUND;	/*@ -4317, oracle @0x12534 */
 }
 
-/* ══════════════════════════════════════════════════════════════════════════════════════
+/*@ ══════════════════════════════════════════════════════════════════════════════════════
    999y — SEVEN 7.5.1 CAL HANDLERS: the trimming / mpdxt / scalefactor / laser-age group.
    #FAITHFUL-PORT oracle cal slots 52, 53, 58, 59, 60, 66, 67.
    Spec: port_scoping/IMPL_CAL_TRIMMING_MPDXT_2026-08-13.md
@@ -2964,7 +2964,7 @@ enum optic_errorcode cal_dbg_mpdxt_get ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x1146c */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x1146c */
 
 	/* The oracle pre-clears with 2 x `sb $zero` before writing the two payload bytes. */
 	memset ( param, 0, sizeof(struct optic_dbg_mpdxt) );
@@ -2973,7 +2973,7 @@ enum optic_errorcode cal_dbg_mpdxt_get ( struct optic_device *p_dev,
 
 	/* ⛔ NO debug gate on the GET side.  Verified absence; all 8 module sites of the +4801
 	   literal are SETTERS.  Do not "normalise" this against its setter twin. */
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x11454 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x11454 */
 }
 
 /**
@@ -2986,13 +2986,13 @@ enum optic_errorcode cal_dbg_mpdxt_set ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x10a14 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x10a14 */
 
-	/* THE GATE COMES FIRST AND RETURNS A POSITIVE STATUS.  Oracle @0x109e4: `beqz` on
+	/*@ THE GATE COMES FIRST AND RETURNS A POSITIVE STATUS.  Oracle @0x109e4: `beqz` on
 	   ctrl+0x77c with `addiu $2,$zero,0x12c1` @0x109f4 in the DELAY SLOT, exiting BEFORE
 	   the store (`sh $4,0x720($3)` @0x10a10) => NO STORE on the reject path. */
 	if (p_ctrl->config.debug_mode == false)
-		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/* +4801, oracle @0x109f4 */
+		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/*@ +4801, oracle @0x109f4 */
 
 	p_ctrl->config.debug.mpd_xt = param->mpd_xt;		/* 0x720 */
 
@@ -3001,7 +3001,7 @@ enum optic_errorcode cal_dbg_mpdxt_set ( struct optic_device *p_dev,
 	   ⚠ NO trailing apply call.  cal_mpd_dbg_gain_set ends in optic_init_mpdcf +
 	     optic_mpd_gainctrl_set; slot 66 has none, and a gratuitous apply would re-enter the
 	     MPD path from an ioctl the oracle keeps inert. */
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x10a00 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x10a00 */
 }
 
 /**
@@ -3013,7 +3013,7 @@ enum optic_errorcode cal_dbg_scalefactor_get ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x1143c */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x1143c */
 
 	memset ( param, 0, sizeof(struct optic_dbg_scalefactor) );
 
@@ -3021,7 +3021,7 @@ enum optic_errorcode cal_dbg_scalefactor_get ( struct optic_device *p_dev,
 	   /proc printer is where optic_float2int(v, 11, 1000) belongs. */
 	param->scalefactor_mod = p_ctrl->config.debug.scalefactor_mod;	/* 0x716 */
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x11424 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x11424 */
 }
 
 /**
@@ -3035,13 +3035,13 @@ enum optic_errorcode cal_dbg_scalefactor_set ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x109d8 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x109d8 */
 
-	/* Oracle @0x109a8: `beqz` on ctrl+0x77c, `addiu $2,$zero,0x12c1` @0x109b8 in the DELAY
+	/*@ Oracle @0x109a8: `beqz` on ctrl+0x77c, `addiu $2,$zero,0x12c1` @0x109b8 in the DELAY
 	   SLOT, exiting BEFORE `sh $4,0x716($3)` @0x109d4.  ⭐ THIS is the verb the +4801 enum
 	   member was originally added for. */
 	if (p_ctrl->config.debug_mode == false)
-		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/* +4801, oracle @0x109b8 */
+		return OPTIC_STATUS_CAL_DEBUG_DISABLED;	/*@ +4801, oracle @0x109b8 */
 
 	p_ctrl->config.debug.scalefactor_mod = param->scalefactor_mod;	/* 0x716 */
 
@@ -3049,7 +3049,7 @@ enum optic_errorcode cal_dbg_scalefactor_set ( struct optic_device *p_dev,
 	   ⛔ Do NOT add `if (scalefactor_mod == 0) return ...` "for safety" — that returns a
 	     code stock never returns.  The zero is handled where the oracle handles it, in
 	     optic_calc_mod2reg/reg2mod, and reaching it requires debug mode ON anyway. */
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x109c4 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x109c4 */
 }
 
 /**
@@ -3062,11 +3062,11 @@ enum optic_errorcode cal_laser_age_set ( struct optic_device *p_dev,
 	struct optic_calibrate *cal = &(p_ctrl->calibrate);
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x11704 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x11704 */
 
-	cal->timestamp = param->seconds;		/* sw @0x116e0, $7 = ctrl+0x554 */
+	cal->timestamp = param->seconds;		/*@ sw @0x116e0, $7 = ctrl+0x554 */
 
-	/* The oracle posts the event UNCONDITIONALLY and DISCARDS the return; its own return is
+	/*@ The oracle posts the event UNCONDITIONALLY and DISCARDS the return; its own return is
 	   a hard-coded 0 (`move $2,$zero` @0x116f0).  Call site @0x116b8:
 	     a0 = ctrl+0x18   -> &event_worker
 	     a1 = ctrl+0x68   -> &fifo_worker
@@ -3088,7 +3088,7 @@ enum optic_errorcode cal_laser_age_set ( struct optic_device *p_dev,
 				  sizeof(cal->timestamp) );
 #endif
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x116f0 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x116f0 */
 }
 
 /**
@@ -3101,9 +3101,9 @@ enum optic_errorcode cal_mpd_trimming_get ( struct optic_device *p_dev,
 	struct optic_calibrate *cal = &(p_ctrl->calibrate);
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x10af0 */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x10af0 */
 
-	/* ⚠ NO PRE-CLEAR, deliberately: the oracle @0x10aa0 is an exact mirror of the setter and
+	/*@ ⚠ NO PRE-CLEAR, deliberately: the oracle @0x10aa0 is an exact mirror of the setter and
 	   every one of the 20 bytes is written below.  The sibling getters that DO pre-clear
 	   (slots 57/59/65/67) all have the `sb $zero` run in their disassembly; this one does
 	   not.  A memset would be harmless and would not be what stock does. */
@@ -3113,7 +3113,7 @@ enum optic_errorcode cal_mpd_trimming_get ( struct optic_device *p_dev,
 	param->p1_delta_offset = cal->p1_delta_offset;	/* 0x5c8 -- note the hole at 0x5c4 */
 	param->p0_mpdxt_cal    = cal->p0_mpdxt_cal;	/* 0x5cc */
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x10aac */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x10aac */
 }
 
 /**
@@ -3127,9 +3127,9 @@ enum optic_errorcode cal_mpd_trimming_set ( struct optic_device *p_dev,
 	struct optic_calibrate *cal = &(p_ctrl->calibrate);
 
 	if (param == NULL)
-		return OPTIC_STATUS_ERR;		/* -1, oracle @0x10a9c */
+		return OPTIC_STATUS_ERR;		/*@ -1, oracle @0x10a9c */
 
-	/* Five plain `sw`, NO transform on any of them (0x5b8 @0x10a60, 0x5bc @0x10a6c,
+	/*@ Five plain `sw`, NO transform on any of them (0x5b8 @0x10a60, 0x5bc @0x10a6c,
 	   0x5c0 @0x10a78, 0x5c8 @0x10a84, 0x5cc @0x10a94).
 	   ⚠ p1_delta_offset IS STORED RAW HERE while the mpd_cfg path stores the INVERSE into
 	     the SAME cell (@0xc974).  That asymmetry is the oracle's, not a transcription slip.
@@ -3140,7 +3140,7 @@ enum optic_errorcode cal_mpd_trimming_set ( struct optic_device *p_dev,
 	cal->p1_delta_offset = param->p1_delta_offset;
 	cal->p0_mpdxt_cal    = param->p0_mpdxt_cal;
 
-	return OPTIC_STATUS_OK;				/* 0, oracle @0x10a58 */
+	return OPTIC_STATUS_OK;				/*@ 0, oracle @0x10a58 */
 }
 
 /* 999y — the four payload sizes the oracle's cal slots 52/53/58/59/60/66/67 encode.  Each is

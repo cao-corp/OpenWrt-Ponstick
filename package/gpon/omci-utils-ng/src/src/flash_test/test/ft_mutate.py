@@ -24,7 +24,8 @@ import test_slots  # noqa: E402
 
 RANGES = ("\t\t\t\tif (lo < FT_MTD0_END) t->refuse |= OMNG_FR_MTD0;\n"
           "\t\t\t\tif (lo < FT_MTD1_END && hi > FT_MTD0_END) t->refuse |= OMNG_FR_MTD1;\n"
-          "\t\t\t\t/* W950: the slot as U-Boot's table on the command line places it (the boundary may have moved) */\n"
+          # the one comment kept in a needle: the three range rules this twin removes at once sit on both sides of it
+          "\t\t\t\t/* the slot as U-Boot's table on the command line places it (the boundary may have moved) */ /*@ W950 */\n"
           "\t\t\t\tbool win = bnd > FT_SLOT0_OFF && bnd < FT_FLASH_END &&\n"
           "\t\t\t\t\t   ((s == 0 && lo == FT_SLOT0_OFF && m->size == bnd - FT_SLOT0_OFF) ||\n"
           "\t\t\t\t\t    (s == 1 && lo == bnd && m->size == FT_FLASH_END - bnd));\n"

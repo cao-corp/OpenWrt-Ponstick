@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_guard.c — `omng ngd_guard`: omci_ngd's stall guardian (W490 X1), a tiny STATIC program the daemon execs (W892, TASKS #657
+/*@ ngd_guard.c — `omng ngd_guard`: omci_ngd's stall guardian (W490 X1), a tiny STATIC program the daemon execs (W892, TASKS #657
  * C4; W885 §7.3). Until W892 the guardian was a fork() of omci_ngd — a dynamic process whose copy-on-write pages cost
  * ~160-336 kB of anonymous memory for a loop that needs a stack and one shared page. The daemon now starts this applet with
  * posix_spawn (omci_ngd.c guard_start); what the guardian does, and every constant it uses (ngd.h NGD_EV_*), are unchanged.
@@ -63,9 +63,9 @@ static void guard_suspend(u32 now)
 }
 
 #ifdef NGD_SANDBOX
-/* TEST BUILD ONLY (W1144): ./guard.delay (ms, read once at start) makes the guardian that late between seeing ONU data and
+/* TEST BUILD ONLY:./guard.delay (ms, read once at start) makes the guardian that late between seeing ONU data and
  * starting its grace — events_sbx.py ev_guard_race: the daemon drains the data first, the case the drain count read before
- * the poll covers */
+ * the poll covers */ /*@ W1144 */
 static u32 sbx_guard_delay;
 
 static u32 sbx_guard_delay_ms(void)
@@ -101,7 +101,7 @@ static _Noreturn void guard_loop(int parent)
 			mono_sleep_ms(NGD_EV_STALL_MS - age + 10u);
 			continue;
 		}
-		/* the daemon's ONU drain count BEFORE waiting for data (W1144, TASKS #724). Taken after the poll — as the heartbeat
+		/*@ the daemon's ONU drain count BEFORE waiting for data (W1144, TASKS #724). Taken after the poll — as the heartbeat
 		 * was until W1144 — it could already include the drain of the very data the poll reported: the daemon wakes on the
 		 * same clone and, on the other CPU or first in the scheduler's order, drains it before this process runs again; an
 		 * element arriving just before the check then read as "data pending, no progress" and a daemon that had read

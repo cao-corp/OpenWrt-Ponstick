@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_present.h — THE PRESENTATION TABLE (W1440, design port_scoping/a4_specs/W1440_presentation_design.md §2.1, §2.6, §2.7;
+/*@ omcid_present.h — THE PRESENTATION TABLE (W1440, design port_scoping/a4_specs/W1440_presentation_design.md §2.1, §2.6, §2.7;
  * stage S3). PURE tier (host + mips). Two views of one module: the ENGINE's (what the module runs — the MIB the template and the
  * model's rows build, its handlers, its ioctl stream) and the OLT's (what the model states). ONE entry per instance the OLT can see
  * that is NOT simply "the engine's instance at the same id"; anything else needs no entry (today's path).
  *
  * THE KINDS OF ENTRY
  *   SHOWN   (run: none) an instance the model's rows state at an id the module does not hold — a class in its ids alone
- *           (omcid_persona_module_gives), or the engine-owned UNI 11 / VEIP 329 / LCT 83 beyond the module's own (further
+ *           (omcid_persona_module_gives: a shipped model's, or an owner's profile document adding an entity the original does not
+ *           have — omcid_library.h LOCAL PROFILES), or the engine-owned UNI 11 / VEIP 329 / LCT 83 beyond the module's own (further
  *           UNIs, a VEIP beside the PPTP or the reverse, the OEM's LCT). NOT an engine MIB instance: no engine walk meets it
  *           (omcid_me_uni.c circuit_pack_admin and omcid_powershed.c shed_uni take the FIRST circuit pack of a type over the
  *           MIB — a shown card of the UNI's type there would take the real UNI's admin state, and every card costs a GTC serial
@@ -47,7 +48,7 @@ struct omcid_present_ent {
 			       * a class the module never uploads); the upload reads this alone (omcid_mib.c shown_uploaded) */
 	u16  unknown;         /* the attributes of the image no source gave (zero: VALUE UNKNOWN) */
 	u16  unknown_bytes;   /* their bytes */
-	u16  run_cls, run_id; /* a QoS entity shown alone (W1440 S4c): its class, and the engine queue a pointer to it is carried
+	u16  run_cls, run_id; /*@ a QoS entity shown alone (W1440 S4c): its class, and the engine queue a pointer to it is carried
 			       * on (0 none); any other SHOWN entry: 0 */
 	struct me me;         /* class_id + instance = the id the OLT sees; cls = the layout; data = the image */
 };
@@ -77,25 +78,25 @@ bool omcid_present_tbl(const struct omcid_present_ent *e, u16 mask);
  * xform_line, the M25 way: the engine's instance IS at the stated id, no conversion) */
 int  omcid_present_ani_id(void);
 bool omcid_present_pon_type(u8 type);
-/* W1443 SV: THE SHOWN VALUES (omcid_present.c, the rule above over_build) — a model's values on an instance the module holds, laid
+/*@ W1443 SV: THE SHOWN VALUES (omcid_present.c, the rule above over_build) — a model's values on an instance the module holds, laid
  * over the answer at the OMCI boundary, never on the instance: _upload — the upload copy's image of me (omcid_mib.c me_image, after
  * the getters); _out — a Get's answer r to m (omcid_dispatch.c finish); _taken — an OLT Set (a Create) answered done: its writable
  * attributes the engine's from then on. Each a no-op while no row in force states such a value */
 void omcid_present_over_upload(const struct mib *mib, const struct me *me, u8 *data);
 void omcid_present_over_out(struct mib *mib, const struct omci_msg *m, struct omci_rsp *r);
 void omcid_present_over_taken(const struct omci_msg *m, const struct omci_rsp *r);
-/* W1446 ED3 (TASKS #871): ONE READ for the custom-profile editor's identity group (ubus `omcid unit_cells`, omcid_ubusapi.c): kinds[]
+/*@ W1446 ED3 (TASKS #871): ONE READ for the custom-profile editor's identity group (ubus `omcid unit_cells`, omcid_ubusapi.c): kinds[]
  * {class, attr, size} (the six of gpon.onu.unit_cell, gpon_keys.h gk_ucell_kind); cells[] {class, instance, attr, size, from:
  * module | shown, default: hex (what the OLT reads with no unit value: a module card through THE ACCESSOR, a shown card its image),
  * unit: hex | null} — every card of class 5 / 6 the model in force presents, at each kind its layout holds at the kind's width;
  * set_aside[] {class, instance, attr} (a unit value whose card is not presented); taken, refused, shown, set_aside_n */
 struct omcid_rb_ops;
 void omcid_present_unit_render(struct omci_ctx *ctx, struct mib *mib, const struct omcid_rb_ops *rb);
-/* persona.json `presented[]` (STATUS_SCHEMA.md §24.1) */
+/* persona.json `presented[]` */ /*@ STATUS_SCHEMA.md §24.1 */
 struct omcid_rb_ops;
 void omcid_present_render(const struct omcid_rb_ops *rb);
 
-/* ==== THE BOUNDARY (W1440 stage S4b; design §2.2-§2.5) AND THE BINDING (stage S4c; design §2.4, §2.5, §11 rulings 1-5) — a BOUND
+/*@ ==== THE BOUNDARY (W1440 stage S4b; design §2.2-§2.5) AND THE BINDING (stage S4c; design §2.4, §2.5, §11 rulings 1-5) — a BOUND
  * entry {class, shown id} runs the engine instance {class, engine id}. omcid_present.c is the ONE place that converts between the
  * two id spaces (tools/present_ptr_check.py lints it: outside omcid_present.c nothing reads an entry's engine id, and only the
  * named callers call the converters). EVERY function below is a no-op while the table holds no BOUND entry
@@ -142,12 +143,12 @@ bool omcid_present_internal(const struct me *me);
  * with its pointer values shown -> engine into buf -> true (em->content is then to point at buf), false = nothing to convert;
  * _out: the answer r to em (the request as the engine ran it) engine -> shown; _bound_of: the BOUND entry running {cls, engine},
  * else NULL; _set_taken: a Set on it once answered — engine_result the class's own result, r the answer the OLT gets */
-/* _first_use (W1443 BF, omcid_present.c BIND ON FIRST USE): before _in_id, an OLT request that USES a shown T-CONT the start-up
+/*@ _first_use (W1443 BF, omcid_present.c BIND ON FIRST USE): before _in_id, an OLT request that USES a shown T-CONT the start-up
  * binding left shown alone (its Alloc-ID Set, a GEM port network CTP Create naming it or one of its queues) binds it onto a free
  * plan T-CONT, its early writes replayed -> OMCI_MR_OK (go on), else the result the request is refused with (no free plan
  * T-CONT: recorded, its resource cause marked) */
 u8   omcid_present_first_use(struct omci_ctx *ctx, struct mib *mib, const struct omci_msg *m);
-/* THE DEFAULT ALLOCATION'S T-CONT (W1443 EA2): _upload_begin / _upload_end bracket the upload's snapshot (omcid_mib.c mib_copy_ex):
+/*@ THE DEFAULT ALLOCATION'S T-CONT (W1443 EA2): _upload_begin / _upload_end bracket the upload's snapshot (omcid_mib.c mib_copy_ex):
  * the snapshot carries the engine's ONU-ID as such a T-CONT's Alloc-ID (no such T-CONT: nothing, no driver read); _upload_seen
  * (the OLT's MIB upload request, omcid_me_base.c): the image a Get answers takes it then.
  * THE "NO ALLOC-ID" MARKER (W1444 UM): _marker_upload (omcid_mib.c me_image) and _marker_out (omcid_dispatch.c finish) present the
@@ -173,7 +174,7 @@ void omcid_present_rsp_out(struct mib *mib, struct omci_rsp *r);
 void omcid_present_snap(struct mib *mib, const struct me *me, u16 mask, u8 *values, u32 len, u16 *inst);
 bool omcid_present_class_on(u16 cls);
 u16  omcid_present_shown_id(u16 cls, u16 engine);
-/* BOTH IDS (W1440 D12) and THE RECORD: _olt_id — the OLT's id of an engine instance of a bound class, -1 = not bound (the Service
+/*@ BOTH IDS (W1440 D12) and THE RECORD: _olt_id — the OLT's id of an engine instance of a bound class, -1 = not bound (the Service
  * Map, omcid_place.c); _not_run_render — the members `not_run` / `not_run_more` (always present; empty while no binding is in
  * force and the engine carried nothing); _not_run_carried — W1439 part FHB: the engine's own carry rules record there too, with
  * or without a binding (omcid_me_datapath.c: a GEM port network CTP's upstream queue the module neither holds nor shows, a GEM

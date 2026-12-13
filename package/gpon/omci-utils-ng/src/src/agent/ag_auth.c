@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag_auth.c — the HTTP door's own logins (TASKS #669, W1007; the user's decision 2026-10-30; the monitoring key TASKS #739 item 7,
+/*@ ag_auth.c — the HTTP door's own logins (TASKS #669, W1007; the user's decision 2026-10-30; the monitoring key TASKS #739 item 7,
  * W1162) and the agent switch's idle timer.
  *
  * WHY. Over HTTP an agent logged in as root with the module's root password: the owner pasted the password of the whole module
@@ -354,7 +354,7 @@ int ag_auth(int argc, char **argv)
 		slog(LOG_NOTICE, "agent: HTTP login of user %s %s%s", AG_LOGIN_USER,
 		     r.on ? (r.rotated ? "set up with a new token" : "set up") : "removed",
 		     r.sessions > 0 ? "; its open sessions were ended" : "");
-	/* the monitoring key follows its own switch (omci_agent.main.monitor), whatever the agent's */
+	/*@ the monitoring key follows its own switch (omci_agent.main.monitor), whatever the agent's */
 	int mrc = ag_mon_sync(ag_monitor_enabled(), false, &m);
 	if (mrc) {
 		slog(LOG_ERR, "agent: the monitoring login of user %s could not be %s: %s", AG_MON_USER, m.on ? "set up" : "removed", m.error);

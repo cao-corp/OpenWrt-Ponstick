@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* proc_host_test.c — TASKS #673: lib/proc's proc_spawn ALWAYS starts its child clean — no signal blocked, every signal at its
+/*@ proc_host_test.c — TASKS #673: lib/proc's proc_spawn ALWAYS starts its child clean — no signal blocked, every signal at its
  * default — whatever the calling thread blocks and the process ignores, so proc_wait's SIGTERM (after a deadline) stops the
  * child within the grace instead of the SIGKILL 500 ms later. Run from a thread that blocks EVERY signal with SIGPIPE ignored
  * (an omci_ngd module thread's conditions, ngd_mod.h): proc_spawn + proc_wait, proc_capture (ocal's fw_setenv path: ocal_cli.c
@@ -35,7 +35,7 @@ static void expect(int ok, const char *what)
 	if (!ok) fails++;
 	printf("%s %s\n", ok ? "ok  " : "FAIL", what);
 }
-/* W1056: waitpid as lib/proc sees it (this executable's definition binds ahead of the C library's). While hold_reaps > 0, a
+/*@ W1056: waitpid as lib/proc sees it (this executable's definition binds ahead of the C library's). While hold_reaps > 0, a
  * WNOHANG wait for a child that HAS exited answers 0 — the zombie exists and the caller cannot reap it yet, which is what a
  * ptracer holding it does (kernel/exit.c wait_consider_task: "a zombie ptracee is only visible to its ptracer"; measured
  * under suite_stamp's strace, W1056). Each such answer uses one hold; otherwise the real wait4. */
@@ -153,7 +153,7 @@ static void *body(void *arg)
 	close(p[0]);
 	expect(proc_spawn(a1, NULL, NULL, &(struct proc_opt){ .nkeep = 1 }) == -EINVAL,
 	       "opt.nkeep without opt.keep: -EINVAL, nothing started");
-	/* 5. W1056 (TASKS #677) the back-off sleeps of proc_wait, per path: the child lives 200 ms. 0: the pidfd wait — none while
+	/*@ 5. W1056 (TASKS #677) the back-off sleeps of proc_wait, per path: the child lives 200 ms. 0: the pidfd wait — none while
 	 * it runs (after its exit only a tracer's reap: suite_stamp's strace can hold it, so those are allowed and counted apart);
 	 * 1: the same with the zombie held for 6 WNOHANG waits — the sleeps that follow are ALL after the exit report, and the
 	 * holds were used; 2: the forced fallback — its 1-20 ms loop, and no sleep attributed to an exit report */

@@ -114,7 +114,7 @@ int ictrll_macerr_get(const uint8_t uni_port_id,
    ICTRL2.MAXSIZE0 = ONU_GPE_MAX_ETHERNET_FRAME_LENGTH
    ICTRL3.MAXSIZE0 = ONU_GPE_MAX_ETHERNET_FRAME_LENGTH
 */
-/* #FAITHFUL-999zzzx8: the ORACLE's ICTRLL MAXSIZE0 value, 0x2706 = 9990 -- the on-chip PHY
+/*@ #FAITHFUL-999zzzx8: the ORACLE's ICTRLL MAXSIZE0 value, 0x2706 = 9990 -- the on-chip PHY
    hardware limit. Deliberately NOT ONU_GPE_MAX_ETHERNET_FRAME_LENGTH: that macro is also an
    ioctl acceptance bound (see the call site). */
 #define ICTRLL_MAXSIZE_HW 9990
@@ -148,7 +148,7 @@ STATIC void ictrll_basic_init(const uint32_t i)
 	/* Ethernet DA (low adr) = 0 */
 	ictrll_w32_table(0, rawda0, port_offset[i]);
 
-	/* #FAITHFUL-999zzzx8: the ORACLE writes 9990 (0x2706) to this register, not 2047.
+	/*@ #FAITHFUL-999zzzx8: the ORACLE writes 9990 (0x2706) to this register, not 2047.
 	   DATA: ictrll_init @0x590c0 does `addiu $5,$zero,0x2706` @0x59164 into an
 	   onu_register_write @0x59168 (a4_specs/W140/W145 flagged the divergence; re-derived
 	   here). Ours wrote ONU_GPE_MAX_ETHERNET_FRAME_LENGTH = 2047 (0x7ff), capping the
@@ -182,7 +182,7 @@ STATIC void ictrll_basic_init(const uint32_t i)
 	ictrll_w32_table(0, ovrsize, port_offset[i]);
 	ictrll_w32_table(0, dmawerr, port_offset[i]);
 	ictrll_w32_table(0, macerr, port_offset[i]);
-	/* #FAITHFUL-999s (#92): THE 23rd REGISTER WRITE, absent until now.
+	/*@ #FAITHFUL-999s (#92): THE 23rd REGISTER WRITE, absent until now.
 	   ORACLE ictrll_init @0x59054 makes 23 onu_register_write calls; ours made 22. The offset
 	   diff named the missing one: 0x84 = pdc, and it sits exactly here, between macerr (0x80)
 	   and rxpcnt (0x90), in the counter-clearing block.
@@ -305,7 +305,7 @@ void ictrll_dump(struct seq_file *s)
 {
 	int32_t i;
 
-	/* #FAITHFUL-999zzzzgb: 7.5.1's ictrll_dump @0x59654 prints a leading
+	/*@ #FAITHFUL-999zzzzgb: 7.5.1's ictrll_dump @0x59654 prints a leading
 	   "lan" column and does NOT repeat rxpcnt -- ours printed rxpcnt twice
 	   (a 4.5.0 copy-paste) and omitted the lan column, so both sides landed
 	   on twelve columns for different reasons.  Header verified byte-for-byte

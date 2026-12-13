@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_fwver.c — reader 2 of an OLT-pushed image's version: a cramfs's /etc/sys.cfg SWVER (interface and the bounds:
+/*@ omcid_fwver.c — reader 2 of an OLT-pushed image's version: a cramfs's /etc/sys.cfg SWVER (interface and the bounds:
  * omcid_fwver.h). TASKS #622 follow-up, 2026-10-17 (DECISIONS D36; OMCID-FIX(swdl cramfs version) at its one caller,
  * omcid_me_swimage.c end_pretend_ok).
  *
@@ -449,12 +449,12 @@ bool omcid_fwver_cramfs(omcid_fwver_read_fn rd, void *user, u32 size, struct omc
 	return cramfs_read(rd, NULL, user, size, false, res);
 }
 
-/* ================================================================================ reader 2 ON THE STREAM (W850)
+/* ================================================================================ reader 2 ON THE STREAM
  * The same reader (cramfs_read, exact reads), run over what the stream holds: the image's first OMCID_FWVER_HEAD bytes, and the
  * byte ranges the reader asked for, each held from the moment it asks (its bytes already fed copied from what is held). A run
  * that needs bytes not yet fed stops (the read answers "not yet": the parse fails with read_error, which the stream does not
  * believe) and the stream runs it again once they are fed — the feed is cut at that byte, so a range the reader asks for next
- * starts at or after it, never in bytes already gone. Every run starts from the superblock: it re-reads only held bytes. */
+ * starts at or after it, never in bytes already gone. Every run starts from the superblock: it re-reads only held bytes. */ /*@ W850 */
 static bool st_known(const struct omcid_fwver_stream *s, u32 off, u32 n, u8 *dst)
 {
 	while (n) {

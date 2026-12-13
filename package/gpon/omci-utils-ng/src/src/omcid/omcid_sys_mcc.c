@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_mcc.c — the MCC's exception-path socket (SYS tier, MIPS only) — TASKS #375, the multicast group.
+/*@ omcid_sys_mcc.c — the MCC's exception-path socket (SYS tier, MIPS only) — TASKS #375, the multicast group.
  *
  * stock2 mcc_dev_net_init @0x431288: socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL)); SIOCGIFINDEX "exc"; the interface
  * brought up ("ifconfig exc up" through the shell @0x4339a1 — a failure -> -1); SIOCGIFFLAGS polled up to 50 x 100 ms until
@@ -11,7 +11,7 @@
  * Threads (INFERENCE): stock runs this in its "mcc_pkt" thread; ours is one more fd in the daemon's poll loop.
  */
 #include "omcid_mcc.h"
-#include "omcid_untag.h"   /* W1090: the router's DHCP / PPPoE discovery frames (observed, sent on unchanged) */
+#include "omcid_untag.h"   /* the router's DHCP / PPPoE discovery frames (observed, sent on unchanged) */ /*@ W1090 */
 #include "mono/mono.h"
 #include <string.h>
 #include <errno.h>
@@ -21,7 +21,7 @@
 
 #if defined(__mips__)
 
-#include <net/if.h>               /* struct ifreq, IFF_* (W833: musl's; the file's own copies until then, same layout) */
+#include <net/if.h>               /*@ struct ifreq, IFF_* (W833: musl's; the file's own copies until then, same layout) */
 #include <netpacket/packet.h>     /* struct sockaddr_ll */
 
 #define MCC_ETH_P_ALL   0x0003          /* htons(ETH_P_ALL) on the big-endian target */
@@ -64,7 +64,7 @@ int omci_mcc_sys_open(struct omci_ctx *ctx)
 	if (rc < 0) rc = -errno;
 	if (rc < 0)
 		goto fail;
-	ifr.ifr_flags = (short)(ifr.ifr_flags | IFF_UP);      /* OMCID-FIX(mcc exc up ioctl) */
+	ifr.ifr_flags = (short)(ifr.ifr_flags | IFF_UP);      /*@ OMCID-FIX(mcc exc up ioctl) */
 	rc = ioctl(fd, SIOCSIFFLAGS, &ifr);
 	if (rc < 0) rc = -errno;
 	if (rc < 0)
@@ -93,7 +93,7 @@ int omci_mcc_sys_open(struct omci_ctx *ctx)
 	sll.sll_ifindex = ifindex;
 	sll.sll_hatype = 1;
 	sll.sll_halen = 6;
-	rc = bind(fd, (const struct sockaddr *)&sll, sizeof sll);   /* W833: musl's bind (a raw o32 syscall until then) */
+	rc = bind(fd, (const struct sockaddr *)&sll, sizeof sll);   /* musl's bind (a raw o32 syscall until then) */ /*@ W833 */
 	if (rc < 0) {
 		rc = -errno;
 		goto fail;
@@ -124,7 +124,7 @@ int omci_mcc_sys_rx(struct omci_ctx *ctx)
 	if (n < 0) n = -errno;
 	if (n <= 0)
 		return n < 0 ? (int)n : 0;
-	/* OMCID-FIX(mcc own frames) (TASKS #750) — stock2 parses them: an ETH_P_ALL socket also receives every frame ANOTHER sender
+	/*@ OMCID-FIX(mcc own frames) (TASKS #750) — stock2 parses them: an ETH_P_ALL socket also receives every frame ANOTHER sender
 	 * puts on "exc" (PACKET_OUTGOING; the core's own re-injections are not looped back to this socket) — the kernel's own
 	 * IPv6 frames when the interface comes up (Laz's r678 unit: exc tx 2 frames of 90 B before any exception arrived, and
 	 * igmp.malformed 2). They carry no exception header: stock2 drops them as "packet receive failed", which the frame
@@ -133,7 +133,7 @@ int omci_mcc_sys_rx(struct omci_ctx *ctx)
 		omci_mcc_own_frame();
 		return 0;
 	}
-	/* W1090 / W1112 (TASKS #692): a DHCP / PPPoE-discovery exception (set only while the router-frame observer watches, and
+	/*@ W1090 / W1112 (TASKS #692): a DHCP / PPPoE-discovery exception (set only while the router-frame observer watches, and
 	 * only over redirection rows that COPY the frame — omcid_untag.h, THE OBSERVER'S PRECONDITION) — observed, never sent on
 	 * (OMCID-FIX(router discovery watch)): the packet engine forwarded the frame itself, so a send would deliver it twice */
 	if (omcid_ut_index(buf, (u32)n)) {

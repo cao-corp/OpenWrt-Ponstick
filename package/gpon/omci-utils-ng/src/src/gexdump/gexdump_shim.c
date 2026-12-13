@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* gexdump_shim.c - TEST ONLY (never shipped): the fake device + fake network injected into the VENDOR `gexdump`
- * ELF for omci-utils-ng/tools/vendor_exec_diff's gexdump controls (TASKS #589, W761 §4/§11.2, W790 §2).
+ * ELF for omci-utils-ng/tools/vendor_exec_diff's gexdump controls.
  *
  * WHY A TOOL-SPECIFIC SHIM (not the harness's shared fakedev.c): gexdump's hazard path (the GPE exception
  * profile/queue write+restore) runs ONLY after it opens an AF_PACKET socket on the `dbg` interface, brings it
@@ -17,17 +17,17 @@
  * so this shim's exported libc-name overrides (socket/select/.../ioctl) precede libc. Freestanding (raw o32
  * syscalls, as fakedev.c/clishim.c); it NEEDs the real libgcc_s stub so libgcc stays loaded. Every symbol the
  * vendor uses that this shim does NOT export (printf, snprintf, sprintf, fopen, fprintf, getopt_long, strtoul,
- * signal, ...) resolves to libc unchanged.
+ * signal,...) resolves to libc unchanged.
  *
  * RECORD (axis 1 "primary", /out/ioctl.log) is byte-identical to fakedev.c's typed arm and to gexdump_sim.c:
- *   "<seq> onu req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n"   (per-byte %x, no zero-pad, <=512 bytes)
+ * "<seq> onu req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n" (per-byte %x, no zero-pad, <=512 bytes)
  * Only GPON ioctls (fd opened for /dev/onu0) are recorded; the faked network/clock calls are not (their effects
  * are compared via stdout + the stub log). Config files (all inside the chroot): FIX=/fix, OUT=/out.
- *   /fix/ior/<reqhex>.bin   typed GPON reply bytes (capability, ani/lan/profile/queue get)
- *   /fix/force/<reqhex>     optional decimal x.error to force an error path
- *   /fix/pkt.bin            the canned exception packet recvfrom() returns
- *   /fix/select             "1" = select() returns ready (a packet waits), "0" = select() returns timeout
- */
+ * /fix/ior/<reqhex>.bin typed GPON reply bytes (capability, ani/lan/profile/queue get)
+ * /fix/force/<reqhex> optional decimal x.error to force an error path
+ * /fix/pkt.bin the canned exception packet recvfrom() returns
+ * /fix/select "1" = select() returns ready (a packet waits), "0" = select() returns timeout
+ */ /*@ TASKS #589, W761 §4/§11.2, W790 §2 */
 typedef unsigned int u32;
 typedef long sl;
 
@@ -66,7 +66,7 @@ static sl sc3(sl n, sl a, sl b, sl c)
 #define IFF_UP 1
 #define IFF_RUNNING 0x40
 
-/* The pinned clock (MUST match gexdump_sim.c GX_FAKE_*): 2022-03-21 15:23:21 UTC and a tm for localtime. */
+/*@ The pinned clock (MUST match gexdump_sim.c GX_FAKE_*): 2022-03-21 15:23:21 UTC and a tm for localtime. */
 #define GX_FAKE_SEC 1647876201L
 
 static int gfd[64];     /* fd -> 1 onu, 2 optic, 3 the AF_PACKET socket, 0 not tracked */
@@ -274,7 +274,7 @@ int gettimeofday(void *tv, void *tz)
 	return 0;
 }
 
-/* struct tm offsets (musl/uClibc): sec@0 min@4 hour@8 mday@12 mon@16 year@20 wday@24 yday@28 isdst@32.
+/*@ struct tm offsets (musl/uClibc): sec@0 min@4 hour@8 mday@12 mon@16 year@20 wday@24 yday@28 isdst@32.
  * GX_FAKE_SEC = 2022-03-21 15:23:21 UTC -> fields below (MUST match gexdump_sim.c). */
 static int g_tm[9] = { 21, 23, 15, 21, 2, 122, 1, 79, 0 };
 __attribute__((visibility("default"))) void *localtime(const sl *t);

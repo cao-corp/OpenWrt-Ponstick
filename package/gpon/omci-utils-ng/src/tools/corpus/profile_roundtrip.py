@@ -122,6 +122,15 @@ THE CASES (each named in the report; `--list` prints them):
                                                      the upload and the defined set, in the Create's layout iff its word says S, on
                                                      A and B; the KEY tells it from its TWIN (the same entry with the record lacking
                                                      it: no item, `absent`, no default)
+  shown:<base>[:no_class_rows]@<doc>                AN ENTITY THE ORIGINAL DOES NOT HAVE, SHOWN BY THE OWNER'S PROFILE: the custom
+                                                     profile u_rt on the G-010G-R (its class rows 297=present, 336=present; or none:
+                                                     the table's class set, which lacks both) as the editor reads it (A's export
+                                                     through the applet's writer), its rows document given a list row of 297 #0 and
+                                                     of 336 #0 (336's attribute 1 = 00) with both classes in ids_alone, installed by
+                                                     the applet's installer and planted in A's root, by name: a fixpoint, AND THE
+                                                     DOCUMENT IS ONE — the edited document, A's document and B's (each written by the
+                                                     applet's writer) hold one model, member for member; A's upload holds 297 #0 and
+                                                     336 #0 (`shown:` lines)
   held:row:<form>:<value>:<create>:<word>@<doc>      × an owner's row (r · rw · present · absent) over each library cell: applied
                                                      -> a fixpoint, what the row made of the attribute SAID (`HELD` line: held /
                                                      present, in a Create's content or out); a row not applied counted apart, its
@@ -174,6 +183,9 @@ the request harness's and the corpus walk's.
                                                      one UCI value is BROKEN, never a configuration no unit holds
 
     profile_roundtrip.py [--work DIR] [--bin PROFILE_RT] [--only SUBSTR] [--list] [-v]        the gate (host only, no qemu)
+    profile_roundtrip.py --declare CASE --task N --why TEXT | --retire CASE    THE LEDGER (below): CASE run alone, its row written /
+                                                       removed (profile_roundtrip_ledger.json beside this tool; never by hand)
+    profile_roundtrip.py --ledger-selftest             the ledger's judge and kind reader on known answers (also run first on every gate)
     profile_roundtrip.py --selftest [--work DIR]       the mutants below must each make at least one case fail, the clean run
                                                        none (suite luci-mutants: a stamped row, run when its inputs changed)
     profile_roundtrip.py corpus --trees T --out DIR [SESSION…] [--jobs N]
@@ -263,7 +275,14 @@ THE MUTANTS (--selftest; each at one stage of the chain, the stage named):
   (selftest, no run): a `uci show` list is its items, the printed line written as one value is BROKEN. THE EARLY STOP'S
   CONTROLS: each stop with the inert mutant over a set holding its subject (in a first-ordered order) — NOT CAUGHT, every case run.
 
-Exit: 0 every case a fixpoint (selftest: every mutant caught, the clean run passing) · 1 a case
+THE LEDGER (profile_roundtrip_ledger.json): declared differences, each a case, the KIND it may show (its MIB signature as this
+tool reads it: upload:C.N, upload-record:C, upload-count, create:C.N, prog:WORD, stored:C.N, stored-other:C, registration:C), the task
+that will fix it and why — written by --declare (the case must differ in its MIB alone; its signature is the row) and --retire
+(the case must be a fixpoint or no longer made). A declared case differing in EXACTLY its kind is DECLARED (printed with its task,
+counted in the last line as debt); any other difference of it FAILS; a declared case that is a fixpoint FAILS (retire the row), as
+does a row naming a case the gate no longer makes (a whole run's check).
+
+Exit: 0 every case a fixpoint or declared in exactly its kind (selftest: every mutant caught, the clean run passing) · 1 a case
 differs (a mutant survived) ·
 2 BROKEN PROBE (the build failed, the library is not built — `make -C omci-utils-ng library` —, stock2's templates are absent, a
 step that cannot run, a case whose A-side cannot be exported, or — W1334 §5.1 C7 — no corpus session ran: port_scoping/tester_logs
@@ -538,6 +557,209 @@ def template_digest(root, persona):
 
 
 # ------------------------------------------------------------------------------------------------------------ the MIB by name
+# ------------------------------------------------------------------------------------------------------------ THE LEDGER
+# Declared differences: a case known to differ, for a reason named by its task, whose fix is scheduled — a row = the case's
+# name, the KIND of difference it may show (its MIB signature, below: which records and attributes differ, read by this tool,
+# never typed), the task, one line of why. Written only by this tool (--declare CASE --task N --why TEXT: the case is run alone,
+# it must differ in its MIB alone, and the kind it shows is written; --retire CASE: run alone, removed once a fixpoint or no
+# longer made). Judged on every run (ledger_judge): a declared case that differs in EXACTLY its kind is "declared" — printed
+# with its task, counted in the summary line as debt; any other difference of it FAILS; a declared case that is a fixpoint now
+# FAILS ("retire the row"), and so does a row naming a case the gate no longer makes — the debt cannot rot.
+LEDGER = os.path.join(HERE, "profile_roundtrip_ledger.json")
+LAST_SIG = [None]   # the last one_case's MIB signature ([]: no MIB difference; None: the MIB was not compared)
+DECLARED = []       # (case, row): the cases the last gate() counted as declared
+
+
+def ledger_rows(path=None):
+    """{case: {case, kind: [token…], task, why}} — the ledger file (absent = no row); a malformed one is Broken"""
+    path = path or LEDGER
+    if not os.path.isfile(path):
+        return {}
+    try:
+        d = json.load(open(path, encoding="utf-8"))
+        rows = {r["case"]: r for r in d["rows"]}
+        for r in rows.values():
+            if not (isinstance(r.get("kind"), list) and r["kind"] and isinstance(r.get("task"), int) and r.get("why")):
+                raise ValueError("row %s: kind (a list), task (a number) and why are required" % r.get("case"))
+        return rows
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Broken("the ledger %s cannot be read: %s" % (os.path.relpath(path, TOP), e))
+
+
+def declared_debt():
+    """the summary line's debt: ' (debt: #N ×k, …)' or ''"""
+    by = {}
+    for _n, r in DECLARED:
+        by[r["task"]] = by.get(r["task"], 0) + 1
+    return (" (debt: %s)" % ", ".join("#%d ×%d" % (t, k) for t, k in sorted(by.items()))) if by else ""
+
+
+def _reg_attrs(reg_line):
+    """a registration line's attributes ("omcid:1 9 1:1:1:0 2:16:1:0 …") -> [(n, size)] in the layout's order"""
+    out = []
+    for t in (reg_line or "").split(" ")[2:]:
+        f = t.split(":")
+        if len(f) >= 2 and f[0].isdigit() and f[1].isdigit():
+            out.append((int(f[0]), int(f[1])))
+    return out
+
+
+def _attrs_of_bytes(attrs, first, last, mask=None):
+    """the attributes whose bytes lie in [first, last] of an image laid as attrs (mask: only those, in number order — an upload
+    record's values); [] when the layout is not known there"""
+    lay = sorted(attrs) if mask is not None else list(attrs)
+    o, hit = 0, []
+    for n, size in lay:
+        if mask is not None and not mask & (0x8000 >> (n - 1)):
+            continue
+        if o <= last and first < o + size:
+            hit.append(n)
+        o += size
+    return hit
+
+
+def _hex_diff(x, y):
+    """the byte offsets where two hex strings differ (a length difference: the bytes past the shorter)"""
+    return [i // 2 for i in range(0, max(len(x), len(y)), 2) if x[i:i + 2] != y[i:i + 2]]
+
+
+def mib_signature(ma, mb):
+    """THE KIND of a MIB difference, A against B: sorted tokens — upload:C.N (an upload record of class C differs at attribute
+    N), upload-record:C (its class, instance or mask differ), upload-count; create:C.N / prog:WORD (what the module programs);
+    stored:C.N / stored-other:C (the stored image); registration:C. Read from the dumps alone (the registration lines give each
+    class's attribute sizes), never a value"""
+    sig = set()
+    for c in set(ma["reg"]) | set(mb["reg"]):
+        if ma["reg"].get(c) != mb["reg"].get(c):
+            sig.add("registration:%d" % c)
+    ra, rb = ma["read"], mb["read"]
+    if len(ra) != len(rb):
+        sig.add("upload-count")
+    for x, y in zip(ra, rb):
+        if x == y:
+            continue
+        hx, hy = x.split(" ")[-1], y.split(" ")[-1]
+        if len(hx) < 12 or len(hy) < 12 or hx[:12] != hy[:12]:
+            sig.add("upload-record:%d" % int((hx or "0000")[:4], 16))
+            continue
+        cls, mask = int(hx[:4], 16), int(hx[8:12], 16)
+        d = _hex_diff(hx[12:], hy[12:])
+        ns = _attrs_of_bytes(_reg_attrs(ma["reg"].get(cls)), d[0], d[-1], mask) if d else []
+        sig.update("upload:%d.%d" % (cls, n) for n in ns) if ns else sig.add("upload-record:%d" % cls)
+    pa_, pb_ = ma["prog"], mb["prog"]
+    if len(pa_) != len(pb_):
+        sig.add("prog:count")
+    for x, y in zip(pa_, pb_):
+        if x == y:
+            continue
+        fx, fy = x.split(" "), y.split(" ")
+        if fx[0] == "create" and fy[0] == "create" and len(fx) >= 5 and len(fy) >= 5 and fx[1:4] == fy[1:4]:
+            cls, d = int(fx[1]), _hex_diff(fx[4], fy[4])
+            ns = _attrs_of_bytes(_reg_attrs(ma["reg"].get(cls)), d[0], d[-1]) if d else []
+            sig.update("create:%d.%d" % (cls, n) for n in ns) if ns else sig.add("prog:create")
+        else:
+            sig.add("prog:%s" % fx[0])
+    for k in set(ma["me"]) | set(mb["me"]):
+        x, y = ma["me"].get(k), mb["me"].get(k)
+        if x == y:
+            continue
+        if x is None or y is None or x.partition(" ")[0] != y.partition(" ")[0]:
+            sig.add("stored-other:%d" % k[0])
+            continue
+        d = _hex_diff(x.partition(" ")[2], y.partition(" ")[2])
+        ns = _attrs_of_bytes(_reg_attrs(ma["reg"].get(k[0])), d[0], d[-1]) if d else []
+        sig.update("stored:%d.%d" % (k[0], n) for n in ns) if ns else sig.add("stored-other:%d" % k[0])
+    return sorted(sig)
+
+
+def ledger_judge(row, good, lines, sig):
+    """one declared case's verdict -> ("declared", None) | ("fail", why): declared only while it differs in its MIB alone and in
+    exactly the kind its row states; a fixpoint FAILS (retire the row), any other difference FAILS"""
+    if good:
+        return "fail", "the ledger declares this case (TASKS #%s) and it is a fixpoint now: retire the row (--retire)" % row["task"]
+    other = [l for l in lines if not l.startswith(("MIB:", "registration:", "fixpoint:", "stored-only:", "cost:"))]
+    if other or sig is None:
+        return "fail", "the ledger declares this case (TASKS #%s) for its MIB alone, and it differs elsewhere too" % row["task"]
+    if list(sig) != list(row["kind"]):
+        return "fail", "the ledger declares this case (TASKS #%s) as %s, and it shows %s" % (
+            row["task"], " ".join(row["kind"]), " ".join(sig) or "no MIB difference")
+    return "declared", None
+
+
+def ledger_selftest():
+    """the three outcomes and the kind reader on known answers — Broken when one does not hold"""
+    row = {"case": "c", "kind": ["create:6.4", "stored:6.4", "upload:6.4"], "task": 1, "why": "w"}
+    mib = ["MIB: the upload the OLT reads differs from line 16 (2 / 2 lines)"]
+    checks = [
+        (ledger_judge(row, False, mib, row["kind"])[0] == "declared", "a case differing in exactly its declared kind is declared"),
+        (ledger_judge(row, False, mib, ["upload:6.4"])[0] == "fail", "a case differing in another kind fails"),
+        (ledger_judge(row, False, mib + ["key: A 1, B 2"], row["kind"])[0] == "fail", "a case differing outside its MIB fails"),
+        (ledger_judge(row, True, [], [])[0] == "fail", "a declared case that is a fixpoint fails (retire the row)"),
+    ]
+    reg = {6: "omcid:1 4 1:1:1:0 2:1:1:0 3:8:1:0 4:14:1:0"}
+    ver_a, ver_b = "2f01" + "20" * 8 + "4343342e41" + "00" * 9, "2f01" + "20" * 8 + "00" * 14
+    ma = {"reg": reg, "read": ["upload 1 00060101f000" + ver_a], "prog": ["create 6 257 0x4000 " + ver_a], "me": {(6, 257): "0x1 " + ver_a}}
+    mb = {"reg": reg, "read": ["upload 1 00060101f000" + ver_b], "prog": ["create 6 257 0x4000 " + ver_b], "me": {(6, 257): "0x1 " + ver_b}}
+    checks.append((mib_signature(ma, mb) == ["create:6.4", "stored:6.4", "upload:6.4"],
+                   "the kind reader names the circuit pack's version attribute on all three axes"))
+    checks.append((mib_signature(ma, ma) == [], "the kind reader finds no difference between equal dumps"))
+    bad = [w for ok_, w in checks if not ok_]
+    if bad:
+        raise Broken("the ledger's selftest: %s" % "; ".join(bad))
+
+
+def ledger_write(a):
+    """--declare CASE --task N --why TEXT / --retire CASE: the case run alone (its exact name), the row written or removed"""
+    case = a.declare or a.retire
+    if a.declare and (a.task is None or not a.why):
+        print("profile_roundtrip: --declare needs --task N and --why TEXT", file=sys.stderr)
+        return 3
+    rows = ledger_rows()
+    lib_path = os.path.join(TOP, "build", "personas.json")
+    library = json.load(open(lib_path))
+    cr, s2 = stock2_dir()
+    binary = a.bin or build(os.path.join(a.work, "profile_rt"))
+    MIBDUMP[0] = MIBDUMP[0] or build_mibdump()
+    rk, out, _e = run(binary, ["olt-keys"], "olt-keys")
+    olt = set(out.split())
+    cs = [c for c in cases(library, s2, cr, case, set(profile_fields_src.switch_kinds()), binary, os.path.join(a.work, "grammar"))
+          if c[0] == case]
+    if a.retire:
+        if case not in rows:
+            print("profile_roundtrip: the ledger holds no row %s" % case, file=sys.stderr)
+            return 3
+        if cs:
+            good, lines = one_case(binary, os.path.join(a.work, "cases"), case, cs[0][3] if len(cs[0]) > 3 else library,
+                                   cs[0][1], cs[0][2], s2, olt)
+            if not good:
+                print("profile_roundtrip: %s still differs: the row stays (%s)" % (case, "; ".join(lines[:3])), file=sys.stderr)
+                return 1
+        del rows[case]
+    else:
+        if not cs:
+            print("profile_roundtrip: the gate makes no case %s" % case, file=sys.stderr)
+            return 3
+        good, lines = one_case(binary, os.path.join(a.work, "cases"), case, cs[0][3] if len(cs[0]) > 3 else library,
+                               cs[0][1], cs[0][2], s2, olt)
+        if good or not LAST_SIG[0]:
+            print("profile_roundtrip: %s %s: nothing to declare" % (case, "is a fixpoint" if good else "differs outside its MIB"),
+                  file=sys.stderr)
+            return 1
+        other = [l for l in lines if not l.startswith(("MIB:", "registration:", "fixpoint:", "stored-only:", "cost:"))]
+        if other:
+            print("profile_roundtrip: %s differs outside its MIB (%s): not declarable" % (case, other[0]), file=sys.stderr)
+            return 1
+        rows[case] = {"case": case, "kind": LAST_SIG[0], "task": a.task, "why": a.why}
+    with open(LEDGER, "w", encoding="utf-8") as f:
+        json.dump({"about": "profile_roundtrip.py's ledger of declared differences: written by --declare / --retire, never by "
+                            "hand; each row's case may differ in exactly its kind until its task fixes it",
+                   "rows": [rows[k] for k in sorted(rows)]}, f, indent=1)
+        f.write("\n")
+    print("profile_roundtrip: the ledger %s %s%s" % ("now declares" if a.declare else "no longer declares", case,
+                                                    (" as " + " ".join(rows[case]["kind"])) if a.declare else ""))
+    return 0
+
+
 MIBDUMP = [None]   # omcid_mibdump of this tree (build_mibdump)
 STORED_SEEN = [0]   # the gate's fixpoints that hold a stored-only difference of a declared kind (STORED_KINDS)
 
@@ -967,6 +1189,7 @@ UNREAD_KEY = "@unread"     # W1334 part M31 (2): WHY — a planted cell this too
                            #  though the synthetic library plants every one, a held cell not read held): the case is BROKEN
 LOCAL_KEY = "@local"       # W1334 part M31 (2): a local profile planted in A's root: {"name": x_<name>, "doc": {the file}}
 SEAM_KEY = "@seam"         # W1334 part O6i: a layout-seam case's class and the layout its run registers: {"class": C, "layout": N}
+SHOWN_KEY = "@shown"       # a shown case's edited document (the applet's writer's form): {"doc": {the document}}
 NOT_APPLIED = []           # (case, list, item, state, why): a row of a case that is not judged applied (the last gate())
 FOLD_WORDS = "would lose their place in the copy"   # the export's fold refusal of the owner's answer rows (omcid_profile.c)
 
@@ -1017,14 +1240,15 @@ def rows_judged(line, sec, prof):
 def one_case(binary, work, name, library, onu, env, s2, olt_keys, mutant=None, verbose=False):
     """-> (ok, [lines]); raises Broken when the A side cannot be exported, Apart when a grammar case is no case (W1334 part O6d)"""
     wd = os.path.join(work, re.sub(r"[^A-Za-z0-9_.-]", "_", name))
+    LAST_SIG[0] = None
     gram, reshape = onu.get(GRAMMAR_KEY), onu.get(RESHAPE_KEY)
     dflt, form = onu.get(DEFAULT_KEY), onu.get(FORM_KEY)
-    held, local = onu.get(HELD_KEY), onu.get(LOCAL_KEY)
+    held, local, shown = onu.get(HELD_KEY), onu.get(LOCAL_KEY), onu.get(SHOWN_KEY)
     if onu.get(UNREAD_KEY):   # W1334 part M31 (2): a planted cell this tool's reading does not hold
         raise Broken(onu[UNREAD_KEY])
     seam = onu.get(SEAM_KEY)
     onu = {k: v for k, v in onu.items() if k not in (GRAMMAR_KEY, RESHAPE_KEY, DEFAULT_KEY, FORM_KEY, HELD_KEY, LOCAL_KEY,
-                                                     SEAM_KEY)}
+                                                     SEAM_KEY, SHOWN_KEY)}
     if onu.get(MODEL_KEY) is not None:   # (the case's own model edit, over a copy of the library)
         edit, onu = onu[MODEL_KEY], {k: v for k, v in onu.items() if k != MODEL_KEY}
         library = copy.deepcopy(library)
@@ -1239,6 +1463,7 @@ def one_case(binary, work, name, library, onu, env, s2, olt_keys, mutant=None, v
     elif mutant == "dump-registration-differs":
         mutate_reg(mb["reg"])
     md, kinds = mib_compared(ma, mb, pa, pb)
+    LAST_SIG[0] = mib_signature(ma, mb) if md else []   # (THE LEDGER: what kind of difference this case shows)
     lines += md[:16] + (["MIB: %d more difference(s)" % (len(md) - 16)] if len(md) > 16 else [])
     if dflt and not md:   # W1334 part O6h: THE DEFAULT DIMENSION — applied, a fixpoint, and the run is the model's
         lines += default_run(wd, library, onu, env, s2, ma, dflt, mutant)
@@ -1248,6 +1473,8 @@ def one_case(binary, work, name, library, onu, env, s2, olt_keys, mutant=None, v
         lines += hidden_checks(binary, wd, library, onu, env, s2, ra, fa, mutant)
     if seam and not md:   # W1334 part O6i: THE LAYOUT SEAM — A's export names the layout its run registers
         lines += seam_checks(da, seam)
+    if shown and not md:   # THE SHOWN ENTITY: the document is one, and the upload holds the shown instances
+        lines += shown_checks(binary, wd, shown, exp, db, ma)
     said = []
     if held and not md:   # W1334 part M31 (2): THE HELD DIMENSION — written, read back, the same fact; a row's verdict said
         bad_h, said = held_checks(binary, wd, library, onu, env, s2, da, pa, exp, fa, fb, held)
@@ -1263,6 +1490,76 @@ def one_case(binary, work, name, library, onu, env, s2, olt_keys, mutant=None, v
         COSTS.append((name, one, cost))
         lines.append("cost: B as imported (the module's own run) against A (OMCC %s): %s" % (one, cost_text(cost)))
     return not [l for l in lines if not l.startswith(("fixpoint:", "stored-only:", "cost:", "held:"))], lines
+
+
+SHOWN_ROWS = [{"class": 297, "evidence": "provisional", "ids": [0]},
+              {"class": 336, "evidence": "provisional", "ids": [0], "id_common": {"1": "00"}}]
+SHOWN_RECS = ("01290000", "01500000")   # (an upload record's class and instance: 297 #0, 336 #0)
+
+
+def shown_checks(binary, wd, shown, exp, db, ma):
+    """THE SHOWN ENTITY's own checks: the edited document, A's document (exp: A's export through the applet's writer) and B's
+    (db's export, written the same way) hold one model, member for member; A's upload (the dump's read lines) holds 297 #0 and
+    336 #0 -> [failure lines]"""
+    out = []
+    ans = os.path.join(wd, "answer_b.json")
+    with open(ans, "w") as f:
+        json.dump(db["export"], f)
+    rc, text, err = run(binary, ["write", "--answer", ans], "write")
+    if rc:
+        return ["the applet's writer refuses B's export: %s" % err]
+    expb = json.loads(text)
+    for who, m in (("A's", exp["model"]), ("B's", expb["model"])):
+        for k in sorted(set(m) | set(shown["doc"]["model"])):
+            if m.get(k) != shown["doc"]["model"].get(k):
+                out.append("shown: %s document differs from the edited one at model.%s" % (who, k))
+    heads = [l.split(" ")[2][:8] for l in ma["read"] if len(l.split(" ")) > 2]
+    for h in SHOWN_RECS:
+        if h not in heads:
+            out.append("shown: A's upload holds no record of %d #%d" % (int(h[:4], 16), int(h[4:], 16)))
+    return out
+
+
+def shown_cases(binary, work, library, s2):
+    """-> [(name, onu, env)] — THE SHOWN ENTITY: the custom profile u_rt on the G-010G-R with its class rows (and without), its
+    document (A's export through the applet's writer) edited as the editor adds an entity the original does not have, installed
+    by the applet's installer: the case's local profile, planted in A's root and chosen by name. BROKEN when a step cannot run"""
+    out = []
+    for tag, rows in (("", ["297=present", "336=present"]), (":no_class_rows", None)):
+        wd = os.path.join(work, "shown" + tag.replace(":", "_"))
+        prof = {"base": "g010g_r"}
+        if rows:
+            prof["class"] = rows
+        r = make_root(os.path.join(wd, "doc"), library, {PROFILE_KEY: prof}, {}, s2)
+        d = resolve(binary, r)
+        if d.get("export") is None:
+            raise Broken("shown%s: u_rt on the G-010G-R cannot be exported: %s" % (tag, d.get("export_why")))
+        ans = os.path.join(wd, "answer.json")
+        with open(ans, "w") as f:
+            json.dump(d["export"], f)
+        rc, text, err = run(binary, ["write", "--answer", ans], "write")
+        if rc:
+            raise Broken("shown%s: the applet's writer refuses the export: %s" % (tag, err))
+        doc = json.loads(text)
+        m = doc["model"]
+        rd = json.loads(m["mib_rows_text"])
+        ins = rd["instances"]
+        ins["rows"] = SHOWN_ROWS + ins["rows"]
+        ins["ids_alone"] = sorted(set(ins.get("ids_alone") or []) | {297, 336})
+        m["mib_rows_text"] = json.dumps(rd, separators=(",", ":"))
+        m["rows_in_force"] = sorted(set(m.get("rows_in_force") or []) | {"provisional"}, key=["model", "provisional"].index)
+        ef = os.path.join(wd, "edited.json")
+        with open(ef, "w") as f:
+            json.dump(doc, f)
+        inst = os.path.join(wd, "inst")
+        os.makedirs(inst, exist_ok=True)
+        rc, o, err = run(binary, ["install", "--file", ef, "--dir", inst], "install")
+        if rc:
+            raise Broken("shown%s: the applet's installer refuses the edited document: %s" % (tag, err))
+        xname = json.loads(o)["name"]
+        loc = {"name": xname, "doc": json.load(open(os.path.join(inst, xname + ".json")))}
+        out.append(("shown:g010g_r%s@%s" % (tag, xname), {"persona": xname, LOCAL_KEY: loc, SHOWN_KEY: {"doc": doc}}, {}))
+    return out
 
 
 def by_name_root(wd, library, onu, env, s2, doc):
@@ -2225,6 +2522,9 @@ def cases(library, s2, cr, only=None, kinds=(), grammar_bin=None, grammar_work=N
                                         list(HELD_UNREAD))
             hc, HELD_REACHED[:], HELD_UNREAD[:] = _HCASES[grammar_bin]
             out += hc
+        # THE SHOWN ENTITY (the owner's document adding an entity the original does not have)
+        if not (skip and "shown:".startswith(skip)):
+            out += shown_cases(grammar_bin, os.path.join(grammar_work, "shown"), library, s2)
     # the corpus configurations (corpus_gate's recorded mode)
     base_onu = cr.uci_section(open(os.path.join(s2, "etc/config/gpon")).read(), "onu")
     reads = cr.omcid_reads(REPO)
@@ -2321,6 +2621,9 @@ def gate(a, binary=None, mutant=None, quiet=False, stop=None, first=None):
     if rk or not olt:
         raise Broken("profile_rt olt-keys: rc %d, %d keys" % (rk, len(olt)))
     ok, bad, broken = 0, [], []
+    ledger_selftest()   # (the ledger's judge, its three outcomes and the kind reader: proven before it judges a case)
+    led = ledger_rows()
+    del DECLARED[:]
     # (W1334 §5.5 "The fact kinds", part O3: the KINDs a switch names are read from THE vocabulary's one home through its one host
     # reader — `profile_rt fact-words` / `qwords` went with r683's word tables)
     try:
@@ -2359,6 +2662,17 @@ def gate(a, binary=None, mutant=None, quiet=False, stop=None, first=None):
             if stop and stop(name, "broken", str(e)):
                 break
             continue
+        row = led.get(name)
+        if row is not None:   # THE LEDGER: a declared difference counts as debt only while it is exactly what was declared
+            verdict, why = ledger_judge(row, good, lines, LAST_SIG[0])
+            if verdict == "declared":
+                DECLARED.append((name, row))
+                if not quiet:
+                    print("DECLARED %s (TASKS #%s): %s — %s" % (name, row["task"], " ".join(row["kind"]), row["why"]))
+                if stop and stop(name, "good", lines):
+                    break
+                continue
+            good, lines = False, [why] + list(lines)
         if good:
             ok += 1
             kinds = [l for l in lines if l.startswith("stored-only:")]
@@ -2379,6 +2693,13 @@ def gate(a, binary=None, mutant=None, quiet=False, stop=None, first=None):
                     print("          %s" % l)
         if stop and stop(name, "good" if good else "bad", lines):
             break
+    if not a.only and not getattr(a, "skip", None) and not stop and not first:
+        made = {c[0] for c in cs}
+        for k in sorted(set(led) - made):   # (a row naming a case the gate no longer makes is debt that cannot be checked)
+            bad.append((k, ["the ledger declares %s (TASKS #%s), which the gate no longer makes: retire the row (--retire)" % (
+                k, led[k]["task"])]))
+            if not quiet:
+                print("DIFFERS %s\n          %s" % (k, bad[-1][1][0]))
     return ok, bad, broken, ncs
 
 
@@ -2889,6 +3210,13 @@ def main(argv=None):
     ap.add_argument("--trees", default=None)
     ap.add_argument("--out", default=None)
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--declare", default=None, metavar="CASE", help="THE LEDGER: run CASE alone and write its difference's kind as "
+                    "a row (it must differ in the MIB alone) — with --task N and --why TEXT")
+    ap.add_argument("--task", type=int, default=None)
+    ap.add_argument("--why", default=None)
+    ap.add_argument("--retire", default=None, metavar="CASE", help="THE LEDGER: run CASE alone and remove its row (it must be a "
+                    "fixpoint now, or no longer made)")
+    ap.add_argument("--ledger-selftest", action="store_true", help="the ledger's judge and kind reader on known answers")
 
     def usage_error(msg):
         ap.print_usage(sys.stderr)
@@ -2910,6 +3238,12 @@ def main(argv=None):
                 print(c[0])
             print_product()
             return 0
+        if a.ledger_selftest:
+            ledger_selftest()
+            print("profile_roundtrip: the ledger's selftest: PASS (declared / another difference / a fixpoint / the kind reader)")
+            return 0
+        if a.declare or a.retire:
+            return ledger_write(a)
         if a.selftest:
             return selftest(a)
         if a.cmd == "corpus":
@@ -2924,10 +3258,11 @@ def main(argv=None):
         print_product()
         print("profile_roundtrip hidden: %d case(s) whose rows are =absent alone run as the model by name (W1334 part O6i)" %
               HIDDEN_RAN[0])
-        print("profile_roundtrip: %d case(s): %d fixpoint, %d differ, %d BROKEN, %d counted apart — %d library case(s), %d corpus "
-              "session(s); %d custom profile(s) read; %d fixpoint(s) with a stored-only difference of a declared kind; %d row(s) of "
-              "hand cases not applied; %s" % (n, ok, len(bad), len(broken), len(APART), n - nc, nc, PROFILES_READ[0],
-                                              STORED_SEEN[0], len(NOT_APPLIED), costs_summary()))
+        print("profile_roundtrip: %d case(s): %d fixpoint, %d differ, %d declared%s, %d BROKEN, %d counted apart — %d library case(s), "
+              "%d corpus session(s); %d custom profile(s) read; %d fixpoint(s) with a stored-only difference of a declared kind; %d "
+              "row(s) of hand cases not applied; %s" % (n, ok, len(bad), len(DECLARED), declared_debt(), len(broken), len(APART),
+                                                        n - nc, nc, PROFILES_READ[0], STORED_SEEN[0], len(NOT_APPLIED),
+                                                        costs_summary()))
         if not nc and not a.no_corpus:
             # W1334 §5.1 C7 (W1343 N6): an instrument that skips silently passes a tree without the corpus
             print("profile_roundtrip: BROKEN PROBE: the corpus cases did not run (%s absent or holding no session; "

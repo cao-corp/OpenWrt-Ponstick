@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_goirec.h — the unit's laser calibration from a CALIBRATION RECORD BLOCK (PURE: no syscalls, no heap, host-tested;
+/*@ co_goirec.h — the unit's laser calibration from a CALIBRATION RECORD BLOCK (PURE: no syscalls, no heap, host-tested;
  * W1434 ZA, port_scoping/a4_specs/W1434_parts/ZA.md).
  *
  * WHICH BOARDS: those whose sticks.json row names a record (src/common/omng_board.h cal_*; today T&W's board of the Zyxel
@@ -55,7 +55,7 @@ struct co_goirec_out {
 	const char *path;                   /* relative to / ("etc/optic/goi_age") */
 	const u8 *data;
 	u32 size;
-	u32 mode;                           /* the env path's archive modes: 0644 the tables, 0755 goi_age and goi_config (W495) */
+	u32 mode;                           /* the env path's archive modes: 0644 the tables, 0755 goi_age and goi_config */ /*@ W495 */
 };
 
 enum co_goirec_res {

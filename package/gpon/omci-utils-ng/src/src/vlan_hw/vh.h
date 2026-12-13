@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* vh.h — `omng vlan_hw`: what the packet engine does to VLAN tags, read back from the GPE's tables (TASKS #542, the VLAN view's
+/*@ vh.h — `omng vlan_hw`: what the packet engine does to VLAN tags, read back from the GPE's tables (TASKS #542, the VLAN view's
  * hardware column; oracle evidence and the tool's notes: port_scoping/a4_specs/W642_gpe_vlan_tables.md; the document: STATUS_SCHEMA.md §15).
  *
  * One walk, ON DEMAND (the VLAN view's open; rpcd caches the answer 60 s), over the driver CLI on its own /dev/onu0 handle:
@@ -29,16 +29,16 @@
 #define VH_VERSION "1"
 #define VH_GEM_IDS 4096u        /* ONU_GPE_MAX_GEM_PORT_ID */
 #define VH_GPIX 256u            /* GEM port table rows */
-#define VH_TBL_DS_GEM 25u       /* 0x19: 256 x 128 bit (W631 §1.0) */
+#define VH_TBL_DS_GEM 25u       /* 0x19: 256 x 128 bit */ /*@ W631 §1.0 */
 #define VH_TBL_US_GEM 33u       /* 0x21: 256 x 64 bit */
-#define VH_TBL_EXT_VLAN 41u     /* 0x29: 128 x 64 bit (W642 §1.0) */
+#define VH_TBL_EXT_VLAN 41u     /* 0x29: 128 x 64 bit */ /*@ W642 §1.0 */
 #define VH_TBL_RULE 42u         /* 0x2a: 1024 x 64 bit */
 #define VH_TBL_TREAT 43u        /* 0x2b: 1024 x 64 bit */
 #define VH_TBL_BRIDGE_PORT 65u  /* 0x41: PE, 88 x 128 bit */
 #define VH_TBL_LAN_PORT 67u     /* 0x43: PE, 8 x 256 bit */
 #define VH_EXT_VLANS 128u
 #define VH_RULE_ROWS 1024u
-#define VH_MAX_VLANS 64u        /* ONU_GPE_MAX_VLANS: gpe_ext_vlan_set's `sltiu 0x41` (W642 §3) */
+#define VH_MAX_VLANS 64u        /* ONU_GPE_MAX_VLANS: gpe_ext_vlan_set's `sltiu 0x41` */ /*@ W642 §3 */
 #define VH_BRIDGE_PORTS 88u
 #define VH_LAN_PORTS 8u
 #define VH_FILTERS 128u         /* ONU_GPE_TAGGING_FILTER_TABLE_SIZE */
@@ -62,7 +62,7 @@ int vh_cmd_tr(char *buf, u32 cap, u32 table, u32 row);
  * row, treatment_valid, raw ("rule w0 w1 treatment w0 w1", hex), filter, treatment, from, to, unnamed_bits. */
 void vh_rule_json(strbuf *sb, u32 row, const u32 r[2], const u32 t[2]);
 
-/* The walk: appends the vlan_hw SECTION ({"gem_ports":[…],"lan_ports":[…],"bridge_ports":[…],"tagging_filters":[…],
+/*@ The walk: appends the vlan_hw SECTION ({"gem_ports":[…],"lan_ports":[…],"bridge_ports":[…],"tagging_filters":[…],
  * "ext_vlans":[…],"calls":N,"errors":[…],"cost_ms":N}) to sb. The transport, the error notes and the options are qos_hw's
  * (qh.h struct qh_io / qh_opts, qh_xchg / qh_note: ONE io core, W1355 TASKS #792 X4). */
 void vh_collect(struct qh_io *io, strbuf *sb, const struct qh_opts *o);

@@ -74,7 +74,7 @@ MUTANTS = [
      ("write_fail",)),
     # W1243: the stored image keeps the CC_DMI of the zero thresholds; the race check compares the stored image raw (a stored
     # stale CC_DMI then reads as another writer: never stored)
-    ("stale_cc_stored", "\tsfp_checksums(img, 1);              /* SFP-CC (W1243)", "\t(void)0;              /* SFP-CC (W1243)",
+    ("stale_cc_stored", "\n\tsfp_checksums(img, 1);", "\n\t(void)0;",
      ("restore", "restore_cc")),
     ("race_check_raw", "(sfp_cc_fix(st, 1, 0), !memcmp(st, c->orig, SFP_IMG))", "!memcmp(st, c->orig, SFP_IMG)",
      ("restore_cc",)),

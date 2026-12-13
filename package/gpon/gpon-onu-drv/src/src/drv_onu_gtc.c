@@ -19,7 +19,7 @@
 #include "drv_onu_gtc_interface.h"
 #include "drv_onu_ll_gtc.h"
 #include "drv_onu_gtc_api.h"
-/* ltq_sysctl_dgasp_cfg_set/_get, exported by kernel patch 901 */
+/*@ ltq_sysctl_dgasp_cfg_set/_get, exported by kernel patch 901 */
 #include <asm/mach-lantiq/falcon/lantiq_soc.h>
 #include "drv_onu_register.h"
 #include "drv_onu_ll_octrlg.h"
@@ -27,9 +27,9 @@
 #include "drv_onu_gpe_interface.h"
 #include "drv_onu_event_interface.h"
 
-/* #228: both live in drv_onu_gpe.c. Declared here in the same local-extern style
-   drv_onu_common.c already uses for onu_synce_gtc_lof_flag. */
-extern uint8_t onu_synce_gtc_lof_flag;		/* oracle ctrl+0x1364E */
+/* both live in drv_onu_gpe.c. Declared here in the same local-extern style
+   drv_onu_common.c already uses for onu_synce_gtc_lof_flag. */ /*@ #228 */
+extern uint8_t onu_synce_gtc_lof_flag;		/*@ oracle ctrl+0x1364E */
 extern void onu_los_pin_update(const uint32_t val);
 
 #define UNUSED_PARAM_DEV (void)p_dev
@@ -39,7 +39,7 @@ extern void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 				enum ploam_state new_state);
 
 /** GPON power saving modes */
-static enum gtc_power_saving_mode gpon_power_saving_mode;	/* LOCAL, as the oracle's (W410 G-07) */
+static enum gtc_power_saving_mode gpon_power_saving_mode;	/*@ LOCAL, as the oracle's (W410 G-07) */
 
 /** \defgroup ONU_MAPI_REFERENCE ONU Driver Reference
    @{
@@ -58,7 +58,7 @@ enum onu_errorcode gtc_init(struct onu_device *p_dev,
 	if (gtc_ll_init(p_dev->ploam_ctx, param) != 0)
 		return ONU_STATUS_ERR;
 
-	/* #FAITHFUL-PORT (#228): GTC_INIT_ARMS_THE_LOS_PIN — we performed the guard and the
+	/*@ #FAITHFUL-PORT (#228): GTC_INIT_ARMS_THE_LOS_PIN — we performed the guard and the
 	   threshold seed but DROPPED the two statements between them. Oracle gtc_init @0x3d4a0,
 	   decoded end to end:
 
@@ -85,10 +85,10 @@ enum onu_errorcode gtc_init(struct onu_device *p_dev,
 	   ⚠ onu_los_pin_update is a NO-OP on this bench, so a clean boot proves nothing here:
 	   onu_los_pin_value is -1 without pin_cfg.sh (#111), so the function early-returns. The
 	   evidence is the disassembly, and the state it arms matters on fiber. */
-	onu_synce_gtc_lof_flag = 1;		/* oracle @0x3d4d0, ctrl+0x1364E */
-	onu_los_pin_update(1);			/* oracle @0x3d4d4, a0 = 1 in the delay slot */
+	onu_synce_gtc_lof_flag = 1;		/*@ oracle @0x3d4d0, ctrl+0x1364E */
+	onu_los_pin_update(1);			/*@ oracle @0x3d4d4, a0 = 1 in the delay slot */
 
-	/* #FAITHFUL patch 690: the oracle's gtc_init seeds this default BEFORE any gtc_cfg_set,
+	/*@ #FAITHFUL patch 690: the oracle's gtc_init seeds this default BEFORE any gtc_cfg_set,
 	   so a gtc_cfg_get issued before the first SET returns 10 rather than 0.
 	   Oracle @0x3d4e0 `addiu $4,$zero,0xa` then @0x3d4ec `sw $4,0x730($3)`. */
 	p_dev->ploam_ctx->serial_number_request_threshold = 10;
@@ -136,7 +136,7 @@ enum onu_errorcode gtc_cfg_set(struct onu_device *p_dev,
 {
 	enum onu_errorcode ret = ONU_STATUS_OK;
 
-	/* #FAITHFUL D61: the oracle range-checks BOTH rogue repeat counts before doing
+	/*@ #FAITHFUL D61: the oracle range-checks BOTH rogue repeat counts before doing
 	   anything else, at gtc_cfg_set+0x10..0x38: `(val - 1) < 3` => {1,2,3}, and
 	   returns the literal -5 (ONU751_VALUE_RANGE_ERR) on violation. Ours performed
 	   no check at all. Ordered first, as in the oracle. */
@@ -146,7 +146,7 @@ enum onu_errorcode gtc_cfg_set(struct onu_device *p_dev,
 		return ONU751_VALUE_RANGE_ERR;
 
 	if (gtc_bip_interval_set(param->bip_error_interval) != 0) {
-		/* #FAITHFUL-999zzzzgr oracle @0x3d73c-0x3d74c, LEVEL 1, on the ERROR arm
+		/*@ #FAITHFUL-999zzzzgr oracle @0x3d73c-0x3d74c, LEVEL 1, on the ERROR arm
 		   (`beqz $2,0x3d754' jumps over it when the callee returned 0).
 		   🔴 THE `%d' IS THE LITERAL 1008 AND THAT IS NOT A TYPO HERE: the oracle
 		   emits `addiu $6,$zero,0x3f0' in the jal's DELAY SLOT, and a2 is provably
@@ -161,7 +161,7 @@ enum onu_errorcode gtc_cfg_set(struct onu_device *p_dev,
 		ret = GTC_STATUS_VALUE_RANGE_WARN;
 	}
 
-	/* ⛔ REMOVED (patch 680, divergence D61): 4.5.0 wrote GTC_RTIME_3 here from a
+	/*@ ⛔ REMOVED (patch 680, divergence D61): 4.5.0 wrote GTC_RTIME_3 here from a
 	   `param->onu_response_time` field that DOES NOT EXIST on the 7.5.1 wire. The
 	   oracle's gtc_cfg_set@0x3d6e8 does not touch this register at all — every one of
 	   its 12 input-field reads is individually accounted for (ABI_DRIFT_COMPLETION.md
@@ -205,7 +205,7 @@ enum onu_errorcode gtc_cfg_set(struct onu_device *p_dev,
 
 	p_dev->ploam_ctx->emergency_stop_state = param->emergency_stop_state;
 
-	/* #FAITHFUL patch 690: was parsed and DROPPED (only a \todo comment existed).
+	/*@ #FAITHFUL patch 690: was parsed and DROPPED (only a \todo comment existed).
 	   Oracle gtc_cfg_set+0x154: `sw $3,0x730($4)` with $4 = ctx. */
 	p_dev->ploam_ctx->serial_number_request_threshold =
 		param->serial_number_request_threshold;
@@ -213,7 +213,7 @@ enum onu_errorcode gtc_cfg_set(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/** The gtc_cfg_get function is used to read back the basic configuration of
+/*@* The gtc_cfg_get function is used to read back the basic configuration of
     the GTC hardware module.
 */
 /*  \remark gtc_cfg_get hardware programming details:
@@ -223,7 +223,7 @@ enum onu_errorcode gtc_cfg_get(struct onu_device *p_dev, struct gtc_cfg *param)
 {
 	memset(param, 0, sizeof(struct gtc_cfg));
 
-	/* 7.5.1 gtc_cfg_get returns NO response time (D61) — the value now lives in
+	/*@ 7.5.1 gtc_cfg_get returns NO response time (D61) — the value now lives in
 	   gtc_status.onu_response_time. Patch 990 (#149) also made gtc_ll_cfg_get ONE-argument
 	   to match the oracle @0x575e8, so the throwaway `rtime_unused` local that used to
 	   absorb its second output is gone with it. */
@@ -245,7 +245,7 @@ enum onu_errorcode gtc_cfg_get(struct onu_device *p_dev, struct gtc_cfg *param)
 
 	param->emergency_stop_state = p_dev->ploam_ctx->emergency_stop_state;
 
-	/* #FAITHFUL patch 690: oracle gtc_cfg_get @0x3d9a8 reads ctx+0x730 back to wire +0x0c. */
+	/*@ #FAITHFUL patch 690: oracle gtc_cfg_get @0x3d9a8 reads ctx+0x730 back to wire +0x0c. */
 	param->serial_number_request_threshold =
 		p_dev->ploam_ctx->serial_number_request_threshold;
 
@@ -275,7 +275,7 @@ void gtc_total_berr_update(struct onu_control *ctrl)
 	ctrl->gtc_total_berr += (uint64_t)gtc_bip_value_get();
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_total_berr_get @0x3e8e4, 20 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_total_berr_get @0x3e8e4, 20 B.
 	   a0 is the onu_control* itself: `lui $2,0x1; addu $4,$4,$2` then
 	   `lw $3,-0x2a4($4)` @0x3e8ec + `lw $2,-0x2a8($4)` @0x3e8f4 (in the jr
 	   delay slot) = one uint64 at ctrl+0xFD58 ($2 high, $3 low). Ours is the
@@ -309,7 +309,7 @@ uint64_t gtc_total_berr_get(struct onu_control *ctrl)
             the GTC hardware module.
             These counters are accessed by the gpe_gem_counter_get function.
 */
-	/* #FAITHFUL-PORT: oracle gtc_counter_update @0x3eb24, 2044 B. Signature is
+	/*@ #FAITHFUL-PORT: oracle gtc_counter_update @0x3eb24, 2044 B. Signature is
 	   (ctrl, [pad], uint64 reset_mask in a2/a3, bool curr = `lbu $2,0x113($sp)`
 	   @0x3eb28, bool one_second_tick = `lbu $fp,0x117($sp)` @0x3eb64,
 	   void *data = `lw $2,0x118($sp)` @0x3f25c).  k*0x1F8 is built as
@@ -387,7 +387,7 @@ enum onu_errorcode gtc_counter_update(	struct onu_control *ctrl,
 		ret |= GTC_COUNTER_UPDATE(fec_words_uncorr, gtc_fuerrcnt);
 		ret |= GTC_COUNTER_UPDATE(fec_words_total, gtc_frcnt);
 
-		/* #151 THE 20th CALL — slot 9 `fec_seconds`, "seconds during which
+		/*@ #151 THE 20th CALL — slot 9 `fec_seconds`, "seconds during which
 		   FEC corrected or failed to correct anything". ORACLE @0x3EEB4..
 		   0x3EF6C, gated by `bnez $fp,0x3eeb4` @0x3EE7C.
 		   ⚠ The gate's DELAY SLOT `sw $19,0xd0($sp)` @0x3EE80 is
@@ -417,15 +417,15 @@ enum onu_errorcode gtc_counter_update(	struct onu_control *ctrl,
 					ctrl->gtc_counter[k][ONU_COUNTER_SHADOW]
 						.fec_seconds + 1);
 			}
-			/* Refresh + mirror run on BOTH arms: the skip edge @0x3EECC
+			/*@ Refresh + mirror run on BOTH arms: the skip edge @0x3EECC
 			   lands on 0x3EF48, and on that path $3/$5 still hold the
 			   OLD values which are equal to the fresh ones, so the two
 			   stores are value-preserving no-ops. Writing them
 			   unconditionally is therefore byte-faithful and avoids
 			   duplicating the stores. */
-			ctrl->gtc_fec_corr_prev = gtc_fcerrcnt;	  /* @0x3EF58 */
-			ctrl->gtc_fec_uncorr_prev = gtc_fuerrcnt; /* @0x3EF5C */
-			/* @0x3EF64 `lw $3,-0x1bb4($4)` reads ACC[k].fec_seconds'
+			ctrl->gtc_fec_corr_prev = gtc_fcerrcnt;	  /*@ @0x3EF58 */
+			ctrl->gtc_fec_uncorr_prev = gtc_fuerrcnt; /*@ @0x3EF5C */
+			/*@ @0x3EF64 `lw $3,-0x1bb4($4)` reads ACC[k].fec_seconds'
 			   LOW word (the load IS k-scaled), @0x3EF68 stores it to
 			   CNT_CTX+0xE814. A u64->u32 truncation is the same value on
 			   any endianness. */
@@ -456,7 +456,7 @@ enum onu_errorcode gtc_counter_update(	struct onu_control *ctrl,
 		memcpy(data, &ctrl->gtc_counter[k][ONU_COUNTER_ACC],
 		       sizeof(struct gtc_cnt_value));
 
-	/* #151 DIVERGENCE 2 FIXED: NO `if (curr)` here. ORACLE: the !curr entry
+	/*@ #151 DIVERGENCE 2 FIXED: NO `if (curr)` here. ORACLE: the !curr entry
 	   @0x3EE8C computes the complement bank, sets $23 = ctrl+0xE6A0 and
 	   `j 0x3f25c` @0x3EEAC — straight into the data test, both arms of which
 	   fall through to the loop head @0x3F294 whose only exit is the epilogue
@@ -481,7 +481,7 @@ enum onu_errorcode gtc_counter_update(	struct onu_control *ctrl,
 /** The GTC_ThresholdSet function writes the counter thresholds that are related
     to the GPON TC layer.
 */
-	/* #FAITHFUL-PORT: oracle gtc_counter_threshold_set @0x3dc5c, 56 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_counter_threshold_set @0x3dc5c, 56 B.
 	   onu_locked_memcpy(lock=ctrl+0xE800, dst=ctrl+0xE6A0, src=param, 0xA8) -
 	   `ori $4,0xe800` @0x3dc6c, `ori $5,0xe6a0` @0x3dc70, `move $6,$5` @0x3dc68,
 	   len in the jal delay slot `addiu $7,$zero,0xa8` @0x3dc80; returns 0.
@@ -510,7 +510,7 @@ enum onu_errorcode gtc_counter_threshold_set(struct onu_device *p_dev,
 /** The GTC_ThresholdGet function read back the counter thresholds that are
     related to the GPON TC layer.
 */
-	/* #FAITHFUL-PORT: oracle gtc_counter_threshold_get @0x3d508, 48 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_counter_threshold_get @0x3d508, 48 B.
 	   ctrl = *(p_dev+0x2d94) @0x3d510, then plain `memcpy(param, ctrl+0xE4A8,
 	   0xA8)` - a1 is set in the jal delay slot (`addu $5,$2,$5` @0x3d524),
 	   size `addiu $6,$zero,0xa8` @0x3d51c - and `move $2,$zero` return.
@@ -532,7 +532,7 @@ enum onu_errorcode gtc_counter_threshold_get(struct onu_device *p_dev,
 /** The GTC_ThresholdGet function read back the counter thresholds that are
     related to the GPON TC layer.
 */
-	/* #FAITHFUL-PORT: oracle gtc_tca_get @0x3dc94, 52 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_tca_get @0x3dc94, 52 B.
 	   onu_locked_memcpy(lock=ctrl+0xE800, dst=param (a1 untouched),
 	   src=ctrl+0xE6A0, 0xA8): `ori $6,0xe6a0` @0x3dca0 + `addu $6,$2,$6`
 	   @0x3dcac, len in the jal delay slot `addiu $7,$zero,0xa8` @0x3dcb4;
@@ -555,7 +555,7 @@ enum onu_errorcode gtc_tca_get(struct onu_device *p_dev,
 /** The gtc_counter_get function read back the counter set that is related to
     the GPON TC layer.
 */
-	/* #FAITHFUL-PORT: oracle gtc_counter_get @0x3dd18, 124 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_counter_get @0x3dd18, 124 B.
 	   ACCUMULATED shadow, not raw HW: onu_interval_counter_update(ctrl, index=0
 	   (`move $5,$zero` in the jal delay slot @0x3dd68), GTC_COUNTER=8 @0x3dd58,
 	   [sp+0x10]=0 / [sp+0x14]=in[0] = uint64 reset_mask, [sp+0x18]=curr =
@@ -577,7 +577,7 @@ enum onu_errorcode gtc_counter_get(struct onu_device *p_dev,
 
 	onu_interval_counter_update(ctrl, 0, GTC_COUNTER,
 				    (uint64_t)in->reset_mask, in->curr,
-				    false,	/* fec_tick: ORACLE `sw $zero,0x1c($sp)` @0x3DD60 */
+				    false,	/*@ fec_tick: ORACLE `sw $zero,0x1c($sp)` @0x3DD60 */
 				    &out->val);
 
 	memcpy(&out->interval, in, sizeof(struct gtc_cnt_interval));
@@ -587,7 +587,7 @@ enum onu_errorcode gtc_counter_get(struct onu_device *p_dev,
 
 /** The gtc_counter_reset function is used to reset the GTC counters to 0.
 */
-	/* #FAITHFUL-PORT: oracle gtc_counter_reset @0x3dcc8, 80 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_counter_reset @0x3dcc8, 80 B.
 	   Unaligned 8-byte input read (`lwl/lwr` @0x3dcd0..0x3dce0), then
 	   onu_interval_counter_update(a0=ctrl=*(p_dev+0x2d94), a1=0 in the jal
 	   delay slot @0x3dd04, a2=GTC_COUNTER=8 `addiu $6,$zero,0x8` @0x3dce4,
@@ -608,7 +608,7 @@ enum onu_errorcode gtc_counter_reset(struct onu_device *p_dev,
 
 	onu_interval_counter_update(ctrl, 0, GTC_COUNTER,
 				    (uint64_t)param->reset_mask, param->curr,
-				    false,	/* fec_tick: ORACLE @0x3DCF8 */
+				    false,	/*@ fec_tick: ORACLE @0x3DCF8 */
 				    NULL);
 
 	return ONU_STATUS_OK;
@@ -624,7 +624,7 @@ enum onu_errorcode gtc_status_get(struct onu_device *p_dev,
 	struct ploam_context *ploam_ctx =
 	    (struct ploam_context *)&ctrl->ploam_ctx;
 
-	/* 🔴 KERNEL-POINTER LEAK FIX (patch 700). gtc_status_get was the ONLY getter in this
+	/*@ 🔴 KERNEL-POINTER LEAK FIX (patch 700). gtc_status_get was the ONLY getter in this
 	   file without an entry memset — gtc_cfg_get, gtc_us_header_cfg_get and
 	   gtc_alarm_get all have one, and the oracle's gtc_cfg_get memsets its 58 bytes
 	   explicitly (`addiu $6,$zero,0x3a` @0x3d8e0). struct gtc_status was widened to the
@@ -642,7 +642,7 @@ enum onu_errorcode gtc_status_get(struct onu_device *p_dev,
 
 	gtc_ll_status_get(param);
 
-	/* ⭐ NOW GENUINELY POPULATED (patch 730). The oracle reads this field from
+	/*@ ⭐ NOW GENUINELY POPULATED (patch 730). The oracle reads this field from
 	   ploam_ctx+0x6EA (== onu_control+0xF08A) at 0x3DDCC — which is precisely how 0x6EA was
 	   IDENTIFIED as the adaptive start-offset latch. Until 730, nothing in our tree wrote it,
 	   which is exactly why patch 700 had to add the memset above: printing an unwritten
@@ -663,7 +663,7 @@ enum onu_errorcode gtc_alarm_get(struct onu_device *p_dev,
 				 struct gtc_alarm *param)
 {
 	uint32_t dsstat, dsistat, usistat, alarm;
-	/* #FAITHFUL-PORT (#152): the oracle reaches ploam_ctx from p_dev here
+	/*@ #FAITHFUL-PORT (#152): the oracle reaches ploam_ctx from p_dev here
 	   too — `lw $2,0x2d84($17)` @0x3df0c, then `lw $2,0x734($2)`. */
 	struct onu_control *ctrl = (struct onu_control *)p_dev->ctrl;
 	struct ploam_context *ploam_ctx = &ctrl->ploam_ctx;
@@ -698,7 +698,7 @@ enum onu_errorcode gtc_alarm_get(struct onu_device *p_dev,
 	param->gem_frame_starvation =
 			(dsistat & GTC_DSISTAT_1_GEMSTV) ? true : false;
 	/* clear GTC DS interrupt status register */
-	/* #FAITHFUL-DEVIATION(gtc alarm view) — B39 (W653 §2.2): count what each of gtcag's three acks clears */
+	/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39 (W653 §2.2): count what each of gtcag's three acks clears */
 	gtc_ll_alarm_latch_acked(GTC_ALARM_LATCH_DSISTAT, dsistat & (GTC_DSISTAT_1_CNTOFL |
 								  GTC_DSISTAT_1_GEMLOF |
 								  GTC_DSISTAT_1_GEMSTV));
@@ -723,7 +723,7 @@ enum onu_errorcode gtc_alarm_get(struct onu_device *p_dev,
 	gtc_ll_alarm_latch_acked(GTC_ALARM_LATCH_BWMSTAT, param->loss_of_allocation);	/* B39 */
 	gtc_ll_bwmstat_set(param->loss_of_allocation);
 
-	/* #FAITHFUL-PORT (#152, patch 991): THE FIVE SOFTWARE PLOAM ALARMS.
+	/*@ #FAITHFUL-PORT (#152, patch 991): THE FIVE SOFTWARE PLOAM ALARMS.
 
 	   The oracle reads ploam_ctx+0x734 @0x3df10 and `ext`racts one bit each
 	   into the output — @0x3df14 bit 9, @0x3df20 bit 8, @0x3df2c bit 10,
@@ -736,7 +736,7 @@ enum onu_errorcode gtc_alarm_get(struct onu_device *p_dev,
 	   unconditionally — `onu gtcag` could never show a PLOAM alarm. The
 	   producers live in ploam_fsm and the O4/O5/O6 handlers; the msg_id
 	   range check added by this patch is one of them (ploam_mem). */
-	/* ONE load of the alarm word, as 7.5.1 (`lw $2,0x734($2)` @0x3df10 feeds all five `ext`s). */
+	/*@ ONE load of the alarm word, as 7.5.1 (`lw $2,0x734($2)` @0x3df10 feeds all five `ext`s). */
 	alarm = READ_ONCE(ploam_ctx->alarm);
 	param->ploam_dis  = (alarm & PLOAM_ALARM_DIS)  ? 1 : 0;
 	param->ploam_dact = (alarm & PLOAM_ALARM_DACT) ? 1 : 0;
@@ -744,7 +744,7 @@ enum onu_errorcode gtc_alarm_get(struct onu_device *p_dev,
 	param->ploam_mem  = (alarm & PLOAM_ALARM_MEM)  ? 1 : 0;
 	param->ploam_suf  = (alarm & PLOAM_ALARM_SUF)  ? 1 : 0;
 
-	/* this flag is set if any of the below flags is set
+	/*@ this flag is set if any of the below flags is set
 
 	   🔴 BUG FIX (#152): both arms of this if/else assigned `true`, so the
 	   summary flag reported an alarm on every single call — a permanently
@@ -775,10 +775,10 @@ enum onu_errorcode gtc_alarm_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/** The gtc_ranging_get function is used to read back the equalization delay
+/*@* The gtc_ranging_get function is used to read back the equalization delay
     values that are negotiated between OLT and ONU during ONU startup.
 */
-	/* #FAITHFUL-PORT: oracle gtc_ranging_get @0x3e03c, 84 B (ours 84 B, instruction-for-instruction).
+	/*@ #FAITHFUL-PORT: oracle gtc_ranging_get @0x3e03c, 84 B (ours 84 B, instruction-for-instruction).
 	   Four ll_gtc leaves scattered into the 16-B payload in 7.5.1 wire order: ranged_delay_enable@+0x0
 	   (swl @0x3e074), random_delay@+0x4 (@0x3e050), preassigned_delay@+0x8 (@0x3e05c),
 	   ranged_delay@+0xc (@0x3e068). The oracle captures param with `move $16,$5` in the DELAY SLOT of
@@ -806,20 +806,20 @@ enum onu_errorcode gtc_dying_gasp_cfg_set(struct onu_device *p_dev,
 {
 	struct onu_control *ctrl = p_dev->ctrl;
 
-	/* #FAITHFUL patch 690: the oracle validates the hysteresis FIRST and rejects the whole
+	/*@ #FAITHFUL patch 690: the oracle validates the hysteresis FIRST and rejects the whole
 	   call with the literal -5 if it is out of range. gtc_dying_gasp_cfg_set @0x3e590:
 	   `sltiu $3,$3,0x4` / 0x3e594 `bnez` -> else onu_debug_print(... "param->dying_gasp_hyst >
 	   ONU_GTC_DYING_GASP_HYST_0MV") and 0x3e5c8 `addiu $2,$zero,-0x5`.
 	   ⇒ valid range is 0..3, and ONU_GTC_DYING_GASP_HYST_0MV == 3 is the largest enum member.
 	   We had no check at all. */
 	if (param->dying_gasp_hyst >= 4) {
-		/* #FAITHFUL-PORT(999zzzzy2), W410 K-1: the oracle's level-2 line @0x3e59c-0x3e5bc
+		/*@ #FAITHFUL-PORT(999zzzzy2), W410 K-1: the oracle's level-2 line @0x3e59c-0x3e5bc
 		   ("%s [%d] : %s", line 0x239) before the -5 @0x3e5c8. */
 		ONU_DEBUG_ASSERT751("gtc_dying_gasp_cfg_set", 569, "param->dying_gasp_hyst > ONU_GTC_DYING_GASP_HYST_0MV");
 		return ONU751_VALUE_RANGE_ERR;
 	}
 
-	/* #FAITHFUL 999zzzi: the oracle's ORDER is message_set -> sysctl -> cache,
+	/*@ #FAITHFUL 999zzzi: the oracle's ORDER is message_set -> sysctl -> cache,
 	   and the cache write is on the SUCCESS path only. gtc_dying_gasp_cfg_set
 	   @0x3e5dc `jal gtc_dying_gasp_message_set`, 0x3e5e4 `bnez $2` -> return
 	   -1 WITHOUT touching ctrl, 0x3e5f8 `jal ltq_sysctl_dgasp_cfg_set`, then
@@ -829,7 +829,7 @@ enum onu_errorcode gtc_dying_gasp_cfg_set(struct onu_device *p_dev,
 	if (gtc_dying_gasp_message_set(param) != 0)
 		return ONU_STATUS_ERR;
 
-	/* The hysteresis and the platform-side enable live in SYS1_INFRAC
+	/*@ The hysteresis and the platform-side enable live in SYS1_INFRAC
 	   (DGASPEN / DGASPHYS), not in any GTC register -- which is why hyst has
 	   no GTC bit and why the range check above is `< 4` (a 2-bit field).
 	   Exported by kernel patch 901-falcon-gpon-dgasp-cfg. */
@@ -841,7 +841,7 @@ enum onu_errorcode gtc_dying_gasp_cfg_set(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/** The gtc_dying_gasp_cfg_get function is used to read back the "Dying Gasp"
+/*@* The gtc_dying_gasp_cfg_get function is used to read back the "Dying Gasp"
     message configuration. It delivers the information, if the automatic mode is
     selected and the message contents.
 */
@@ -850,7 +850,7 @@ enum onu_errorcode gtc_dying_gasp_cfg_get(struct onu_device *p_dev,
 {
 	struct onu_control *ctrl = p_dev->ctrl;
 
-	/* #FAITHFUL 999zzzi -- gtc_dying_gasp_cfg_get@0x3e1ac, decoded:
+	/*@ #FAITHFUL 999zzzi -- gtc_dying_gasp_cfg_get@0x3e1ac, decoded:
 	     0x3e1d4 `jal onu_register_read` on gtc+0x114 (GTC_USCON)
 	     0x3e1d8 delay slot `sw $zero,0x10($sp)` -- the local is PRE-ZEROED
 	     0x3e1e4 `jal ltq_sysctl_dgasp_cfg_get($4=&local, $5=&param->hyst)`
@@ -912,10 +912,10 @@ enum onu_errorcode gtc_no_message_cfg_set(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/** The gtc_no_message_cfg_get function is used to read back the "No Message"
+/*@* The gtc_no_message_cfg_get function is used to read back the "No Message"
     message configuration.
 */
-	/* #FAITHFUL-PORT: oracle gtc_no_message_cfg_get @0x3d538, 92 B (ours 88 B; the 4 B is the oracle's
+	/*@ #FAITHFUL-PORT: oracle gtc_no_message_cfg_get @0x3d538, 92 B (ours 88 B; the 4 B is the oracle's
 	   extra `addiu $2,$5,0x4` base @0x3d56c, not a missing store). No MMIO. One-byte scrambled flag at
 	   ctrl+0xFD78 (`lbu $4,-0x288($3)`, $3=ctrl+0x10000, @0x3d544) widened into the u32 at param+0x0;
 	   12-B No-Message shadow at ctrl+0xFD60 (`ori $3,$zero,0xfd60` @0x3d548) copied to param+0x4..0xf.
@@ -933,7 +933,7 @@ enum onu_errorcode gtc_no_message_cfg_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzq9 (#318, gate 6o): THIS SETTER RECORDS ONLY THE MODE WORD, AND THAT IS THE
+/*@ #FAITHFUL-999zzzzq9 (#318, gate 6o): THIS SETTER RECORDS ONLY THE MODE WORD, AND THAT IS THE
    ORACLE'S OWN BEHAVIOUR. The nine interval fields 999zzzzp8 added to the payload -- the ones
    stock's ten-token `gtcpsms' parses -- are DELIBERATELY DROPPED on every arm: gtc_power_saving_
    mode_set @0x3e65c (size 132 from readelf -sW) loads the param pointer at offset 0 and nowhere
@@ -952,7 +952,7 @@ enum onu_errorcode gtc_power_saving_mode_set(struct onu_device *p_dev,
 {
 	UNUSED_PARAM_DEV;
 
-	/* #FAITHFUL-PORT (#150): oracle gtc_power_saving_mode_set @0x3e65c, 128 B. Decoded branch
+	/*@ #FAITHFUL-PORT (#150): oracle gtc_power_saving_mode_set @0x3e65c, 128 B. Decoded branch
 	   by branch — note how little it does, which is the surprising part:
 	     mode 0 OFF            -> gtc_dozing_enable(0) then gtc_tx_control(1, 0), then STORE
 	                              (@0x3e67c beqz -> 0x3e69c; a0=0 in the jal delay slot @0x3e6a0)
@@ -987,7 +987,7 @@ enum onu_errorcode gtc_power_saving_mode_set(struct onu_device *p_dev,
 	switch (param->gpon_power_saving_mode) {
 	case GPON_POWER_SAVING_MODE_OFF:
 		gtc_dozing_enable(false);
-		gtc_tx_control(true, 0);	/* ORACLE @0x3E6A8: a0=1 @0x3E6A4, a1=0 @0x3E6AC */
+		gtc_tx_control(true, 0);	/*@ ORACLE @0x3E6A8: a0=1 @0x3E6A4, a1=0 @0x3E6AC */
 		gpon_power_saving_mode = param->gpon_power_saving_mode;
 		break;
 
@@ -999,7 +999,7 @@ enum onu_errorcode gtc_power_saving_mode_set(struct onu_device *p_dev,
 		break;
 
 	default:
-		/* Oracle @0x3e694: unknown value -> return 0 WITHOUT storing. Deliberately not an
+		/*@ Oracle @0x3e694: unknown value -> return 0 WITHOUT storing. Deliberately not an
 		   error: this handler has no error return in 7.5.1. */
 		break;
 	}
@@ -1007,7 +1007,7 @@ enum onu_errorcode gtc_power_saving_mode_set(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzq9 (#318, gate 6o): THE NINE INTERVAL FIELDS ARE **ORACLE ZEROS**, AND THAT
+/*@ #FAITHFUL-999zzzzq9 (#318, gate 6o): THE NINE INTERVAL FIELDS ARE **ORACLE ZEROS**, AND THAT
    IS NOT A GAP IN OUR PORT. 999zzzzp8 gave them names, which is what made 6o
    (getter_field_check) able to see them at all; the answer to the question it raised is that
    7.5.1 does not populate them either, so DO NOT "FIX" THIS GETTER. Exhaustive census of the
@@ -1037,7 +1037,7 @@ enum onu_errorcode gtc_power_saving_mode_set(struct onu_device *p_dev,
    ⇒ The reply is byte-identical AND value-identical to stock. Verdict recorded HERE rather than
    only in port_scoping/getter_field_baseline_onu.txt because that file's writer rewrites it from
    scratch and DELETES every comment (measured: 35 comment lines -> 4). */
-/** The gtc_power_saving_mode_get function is used to read back the selected
+/*@* The gtc_power_saving_mode_get function is used to read back the selected
     power saving mode.
 */
 enum onu_errorcode gtc_power_saving_mode_get(struct onu_device *p_dev,
@@ -1045,7 +1045,7 @@ enum onu_errorcode gtc_power_saving_mode_get(struct onu_device *p_dev,
 {
 	UNUSED_PARAM_DEV;
 
-	/* #FAITHFUL D-wave5: oracle memsets param before writing gpon_power_saving_mode
+	/*@ #FAITHFUL D-wave5: oracle memsets param before writing gpon_power_saving_mode
 	   (kernel info-leak -- struct is larger than the one field we set). */
 	memset(param, 0, sizeof(*param));
 	param->gpon_power_saving_mode = gpon_power_saving_mode;
@@ -1085,7 +1085,7 @@ enum onu_errorcode gtc_ploam_send(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_serial_number_set @0x3d594, 48 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_serial_number_set @0x3d594, 48 B.
 	   8-byte copy from the ioctl payload into the PLOAM shadow at ploam_ctx+0x15
 	   (= onu_control+0xE9B5; ploam_ctx is p_dev+0x2d84, seeded to ctrl+0xE9A0 by
 	   `ori $2,$zero,0xe9a0; addu $2,$17,$2; sw $2,0x2d84($16)` @0x20658-0x20660).
@@ -1104,7 +1104,7 @@ enum onu_errorcode gtc_serial_number_set(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_serial_number_get @0x3d5c4, 48 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_serial_number_get @0x3d5c4, 48 B.
 	   Reads the 8-byte shadow at ploam_ctx+0x15 (lwl/lwr @0x3d5d0-0x3d5dc off
 	   `addiu $3,$3,0x15` @0x3d5cc) and stores all 8 bytes to the payload
 	   @0x3d5e0-0x3d5f0 => it fills 8 of the 8 declared output bytes (ABI nr20
@@ -1122,7 +1122,7 @@ enum onu_errorcode gtc_serial_number_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_password_set @0x3d5f4, 64 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_password_set @0x3d5f4, 64 B.
 	   10-byte PLOAM password copy from the ioctl payload into the PLOAM shadow:
 	   8 bytes by swl/swr @0x3d60c-0x3d618 off `addiu $3,$6,0x6bd` @0x3d604, then
 	   bytes 8 and 9 by `sb $4,0x8($3)` @0x3d624 and `sb $4,0x9($3)` @0x3d630 (the
@@ -1145,7 +1145,7 @@ enum onu_errorcode gtc_password_set(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_password_get @0x3d634, 64 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_password_get @0x3d634, 64 B.
 	   Reads the 10-byte PLOAM password shadow (base `addiu $3,$3,0x6bd` @0x3d63c)
 	   and writes ALL 10 declared output bytes (ABI nr22 id 0x400a0316,
 	   size_out=10): 8 by swl/swr @0x3d650-0x3d65c, then bytes 8 and 9 by
@@ -1166,7 +1166,7 @@ enum onu_errorcode gtc_password_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_forced_alloc_set @0x3e6e0, 216 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_forced_alloc_set @0x3e6e0, 216 B.
 	   Writes GTC_BWMAPWL (gtc+0x150) = start_time<<16 | (stop_time & 0xffff) -- oracle
 	   `sll $5,$5,0x10` @0x3e74c over `lhu $2,0xa($16)` @0x3e744 -- and GTC_BWMAPWH
 	   (gtc+0x154) = ((alloc_id<<12) & 0x00fff000) | (flags & 0xfff) (`lui $3,0xff`/
@@ -1213,7 +1213,7 @@ enum onu_errorcode gtc_forced_alloc_set(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_forced_alloc_get @0x3e090, 124 B -- ours is 124 B and
+	/*@ #FAITHFUL-PORT: oracle gtc_forced_alloc_get @0x3e090, 124 B -- ours is 124 B and
 	   instruction-for-instruction identical. enable <- GTC_USTEST (gtc+0x144) bit 20 via
 	   `ext $2,$2,0x14,0x1` @0x3e0b4; GTC_BWMAPWL (gtc+0x150) -> stop_time = val & 0xffff,
 	   start_time = val >> 16 (`srl $2,$2,0x10` @0x3e0d0, no pre-mask needed);
@@ -1244,7 +1244,7 @@ enum onu_errorcode gtc_forced_alloc_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_bwmt_cfg_set @0x3e3c8, 308 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_bwmt_cfg_set @0x3e3c8, 308 B.
 	   GTC_BWMMASK (gtc+0x2e4) = the BW-Map INTERRUPT-ENABLE mask; bit N = (param word N+1
 	   != 0) for N=0..9, i.e. +0x04->b0 OVH_SZ (`sltu $2,$zero,$2` @0x3e3e8) .. +0x28->b9 SWT
 	   (`ori $5,$2,0x200` @0x3e454 + `movz $5,$2,$6` @0x3e458); written @0x3e460.
@@ -1294,7 +1294,7 @@ enum onu_errorcode gtc_bwmt_cfg_set(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_bwmt_cfg_get @0x3e10c, 160 B -- ours is 160 B and
+	/*@ #FAITHFUL-PORT: oracle gtc_bwmt_cfg_get @0x3e10c, 160 B -- ours is 160 B and
 	   instruction-for-instruction identical. trace_enable <- GTC_BWMT_CTRL (gtc+0x2dc)
 	   `andi $2,$2,0x1` @0x3e130; the ten trigger flags <- GTC_BWMMASK (gtc+0x2e4) bits
 	   0..9 by ten 1-bit extracts @0x3e144-0x3e168 (`andi 0x1` then `ext $r,$2,N,0x1`),
@@ -1327,7 +1327,7 @@ enum onu_errorcode gtc_bwmt_cfg_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_bwmt_next @0x3e7b8, 216 B. NOT an indexed iterator: it
+	/*@ #FAITHFUL-PORT: oracle gtc_bwmt_next @0x3e7b8, 216 B. NOT an indexed iterator: it
 	   carries no index, no bounds check and no end-of-table test -- it only pulses
 	   GTC_BWMT_CTRL (gtc+0x2dc). trace_start is compared to EXACTLY 1
 	   (`addiu $2,$zero,0x1` @0x3e7cc + `bne $3,$2` @0x3e7d0), so 2 takes the else path;
@@ -1363,7 +1363,7 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 	struct ploam_context *ploam_ctx = &ctrl->ploam_ctx;
 	vuint32_t upstr_gtc_usistat;
 
-	/* ORACLE @0x3F338-0x3F350 reads ONLY usistat (gtc+0x138) at entry. 4.5.0 also read
+	/*@ ORACLE @0x3F338-0x3F350 reads ONLY usistat (gtc+0x138) at entry. 4.5.0 also read
 	   GTC_FRM_RANGE and derived sstop_max/sstart_min from it, but those fed nothing except
 	   the offset_o5 / sstart_min machinery that patches 720 and 730 removed — and the oracle
 	   never reads frm_range in this function at all. Dropped with them. */
@@ -1374,7 +1374,7 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 			if(ploam_ctx->onu_id == ONU_ID_VALUE_BROADCAST) {
 				ploam_ctx->rand_delay = onu_random_get(0, 0xF3);
 				gtc_random_delay_set(ploam_ctx->rand_delay);
-				/* ORACLE @0x3F39C-0x3F3B4: count Serial_Number_request
+				/*@ ORACLE @0x3F39C-0x3F3B4: count Serial_Number_request
 				   events while the ONU-ID is still broadcast, unless the
 				   threshold is 255. (The oracle codes that test as
 				   `beq threshold, onu_id` — reusing the register that
@@ -1388,7 +1388,7 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 				gtc_random_delay_set(0);
 			}
 			onu_serial_number_send(ploam_ctx, 1);
-			/* ORACLE @0x3F3D0-0x3F3EC: wrap the counter at the threshold.
+			/*@ ORACLE @0x3F3D0-0x3F3EC: wrap the counter at the threshold.
 			   Reached from BOTH arms above (0x3F3C8 is the merge point).
 			   ⚠ The SN is sent UNCONDITIONALLY — this counter gates
 			   nothing in the oracle and has no other reader anywhere; it
@@ -1404,7 +1404,7 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 	if (upstr_gtc_usistat & GTC_USISTAT_TRACE) {
 		ploam_ctx->bwmstat = gtc_r32(upstr_gtc_bwmstat);
 
-		/* #FAITHFUL-999zzzzhf: the oracle's gtc_us_handle references exactly THREE
+		/*@ #FAITHFUL-999zzzzhf: the oracle's gtc_us_handle references exactly THREE
 		   strings -- GTC_USISTAT_TXFUL_INT, GTC_USISTAT_TXOFL and
 		   'GTC_USISTAT_MINSST (OFFSET does not match SSTART)' -- and none of them is a
 		   BWMSTAT dump. The register is still read and still handed to event_add below;
@@ -1413,7 +1413,7 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 			event_add(ctrl, ONU_EVENT_BWMAP_TRACE,
 					&ploam_ctx->bwmstat, sizeof(uint32_t));
 		} else {
-			/* ORACLE @0x3F440-0x3F490. Stock does NOT force a state change
+			/*@ ORACLE @0x3F440-0x3F490. Stock does NOT force a state change
 			   from here: it only ACCUMULATES two classes of burst-timing
 			   complaint while in O5. The decision is taken later, in the O5
 			   Deactivate_ONU-ID handler, from a two-interval sliding sum
@@ -1426,10 +1426,10 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 			   was caught by ko_audit.py's OURS-EXTRA-CALLEE direction, the one
 			   ko_diff.py was structurally blind to. */
 			if (ploam_ctx->curr_state == PLOAM_STATE_O5) {
-				/* burst ran PAST the allocated stop time (oracle 0x3F44C) */
+				/*@ burst ran PAST the allocated stop time (oracle 0x3F44C) */
 				if (ploam_ctx->bwmstat & GTC_BWMSTAT_STOP)
 					ploam_ctx->bwm_late_cur++;
-				/* burst too EARLY: overlaps the neighbouring T-CONT AND leaves
+				/*@ burst too EARLY: overlaps the neighbouring T-CONT AND leaves
 				   a PLOu gap. The oracle tests `(x & 0xC0) == 0xC0`, i.e. BOTH
 				   bits, not either one (oracle 0x3F464-0x3F46C). */
 				if ((ploam_ctx->bwmstat &
@@ -1437,7 +1437,7 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 				    (GTC_BWMSTAT_TCOVLP | GTC_BWMSTAT_PLOGAP))
 					ploam_ctx->bwm_early_cur++;
 			}
-			/* #FAITHFUL-DEVIATION(gtc alarm view) — B39: the word just read is what this all-ones ack clears */
+			/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39: the word just read is what this all-ones ack clears */
 			gtc_ll_alarm_latch_acked(GTC_ALARM_LATCH_BWMSTAT, ploam_ctx->bwmstat);
 			gtc_w32(0xFFFFFFFF, upstr_gtc_bwmstat);
 		}
@@ -1458,11 +1458,11 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 #endif
 
 	if (upstr_gtc_usistat & GTC_USISTAT_EMPTY)
-		/* ORACLE @0x3F4EC: ploam_msg_send(ploam_ctx, NULL, 0) - the idle/empty push. With
+		/*@ ORACLE @0x3F4EC: ploam_msg_send(ploam_ctx, NULL, 0) - the idle/empty push. With
 		   msg == NULL the wrapper skips the log and only takes the lock. Patch 740. */
 		ploam_msg_send(ploam_ctx, NULL, 0);
 
-	/* ⛔ GTC_USISTAT_RANGE (0x200) — 4.5.0 used this interrupt to maintain a running
+	/*@ ⛔ GTC_USISTAT_RANGE (0x200) — 4.5.0 used this interrupt to maintain a running
 	   `sstart_min` minimum feeding the offset_o5 machinery. Both are gone: patch 720 removed
 	   sstart_min's only consumer (gtc_offset_set), and patch 730 removed offset_o5, so the
 	   tracking was pure dead computation. Deleted rather than carried.
@@ -1480,7 +1480,7 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 	   psm_event_set() de-static'd so it can be called from here, exactly as the oracle calls
 	   psm_event_set() straight out of gtc_us_handle @0x3F530. */
 	if (upstr_gtc_usistat & GTC_USISTAT_RANGE) {
-		/* ORACLE @0x3F508-0x3F534: entry 0's flag bit 6 raises PSM event 0x10.
+		/*@ ORACLE @0x3F508-0x3F534: entry 0's flag bit 6 raises PSM event 0x10.
 		   The oracle passes its PSM context as a0; ours keeps the PSM state
 		   file-static in drv_onu_gpe.c, so psm_event_set() takes the mask
 		   alone. psm_event_set writes NO hardware register (it ORs into the
@@ -1491,10 +1491,10 @@ enum onu_errorcode gtc_us_handle(struct onu_control *ctrl)
 		if (gtc_ll_bwmap_flags_get(0) & 0x40)
 			psm_event_set(0x10);
 	}
-	/* ORACLE @0x3F538-0x3F54C: acknowledge only the bits that are unmasked, i.e.
+	/*@ ORACLE @0x3F538-0x3F54C: acknowledge only the bits that are unmasked, i.e.
 	   write(usistat, usistat & usimask). Ours already matched byte-for-byte. */
 	{
-		/* #FAITHFUL-DEVIATION(gtc alarm view) — B39 (W653 §2.2): count, then the same ack (USIMASK read once, as before) */
+		/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39 (W653 §2.2): count, then the same ack (USIMASK read once, as before) */
 		const uint32_t ack = upstr_gtc_usistat & gtc_r32(upstr_gtc_usimask);
 
 		gtc_ll_alarm_latch_acked(GTC_ALARM_LATCH_USISTAT, ack);
@@ -1524,7 +1524,7 @@ enum onu_errorcode gtc_bwmt_status_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_last_change_time_get @0x3e4fc, 72 B (ours 92 B — inverted branch
+	/*@ #FAITHFUL-PORT: oracle gtc_last_change_time_get @0x3e4fc, 72 B (ours 92 B — inverted branch
 	   polarity + duplicated epilogue, same semantics). No MMIO. Tests ploam_context+0x4 (PREVIOUS
 	   PLOAM state) at `lw $4,-0x165c($3)` @0x3e518, $3=ctrl+0x10000; zero => time=0 (`move $2,$zero`
 	   in the beqz DELAY SLOT @0x3e520). Otherwise onu_elapsed_time_sec_get(ploam_context+0xc), and the
@@ -1547,7 +1547,7 @@ enum onu_errorcode gtc_last_change_time_get(struct onu_device *p_dev,
 	return ONU_STATUS_OK;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_pon_id_get @0x3d674, 116 B (ours 112 B). No MMIO. Unpacks the 10-byte
+	/*@ #FAITHFUL-PORT: oracle gtc_pon_id_get @0x3d674, 116 B (ours 112 B). No MMIO. Unpacks the 10-byte
 	   G.984.3 PON-ID PLOAMd payload at onu_control+0xF0A0 (== ploam_context+0x700): flags byte read
 	   twice — `srl $2,$4,0x7` @0x3d68c gives reach_extender_present (bit 7) and `ext $2,$2,0x4,0x3`
 	   @0x3d6a0 gives odn_class (a 3-bit field at bit 4, i.e. bits [6:4]). olt_tx_power is two BYTES,

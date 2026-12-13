@@ -3,13 +3,13 @@
  * the host tests (test/qh_test.c, ASan/UBSan) run all of it against a fake CLI. */
 #include "qh.h"
 #include "omng_status.h"
-#include "ngd_live.h"                               /* the sampler's never-list (DESIGN §15) */
+#include "ngd_live.h"                               /*@ the sampler's never-list (DESIGN §15) */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
 
-/* Every verb qos_hw may send. The class is the ORACLE's (LIVE_SOURCES_498.md §0.4 / §1.1; the three topology getters gpeeqg,
+/*@ Every verb qos_hw may send. The class is the ORACLE's (LIVE_SOURCES_498.md §0.4 / §1.1; the three topology getters gpeeqg,
  * gpe_scheduler_get and gpetbsg from the census's own reg_effect run — IMPL_QOS_HW.md §2; gpetr from W631 §2.4): NONE = plain
  * reads only; IND = an address/command register written, its data read (TMU QMTC 0x270 / EPMT 0x340 / SBIT 0x410 / SBOT
  * 0x430 / TBST 0x550, TBM 0x750, GTC RXPID_ADDR 0x054), no persistent state changed and no clear-on-read register read;
@@ -49,7 +49,7 @@ int qh_cmd(char *buf, u32 cap, const char *verb, u32 arg)
 	return sb_ok(&sb) ? (int)sb.len : -1;
 }
 
-/* ⛔ The COP READ command word takes the row UNMASKED (oracle cop_read @0x4f6c8-0x4f6e0, ours cop_table_entry_read): a row
+/*@ ⛔ The COP READ command word takes the row UNMASKED (oracle cop_read @0x4f6c8-0x4f6e0, ours cop_table_entry_read): a row
  * >= 0x400 spills into the table / command fields, so a "read" could become CLEAR or WRITE. Only the two GEM port tables, only
  * rows 0..255 (their size), ever leave this function (W631 §2.4). */
 int qh_cmd_tr(char *buf, u32 cap, u32 table, u32 row)
@@ -241,7 +241,7 @@ static void w_tconts(struct qh_io *io, strbuf *sb, struct walk *W)
 	for (u32 i = 0; i < QH_TCONTS; i++) {
 		u32 v[4];
 		if (get(io, "gpe_tcont_get", i) != 1 || !fields(io, "gpe_tcont_get", nm, v, 4) || v[0] != i) continue;
-		if (v[1] == QH_ALLOC_NONE) continue;              /* not a valid Alloc-ID (PE_INSIGHT_498.md §4) */
+		if (v[1] == QH_ALLOC_NONE) continue;              /*@ not a valid Alloc-ID (PE_INSIGHT_498.md §4) */
 		W->tc_valid[i] = true;
 		W->tc_reg[i] = v[2];
 		W->tc_pre[i] = v[3];
@@ -385,11 +385,11 @@ static int tbl_row(struct qh_io *io, u32 table, u32 gpix, u32 *d, u32 n)
 		qh_note(io, "parse", "gpetr");
 		return 0;
 	}
-	for (u32 k = 0; k < n; k++) d[k] = p[n - 1 - k];           /* printed reversed (gpe_table_raw_swap, W631 §2.3) */
+	for (u32 k = 0; k < n; k++) d[k] = p[n - 1 - k];           /*@ printed reversed (gpe_table_raw_swap, W631 §2.3) */
 	return 1;
 }
 
-/* US GEM port table (0x21) row, W631 §1.1: w1[31] valid; w0[7:0] egress queue index, w0[31] / w1[8:0] meter, w0[30:28]
+/*@ US GEM port table (0x21) row, W631 §1.1: w1[31] valid; w0[7:0] egress queue index, w0[31] / w1[8:0] meter, w0[30:28]
  * exception profile, w0[24:22] queue marking mode, w0[18:16] egress color marking, w0[15] / w0[14:8] extended VLAN */
 static void put_us(strbuf *sb, const struct walk *W, int got, const u32 *d)
 {
@@ -413,7 +413,7 @@ static void put_us(strbuf *sb, const struct walk *W, int got, const u32 *d)
 	sb_putc(sb, '}');
 }
 
-/* DS GEM port table (0x19) row, W631 §1.2: w3[31] valid; bridge port index0..7 = w0/w1 7-bit fields, max bridge index w3[14:12],
+/*@ DS GEM port table (0x19) row, W631 §1.2: w3[31] valid; bridge port index0..7 = w0/w1 7-bit fields, max bridge index w3[14:12],
  * loopback w3[28], lan port w3[19:17], queue selection mode w3[21], egress queue offset w3[5:3], gem port type w3[20],
  * interworking w3[2:0], meter w2[9] / w2[8:0], ingress color marking w2[28:26], exception profile w2[23:21], ext VLAN w2[20]/[19:13] */
 static void put_ds(strbuf *sb, int got, const u32 *d)

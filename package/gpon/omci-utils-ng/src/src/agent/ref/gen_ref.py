@@ -573,10 +573,13 @@ PATH_TOK = re.compile(r"(\[\d*\])|([A-Za-z0-9_]+)|(.)", re.S)
 
 def fold_rows(lines):
     """ROWS THAT DIFFER IN ONE NAME ARE ONE ROW (W1210: omci_stats listed me.2.create … me.other.err, 52 rows that say "int" 52
-    times; live's m["gem.0.rx_kbps"][] … 16 rows): a run of consecutive rows equal in everything after the path and in every
-    word of the path but one becomes `a.<x|y|z>.b REST`. A word = a member name or a part of a quoted key between its dots;
-    a list size ([2]) is none. Repeated until nothing folds, so two positions fold (me.<7|47>.<create|delete>). The order of
-    the rows is kept; the gate and every reader expand `<…>` back"""
+    times; live's m["gem.0.rx_kbps"][] … 16 rows): rows equal in everything after the path and in every word of the path but
+    one become `a.<x|y|z>.b REST`, at the first one's place. A word = a member name or a part of a quoted key between its dots;
+    a list size ([2]) is none. The rows need not be consecutive when the differing word has a parent (a word before it): then
+    they fold across the rows between them that sit in the same parent (flash_map's map.refused.<copy|single|…>[].code, each
+    followed by its own .text row, said its 650-byte value set four times); a top-level word folds over consecutive rows only.
+    Repeated until nothing folds, so two positions fold (me.<7|47>.<create|delete>). The order of the other rows is kept; the
+    gate and every reader expand `<…>` back"""
     rows = []
     for l in lines:
         p, _, rest = l.partition(" ")
@@ -584,32 +587,39 @@ def fold_rows(lines):
         rows.append((toks, rest))
 
     def once(rows):
-        out, i, n = [], 0, 0
-        while i < len(rows):
+        out, n, gone = [], 0, set()
+        for i in range(len(rows)):
+            if i in gone:
+                continue
             t0, r0 = rows[i]
             best = None
             for pos in range(len(t0)):
                 if not t0[pos][0]:
                     continue
-                alts, k = [t0[pos][1]], i + 1
-                while k < len(rows):
+                nested = any(w for w, _ in t0[:pos])   # the word has a parent: fold across that parent's other rows
+                alts, idx = [t0[pos][1]], []
+                for k in range(i + 1, len(rows)):
+                    if k in gone:
+                        continue
                     t1, r1 = rows[k]
-                    if (r1 != r0 or len(t1) != len(t0) or t1[:pos] != t0[:pos] or t1[pos + 1:] != t0[pos + 1:] or
-                            not t1[pos][0] or t1[pos][1] in alts):
-                        break
-                    alts.append(t1[pos][1])
-                    k += 1
+                    if nested and t1[:pos] != t0[:pos]:
+                        break                            # past the parent's block
+                    if (r1 == r0 and len(t1) == len(t0) and t1[:pos] == t0[:pos] and t1[pos + 1:] == t0[pos + 1:] and
+                            t1[pos][0] and t1[pos][1] not in alts):
+                        alts.append(t1[pos][1])
+                        idx.append(k)
+                    elif not nested:
+                        break                            # a top-level word: consecutive rows only
                 if len(alts) >= 2 and (best is None or len(alts) > len(best[1])):
-                    best = (pos, alts, k)
+                    best = (pos, alts, idx)
             if best:
-                pos, alts, k = best
+                pos, alts, idx = best
                 # (the folded token is no word any more: it never folds again, the other positions of the row may)
                 out.append((t0[:pos] + [(False, "<%s>" % "|".join(alts))] + t0[pos + 1:], r0))
+                gone.update(idx)
                 n += 1
-                i = k
             else:
                 out.append(rows[i])
-                i += 1
         return out, n
     while True:
         rows, n = once(rows)
@@ -947,6 +957,12 @@ def topic_safety():
                        "revert restores it" % (n, gate, opt, why, var, pkg, var))
         for opt, pat, why in d["item"]:
             out.append("door.%s.item try uci:%s when an item added or removed matches %s: %s" % (n, opt, pat, why))
+        for gate, opts, doc, member, why in d["write"]:
+            out.append("door.%s.write try uci:%s=1 (switched on), or uci:OPTION=V (a value, not the one in place) while %s is 1 (before "
+                       "or by the same call), OPTION one of %s — when doc:%s %s is true or cannot be read (false: ordinary settings): "
+                       "%s; switching it off or emptying an OPTION is no door; the revert restores the settings, never the device"
+                       % (n, gate, gate.split(".")[-1], " ".join(o.split(".")[-1] for o in opts), doc[:-5] if doc.endswith(".json") else doc,
+                          member.split(".", 1)[-1], why))
         if d["run"]:
             out.append("door.%s.run %s" % (n, " · ".join(w for p_, w in d["run"])))
     out.append("door.run run -- COMMAND reaches door.DOOR.run (a best-effort scan of its words); run -- fw_setenv NAME [VALUE]: "
@@ -989,9 +1005,11 @@ def topic_safety():
         "after the change, else pending (closed undecided: --keep-if-held never keeps it); its olt{before,after} sides carry "
         "tv{reached_router,to_router_packets,to_router_pps,read_s,channels,since_apply}" % t["AG_TV_QUIET_S"],
         "revert.retry a failed revert is retried 3 times (10, 30, 60 s), then left revert-failed for the next boot",
-        "verdict.settle the change settles %s s after the first O5 that follows the apply (and the omcid restart it causes): the OLT "
+        "verdict.settle the change settles %s s after the first O5 that follows the apply and the re-registration it causes (an "
+        "omcid restart, or omcid's in-process re-registration: an O5 seen before the line went down is not it): the OLT "
         "MIB resets before that are the re-registration's own and the loop the line may already have been in, never counted. held = "
-        "in O5 at the apply and now, no reset since it settled; better = a reset loop before (its rate from omcid's recording) stopped "
+        "in O5 at the apply and now, no reset since it settled; better = a reset loop before (its rate from omcid's recording: the "
+        "resets it holds over the span it covers, when it does not reach back the whole window) stopped "
         "or slowed to at most half, judged once the old rate would have brought 2 resets (at least %s s after settling), in O5 now — "
         "or not in O5 at the apply, in O5 for %s s, no reset since it settled; same = the loop goes on; a trial closed before a "
         "verdict while settling is too-short. Written every 10 s (status: open.verdict)" % (t["AG_SETTLE_S"], t["AG_SETTLE_S"],
@@ -1052,8 +1070,9 @@ def door_table(uc):
         val = re.search(r"^\t\tvalue: \[(.*?)\],$", b, re.M | re.S)
         uci = re.search(r"^\t\tuci: \[(.*?)\],$", b, re.M | re.S)
         item = re.search(r"^\t\titem: \[(.*?)\],$", b, re.M | re.S)
+        write = re.search(r"^\t\twrite: \[(.*?)\],$", b, re.M | re.S)
         run = re.search(r"^\t\trun: \[\n(.*?)^\t\t\]$", b, re.M | re.S)
-        if not (what and trial and env and val and uci and item and run):
+        if not (what and trial and env and val and uci and item and write and run):
             raise SystemExit("gen_ref: agent.uc's door %s could not be read" % m.group(1))
         doors.append({
             "name": m.group(1), "what": js_unq(what.group(1)), "trial": trial.group(1) == "true",
@@ -1061,6 +1080,7 @@ def door_table(uc):
             "value": value_rows(val.group(1)),
             "uci": [tuple(js_unq(x) for x in re.findall(S, row)) for row in re.findall(r"\[ ('.*?') \]", uci.group(1))],
             "item": [tuple(js_unq(x) for x in re.findall(S, row)) for row in re.findall(r"\[ ('.*?') \]", item.group(1))],
+            "write": write_rows(write.group(1)),
             "run": [tuple(js_unq(x) for x in re.findall(S, row)) for row in re.findall(r"^\t\t\t\[ (.*) \],?$", run.group(1), re.M)],
         })
     owner = re.search(r"^const OWNER_ONLY = " + S + ";$", blk, re.M)
@@ -1082,6 +1102,18 @@ def door_table(uc):
         raise SystemExit("gen_ref: agent.uc's door table could not be read (every door and every attempt limit needs its ASK row)")
     return {"doors": doors, "owner": owner.group(1), "keep": keep, "undo": undo, "ask": ask,
             "owner_sentence": "".join(js_unq(x) for x in re.findall(S, sent.group(1)))}
+
+
+def write_rows(text):
+    """DOORS[d].write: [ [ 'GATE', [ 'OPTION', ... ], 'DOC', 'MEMBER', 'WHAT' ], ... ] -> [(gate, [options], doc, member, what)]"""
+    S = JS_STR
+    out = []
+    for m in re.finditer(r"\[ " + S + r", \[ (.*?) \], " + S + r", " + S + r", " + S + r" \]", text):
+        out.append((js_unq(m.group(1)), [js_unq(x) for x in re.findall(S, m.group(2))], js_unq(m.group(3)), js_unq(m.group(4)),
+                    js_unq(m.group(5))))
+    if text.strip() and not out:
+        raise SystemExit("gen_ref: a door's write rows could not be read: %s" % text[:80])
+    return out
 
 
 def value_rows(text):

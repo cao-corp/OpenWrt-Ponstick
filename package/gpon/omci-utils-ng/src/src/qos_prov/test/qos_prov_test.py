@@ -777,7 +777,10 @@ def run_all(a, prov_src=None, cli_src=None, name='main', quiet=False):
     try:
         check_library(r, a, box)
     except Exception as e:       # a mutant that breaks the program fails the run (a named check)
-        r.ok(False, 'library.runs', str(e)[:300])
+        # the exception's KIND and its END: a timeout or an exit status stands after the command line, which alone fills 300
+        # characters (the r703 bless: the row failed once under load and its log could not say how)
+        s = str(e)
+        r.ok(False, 'library.runs', '%s: %s ... %s' % (type(e).__name__, s[:60], s[-200:]))
     check_cli(r, a, box)
     if name != 'main':
         shutil.rmtree(box.root, ignore_errors=True)

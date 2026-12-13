@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_powershed.c — ME 133 ONU power shedding's AC-power arms (TASKS #375, whole-binary coverage wave slice S1,
+/*@ omcid_powershed.c — ME 133 ONU power shedding's AC-power arms (TASKS #375, whole-binary coverage wave slice S1,
  * 2026-10-15). PURE tier. Interface: omcid_powershed.h.
  *
  * DATA (stock2 omcid md5 5a40144b, port_scoping/scripts/mips16_dis.py):
@@ -116,7 +116,7 @@ static int shed_uni(struct omci_ctx *ctx, struct mib *mib, struct me *pptp, u8 l
 		return -1;                                          /* "Can't read shedding override" */
 	bits = (u32)ov[0] << 24 | (u32)ov[1] << 16 | (u32)ov[2] << 8 | ov[3];
 	if (bits & (1u << ((0u - (u32)pptp->instance) & 31u)))
-		return 0;                                           /* "Shedding overridden" (@0x420d90-0x420da8) */
+		return 0;                                           /*@ "Shedding overridden" (@0x420d90-0x420da8) */
 	return attr_write(ctx, mib, pptp, 5, &lock, 1);
 }
 

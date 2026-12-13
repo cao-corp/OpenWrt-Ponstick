@@ -28,13 +28,13 @@
 #include "drv_onu_event_api.h"
 #include "drv_onu_tse_config.h"
 #include "drv_onu_ll_sce.h"
-/* #FAITHFUL-999zzzzm4: onu_dbg_event_add's oracle handler @0x1dfb0 allocates its 1992-byte
+/*@ #FAITHFUL-999zzzzm4: onu_dbg_event_add's oracle handler @0x1dfb0 allocates its 1992-byte
    input off the heap (jal IFXOS_MemAlloc @0x1dfe4) instead of putting it on the stack. */
 #include "ifxos_memory_alloc.h"
-/* #164 (patch 999t): the 8 CLI verbs stock's init scripts call are declared here, not in
+/* the 8 CLI verbs stock's init scripts call are declared here, not in
    the per-subsystem *_api.h headers this file already pulls in. Without it every wrapper
    compiles as an implicit declaration -- which on this toolchain is a hard error, and on a
-   permissive one would silently assume int-returning and pass the args unchecked. */
+   permissive one would silently assume int-returning and pass the args unchecked. */ /*@ #164 (patch 999t) */
 #include "drv_onu_abi751.h"
 
 #ifdef INCLUDE_CLI_SUPPORT
@@ -59,13 +59,13 @@ extern int onu_cli_check_help(
                         operations
    \param[in] get       Hander intended for get-like (get/read) operations
 */
-/* #FAITHFUL-999zzzzo7 (task #367, W269 residual): the ORACLE routes ALL FIVE hand-parsed wrappers through
+/*@ #FAITHFUL-999zzzzo7 (task #367, W269 residual): the ORACLE routes ALL FIVE hand-parsed wrappers through
    its empty-token-rejecting helper @0x1cca8 (25 `jal 0x1cca8` sites: 5 from cli_gpe_table_op @0x1ccf4,
    4 from cli_gpe_tr181_counter_get @0x1dcd0, 16 from onudea/gpevtfc/gpevtfs). Ours called onu_strsep
    directly at these nine sites and so read an EMPTY token ("1  2") as a zero where stock reads END OF
    INPUT and prints the usage text. The helper is defined further down this file (999zzzzm4). */
 static char *cli_next_token(char **pp);
-/* #FAITHFUL-PORT(hollow cli) (W457 §4, W402 CLI-05/CLI-07/CLI-08): the ORACLE's table-op helper, instruction for
+/*@ #FAITHFUL-PORT(hollow cli) (W457 §4, W402 CLI-05/CLI-07/CLI-08): the ORACLE's table-op helper, instruction for
    instruction.  7.5.1 splits it into a head anon@0x1d174 (onu_cli_check_help on the usage buffer, then `j 0x1ccf4')
    and a body anon@0x1ccf4 (1152 B, frame 0x198); each of its 15 wrappers first renders its usage text into a 256-byte
    .bss buffer (.bss+0x10, bounded by gpe_chip_version @.bss+0x110): sprintf(head) + the builder anon@0x1c0d8 with
@@ -88,26 +88,26 @@ static char *cli_next_token(char **pp);
 typedef enum onu_errorcode (*cli_gpe_table_set_fct)(struct onu_device *p_dev,
 						    struct gpe_table_entry *param);
 
-/* 7.5.1 .bss+0x10 [0x10,0x110): the rendered usage of the last table-op verb. The longest text the 15 tuples
+/*@ 7.5.1 .bss+0x10 [0x10,0x110): the rendered usage of the last table-op verb. The longest text the 15 tuples
    produce is gpeptg's, 231 B + NUL (W457 §4.3), so the oracle's own sprintf chain never reaches the end. */
 static char cli_table_op_usage[256];
 
-/* ORACLE anon@0x1c0d8 (628 B): the parameter sections of a table-op usage.  One `opt' pointer is shared by bits 3
+/*@ ORACLE anon@0x1c0d8 (628 B): the parameter sections of a table-op usage.  One `opt' pointer is shared by bits 3
    and 5 (`movn $22,$2,$3' @0x1c1e0 and @0x1c22c update ONE register), so once bit 7 made data_count optional, the
    data line is optional too even when bit 8 is clear — reproduced, not "fixed": no tuple has 7 without 8. */
 static void cli_table_op_usage_build(char *p, const uint32_t key_count,
 				     const uint32_t data_count, const uint32_t in_mask,
 				     const uint32_t out_mask)
 {
-	static const char type[] = "- uint32_t";		/* .rodata+0x184ec */
-	const char *opt = "";					/* .rodata+0x184f8 */
+	static const char type[] = "- uint32_t";		/*@ .rodata+0x184ec */
+	const char *opt = "";					/*@ .rodata+0x184f8 */
 	uint32_t bit;
 
-	p += sprintf(p, "\nInput Parameter\n");			/* $LC7 @0x1c11c */
-	for (bit = 0; bit < 16; bit++) {			/* @0x1c154-0x1c27c */
+	p += sprintf(p, "\nInput Parameter\n");			/*@ $LC7 @0x1c11c */
+	for (bit = 0; bit < 16; bit++) {			/*@ @0x1c154-0x1c27c */
 		if (!((in_mask >> bit) & 1))
 			continue;
-		switch (bit) {					/* jump table .rodata+0x17810, 7 rows */
+		switch (bit) {					/*@ jump table .rodata+0x17810, 7 rows */
 		case 0:
 			p += sprintf(p, "%s instance\n", type);
 			break;
@@ -118,7 +118,7 @@ static void cli_table_op_usage_build(char *p, const uint32_t key_count,
 			p += sprintf(p, "%s index\n", type);
 			break;
 		case 3:
-			if ((in_mask >> 7) & 1)			/* `ext $2,$18,0x7,0x1' @0x1c12c */
+			if ((in_mask >> 7) & 1)			/*@ `ext $2,$18,0x7,0x1' @0x1c12c */
 				opt = "\t(optional)";
 			p += sprintf(p, "%s data_count %s\n", type, opt);
 			break;
@@ -126,7 +126,7 @@ static void cli_table_op_usage_build(char *p, const uint32_t key_count,
 			p += sprintf(p, "%s key[%u]\n", type, key_count);
 			break;
 		case 5:
-			if ((in_mask >> 8) & 1)			/* `ext $3,$18,0x8,0x1' @0x1c128 */
+			if ((in_mask >> 8) & 1)			/*@ `ext $3,$18,0x8,0x1' @0x1c128 */
 				opt = "\t(optional)";
 			p += sprintf(p, "%s data[%u] %s\n", type, data_count, opt);
 			break;
@@ -137,8 +137,8 @@ static void cli_table_op_usage_build(char *p, const uint32_t key_count,
 			break;
 		}
 	}
-	p += sprintf(p, "\nOutput Parameter\n");		/* $LC15 @0x1c288 */
-	for (bit = 0; bit < 16; bit++) {			/* @0x1c2ac-0x1c308 */
+	p += sprintf(p, "\nOutput Parameter\n");		/*@ $LC15 @0x1c288 */
+	for (bit = 0; bit < 16; bit++) {			/*@ @0x1c2ac-0x1c308 */
 		if (!((out_mask >> bit) & 1))
 			continue;
 		if (bit == 0)
@@ -146,7 +146,7 @@ static void cli_table_op_usage_build(char *p, const uint32_t key_count,
 		else if (bit == 3)
 			p += sprintf(p, "%s index\n", type);
 	}
-	sprintf(p, "\n");					/* tail `j sprintf' @0x1c344 */
+	sprintf(p, "\n");					/*@ tail `j sprintf' @0x1c344 */
 }
 
 static int cli_gpe_table_op(
@@ -172,7 +172,7 @@ static int cli_gpe_table_op(
 	uint32_t data_count = 0;
 	uint32_t *data;
 	union gpe_table_entry_u entry;
-	/* 🔴 #FAITHFUL-DEVIATION(cli table-op copy bound) — DEVIATIONS §A A59, 999zzzzzzzzz81 (W564 §16, W402 CLI-09).
+	/*@ 🔴 #FAITHFUL-DEVIATION(cli table-op copy bound) — DEVIATIONS §A A59, 999zzzzzzzzz81 (W564 §16, W402 CLI-09).
 	   256 bytes, the last one always NUL. 7.5.1 @0x1ccf4 copies at most 255 bytes into a 256-byte frame slot
 	   (sp+0x10..0x10f; its `entry` memset starts at sp+0x110 @0x1cd60) and never terminates a >= 255-byte copy, so
 	   its token scan ends in its own zeroed struct; our 255-byte array sat directly below the stack-protector canary,
@@ -181,32 +181,32 @@ static int cli_gpe_table_op(
 	char *str;
 	char *tok;
 
-	/* the wrapper half: sprintf(.bss+0x10, head) + anon@0x1c0d8(.bss+0x10+len, tuple) */
+	/*@ the wrapper half: sprintf(.bss+0x10, head) + anon@0x1c0d8(.bss+0x10+len, tuple) */
 	ret = sprintf(cli_table_op_usage, "%s", usage);
 	cli_table_op_usage_build(cli_table_op_usage + ret, usage_key_count,
 				 usage_data_count, usage_in_mask, usage_out_mask);
 
-	/* head anon@0x1d174 */
+	/*@ head anon@0x1d174 */
 	if ((ret = onu_cli_check_help(p_cmd, cli_table_op_usage, bufsize_max, p_out)) >= 0)
 		return ret;
 
-	strncpy(copybuf, p_cmd, sizeof(copybuf) - 1);		/* @0x1cd3c-0x1cd54 (255 B) */
-	copybuf[sizeof(copybuf) - 1] = '\0';		/* #FAITHFUL-DEVIATION(cli table-op copy bound) */
+	strncpy(copybuf, p_cmd, sizeof(copybuf) - 1);		/*@ @0x1cd3c-0x1cd54 (255 B) */
+	copybuf[sizeof(copybuf) - 1] = '\0';		/*@ #FAITHFUL-DEVIATION(cli table-op copy bound) */
 	str = copybuf;
 
-	memset(&entry, 0, sizeof(entry));			/* 0x54 B @0x1cd68 */
+	memset(&entry, 0, sizeof(entry));			/*@ 0x54 B @0x1cd68 */
 	data = (uint32_t *)&entry.out.data;
 
 	if (get_instance) {
 		/* instance */
-		tok = cli_next_token(&str);	/* #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
+		tok = cli_next_token(&str);	/*@ #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
 		if (!tok)
 			goto usage_err;
 		entry.out.instance = onu_strtoul(tok, NULL, 10);
 	}
 
 	if (set == gpe_fid_add || set == (cli_gpe_table_set_fct)gpe_fid_delete) {
-		/* @0x1cda4 / @0x1cdb4 -> 0x1d128 (2 words) / 0x1d130 (1 word): no id, index or data_count token */
+		/*@ @0x1cda4 / @0x1cdb4 -> 0x1d128 (2 words) / 0x1d130 (1 word): no id, index or data_count token */
 		data_count = (set == gpe_fid_add) ? 2 : 1;
 		if (input_data) {
 			for (i = 0; i < data_count; i++) {
@@ -218,29 +218,29 @@ static int cli_gpe_table_op(
 		}
 	} else {
 		/* id */
-		tok = cli_next_token(&str);	/* #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
+		tok = cli_next_token(&str);	/*@ #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
 		if (!tok)
 			goto usage_err;
 		entry.out.id = onu_strtoul(tok, NULL, 10);
 
-		/* index: base 0 (`move $6,$zero' @0x1cdf4); nil = (index == 0xFFFFFFFF) @0x1cdf8-0x1ce0c */
-		tok = cli_next_token(&str);	/* #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
+		/*@ index: base 0 (`move $6,$zero' @0x1cdf4); nil = (index == 0xFFFFFFFF) @0x1cdf8-0x1ce0c */
+		tok = cli_next_token(&str);	/*@ #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
 		if (!tok)
 			goto usage_err;
 		entry.out.index = onu_strtoul(tok, NULL, 0);
 		entry.out.nil = (entry.out.index == 0xFFFFFFFF) ? 1 : 0;
 
-		tok = cli_next_token(&str);	/* #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
+		tok = cli_next_token(&str);	/*@ #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
 
 		if (input_data && tok) {
 			/* data_count */
 			data_count = onu_strtoul(tok, NULL, 10);
-			if (data_count > sizeof(union gpe_table_data) / 4)	/* `sltiu $2,$2,0x9' @0x1ce38 */
+			if (data_count > sizeof(union gpe_table_data) / 4)	/*@ `sltiu $2,$2,0x9' @0x1ce38 */
 				goto usage_err;
 
 			/* data */
 			for (i = 0; i < data_count; i++) {
-				tok = cli_next_token(&str);	/* #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
+				tok = cli_next_token(&str);	/*@ #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
 				if (!tok)
 					goto usage_err;
 				data[i] = onu_strtoul(tok, NULL, 10);
@@ -249,23 +249,23 @@ static int cli_gpe_table_op(
 	}
 
 	if (!GPE_IS_PE_TABLE(entry.out.id)) {
-		/* COP tables require key for GET command; ensure that we get it (@0x1cec4-0x1cf14) */
+		/*@ COP tables require key for GET command; ensure that we get it (@0x1cec4-0x1cf14) */
 		if (get == gpe_table_entry_get && data_count == 0 &&
 		    cop_tbl_cfg[entry.out.id].key_len)
 			return sprintf(p_out, "Key data is not specified!");
-		gpe_table_raw_swap(data, data, (uint8_t)data_count);	/* @0x1cf30, a2 = count & 0xff */
+		gpe_table_raw_swap(data, data, (uint8_t)data_count);	/*@ @0x1cf30, a2 = count & 0xff */
 	}
 
 	if (set) {
 		if (get_instance == false)
-			entry.out.instance = 0x3f;			/* @0x1cf48 */
+			entry.out.instance = 0x3f;			/*@ @0x1cf48 */
 		memcpy(&entry.out.hashdata, &entry.out.data,
-		       sizeof(entry.out.hashdata));			/* @0x1cf50-0x1cf98 */
+		       sizeof(entry.out.hashdata));			/*@ @0x1cf50-0x1cf98 */
 
-		fct_ret = set(p_dev, &entry.out);			/* jalr $18 @0x1cf94 */
+		fct_ret = set(p_dev, &entry.out);			/*@ jalr $18 @0x1cf94 */
 
 		ret = sprintf(p_out, "errorcode=%d " ONU_CRLF, (int)fct_ret);	/* $LC28 */
-		if (set == gpe_table_entry_search)			/* @0x1cfbc */
+		if (set == gpe_table_entry_search)			/*@ @0x1cfbc */
 			ret += sprintf(p_out + ret, "index:%u" ONU_CRLF, entry.out.index);	/* $LC33 */
 		return ret;
 	} else if (get) {
@@ -276,13 +276,13 @@ static int cli_gpe_table_op(
 				entry.out.instance = 0;
 		}
 
-		fct_ret = get(p_dev, &entry.in, &entry.out);		/* jalr $3 @0x1d018, a1 == a2 */
+		fct_ret = get(p_dev, &entry.in, &entry.out);		/*@ jalr $3 @0x1d018, a1 == a2 */
 
 		if (fct_ret)
 			return sprintf(p_out, "errorcode=%d" ONU_CRLF,
 				       (int)fct_ret);
 
-		ret = sprintf(p_out, "errorcode=%d data=", 0);	/* `move $6,$zero' @0x1d04c */
+		ret = sprintf(p_out, "errorcode=%d data=", 0);	/*@ `move $6,$zero' @0x1d04c */
 
 		if (GPE_IS_PE_TABLE(entry.out.id))
 			data_count = pe_tbl_cfg[GPE_TABLE_ID(entry.out.id)].
@@ -290,12 +290,12 @@ static int cli_gpe_table_op(
 		else
 			data_count = cop_tbl_cfg[entry.out.id].entry_width / 32;
 
-		/* workaround for bit fields and other small PE tables (`movz' @0x1d0ac) */
+		/*@ workaround for bit fields and other small PE tables (`movz' @0x1d0ac) */
 		if (data_count == 0)
 			data_count = 1;
 
 		if (!GPE_IS_PE_TABLE(entry.out.id))
-			gpe_table_raw_swap(data, data, (uint8_t)data_count);	/* @0x1d0c0 */
+			gpe_table_raw_swap(data, data, (uint8_t)data_count);	/*@ @0x1d0c0 */
 
 		for (i = 0; i < data_count; i++)
 			ret += sprintf(ret + p_out, "%08x ", data[i]);
@@ -306,7 +306,7 @@ static int cli_gpe_table_op(
 	}
 
 usage_err:
-	return onu_cli_check_help("-h", cli_table_op_usage, bufsize_max, p_out);	/* @0x1ce74-0x1ce88 */
+	return onu_cli_check_help("-h", cli_table_op_usage, bufsize_max, p_out);	/*@ @0x1ce74-0x1ce88 */
 }
 
 /** Handle command
@@ -323,7 +323,7 @@ static int cli_gpe_table_set(
 {
 #ifndef ONU_DEBUG_DISABLE
 	static const char usage[] =
-/* #FAITHFUL-999zzzzr22 (W297 §4) + #FAITHFUL-PORT(hollow cli) (W457 §4): the static part of the fifteen
+/*@ #FAITHFUL-999zzzzr22 (W297 §4) + #FAITHFUL-PORT(hollow cli) (W457 §4): the static part of the fifteen
    gpe-table-op usage texts is TWO LINES in 7.5.1 and its label carries a space — `Long Form : '; exactly 15
    .rodata strings in mod_onu.ko start "Long Form : " and they are these verbs' heads.  ⚠ W297's "the helper does
    not print the missing section — REFUTED" was itself REFUTED (W402 CLI-08, re-derived by W457): each 7.5.1
@@ -337,7 +337,7 @@ static int cli_gpe_table_set(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpets wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpets wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x2e, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				gpe_table_entry_set,
 				NULL,
@@ -364,7 +364,7 @@ static int cli_gpe_table_get(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x1ae, out 1) = the oracle gpetg wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x1ae, out 1) = the oracle gpetg wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x1ae, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				NULL,
 				gpe_table_entry_get,
@@ -391,7 +391,7 @@ static int cli_gpe_pe_table_set(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2f, out 1) = the oracle gpepts wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2f, out 1) = the oracle gpepts wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x2f, 1, p_dev, true, p_cmd, bufsize_max, p_out,
 				gpe_table_entry_set,
 				NULL,
@@ -411,7 +411,7 @@ static int cli_gpe_pe_table_get(
 	char *p_out)
 {
 #ifndef ONU_DEBUG_DISABLE
-	/* #FAITHFUL-999zzzzq4 (W294, task #356): this usage[] was a copy-paste of
+	/*@ #FAITHFUL-999zzzzq4 (W294, task #356): this usage[] was a copy-paste of
 	   cli_gpe_table_get's and named the WRONG verb, so `gpeptg -?' printed
 	   gpe_table_get/gpetg.  7.5.1 .rodata carries "Long Form : gpe_pe_table_get"
 	   immediately followed by "Short Form: gpeptg" (the last pair of the 15-block
@@ -428,7 +428,7 @@ static int cli_gpe_pe_table_get(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x1af, out 1) = the oracle gpeptg wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x1af, out 1) = the oracle gpeptg wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x1af, 1, p_dev, true, p_cmd, bufsize_max, p_out,
 				NULL,
 				gpe_table_entry_get,
@@ -454,7 +454,7 @@ static int cli_gpe_table_write(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpetw wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpetw wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x2e, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				gpe_table_entry_write,
 				NULL,
@@ -481,7 +481,7 @@ static int cli_gpe_table_read(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x6, out 1) = the oracle gpetr wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x6, out 1) = the oracle gpetr wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x6, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				NULL,
 				gpe_table_entry_read,
@@ -508,7 +508,7 @@ static int cli_gpe_table_add(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpeta wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpeta wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x2e, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				gpe_table_entry_add,
 				NULL,
@@ -535,7 +535,7 @@ static int cli_gpe_table_delete(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpetd wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpetd wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x2e, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				gpe_table_entry_delete,
 				NULL,
@@ -562,7 +562,7 @@ static int cli_gpe_table_search(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 9) = the oracle gpetsrch wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 9) = the oracle gpetsrch wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x2e, 9, p_dev, false, p_cmd, bufsize_max, p_out,
 				gpe_table_entry_search,
 				NULL,
@@ -590,7 +590,7 @@ static int cli_gpe_short_fwd_add(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 2, data 2, in 0x3e, out 1) = the oracle gpesfwda wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 2, data 2, in 0x3e, out 1) = the oracle gpesfwda wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 2, 2, 0x3e, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				gpe_short_fwd_add,
 				NULL,
@@ -617,7 +617,7 @@ static int cli_gpe_short_fwd_relearn(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpesfwdr wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpesfwdr wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x2e, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				gpe_short_fwd_relearn,
 				NULL,
@@ -644,7 +644,7 @@ static int cli_gpe_short_fwd_forward(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpesfwdfwd wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 0, data 8, in 0x2e, out 1) = the oracle gpesfwdfwd wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 0, 8, 0x2e, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				gpe_short_fwd_forward,
 				NULL,
@@ -671,7 +671,7 @@ static int cli_gpe_short_fwd_delete(
 	const char usage[] = "";
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli): builder tuple (key 2, data 0, in 0x1e, out 1) = the oracle gpesfwdd wrapper's anon@0x1c0d8 arguments */
+	/*@ #FAITHFUL-PORT(hollow cli): builder tuple (key 2, data 0, in 0x1e, out 1) = the oracle gpesfwdd wrapper's anon@0x1c0d8 arguments */
 	return cli_gpe_table_op(usage, 2, 0, 0x1e, 1, p_dev, false, p_cmd, bufsize_max, p_out,
 				gpe_short_fwd_delete,
 				NULL,
@@ -724,7 +724,7 @@ static int cli_gpe_age_get(
 	}
 	in.id = 10;
 
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_age_get(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d age=%u sec. (ticks=%u)" ONU_CRLF, (int)fct_ret, out.age, out.ticks);
 }
@@ -796,7 +796,7 @@ static int cli_gpe_fid_add(
 #define usage ""
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli) (W457 §4, W402 CLI-07): 7.5.1's gpefa wrapper @0x1da00
+	/*@ #FAITHFUL-PORT(hollow cli) (W457 §4, W402 CLI-07): 7.5.1's gpefa wrapper @0x1da00
 	   is a table-op wrapper — builder tuple (key 1, data 1, in 0x30, out 1), then the head anon@0x1d174
 	   with get_instance 0, set = gpe_fid_add, get NULL, input_data 1 — and the helper reads a FIXED 2
 	   data word(s), word-reverses them (COP id 0) and sends instance 0x3f and hashdata = data.  Ours was a 4.5.0
@@ -828,7 +828,7 @@ static int cli_gpe_fid_delete(
 #define usage ""
 #endif
 
-	/* #FAITHFUL-PORT(hollow cli) (W457 §4, W402 CLI-07): 7.5.1's gpefd wrapper @0x1dab4
+	/*@ #FAITHFUL-PORT(hollow cli) (W457 §4, W402 CLI-07): 7.5.1's gpefd wrapper @0x1dab4
 	   is a table-op wrapper — builder tuple (key 1, data 0, in 0x10, out 1), then the head anon@0x1d174
 	   with get_instance 0, set = gpe_fid_delete, get NULL, input_data 1 — and the helper reads a FIXED 1
 	   data word(s), word-reverses them (COP id 0) and sends instance 0x3f and hashdata = data.  Ours was a 4.5.0
@@ -845,7 +845,7 @@ static int cli_gpe_fid_delete(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/* #FAITHFUL-PORT(hollow cli) (W457 §3.4, W402 CLI-06): the 48-byte frame struct the three 7.5.1 gpe_long_fwd_*
+/*@ #FAITHFUL-PORT(hollow cli) (W457 §3.4, W402 CLI-06): the 48-byte frame struct the three 7.5.1 gpe_long_fwd_*
    wrappers parse into (sp+0x30 @0x84f0/0x85f4/0x86f8) and hand to the handler as `a1 = sp+0x30': the FIO_GPE_LONG_FWD_*
    wire (drv_onu_abi751_tables.c, 48 B), which our ported handlers read through `struct gpe_table_entry' (+0x04 bridge =
    instance, +0x08 ports = index, +0x0c fid = nil, +0x10.. data[0..3], +0x20.. the IPv6 group = data[4..7]). */
@@ -905,7 +905,7 @@ int cli_gpe_long_fwd_add(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(hollow cli): oracle gpelfa @0x86f8: `$LC89' "%u %u %u %u %u %u %u %u %hu[8]", `ret == 0x10' */
+	/*@ #FAITHFUL-PORT(hollow cli): oracle gpelfa @0x86f8: `$LC89' "%u %u %u %u %u %u %u %u %hu[8]", `ret == 0x10' */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %u %u %u %u %hu[8]", &in.dir, &in.bridge_index, &in.port_map, &in.fid, &in.include_enable, &in.source_filter_enable, &in.source_filter_pointer, &in.mld, &in.ip[0]);
 	if (ret != 16) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
@@ -962,7 +962,7 @@ int cli_gpe_long_fwd_delete(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(hollow cli): oracle gpelfd @0x85f4: `$LC89' "%u %u %u %u %u %u %u %u %hu[8]", `ret == 0x10' */
+	/*@ #FAITHFUL-PORT(hollow cli): oracle gpelfd @0x85f4: `$LC89' "%u %u %u %u %u %u %u %u %hu[8]", `ret == 0x10' */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %u %u %u %u %hu[8]", &in.dir, &in.bridge_index, &in.port_map, &in.fid, &in.include_enable, &in.source_filter_enable, &in.source_filter_pointer, &in.mld, &in.ip[0]);
 	if (ret != 16) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
@@ -1019,7 +1019,7 @@ int cli_gpe_long_fwd_forward(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(hollow cli): oracle gpelff @0x84f0: `$LC89' "%u %u %u %u %u %u %u %u %hu[8]", `ret == 0x10' */
+	/*@ #FAITHFUL-PORT(hollow cli): oracle gpelff @0x84f0: `$LC89' "%u %u %u %u %u %u %u %u %hu[8]", `ret == 0x10' */
 	ret = onu_cli_sscanf(p_cmd, "%u %u %u %u %u %u %u %u %hu[8]", &in.dir, &in.bridge_index, &in.port_map, &in.fid, &in.include_enable, &in.source_filter_enable, &in.source_filter_pointer, &in.mld, &in.ip[0]);
 	if (ret != 16) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
@@ -1136,7 +1136,7 @@ static int cli_gpe_extvlan_translate(
 	if (ret != 4) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68, W623 */
 	fct_ret = gpe_ext_vlan_do(p_dev, &in, &out);
 	return sprintf(p_out, "errorcode=%d index=%u data0=0x%08x data1=0x%08x data2=0x%08x data3=0x%08x" ONU_CRLF,
 			(int)fct_ret,
@@ -1153,7 +1153,7 @@ static int cli_gpe_extvlan_translate(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/* #STACK-FIX(999zzzzf7): `gpe_tr181_counters_cfg in` + `gpe_tr181_counters out` sat on the stack
+/*@ #STACK-FIX(999zzzzf7): `gpe_tr181_counters_cfg in` + `gpe_tr181_counters out` sat on the stack
    and WERE the whole 2104-byte frame (2192 B of prologue) -- ~26% of an 8 KB MIPS kernel stack in
    a userland-reachable CLI handler. They now live in p_dev->io_buf, which is what the ioctl path
    already hands this same handler: all three dispatchers call
@@ -1172,7 +1172,7 @@ struct cli_tr181_iobuf {
 	struct gpe_tr181_counters tr181_out;
 };
 typedef char cli_tr181_iobuf_fits[(sizeof(struct cli_tr181_iobuf) <= ONU_IO_BUF_SIZE) ? 1 : -1];
-/* #FAITHFUL-999zzzzw1: the scratch struct lives at the TAIL of io_buf. The CLI ioctl passes the user's command IN
+/*@ #FAITHFUL-999zzzzw1: the scratch struct lives at the TAIL of io_buf. The CLI ioctl passes the user's command IN
    io_buf and the handler's p_cmd points into it, so a struct at io_buf[0] was memset over the argument text before
    it was read (the verb could only print its usage). The oracle (@0x1dcd0) uses a 0x890-byte stack frame instead. */
 #define CLI_TR181_IOBUF_OFFSET (ONU_IO_BUF_SIZE - sizeof(struct cli_tr181_iobuf))
@@ -1186,7 +1186,7 @@ static int cli_gpe_tr181_counter_get(
 	int ret = 0;
 	enum onu_errorcode fct_ret = ONU_STATUS_OK;
 	struct cli_tr181_iobuf *iob =
-		(struct cli_tr181_iobuf *)&p_dev->io_buf[CLI_TR181_IOBUF_OFFSET];	/* #FAITHFUL-999zzzzw1 */
+		(struct cli_tr181_iobuf *)&p_dev->io_buf[CLI_TR181_IOBUF_OFFSET];	/*@ #FAITHFUL-999zzzzw1 */
 	struct gpe_tr181_counters_cfg *in = &iob->tr181_in;
 	struct gpe_tr181_counters *out = &iob->tr181_out;
 	char *tok, *str;
@@ -1222,7 +1222,7 @@ static int cli_gpe_tr181_counter_get(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0)
 		return ret;
 
-	/* #FAITHFUL-999zzzzw1: a command long enough to reach the tail struct would be zeroed by the memsets below —
+	/*@ #FAITHFUL-999zzzzw1: a command long enough to reach the tail struct would be zeroed by the memsets below —
 	   refuse it with the usage text rather than parse half of it. */
 	if ((const uint8_t *)p_cmd >= p_dev->io_buf &&
 	    (const uint8_t *)p_cmd < (const uint8_t *)iob &&
@@ -1235,7 +1235,7 @@ static int cli_gpe_tr181_counter_get(
 	strncpy(p_out, p_cmd, bufsize_max);
 	str = p_out;
 
-	tok = cli_next_token(&str);	/* #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
+	tok = cli_next_token(&str);	/*@ #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
 	if (!tok)
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 
@@ -1245,7 +1245,7 @@ static int cli_gpe_tr181_counter_get(
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 
 	for (i = 0; i < in->us_egress_queue_num; i++) {
-		tok = cli_next_token(&str);	/* #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
+		tok = cli_next_token(&str);	/*@ #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
 		if (!tok)
 			return onu_cli_check_help("-h", usage,
 						  bufsize_max, p_out);
@@ -1253,7 +1253,7 @@ static int cli_gpe_tr181_counter_get(
 		in->us_egress_queue_list[i] = (uint8_t)onu_strtoul(tok,NULL,10);
 	}
 
-	tok = cli_next_token(&str);	/* #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
+	tok = cli_next_token(&str);	/*@ #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
 	if (!tok)
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 
@@ -1263,7 +1263,7 @@ static int cli_gpe_tr181_counter_get(
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 
 	for (i = 0; i < in->ds_egress_queue_num; i++) {
-		tok = cli_next_token(&str);	/* #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
+		tok = cli_next_token(&str);	/*@ #FAITHFUL-999zzzzo7: oracle jal 0x1cca8 */
 		if (!tok)
 			return onu_cli_check_help("-h", usage,
 						  bufsize_max, p_out);
@@ -1343,7 +1343,7 @@ static int cli_sce_reg_print(
 	p_out[0] = '\0';
 	for (i = 0; i < ARRAY_SIZE(reg_map); i++) {
 #if defined(INCLUDE_SCE_DEBUG)
-		/* #FAITHFUL-DEVIATION(sce reg bound) — DEVIATIONS §A A58: the oracle's call @0x1c7ec passes the scanned tid
+		/*@ #FAITHFUL-DEVIATION(sce reg bound) — DEVIATIONS §A A58: the oracle's call @0x1c7ec passes the scanned tid
 		   unbounded (the same vm → pe_base + (pe << 16) hazard as sce_reg_set). A tid > VM52 takes the oracle's own
 		   failure arm (0xeeeeeeee @0x1c7fc), which is also what stock prints for any VM that is not stopped. */
 		if (param.tid > VM52)
@@ -1486,10 +1486,10 @@ static int cli_sce_break_check(
 }
 
 /* ============================================================================================
-   #164 (patch 999t): the three misc verbs /etc/init.d/ssb_check.sh calls on stock and we never
-   registered. Formats and payload sizes come from the oracle's own .rodata; see the patch
+   the three misc verbs /etc/init.d/ssb_check.sh calls on stock and we never
+   registered. Formats and payload sizes come from the oracle's own.rodata; see the patch
    header for why the quoting matters (the script parses it).
-   ============================================================================================ */
+   ============================================================================================ */ /*@ #164 (patch 999t) */
 
 static int cli_onu_ssb_check(
 	struct onu_device *p_dev,
@@ -1530,7 +1530,7 @@ static int cli_onu_ssb_check(
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
 	memset(out, 0, sizeof(out));
-	/* onu_ssb_check is the REAL SBS0RAM march self-test since 999zzzzs2 (#376, W310): it pops
+	/*@ onu_ssb_check is the REAL SBS0RAM march self-test since 999zzzzs2 (#376, W310): it pops
 	   free segments, tests them (~525 ms each, sleeping, lockless) and never returns a failing
 	   segment to the pool. `out` is exactly the 68 bytes the handler writes and the ABI row
 	   declares (the oracle's own onusc wrapper uses a 68-byte stack slot too). damaged_cnt is now a
@@ -1573,7 +1573,7 @@ static int cli_onu_rar_set(
 	if ((ret = onu_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(hollow cli) (W457 §3.6): the oracle's format is "%u[9]" into ONE pointer (onurars @0x1c34c:
+	/*@ #FAITHFUL-PORT(hollow cli) (W457 §3.6): the oracle's format is "%u[9]" into ONE pointer (onurars @0x1c34c:
 	   `$LC17', a2 = sp+0x10, `ret == 9' @0x1c3c8) — the comment here used to call it nine "%u", which the
 	   relocation refutes.  onu_cli_sscanf's `[N]' arm reads 9 elements into the array, so the two forms parse the
 	   same input identically; the literal is restored so the instruments compare it exactly.  The values
@@ -1582,7 +1582,7 @@ static int cli_onu_rar_set(
 	if (ret != 9) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* SAFE to wire: onu_rar_set is a real 2-instruction wrapper onto ssb_rar_set
+	/*@ SAFE to wire: onu_rar_set is a real 2-instruction wrapper onto ssb_rar_set
 	   (drv_onu_ll_ssb.c:970), .ko-verified against oracle @0x1ef48 — which discards p_dev via
 	   `move $4,$5` in the jal delay slot and returns -(ret != 0). */
 	fct_ret = onu_rar_set(p_dev, rar);
@@ -1627,7 +1627,7 @@ static int cli_onu_rar_get(
 }
 
 /* gpe_vlan_tagging_filter_get (gpevtfg) — generated by cli_wrapper_gen.py from the oracle's own usage[]
-   text; payload sizes cross-checked against the live ioctl table (#165). */
+   text; payload sizes cross-checked against the live ioctl table. */ /*@ #165 */
 struct cli_gpe_vlan_tagging_filter_get_in {
 	uint32_t val;
 } __attribute__((packed));
@@ -1654,7 +1654,7 @@ static int cli_gpe_vlan_tagging_filter_get(
 	enum onu_errorcode fct_ret = (enum onu_errorcode) 0;
 	struct cli_gpe_vlan_tagging_filter_get_in in;
 	struct cli_gpe_vlan_tagging_filter_get_out out;
-	/* #FAITHFUL-999zzzzo9: the oracle emits this reply in FOUR sprintf calls and prints
+	/*@ #FAITHFUL-999zzzzo9: the oracle emits this reply in FOUR sprintf calls and prints
 	   vlan_count entries, not 64 -- see the reply below. */
 	uint32_t i;
 	int len;
@@ -1690,9 +1690,9 @@ static int cli_gpe_vlan_tagging_filter_get(
 	if (ret != 1) {
 		return onu_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&out, 0, sizeof(out));	/* #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
+	memset(&out, 0, sizeof(out));	/*@ #FAITHFUL-DEVIATION(cli out zero) — DEVIATIONS A68 */
 	fct_ret = gpe_vlan_tagging_filter_get(p_dev, &in, &out);
-	/* #FAITHFUL-999zzzzo9 (task #318): the ORACLE builds this reply from FOUR literals and a LOOP,
+	/*@ #FAITHFUL-999zzzzo9 (task #318): the ORACLE builds this reply from FOUR literals and a LOOP,
 	   and the loop runs vlan_count times, not 64. cli_gpe_vlan_tagging_filter_get @.text+0x1c438:
 	     $LC20 .rodata.str1.4+0xa194 "errorcode=%d index=%u vlan_count=%u vlan=\"" (sprintf @0x1c4cc)
 	     $LC21 .rodata.str1.4+0xa1c0 "%u "  (sprintf @0x1c4f4, in the loop body @0x1c4f0)
@@ -1716,7 +1716,7 @@ static int cli_gpe_vlan_tagging_filter_get(
 	return len;
 }
 
-/* ==== #FAITHFUL-999zzzzm4 — the last THREE oracle-only mod_onu CLI verbs (task #359, W264 §4.1).
+/*@ ==== #FAITHFUL-999zzzzm4 — the last THREE oracle-only mod_onu CLI verbs (task #359, W264 §4.1).
    Their oracle handlers parse with onu_strtoul over a hand-rolled token loop, not onu_cli_sscanf,
    which is why cli_wrapper_gen.py could not emit them and why they were held back from
    999zzzzl0-l2.  Oracle addresses (port_scoping/oracle_751/ko/mod_onu.ko, llvm-objdump-18 -d -r):
@@ -1734,7 +1734,7 @@ static int cli_gpe_vlan_tagging_filter_get(
    oracle's 31 rows are 1 help, 2 gpets … 24 gpeptg, 25 onudea, 26 gpevtfc, 27 gpevtfs,
    28 gpevtfg, 29 onusc, 30 onurars, 31 onurarg (tail call).  */
 
-/** One CLI token, the ORACLE's way.
+/*@* One CLI token, the ORACLE's way.
 
     Oracle @0x1cca8: `tok = onu_strsep(pp, " "); if (!tok) return NULL;
     if (strlen(tok) == 0) return NULL; return tok;` — the empty-token rejection is the whole point
@@ -1758,7 +1758,7 @@ static char *cli_next_token(char **pp)
 	return tok;
 }
 
-/* The oracle tokenises IN PLACE inside the REPLY buffer: it copies p_cmd into p_out bounded by
+/*@ The oracle tokenises IN PLACE inside the REPLY buffer: it copies p_cmd into p_out bounded by
    bufsize_max and points the strsep cursor at p_out (gpevtfc @0x1e1b0-0x1e1e0, gpevtfs
    @0x1e420-0x1e448, onudea @0x1e054-0x1e07c — the same eight-instruction loop each time, and it
    stops at the NUL WITHOUT padding, so it is not strncpy).  Reproduced rather than replaced by a
@@ -1776,7 +1776,7 @@ static char *cli_next_token(char **pp)
 		(str) = (p_out);					\
 	} while (0)
 
-/* onu_dbg_event_add's input, allocated with IFXOS_MemAlloc(0x7c8) by the oracle @0x1dfe4.
+/*@ onu_dbg_event_add's input, allocated with IFXOS_MemAlloc(0x7c8) by the oracle @0x1dfe4.
    Layout read off the stores: id at +0 (swl/swr @0x1e0c0), count at +4 (swl/swr @0x1e0d0),
    data bytes from +8 (sb @0x1e0dc, dst = base+8+count set @0x1e10c).  1984 = 0x7c0 is the
    oracle's own loop bound (sltiu $8,$7,0x7c0 @0x1e100) and 8 + 1984 == 0x7c8 exactly. */
@@ -1818,7 +1818,7 @@ static int cli_onu_dbg_event_add(
 #define usage ""
 #endif
 
-	/* the allocation comes FIRST and its failure reply is a bare -1, before the help check
+	/*@ the allocation comes FIRST and its failure reply is a bare -1, before the help check
 	   (@0x1dfe4 -> bnez $2 -> sprintf $LC52 "errorcode=-1\n" @0x1dffc) */
 	in = (struct cli_onu_dbg_event_add_in *)
 		IFXOS_MemAlloc(sizeof(struct cli_onu_dbg_event_add_in));
@@ -1840,7 +1840,7 @@ static int cli_onu_dbg_event_add(
 	}
 	in->id = onu_strtoul(tok, NULL, 10);
 
-	/* the data bytes are BASE 16 ($6 = 0x10 @0x1e0f4) — the usage line says so — and the loop
+	/*@ the data bytes are BASE 16 ($6 = 0x10 @0x1e0f4) — the usage line says so — and the loop
 	   ends on the first absent token OR on count == 1984, whichever comes first; a 1985th token
 	   is silently dropped, it is not an error (@0x1e100/0x1e108 fall through to the call) */
 	while ((tok = cli_next_token(&str)) != NULL) {
@@ -1850,7 +1850,7 @@ static int cli_onu_dbg_event_add(
 		in->data_count++;
 	}
 
-	/* event_add(ctrl, id, data, count): $4 = *(p_dev + 0x2d94) = p_dev->ctrl (@0x1e114),
+	/*@ event_add(ctrl, id, data, count): $4 = *(p_dev + 0x2d94) = p_dev->ctrl (@0x1e114),
 	   $5 = id, $6 = base+8, $7 = the count still live from @0x1e0e8/0x1e0fc */
 	fct_ret = event_add((struct onu_control *)p_dev->ctrl, in->id,
 			    in->data, in->data_count);
@@ -1860,7 +1860,7 @@ static int cli_onu_dbg_event_add(
 	return sprintf(p_out, "errorcode=%d" ONU_CRLF, (int)fct_ret);
 }
 
-/* The 280-byte payload both gpevtfc and gpevtfs take.  Offsets read off the parse stores
+/*@ The 280-byte payload both gpevtfc and gpevtfs take.  Offsets read off the parse stores
    (gpevtfc @0x1e200/0x1e220/0x1e254/0x1e290/0x1e2b0/0x1e2d0/0x1e31c, gpevtfs @0x1e46c/0x1e48c/
    .../0x1e584): index +0, vlan_count +4, vlan[64] +8, vlan_mask +0x108, pass_on_match_enable
    +0x10c, tagged_drop_enable +0x110, tagged_pass_enable +0x114; 0x118 == 280 == the memset size
@@ -1882,7 +1882,7 @@ struct cli_gpe_vlan_tagging_filter_create_out {
 } __attribute__((packed));
 typedef char cli_gpe_vlan_tagging_filter_create_out_is_4[(sizeof(struct cli_gpe_vlan_tagging_filter_create_out) == 4) ? 1 : -1];
 
-/** The shared parse for gpevtfc/gpevtfs.  The oracle does NOT share it — it emitted two
+/*@* The shared parse for gpevtfc/gpevtfs.  The oracle does NOT share it — it emitted two
     near-identical bodies (0x1e16c 492 B and 0x1e3d8 484 B) that differ only in the call and the
     reply — so this is a decomposition difference, not a behaviour one; every branch, bound and
     base below is taken from both bodies and they agree.
@@ -1905,7 +1905,7 @@ static int cli_gpe_vlan_tagging_filter_parse(
 	if (tok == NULL)
 		return -1;
 	in->vlan_count = onu_strtoul(tok, NULL, 10);
-	/* sltiu $3,$2,0x40 @0x1e218 / @0x1e484 — 64 is REJECTED even though vlan[] holds 64 */
+	/*@ sltiu $3,$2,0x40 @0x1e218 / @0x1e484 — 64 is REJECTED even though vlan[] holds 64 */
 	if (in->vlan_count >= sizeof(in->vlan) / sizeof(in->vlan[0]))
 		return -1;
 
@@ -1913,7 +1913,7 @@ static int cli_gpe_vlan_tagging_filter_parse(
 		tok = cli_next_token(&str);
 		if (tok == NULL)
 			return -1;
-		/* ⚠ andi $2,$2,0xff @0x1e250 / @0x1e4bc — the ORACLE TRUNCATES each vlan entry to
+		/*@ ⚠ andi $2,$2,0xff @0x1e250 / @0x1e4bc — the ORACLE TRUNCATES each vlan entry to
 		   8 bits before storing it into the 32-bit slot, so `4095` arrives as 255.  The
 		   usage text says uint32_t and the wire field is 32 bits; the truncation is real
 		   and it is stock's, on BOTH handlers.  Do not "fix" it. */
@@ -1982,7 +1982,7 @@ static int cli_gpe_vlan_tagging_filter_create(
 		return ret;
 
 	memset(&in, 0, sizeof(in));
-	memset(&out, 0, sizeof(out));	/* sw $zero,0x12c($sp) @0x1e1ac */
+	memset(&out, 0, sizeof(out));	/*@ sw $zero,0x12c($sp) @0x1e1ac */
 
 	CLI_CMD_TO_OUT(p_out, p_cmd, bufsize_max, str);
 
@@ -2048,7 +2048,7 @@ static int cli_gpe_vlan_tagging_filter_set(
 void onu_cli_misc_register(
 	void)
 {
-/* #FAITHFUL-999zzzzr1 (W297): `help` is registered HERE, not from onu_cli_init.  The oracle's
+/*@ #FAITHFUL-999zzzzr1 (W297): `help` is registered HERE, not from onu_cli_init.  The oracle's
    onu_cli_init @0x14d9c (304 B) makes ZERO onu_cli_command_add calls — it only sets the two
    .bss counters, the register mode, and calls onu_cli_misc_register + onu_cli_autogen_register
    once per pass — while the oracle's onu_cli_misc_register @0x1e63c emits help/Help as its
@@ -2071,7 +2071,7 @@ onu_cli_command_add("gpeage", "gpe_age", cli_gpe_age);
 onu_cli_command_add("gpesfwdfwd", "gpe_short_fwd_forward", cli_gpe_short_fwd_forward);
 onu_cli_command_add("gpefa", "gpe_fid_add", cli_gpe_fid_add);
 onu_cli_command_add("gpefd", "gpe_fid_delete", cli_gpe_fid_delete);
-/* #164 (patch 999t): 4.5.0 short forms -> the 7.5.1 names. 7.5.1 did NOT drop these verbs, as
+/*@ #164 (patch 999t): 4.5.0 short forms -> the 7.5.1 names. 7.5.1 did NOT drop these verbs, as
    the task recorded — it RENAMED them: the oracle carries gpe_long_fwd_add/_delete/_forward as
    real bodies (172/572/520 B) with dump_* formatters and usage[] blocks naming exactly these
    short forms. `strings -cx gpelfwda` returning 0 was evidence about the NAME, not the verb.
@@ -2089,7 +2089,7 @@ onu_cli_command_add("scebp", "sce_break_print", cli_sce_break_print);
 onu_cli_command_add("scebc", "sce_break_check", cli_sce_break_check);
 onu_cli_command_add("gpepts", "gpe_pe_table_set", cli_gpe_pe_table_set);
 onu_cli_command_add("gpeptg", "gpe_pe_table_get", cli_gpe_pe_table_get);
-/* #FAITHFUL-999zzzzm4 (#359): the oracle's onu_cli_misc_register registers these three HERE, at
+/*@ #FAITHFUL-999zzzzm4 (#359): the oracle's onu_cli_misc_register registers these three HERE, at
    its positions 25/26/27, immediately after gpeptg (24) and before gpevtfg (28) — read off the
    onu_cli_command_add argument triples at 0x1e8e4/0x1e900/0x1e91c ($LC101..$LC106) with the
    handler addresses 0x1dfb0 / 0x1e358 / 0x1e5bc in $6.
@@ -2100,13 +2100,13 @@ onu_cli_command_add("gpeptg", "gpe_pe_table_get", cli_gpe_pe_table_get);
 onu_cli_command_add("onudea", "onu_dbg_event_add", cli_onu_dbg_event_add);
 onu_cli_command_add("gpevtfc", "gpe_vlan_tagging_filter_create", cli_gpe_vlan_tagging_filter_create);
 onu_cli_command_add("gpevtfs", "gpe_vlan_tagging_filter_set", cli_gpe_vlan_tagging_filter_set);
-/* #165 wave 1 — the ONE verb of this wave the oracle registers from misc.
+/*@ #165 wave 1 — the ONE verb of this wave the oracle registers from misc.
    #FAITHFUL-999zzzzr21 (W297): and it is registration 28 of 31 there, HERE, between
    gpevtfs (27) and onusc (29) — not first.  Read off the oracle's onu_cli_misc_register
    @0x1e63c, jal @0x1e94c.  With `help' at 1 (999zzzzr1) this was the last misc row out of
    place, and the 31-row sequence now equals 7.5.1's exactly. */
 onu_cli_command_add("gpevtfg", "gpe_vlan_tagging_filter_get", cli_gpe_vlan_tagging_filter_get);
-/* #164 (patch 999t): the oracle registers these three from misc too — onurarg is its 31st and
+/*@ #164 (patch 999t): the oracle registers these three from misc too — onurarg is its 31st and
    LAST registration, emitted as a TAIL CALL (`j onu_cli_command_add` @0x1e9a8). */
 onu_cli_command_add("onusc", "onu_ssb_check", cli_onu_ssb_check);
 onu_cli_command_add("onurars", "onu_rar_set", cli_onu_rar_set);

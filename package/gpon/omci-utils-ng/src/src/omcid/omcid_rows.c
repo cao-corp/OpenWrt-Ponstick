@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_rows.c — growable table storage under the unit's memory floor (PURE tier, host + mips). Interface and evidence:
+/*@ omcid_rows.c — growable table storage under the unit's memory floor (PURE tier, host + mips). Interface and evidence:
  * omcid_rows.h. TASKS #648 (2), W871. */
 #include "omcid_rows.h"
 #include "omcid_oltreq.h"   /* omcid_oltreq_log: a syslog line (and nothing else) */
-#include "omcid_persona.h"  /* W1079: a refused growth marks the RESOURCE REFUSAL's cause */
+#include "omcid_persona.h"  /* a refused growth marks the RESOURCE REFUSAL's cause */ /*@ W1079 */
 #include "omng_mem.h"       /* OMNG_MEM_FLOOR_KB */
 #include <string.h>
 #include <sys/mman.h>
@@ -33,7 +33,7 @@ static u32 page_bytes(void)
 static int refuse(struct omcid_rows *r, const char *what, u64 growth, long kb, bool floor)
 {
 	g_refused++;
-	omcid_resource_mark(OMCID_RES_MEMORY);   /* W1079: the OLT's write could not fit (omcid_persona.h) */
+	omcid_resource_mark(OMCID_RES_MEMORY);   /* the OLT's write could not fit (omcid_persona.h) */ /*@ W1079 */
 	if (!r->warned) {
 		r->warned = true;
 		if (floor)
@@ -61,7 +61,7 @@ int omcid_rows_fit(struct omcid_rows *r, u32 need, const char *what)
 	if (want > 0x7fffffffu)
 		return refuse(r, what, want - r->bytes, -1, false);
 	growth = want - r->bytes;
-	/* OMCID-FIX(rows under the memory floor): stock2's malloc grows these tables until malloc fails; ours stops a growth that
+	/*@ OMCID-FIX(rows under the memory floor): stock2's malloc grows these tables until malloc fails; ours stops a growth that
 	 * would take the unit under OMNG_MEM_FLOOR_KB (the answer is stock2's failed-malloc answer, -4 -> the Set's 3) */
 	kb = g_mem_kb ? g_mem_kb(g_mem_user) : -1;
 	if (kb >= 0 && (u64)kb * 1024u < (u64)OMNG_MEM_FLOOR_KB * 1024u + growth)

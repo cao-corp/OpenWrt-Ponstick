@@ -22,7 +22,7 @@
 
 EXTERN_C_BEGIN
 
-/* #FAITHFUL-999zzzzv5 (W376 §1): THESE ARE THE ORACLE'S TIMER IDS, IN THE ORACLE'S ORDER, AND THERE ARE EIGHT.
+/*@ #FAITHFUL-999zzzzv5 (W376 §1): THESE ARE THE ORACLE'S TIMER IDS, IN THE ORACLE'S ORDER, AND THERE ARE EIGHT.
    7.5.1 mod_onu dispatches its timer slots from .rodata+0x1d064 (stride 8, one R_MIPS_32 per slot):
    0 TO0, 1 TO1, 2 TO2, 3 COUNTER, 4 AGING_TRIG, 5 STUCK_WD, 6 LAN_PORT_POLL, 7 PSM; onu_init builds exactly
    eight (`addiu $2,$zero,0x8' @.init.text+0x398, stride 0x30), names each kthread "timer/onu-%d" by its id
@@ -54,12 +54,12 @@ EXTERN_C_BEGIN
 #define ONU_TIMER_STUCK_WD		0x05
 /** Poll the lan port status -- oracle id 6 (onu_timer_exec_LAN_PORT_POLL) */
 #define ONU_TIMER_LAN_PORT_POLL		0x06
-/** #FAITHFUL-PORT(999zzzzb3): the PSM FSM timer -- the oracle's dispatch-table entry 7, its only
+/*@* #FAITHFUL-PORT(999zzzzb3): the PSM FSM timer -- the oracle's dispatch-table entry 7, its only
     inline (softirq) slot. 999zzzzb3 appended it as 8 behind our LAN_POLL; since #FAITHFUL-999zzzzv5 it IS 7,
     the oracle's literal (`addiu $4,$zero,0x7' before `jal onu_timer_start' @0x3f9c4/0x3f9c8, and in the
     delay slot of `jal onu_timer_stop' @0x3fb00/0x3fb04). */
 #define ONU_TIMER_PSM			0x07
-/** Maximum of used timers -- the oracle's 8 (also the DS-IRQ thread's sentinel a1 = 8 @0x4ab34) */
+/*@* Maximum of used timers -- the oracle's 8 (also the DS-IRQ thread's sentinel a1 = 8 @0x4ab34) */
 #define ONU_MAX_TIMER			0x08
 /** Default PLOAM TO1 timeout value */
 #define ONU_DEFAULT_TIMER_TO1_VALUE    (11*1000)

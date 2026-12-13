@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* board_test.c — the board fact (omng_board.h, W1178) and what config_apply's key model makes of a board's values, on the host.
+/*@ board_test.c — the board fact (omng_board.h, W1178) and what config_apply's key model makes of a board's values, on the host.
  * TEST ONLY.   board_test <goi_defaults> [ma5671a_mtd0.bin|-] [g010sa_mtd0.bin|-]
  *   goi_defaults: the image's shipped file (gpon-stack-config); the two U-Boot partitions are optional real dumps (git-ignored:
  *   device_backup/mtd0_uboot.bin, a tester's G-010S-A mtd0 — never in the tree): each absent one prints SKIP, never a pass.
@@ -39,7 +39,7 @@ static char *slurp(const char *p, u32 *len)
 
 static const char *id(const struct omng_board_row *r) { return r ? r->id : "(none)"; }
 
-/* the A's calibration KEY SET (W1175 §3 / W1178: the env goi_config's 32 names; no LoopMode, V0K_Tref, VAPD_scal_ref_*) with
+/*@ the A's calibration KEY SET (W1175 §3 / W1178: the env goi_config's 32 names; no LoopMode, V0K_Tref, VAPD_scal_ref_*) with
  * invented values; OCAL 7.6.4 (newer than 7.0.5: no version default fires, as on the unit) */
 static const char CAL_A[] =
 	"config goi 'global'\n\toption CalibrationTimestamp '2019-01-01 00:00:00; OCAL V7.6.4'\n"
@@ -55,7 +55,7 @@ static const char CAL_A[] =
 	"\toption RSSI_1490scal_ref '0.04'\n\toption RSSI_1490parabolic_ref '0'\n"
 	"config goi 'fcsi'\n\toption GVS '0xFEA5'\n";
 
-/* W1435 Z45: an OLD-layout calibration (the T&W board's: its APD DC/DC values under temperature_tables; names as on the three
+/*@ W1435 Z45: an OLD-layout calibration (the T&W board's: its APD DC/DC values under temperature_tables; names as on the three
  * dumps, invented values) — calibrated by its MPD keys */
 static const char CAL_OLD[] =
 	"config goi 'monitor'\n\toption Dcalref0_PL0 '100'\n\toption Dcalref1_PL0 '200'\n\toption Dref0_PL0 '10'\n"
@@ -64,7 +64,7 @@ static const char CAL_OLD[] =
 	"\toption Tref '301'\n\toption VAPD_bd_ref '38.125'\n\toption VAPD_scal_ref '0.09'\n";
 
 static struct gd_tab g_t;
-static bool g_dcdc;                    /* gd_in.dcdc_old_place for merged() (W1435 Z45) */
+static bool g_dcdc;                    /*@ gd_in.dcdc_old_place for merged() (W1435 Z45) */
 /* the merged table config_apply sends for (defaults text, calibration, board's rewrite switch) */
 static const char *merged(const char *def, u32 dl, const char *cfg, bool no_legacy, const char *key)
 {
@@ -105,7 +105,7 @@ int main(int argc, char **argv)
 	const struct omng_board_row *tw = omng_board_by_id("tw");
 	check(cig && sps && tw && cig->asc0_pin_mode && !sps->asc0_pin_mode, "rows.present");
 	if (!tw) return 1;
-	/* W1435 Z45: T&W's package lacks pads 5 and 6; every other row has every pad */
+	/*@ W1435 Z45: T&W's package lacks pads 5 and 6; every other row has every pad */
 	check(!omng_board_has_pad(tw, 5) && !omng_board_has_pad(tw, 6) && omng_board_has_pad(tw, 4) && omng_board_has_pad(tw, 45) &&
 	      omng_board_has_pad(sps, 5) && omng_board_has_pad(cig, 5) && omng_board_has_pad(dflt, 5) && omng_board_has_pad(NULL, 5),
 	      "pads.tw_no_5_6_only");
@@ -140,7 +140,7 @@ int main(int argc, char **argv)
 	check(omng_board_match(NULL, NULL, 0, A_BANNER, &bs) == cig && str_eq(bs, "env_ver"), "match.env_a");
 	check(omng_board_match(NULL, NULL, 0, "U-Boot 2015.04", &bs) == NULL, "match.env_bare_2015_none");
 	check(omng_board_match(NULL, NULL, 0, M_BANNER, &bs) == sps, "match.env_ma");
-	/* W1435 Z45: both T&W builds, by their banner and by the env's `ver` (each unit's env carries its own build's) */
+	/*@ W1435 Z45: both T&W builds, by their banner and by the env's `ver` (each unit's env carries its own build's) */
 	{
 		static const char T1[] = "U-Boot 2011.12-lantiq-gpon-1.2.16-svn24575 (Oct 11 2014 - 10:00:00)";
 		static const char T2[] = "U-Boot 2011.12-lantiq-gpon-1.2.16-gDCC7715 (May 05 2016 - 10:00:00)";
@@ -211,7 +211,7 @@ int main(int argc, char **argv)
 	check(others && brd.n == plain.n, "goi.other_keys_unchanged");
 
 	/* ---- what config_apply hands the driver (the A's key set) ---- */
-	/* MA5671A / G-010S-P / any board without a row: the file as it is, the legacy rewrite on — as before W1178 */
+	/*@ MA5671A / G-010S-P / any board without a row: the file as it is, the legacy rewrite on — as before W1178 */
 	check(str_eq(merged(def, dl, CAL_A, false, "bosa.LoopMode"), "1"), "apply.default_loopmode_1");
 	check(str_eq(merged(def, dl, CAL_A, false, "measurement.V0K_Tref"), "1255"), "apply.default_v0k_1255");
 	check(!str_eq(merged(def, dl, CAL_A, false, "measurement.Tscal_ref"), "0.510"), "apply.default_tscal_rewritten");
@@ -240,7 +240,7 @@ int main(int argc, char **argv)
 	check(np.verdict == GD_NORM_ADD && str_eq(merged(ovl, ol, cal_t, true, "transmit_power.P0_0"), "190") &&
 	      str_eq(merged(ovl, ol, cal_t, true, "bosa.LoopMode"), "2"), "apply.cig_normaliser_after_board");
 
-	/* W1435 Z45 — T&W: an old-layout calibration's own DC/DC value is the one sent (its firmware runs it), the board's
+	/*@ W1435 Z45 — T&W: an old-layout calibration's own DC/DC value is the one sent (its firmware runs it), the board's
 	 * default stands where the calibration has none; on every other board goi_defaults' new-place value still wins (7.5.1's
 	 * CLI on stock2's files) */
 	{

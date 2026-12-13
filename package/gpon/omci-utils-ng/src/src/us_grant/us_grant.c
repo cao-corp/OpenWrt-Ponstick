@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* us_grant.c — `omng us_grant`: how much upstream the OLT GRANTS this ONU, measured over a short window — one JSON document
+/*@ us_grant.c — `omng us_grant`: how much upstream the OLT GRANTS this ONU, measured over a short window — one JSON document
  * on stdout (TASKS #593; evidence and design: port_scoping/a4_specs/W769_593_bwmap_upstream_grant.md; document:
  * port_scoping/omci_utils/STATUS_SCHEMA.md §21).
  *
@@ -115,7 +115,7 @@ static void nap_ms(u32 ms)
 }
 #endif
 
-/* W855: --help on stdout (rc 0); a usage error names what was wrong, the usage on stderr, rc 2 (it was 1, unnamed) */
+/*@ W855: --help on stdout (rc 0); a usage error names what was wrong, the usage on stderr, rc 2 (it was 1, unnamed) */
 static void usage_to(int fd)
 {
 	dprintf(fd, "usage: us_grant [--window MS] [--no-split]\n"
@@ -145,7 +145,7 @@ static int state_now(u32 n, struct ug_run *r)
 	return s;
 }
 
-/* W1437 SO: the refused-allocation count now (gtc_alarm's allocations_lost); false = not readable */
+/*@ W1437 SO: the refused-allocation count now (gtc_alarm's allocations_lost); false = not readable */
 static bool lost_now(u32 n, u64 *v)
 {
 	long r = read_alarm(n);
@@ -209,7 +209,7 @@ int main(int argc, char **argv, char **envp)
 		run.errors |= e;
 		run.state1 = -1;
 		rc = 2;
-		/* W855: a failure is said on stderr too (the document's errors carry the reason) */
+		/* a failure is said on stderr too (the document's errors carry the reason) */ /*@ W855 */
 		dprintf(2, "us_grant: the upstream grant counters cannot be read (not ranged, or no GPON driver); the document "
 			   "says why\n");
 	} else {

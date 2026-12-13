@@ -64,7 +64,7 @@ enum optic_errorcode optic_ll_sys_gpon_clockenable ( void )
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Reset (reboot-trigger pulse) the GTC RX (downstream) domain.
    #FAITHFUL-PORT oracle mod_optic.ko 0x14bdc optic_ll_sys_gpon_gtc_rx_reset
    (module-local): sys_gpon[rbt=0x2c] = SYS_GPON_RBT_GTCRX_TRIG (0x4). Sole caller
@@ -90,7 +90,7 @@ enum optic_errorcode optic_ll_sys_gpon_dump ( void )
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Enable/disable the NTR clock output.
 
    7.5.1 ORACLE optic_ll_sys_gpon_ntr_output_enable @0x14b20 — read vcc (+0xBC),
@@ -115,7 +115,7 @@ enum optic_errorcode optic_ll_sys_gpon_ntr_output_enable ( const uint32_t enable
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Enable/disable the 8 kHz NTR clock output.
 
    7.5.1 ORACLE optic_ll_sys_gpon_ntr8k_output_enable @0x14af0 — identical shape to
@@ -132,7 +132,7 @@ enum optic_errorcode optic_ll_sys_gpon_ntr8k_output_enable ( const uint32_t enab
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Select the NTR output frequency.
 
    7.5.1 ORACLE optic_ll_sys_gpon_ntr_freq_set @0x14b50:

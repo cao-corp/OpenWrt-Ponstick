@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_mem.h — THE UNIT'S MEMORY BUDGET: the MemAvailable levels every elastic /tmp writer of the image respects (TASKS #636; the
+/*@ omng_mem.h — THE UNIT'S MEMORY BUDGET: the MemAvailable levels every elastic /tmp writer of the image respects (TASKS #636; the
  * numbers W831 measured, port_scoping/a4_specs/W831_636_tmp_budget.md §3; this header since W832, 2026-10-21).
  * The stick's /tmp is RAM (tmpfs, no swap, 58,464 kB managed under 16 KiB pages). When MemAvailable falls to ~8 MB during a burst
  * of on-demand work (the MIB page's producer, the Connection assistant, a firewall reload, LuCI's pages, at once) the page cache

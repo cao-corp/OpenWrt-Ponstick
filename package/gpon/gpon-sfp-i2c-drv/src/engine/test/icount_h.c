@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/*
+/*@
  * icount_h.c — gate 2jn clause I (W1298 re-review, W1307 R-6): how many instructions does the engine execute between two of its
  * looks at the bus, and does each gap stay within what the engine allows itself (LOOK_TICKS + WORK)? The engine source
  * (-DENGINE_C="…/sfp_i2c_tc.c", -DSFP_TC_HOST: its I/O calls gin / gpeek / now / gw are functions here) compiled with the

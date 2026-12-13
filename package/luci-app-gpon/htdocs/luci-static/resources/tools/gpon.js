@@ -622,7 +622,7 @@ function kIntent(kind, a, s) {
 	}
 	const vmax = +a[1], pmax = +a[2], most = +a[3];
 	const groups = s.split(',').filter(function(g) { return g !== ''; });   /* strtok_r: no empty group */
-	const off = [], dlv = {}, plain = {}, stk = [];
+	const off = [], dlv = {}, plain = {}, stk = [], nst = [], rplain = {};
 	let n = 0;
 	for (let i = 0; i < groups.length; i++) {
 		const g = groups[i], c = g.indexOf(':');
@@ -644,17 +644,32 @@ function kIntent(kind, a, s) {
 				return { code: 'tvlan_pair', text: g };
 			stk.push({ v: vo, text: g });
 			dlv[vo] = true;
+		} else if (g.slice(c + 1).indexOf('.') >= 0) {   /* "R:S.R": the router's VLAN R carried inside operator VLAN S */
+			const d = g.slice(c + 1).split('.');
+			const ri = kNum(kTrim(g.slice(0, c)), vmax), so = d.length === 2 ? kNum(kTrim(d[0]), vmax) : null,
+			      ro = d.length === 2 ? kNum(kTrim(d[1]), vmax) : null;
+			if (ri === null || ri < 1 || so === null || so < 1 || ro === null || ri !== ro || so === ri)
+				return { code: 'tvlan_pair', text: g };
+			nst.push({ r: ri, v: so, text: g });
+			dlv[so] = true;
 		} else if (!kVidPcp(g.slice(0, c), false, vmax, pmax) || !kVidPcp(g.slice(c + 1), true, vmax, pmax)) {
 			return { code: 'tvlan_pair', text: g };
 		} else {
 			const b = kTrim(g.slice(c + 1).split('@')[0]);
 			if (b !== 'u')
 				dlv[+b] = plain[+b] = true;
+			rplain[+kTrim(g.slice(0, c).split('@')[0])] = true;
 		}
 		if (n >= most)
 			return { code: 'tvlan_many', n: groups.length };
 		n++;
 	}
+	/* one form per VLAN (omng_intent.c nest_conflicts): an R:S.R whose S a plain pair or an S'.S:S delivers, whose R is the router
+	 * VLAN of a plain pair, or whose S or R an earlier R':S'.R' names, is refused */
+	for (let i = 0; i < nst.length; i++)
+		if (plain[nst[i].v] || rplain[nst[i].r] || stk.some(function(o) { return o.v === nst[i].v; }) ||
+		    nst.slice(0, i).some(function(o) { return o.v === nst[i].v || o.r === nst[i].r; }))
+			return { code: 'tvlan_pair', text: nst[i].text };
 	/* one form per operator VLAN (omng_intent.c stack_conflicts): an S.V:V whose V a pair of another form delivers, or an earlier
 	 * S.V:V names, is refused */
 	for (let i = 0; i < stk.length; i++)

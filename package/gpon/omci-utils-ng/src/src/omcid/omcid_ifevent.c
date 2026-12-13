@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_ifevent.c - the ubus "network.interface" listener's PURE half (TASKS #375, the external interfaces): stock2's
+/*@ omcid_ifevent.c - the ubus "network.interface" listener's PURE half (TASKS #375, the external interfaces): stock2's
  * handling of one netifd interface event (its two strings, delivered by libubus — sysglue/ubus_glue.c), and what such an
  * event does to ME 134.
  *
@@ -28,17 +28,17 @@
 #include <string.h>
 
 /* ============================================================================================ the event's fields */
-/* (2026-10-14) The ubus wire codec that lived here is gone: the daemon receives the event through libubus
+/*@ (2026-10-14) The ubus wire codec that lived here is gone: the daemon receives the event through libubus
  * (sysglue/ubus_glue.c: ubus_register_event_handler + blobmsg_parse over stock2's policy {interface: STRING, action:
  * STRING} @0x490cd0 — a field of another type, or a string without its NUL, is dropped by libubox's blobmsg_parse) and hands
  * the two strings here. What stays PURE (host-tested): stock2's own handling of them. */
 bool omcid_ubus_iface_event(const char *type, const char *iface, const char *action, char *ifname, u32 ifcap, bool *up)
 {
-	if (!type || !str_eq(type, "network.interface"))   /* strcmp(type, …) @0x446c02 */
+	if (!type || !str_eq(type, "network.interface"))   /*@ strcmp(type, …) @0x446c02 */
 		return false;
 	if (!iface || !action || !ifcap)
-		return false;                                    /* `!tb[0] || !tb[1]` -> nothing queued (@0x446c38) */
-	/* the queue node keeps strncpy(name, iface, 16) (@0x446c84): a longer name is cut there */
+		return false;                                    /*@ `!tb[0] || !tb[1]` -> nothing queued (@0x446c38) */
+	/*@ the queue node keeps strncpy(name, iface, 16) (@0x446c84): a longer name is cut there */
 	{
 		u32 n = 0;
 		while (n < 16u && n + 1u < ifcap && iface[n])
@@ -100,7 +100,7 @@ void omcid_ifevent_stored(struct mib *mib, const struct me *me, const u8 *image)
 	}
 }
 
-/* me_attr_update @0x40b44c for one attribute: the live value, then me_data_write(image, the attribute, suppress 0):
+/*@ me_attr_update @0x40b44c for one attribute: the live value, then me_data_write(image, the attribute, suppress 0):
  * changed? -> validate (-7) -> update (its failure, here -1) -> store -> AVC (the class's AVC mask) */
 static int attr_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 n)
 {
@@ -113,7 +113,7 @@ static int attr_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 
 	if (omcid_me_attr_get(ctx, mib, me, n, live, a->size) != 0)
 		return -7;
 	if (memcmp(live, s, a->size) == 0)
-		return 0;                                        /* is_data_updated: unchanged -> nothing (@0x40b04c) */
+		return 0;                                        /*@ is_data_updated: unchanged -> nothing (@0x40b04c) */
 	memcpy(image, me->data, OMCID_ME_DATA_MAX);
 	memcpy(image + a->offset, live, a->size);
 	(void)omcid_me_validate(ctx, mib, me, image, &exec);
@@ -132,8 +132,8 @@ int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, boo
 	struct me *me;
 	u8 opt = 0;
 	if (!up)
-		return 0;                                        /* @0x40874e: only up */
-	/* OMCID-FIX(ip host via netifd): the OLT's addressing is netifd's dynamic interface OMCID_NET_IPHOST, so ITS ifup is the
+		return 0;                                        /*@ @0x40874e: only up */
+	/*@ OMCID-FIX(ip host via netifd): the OLT's addressing is netifd's dynamic interface OMCID_NET_IPHOST, so ITS ifup is the
 	 * one that carries a DHCP lease (stock2 ran the DHCP on "host" itself) and refreshes THE IP host too. The ifup of "host"
 	 * (stock2's key, kept: the device's addresses are read again) is also its carrier back after an O5 loss, when netifd has
 	 * removed the dynamic interfaces: it hands them over again first. "lan" (stock2's instance 1) is no interface of ours. */
@@ -141,7 +141,7 @@ int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, boo
 		omcid_iphost_link_up(mib);
 	else if (!str_eq(ifname, OMCID_NET_IPHOST))
 		return -16;                                      /* 0x40a5b8 -> 0xffff -> -16 */
-	/* OMCID-FIX(one ip host): the instance is THE IP host (omcid_me_uni.c), stock2's the interface's number; none -> as absent */
+	/*@ OMCID-FIX(one ip host): the instance is THE IP host (omcid_me_uni.c), stock2's the interface's number; none -> as absent */
 	me = omcid_iphost_me(mib);
 	if (!me)
 		return -11;
@@ -152,12 +152,12 @@ int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, boo
 	for (u8 n = IF_FIRST; n <= IF_LAST; n++) {
 		int rc = attr_update(ctx, mib, me, n);
 		if (rc)
-			return rc;                                   /* `bnez v0` after each (@0x4087d2..0x408856) */
+			return rc;                                   /*@ `bnez v0` after each (@0x4087d2..0x408856) */
 	}
 	return 0;
 }
 
-/* OMCID-FIX(host mac follows the netdev) (N5): netifd's `ifup` of interface host — the moment a changed host MAC is on the netdev
+/*@ OMCID-FIX(host mac follows the netdev) (N5): netifd's `ifup` of interface host — the moment a changed host MAC is on the netdev
  * (omcid_cli.h) — makes the IP host's MAC filter follow it. Only `host`: the interface whose device is the netdev ME 134 reads
  * (iph_ifname); the OLT's dynamic omci_host rides on it (@host) and is handed over again by the arm above. */
 int omcid_ifevent_follow(struct omci_ctx *ctx, struct mib *mib, const char *ifname, bool up)

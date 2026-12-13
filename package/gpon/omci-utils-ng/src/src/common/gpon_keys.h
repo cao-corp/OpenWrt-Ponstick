@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gpon_keys.h — THE option table: every configuration option that affects the GPON stack, ONE row per option holding every
+/*@ gpon_keys.h — THE option table: every configuration option that affects the GPON stack, ONE row per option holding every
  * property of it — who owns it, what a change costs, who reads it, which values it takes, its default, how an agent's trial of it
  * is judged, and its texts for the owner and for an AI agent (DESIGN_NATIVE_CONFIG.md §3.4, TASKS #621 Step 4, W798; W1023 the
  * form; W1265 the texts; W1280 (TASKS #777 R3): the three tables keyed by the same string — GPON_KEYS, GPON_KEY_FORM,
@@ -71,9 +71,9 @@
  *   risk     the agent's text: what a wrong value costs (beyond the effect class `help keys` gives)
  *   label    THE OPTION'S OWN LABEL, where a page names the option itself as a place (W1334 K2c: the first-boot notice's place
  *            `option:KEY`, config_onu.c cmd_notice) — the words the page titles its field with, a msgid like detail; NULL for
- *            every other row. Rows that have one: gpon.onu.persona (ONU Configuration's model chooser) and every row of the
- *            last-resort list below (W1461 LR1: `stage` set — the list's row title). An option a page shows as a row of the
- *            identity's tables takes that row's name (profile_fields.h), never this
+ *            every other row. Rows that have one: gpon.onu.persona (ONU Configuration's model chooser), gpon.onu.power_saving
+ *            (its field's title) and every row of the last-resort list below (W1461 LR1: `stage` set — the list's row title).
+ *            An option a page shows as a row of the identity's tables takes that row's name (profile_fields.h), never this
  *   THE LAST-RESORT SETTINGS (W1461 LR1; the owner, 2026-12-06: "any setting that is used to get to O5 or to deliver service
  *            should be seen as last resort from our point of view"): ONE list — GPON › Connection's section, the agent's
  *            `omci_assist rescue` — made from these members alone (src/assist/fixes.uc rescue_get; a bit row has the same):
@@ -213,7 +213,7 @@ struct gpon_key_bit {
 	bool known;
 	const char *src;
 	const char *label, *detail, *when, *verify, *risk;
-	const char *stage, *helps, *tech;   /* W1461 LR1: THE LAST-RESORT SETTINGS (above) */
+	const char *stage, *helps, *tech;   /*@ W1461 LR1: THE LAST-RESORT SETTINGS (above) */
 	bool untested;
 	const char *suggest;
 };
@@ -224,7 +224,7 @@ struct gpon_key {
 	unsigned flags;
 	enum gk_judge judge;
 	enum gk_kind kind;
-	unsigned lo, hi;            /* GKF_UINT / GKF_NUM: the range · GKF_ENUM: lo 1 = in any case · GKF_TEXT / SAFE / FILE / IDENT: hi = the
+	unsigned lo, hi;            /*@ GKF_UINT / GKF_NUM: the range · GKF_ENUM: lo 1 = in any case · GKF_TEXT / SAFE / FILE / IDENT: hi = the
 				     * most bytes · GKF_A0: lo = the
 				     * field · GKF_PROW / PCELL / PPOLICY: hi = the most items · GKF_IPV4: lo 1 = a /prefix allowed ·
 				     * GKF_IDENT: lo 1 = never zero bytes only (C2) · GKF_PROW "fact": lo 1 = the switches +LAYER.KIND ·
@@ -236,15 +236,15 @@ struct gpon_key {
 	const char *meaning, *detail, *when, *verify, *risk, *also;
 	const char *report;         /* a custom profile's option (gpon.@profile.*) only: its value's class in a report (COLUMNS) */
 	const char *label;          /* the option's own label (gpon.onu.persona and the last-resort rows — the COLUMNS' label) */
-	bool rescue;                /* W1461 LR1: THE LAST-RESORT SETTINGS (COLUMNS) */
+	bool rescue;                /*@ W1461 LR1: THE LAST-RESORT SETTINGS (COLUMNS) */
 	const char *stage, *helps, *tech;
 	bool untested;
 	const char *suggest;
 };
 
-/* W1334 part O5c: the most bytes of gpon.onu.mib_file — the template step's field (omcid_config.h mib_uci holds one byte more, so
+/* the most bytes of gpon.onu.mib_file — the template step's field (omcid_config.h mib_uci holds one byte more, so
  * a longer text is read long enough for THE validator to refuse it, never loaded cut). The row states it as a number (the table's
- * source readers take literals: tools/gpon_keys_src.py); keys_test.c V holds the two equal */
+ * source readers take literals: tools/gpon_keys_src.py); keys_test.c V holds the two equal */ /*@ W1334 part O5c */
 #define GK_MIB_FILE_MAX 71u
 
 #define GK_CO   "omci-utils-ng/src/config_onu/config_onu.c"
@@ -256,7 +256,7 @@ struct gpon_key {
 #define GK_SFP  "omci-utils-ng/src/sfp_i2c/sfp_daemon.c"
 #define GK_SFPIMG "omci-utils-ng/src/sfp_i2c/sfp_img.c"
 #define GK_SFPI2C "omci-utils-ng/src/sfp_i2c/sfp_i2c.c"
-/* TASKS #657 step B (W884 §4.3, W888): the boot-only options' ONE reader — `config_onu boot` (until the switch-over the init
+/*@ TASKS #657 step B (W884 §4.3, W888): the boot-only options' ONE reader — `config_onu boot` (until the switch-over the init
  * scripts it replaced read them: onu.sh, lan.sh, lib/falcon.sh, sfp_eeprom_early, sfp_eeprom.sh — gone since the switch-over) */
 #define GK_BOOT  "omci-utils-ng/src/config_onu/boot/cb_steps.c"
 #define GK_LUCI_RPC "owrt:package/luci-app-gpon/root/usr/share/rpcd/ucode/luci.gpon"
@@ -269,9 +269,9 @@ extern const char gk_texts_compiled[];
 
 #ifdef GK_TABLE_DEFINE
 const struct gpon_key GPON_KEYS[] = {
-	/* ==== the LuCI declaration (GK_DECL, the order `apply_rules` has printed since TASKS #620) ==== */
-	/* the MIB template and its transforms, the OMCI options omcid reads (TASKS #619: omcid itself; #620: re-read at reload) */
-	/* TASKS #696 (W1089): the router point follows the OLT's plan — the type is what the OLT sees, not where services go */
+	/*@ ==== the LuCI declaration (GK_DECL, the order `apply_rules` has printed since TASKS #620) ==== */
+	/*@ the MIB template and its transforms, the OMCI options omcid reads (TASKS #619: omcid itself; #620: re-read at reload) */
+	/* the router point follows the OLT's plan — the type is what the OLT sees, not where services go */ /*@ TASKS #696 (W1089) */
 	{ .key = "gpon.onu.uni_type", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
 	  .rescue = true, .stage = "olt", .label = GK_T("Port type presented to the OLT"),
 	  .helps = GK_T("The line registers, but the OLT refuses the module's Ethernet port."),
@@ -291,7 +291,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("re-registration (an attempt); it changes only what the OLT sees: the services reach the router on either type. "
 		  "Under a model with its own MIB layout, the other type replaces that layout with the module's own (get profile: "
 		  "the cells[] row shape.template, in_force.from); ignored with an explicit mib_file") },
-	/* W1010: the Expert-mode MIB file selector writes it (luci.gpon mib_templates lists the files); "auto.ini" or empty = the
+	/*@ W1010: the Expert-mode MIB file selector writes it (luci.gpon mib_templates lists the files); "auto.ini" or empty = the
 	 * automatic choice (omcid_config.c Phase 1). W1189 (§2 G5): the U-Boot variable mib_file is no longer read — this option is
 	 * the template's one home (the U-Boot page names a variable still set as unused: co_uboot.c unused_variable) */
 	{ .key = "gpon.onu.mib_file", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
@@ -326,7 +326,7 @@ const struct gpon_key GPON_KEYS[] = {
 		  "serial: 133)"),
 	  .verify = GK_T("get profile: the cells[] row omcc (in_force); state omcid.omcc_version"),
 	  .risk = GK_T("re-registration (an attempt); a version the OLT does not handle can stop OMCI provisioning") },
-	/* W1462 AO2: THE OMCC VERSION LEARNED ON THIS LINE — the MODULE's own home, never the owner's option above: written only by
+	/*@ W1462 AO2: THE OMCC VERSION LEARNED ON THIS LINE — the MODULE's own home, never the owner's option above: written only by
 	 * the Connection assistant's repair (fixes.uc auto, through the journal's trial; CODES.md §9), read by omcid's ONE resolver
 	 * as the layer under the owner (his option, his custom profile's switch) and over the model and the family; `for` stamps the
 	 * model it was learned under (another model in force: not applied, omcid.json omcc_version.learned.state), `was` the
@@ -378,8 +378,8 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("get profile: the cells[] row shape.veip_layout (in_force); get doc:owner: its changes[] row (state unused) says why it does not apply; "
 		  "doc:olt_asked: no unknown-instance answers"),
 	  .risk = GK_T("re-registration (an attempt); ignored with an explicit mib_file, uni_type pptp or a model's own MIB layout; the "
-		  "services reach the router either way") },   /* TASKS #517 */
-	/* W866 (TASKS #633 MT1): the IP host config data (ME 134) instances in omcid's MIB — the added ones change the MIB upload */
+		  "services reach the router either way") },   /*@ TASKS #517 */
+	/* the IP host config data (ME 134) instances in omcid's MIB — the added ones change the MIB upload */ /*@ W866 (TASKS #633 MT1) */
 	{ .key = "gpon.onu.ip_hosts", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
 	  .rescue = true, .stage = "olt", .label = GK_T("IP hosts offered"),
 	  .helps = GK_T("The line registers, but the OLT keeps retrying settings for more internet connections than the module offers."),
@@ -393,7 +393,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the OLT provisions several IP hosts (ZTE) and refuses or retries ME 134 instances (assistant me.ip_hosts)"),
 	  .verify = GK_T("get me:134; doc:olt_asked: no refusal of ME 134"),
 	  .risk = GK_T("re-registration (an attempt); the added instances change the MIB the OLT uploads") },
-	/* TASKS #622 (D36): what omcid does with an OLT-pushed software image; applied inside the re-registration */
+	/* what omcid does with an OLT-pushed software image; applied inside the re-registration */ /*@ TASKS #622 (D36) */
 	{ .key = "gpon.onu.olt_fw_download", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "pretend|refuse", .def = "pretend|", .side = GKS_OLT,
 	  .meaning = GK_T("What omcid does with a firmware image the OLT pushes: pretend (keep it in RAM, never install it, report it running) or refuse"),
@@ -406,7 +406,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("doc:olt_requests sw_download.mode"),
 	  .risk = GK_T("refuse: some operators then send it again and again; pretend (the default) reports it running so the OLT stops. Neither"
 		  " installs it") },
-	/* W1451 FWB: the version ME 7 reports for the image the OLT last pushed, when the module could not read it (or reads it wrong) */
+	/*@ W1451 FWB: the version ME 7 reports for the image the OLT last pushed, when the module could not read it (or reads it wrong) */
 	{ .key = "gpon.onu.olt_fw_version", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
 	  .rescue = true, .stage = "olt", .label = GK_T("Firmware version to report"),
 	  .helps = GK_T("The OLT pushes the same firmware to the module again and again."),
@@ -420,7 +420,21 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the OLT pushed a firmware whose version the module could not read (doc:olt_requests sw_download.version_source null, version_why says why)"),
 	  .verify = GK_T("doc:olt_requests sw_download.version_source owner; get me:7"),
 	  .risk = GK_T("a version the OLT does not expect makes it push the firmware again") },
-	/* W1451 FWC: where each firmware the OLT pushes is handed as it arrives (the sink's service, /etc/init.d/olt_image_sink, and
+	/* what the module does with the power-saving mode the OLT sets in ME 336: the OLT reads its own setting back under both
+	 * values, and what ME 336 advertises (its capability) is the model's under both; only what the driver is handed differs
+	 * (omcid_me_equip.c, the one rule of both layouts). Live: a change tells the driver at once (never: mode 0; olt: the mode the
+	 * OLT set, if any). The two parts of the detail are the two values' texts, in the order of arg: ONU Configuration ›
+	 * Advanced shows them as the field's two choices */ /*@ TASKS #884 (the owner, 2026-12-07) */
+	{ .key = "gpon.onu.power_saving", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
+	  .label = GK_T("Power saving"),
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "never|olt", .def = "|never", .side = GKS_OLT,
+	  .meaning = GK_T("What the module does with the power-saving mode the OLT sets (ME 336 attribute 2): never (stays awake; the mode is stored and read back as written) or olt (the mode is used); empty = never"),
+	  .detail = GK_T("Never (the default): the module stays awake whatever the OLT asks." GK_PART
+		  "Follow the OLT: the module uses the power-saving mode the OLT sets. Untested on our lines."),
+	  .when = GK_T("the owner wants the module to doze or sleep as the OLT sets it; omcid's log says \"The OLT set power saving (mode N)\" at each Set of ME 336"),
+	  .verify = GK_T("get me:336 (attribute 2: the OLT's mode, as written, unchanged by the switch); omcid's log says \"Power saving switched to\" at the Save & Apply, and each later Set of ME 336 names the value in force"),
+	  .risk = GK_T("olt: the module dozes or sleeps when the OLT sets a mode (1 doze, 2 cyclic sleep, 4 watchful sleep) — untested on our lines; a module that does not wake when the OLT expects it can lose the line. never changes nothing the OLT reads") },
+	/*@ W1451 FWC: where each firmware the OLT pushes is handed as it arrives (the sink's service, /etc/init.d/olt_image_sink, and
 	 * `omng olt_image sink`, which read it). An ftp URL may carry a password: a report blanks the value in both consent modes
 	 * (pon_watch.c CRED_KEYS); it is no GPON credential, so not GK_SECRET (keys_test R) */
 	{ .key = "gpon.onu.olt_image_sink", .trigger = "change", .effect = "live", .owner = "olt_image",
@@ -436,7 +450,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the owner wants a copy of every firmware the operator pushes, including ones larger than the module's memory"),
 	  .verify = GK_T("doc:olt_requests sw_download.sink (state waiting, then sending / done; error says why)"),
 	  .risk = GK_T("none on the line: the push is answered as before whatever happens to the copy; the target and any password are stored on the module") },
-	/* identity (D17): omcid reads each from the config ITSELF and sets the attribute (TASKS #621 Step 3, W797: omcid_config.c
+	/*@ identity (D17): omcid reads each from the config ITSELF and sets the attribute (TASKS #621 Step 3, W797: omcid_config.c
 	 * ident_resolve; no EEPROM hand-over, no answer rule); a change re-registers only when what omcid presents moves
 	 * (omcid_reload.c ident_plan). config_onu still writes vendor / equipment id into the EEPROM: the #559 anchor + the host's view */
 	{ .key = "gpon.onu.vendor_id", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
@@ -472,7 +486,7 @@ const struct gpon_key GPON_KEYS[] = {
 		  "assistant reports id.olt_checks_identity"),
 	  .verify = GK_T("get profile: the cells[] row ont_version (in_force) carries the value; doc:olt_asked shows the OLT going on past the identity reads"),
 	  .risk = GK_T("re-registration (an attempt); a value the OLT does not accept stops provisioning until it is corrected") },
-	/* (W1189 §2 G4: the switch of the two software versions is retired — a version typed applies; THE
+	/*@ (W1189 §2 G4: the switch of the two software versions is retired — a version typed applies; THE
 	 *  migration table deletes the switch, and a version stored while it was off, from a kept configuration) */
 	{ .key = "gpon.onu.omcid_version", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_IDENT, .lo = 1u, .hi = 14u, .side = GKS_OLT,
@@ -495,10 +509,10 @@ const struct gpon_key GPON_KEYS[] = {
 		  "assistant reports id.olt_checks_identity"),
 	  .verify = GK_T("get profile: the cells[] row sw_version_1 (in_force) carries the value; doc:olt_asked shows the OLT going on past the identity reads"),
 	  .risk = GK_T("re-registration (an attempt); a value the OLT does not accept stops provisioning until it is corrected") },
-	/* (W1334 §5.6 step 6, part O2: gpon.onu.tm_option and gpon.onu.ident_pad are read no more — the traffic management option is
+	/*@ (W1334 §5.6 step 6, part O2: gpon.onu.tm_option and gpon.onu.ident_pad are read no more — the traffic management option is
 	 * the custom profile's cell 256.4, and a value is typed with its own padding: the model's padding applies to what it leaves
 	 * unfilled. Removing them from a kept configuration is the first-boot cleaner's, gpon_config_migrate) */
-	/* W1153 (the user, 2026-11-07: the persona "must always be visible and overridable in Expert mode"): the stock ONT the module
+	/*@ W1153 (the user, 2026-11-07: the persona "must always be visible and overridable in Expert mode"): the stock ONT the module
 	 * answers the OLT as — empty / auto = the identity's device (else the serial maker's stack), generic = no device, a device
 	 * name of the installed persona library (shipped, or a local profile x_…) = that device. omcid reads it at every load; a
 	 * change re-registers when the device in force moves (omcid_reload.c, by effect), like the identity options it stands beside.
@@ -516,10 +530,10 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("get profile: base (name, by) and base.identity_match; doc:olt_asked refusals fall after the re-registration"),
 	  .risk = GK_T("re-registration (an attempt); a device whose vendor id and equipment id are not the configured ones may make the OLT "
 		  "refuse the module"),
-	  /* (W1334 K2c: the label, the one row that has one — the first-boot notice names this option as the place its old setting
+	  /*@ (W1334 K2c: the label, the one row that has one — the first-boot notice names this option as the place its old setting
 	   * moved to; ONU Configuration's field is titled so) */
 	  .label = GK_T("The operator's ONT model") },
-	/* W1446 ED1 (4), ED3 (TASKS #871): THE UNIT'S OWN CARD VALUES — the card identity a stock ONT holds PER UNIT (its cardholders'
+	/*@ W1446 ED1 (4), ED3 (TASKS #871): THE UNIT'S OWN CARD VALUES — the card identity a stock ONT holds PER UNIT (its cardholders'
 	 * equipment ids, its circuit packs' serial, version, vendor id and equipment id). Its ONE home is this option of the unit's own
 	 * section — never a custom profile's, never in an exported document (the profile Share and the export scan search for its values
 	 * as for the serial: src/profile/profile.c). omcid reads it at every load and shows each value, at the OMCI boundary, on ANY
@@ -536,7 +550,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("omcid's log: \"The unit's own card values: K of N shown\" after the re-registration; doc:olt_asked shows the OLT going "
 		  "on past the card reads"),
 	  .risk = GK_T("re-registration (an attempt); the values are this unit's own and never leave it in an exported profile") },
-	/* W1334 §5.6 (step 6): THE CUSTOM PROFILE's options — one row per option under the TYPE key gpon.@profile.OPTION, which
+	/*@ W1334 §5.6 (step 6): THE CUSTOM PROFILE's options — one row per option under the TYPE key gpon.@profile.OPTION, which
 	 * gk_row() answers for gpon.u_NAME.OPTION (the section's name alone says what it is: no library, no UCI read). Only the
 	 * section gpon.onu.persona names is read, by omcid's resolver (omcid_config.c reads every option; the resolver judges each
 	 * item, omcid_profile.c); none is shipped. W1334 §5.6 (step 6, part O3): THE OWNER'S CHANGES over the model in force are
@@ -579,9 +593,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .kind = GKF_PROW, .hi = 16u, .arg = "fact", .side = GKS_OLT,
 	  .report = "diagnostic",
 	  .meaning = GK_T("Evidence switches, one per item: +LAYER.KIND applies what the model or the family holds of a fact kind or a cell, not yet confirmed; -LAYER.KIND sets it aside; LAYER model or family, each pair at most once") },
-	/* (TASKS #672, W975 — W970 §1.5: the compatibility engine's switches gpon.onu.engine / engine_auto are retired with its
+	/*@ (TASKS #672, W975 — W970 §1.5: the compatibility engine's switches gpon.onu.engine / engine_auto are retired with its
 	 *  automatic tier, D11; THE migration table's RETIRED rows delete them from a kept configuration — W1133) */
-	/* LOID: config_onu persists (EEPROM + env: the #559 anchor, the host's A2 view); omcid reads the option FIRST (DECISIONS D37,
+	/*@ LOID: config_onu persists (EEPROM + env: the #559 anchor, the host's A2 view); omcid reads the option FIRST (DECISIONS D37,
 	 * W804: omcid_config.c cred_field — an absent one reads the env, a host-written LOID) and its re-registration plan for the
 	 * pair is the daemon's (omcid_main.c plan_loid, what the build presented), so the reader named here stays config_onu (K4
 	 * reads omcid_reload.c's plan) */
@@ -602,9 +616,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the OLT refuses the LOID and its password: doc:olt_requests logical_id_check (assistant id.loid)"),
 	  .verify = GK_T("doc:olt_requests logical_id_check reports success"),
 	  .risk = GK_T("counts as an attempt; a wrong password keeps the services from being set up") },
-	/* (TASKS #672, W975: gpon.onu.iopmask, the VLAN recipes' switch — "VLAN Rules (Interoperability Mode)" on the page, NOT the
+	/*@ (TASKS #672, W975: gpon.onu.iopmask, the VLAN recipes' switch — "VLAN Rules (Interoperability Mode)" on the page, NOT the
 	 *  old name of omci_iop_mask — is retired with the recipe executor; a RETIRED row of THE migration table since W1133) */
-	/* omcid applies these at once (#620: omcid_dbg_level_set = the pipe's `dls`, 0..4; the log target reopened) */
+	/*@ omcid applies these at once (#620: omcid_dbg_level_set = the pipe's `dls`, 0..4; the log target reopened) */
 	{ .key = "gpon.onu.omci_log_level", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_UINT, .hi = 4u, .def = "|3", .side = GKS_MODULE,
 	  .meaning = GK_T("omcid's log level: 0 everything, 1 details, 2 warnings and errors, 3 errors only (the default), 4 off"),
@@ -633,8 +647,8 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("a setting may make the OLT reject or disconnect the module, and a window to undo it at boot is wanted"),
 	  .verify = GK_T("get uci:gpon.onu.failsafe_delay; it applies from the next boot"),
 	  .risk = GK_T("the module stays off the operator's network for that long after every boot") },
-	/* the OMCI recording (TASKS #486 P1/P6): omci_ngd re-reads it on SIGHUP */
-	/* TASKS #632 N2.6: OUR omcid's own log follows it (TASKS #672, W975: read at omcid's start and at every reload — the policy
+	/*@ the OMCI recording (TASKS #486 P1/P6): omci_ngd re-reads it on SIGHUP */
+	/*@ TASKS #632 N2.6: OUR omcid's own log follows it (TASKS #672, W975: read at omcid's start and at every reload — the policy
 	 * stage's 2-s look at /etc/config/gpon went with the rules; omci_ngd only shows it) */
 	{ .key = "gpon.onu.omci_record", .trigger = "change", .effect = "live", .owner = "omcid", .reader = "omci-utils-ng/src/omcid/omcid_main.c",
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "0|1|no|yes|off|on|false|true|disabled|enabled", .def = "|1|yes|on|true|enabled", .side = GKS_MODULE,
@@ -647,9 +661,9 @@ const struct gpon_key GPON_KEYS[] = {
 		  "card OMCI log (Expert mode)"),
 	  .verify = GK_T("omng agent trace --last 10 answers"),
 	  .risk = GK_T("128 KiB of RAM while on") },
-	/* (TASKS #672, W975: gpon.onu.olt_vendor — the OLT maker the rules saw before the OLT named itself — is retired with the
+	/*@ (TASKS #672, W975: gpon.onu.olt_vendor — the OLT maker the rules saw before the OLT named itself — is retired with the
 	 *  rules engine) */
-	/* TASKS #604 (W779): config_onu reconciles network.mgmt on every apply + at boot; netifd applies it */
+	/* config_onu reconciles network.mgmt on every apply + at boot; netifd applies it */ /*@ TASKS #604 (W779) */
 	{ .key = "gpon.onu.mgmt_vlan", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
 	  .rescue = true, .stage = "service", .label = GK_T("Management VLAN"),
 	  .helps = GK_T("The line is registered, but no service starts until the module itself has an address on a management VLAN."),
@@ -687,7 +701,7 @@ const struct gpon_key GPON_KEYS[] = {
 	{ .key = "gpon.onu.lct_vlan_gateway", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_IPV4, .side = GKS_ROUTER,
 	  .meaning = GK_T("Optional IPv4 gateway for the extra static lct_vlan interface") },
-	/* the EEPROM monitor (a module of omci_ngd since TASKS #657 C6, W933) re-reads these on an sfp_eeprom commit: omci_ngd's
+	/*@ the EEPROM monitor (a module of omci_ngd since TASKS #657 C6, W933) re-reads these on an sfp_eeprom commit: omci_ngd's
 	 * procd trigger runs `/etc/init.d/omci_ngd sfp_reload` (its old SIGHUP; /etc/init.d/gpon's reload until C6, sfp_eeprom.sh's
 	 * until TASKS #657 step B) */
 	{ .key = "sfp_eeprom.default.allow_host_boot_env", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFP,
@@ -701,54 +715,66 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("doc:sfp_i2c policy.allow_host_boot_env; env.refused stops growing"),
 	  .risk = GK_T("on: the router can change the boot loader's asc0 / preboot; a console on the SFP pins makes some routers drop the "
 		  "port (gpon.onu.asc)") },
-	/* IO4 (W680): the SFF-8472 A0h vendor fields the HOST reads (the host reads A0h when the module is plugged in) */
+	/* IO4: the SFF-8472 A0h vendor fields the HOST reads (the host reads A0h when the module is plugged in) */ /*@ W680 */
 	{ .key = "sfp_eeprom.default.a0_vendor_name", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPIMG,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_A0, .side = GKS_ROUTER,
 	  .meaning = GK_T("The SFP vendor name the router reads (EEPROM A0h, up to 16 printable characters, not starting with a space); empty = keep the module's"),
 	  .when = GK_T("the router accepts or sets up SFP modules by vendor name (doc:sfp_i2c identity.vendor) and treats this one "
 		  "wrongly"),
 	  .verify = GK_T("doc:sfp_i2c identity.vendor; host_reads.a0 shows the router read A0h again"),
-	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a "
-		  "board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo") },
+	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); on a board whose own "
+		  "EEPROM chip answers A0h it reaches the router only written into that chip (sfp_eeprom.default.chip_write 1: a lasting "
+		  "change); emptying the option keeps the value: set identity_original's (on the chip: /etc/omci-ng/chip_a0.original's) "
+		  "to undo") },
 	{ .key = "sfp_eeprom.default.a0_vendor_oui", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPIMG,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_A0, .lo = 1u, .side = GKS_ROUTER,
 	  .meaning = GK_T("The vendor's IEEE company id the router reads (three hex bytes, e.g. 00:E0:4C); empty = keep the module's"),
 	  .when = GK_T("the router accepts or sets up SFP modules by vendor OUI (doc:sfp_i2c identity.vendor_oui) and treats this one "
 		  "wrongly"),
 	  .verify = GK_T("doc:sfp_i2c identity.vendor_oui; host_reads.a0 shows the router read A0h again"),
-	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a "
-		  "board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo") },
+	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); on a board whose own "
+		  "EEPROM chip answers A0h it reaches the router only written into that chip (sfp_eeprom.default.chip_write 1: a lasting "
+		  "change); emptying the option keeps the value: set identity_original's (on the chip: /etc/omci-ng/chip_a0.original's) "
+		  "to undo") },
 	{ .key = "sfp_eeprom.default.a0_vendor_pn", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPIMG,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_A0, .lo = 2u, .side = GKS_ROUTER,
 	  .meaning = GK_T("The part number the router reads (up to 16 printable characters); empty = keep the module's"),
 	  .when = GK_T("the router accepts or sets up SFP modules by part number (doc:sfp_i2c identity.part_number) and treats this one "
 		  "wrongly"),
 	  .verify = GK_T("doc:sfp_i2c identity.part_number; host_reads.a0 shows the router read A0h again"),
-	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a "
-		  "board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo") },
+	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); on a board whose own "
+		  "EEPROM chip answers A0h it reaches the router only written into that chip (sfp_eeprom.default.chip_write 1: a lasting "
+		  "change); emptying the option keeps the value: set identity_original's (on the chip: /etc/omci-ng/chip_a0.original's) "
+		  "to undo") },
 	{ .key = "sfp_eeprom.default.a0_vendor_rev", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPIMG,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_A0, .lo = 3u, .side = GKS_ROUTER,
 	  .meaning = GK_T("The part revision the router reads (up to 4 printable characters); empty = keep the module's"),
 	  .when = GK_T("the router accepts or sets up SFP modules by part revision (doc:sfp_i2c identity.revision) and treats this one "
 		  "wrongly"),
 	  .verify = GK_T("doc:sfp_i2c identity.revision; host_reads.a0 shows the router read A0h again"),
-	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a "
-		  "board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo") },
+	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); on a board whose own "
+		  "EEPROM chip answers A0h it reaches the router only written into that chip (sfp_eeprom.default.chip_write 1: a lasting "
+		  "change); emptying the option keeps the value: set identity_original's (on the chip: /etc/omci-ng/chip_a0.original's) "
+		  "to undo") },
 	{ .key = "sfp_eeprom.default.a0_vendor_sn", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPIMG,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_A0, .lo = 4u, .side = GKS_ROUTER,
 	  .meaning = GK_T("The module serial number the router reads (up to 16 printable characters); empty = keep the module's"),
 	  .when = GK_T("the router keys a setting to the module's SFP serial (doc:sfp_i2c identity.vendor_sn), e.g. a replaced module"),
 	  .verify = GK_T("doc:sfp_i2c identity.vendor_sn; host_reads.a0 shows the router read A0h again"),
-	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a "
-		  "board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo") },
+	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); on a board whose own "
+		  "EEPROM chip answers A0h it reaches the router only written into that chip (sfp_eeprom.default.chip_write 1: a lasting "
+		  "change); emptying the option keeps the value: set identity_original's (on the chip: /etc/omci-ng/chip_a0.original's) "
+		  "to undo") },
 	{ .key = "sfp_eeprom.default.a0_date_code", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPIMG,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_A0, .lo = 5u, .side = GKS_ROUTER,
 	  .meaning = GK_T("The manufacturing date code the router reads: YYMMDD and an optional 1-2 character lot code; empty = keep the module's"),
 	  .when = GK_T("the owner's preference; no symptom (doc:sfp_i2c identity.date_code)"),
 	  .verify = GK_T("doc:sfp_i2c identity.date_code; host_reads.a0 shows the router read A0h again"),
-	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a "
-		  "board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo") },
-	/* TASKS #623 (SFP-BR-LANE): A0h byte 12 — the same SIGHUP re-derives it */
+	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); on a board whose own "
+		  "EEPROM chip answers A0h it reaches the router only written into that chip (sfp_eeprom.default.chip_write 1: a lasting "
+		  "change); emptying the option keeps the value: set identity_original's (on the chip: /etc/omci-ng/chip_a0.original's) "
+		  "to undo") },
+	/* A0h byte 12 — the same SIGHUP re-derives it */ /*@ TASKS #623 (SFP-BR-LANE) */
 	{ .key = "sfp_eeprom.default.a0_br_nominal", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPI2C,
 	  .rescue = true, .stage = "router", .label = GK_T("Speed shown to the router"),
 	  .helps = GK_T("The router links at 1 Gbit/s on a 2.5 Gbit/s port."),
@@ -763,7 +789,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("doc:sfp_i2c host_reads.a0 shows the router read A0h again; the router's own link speed"),
 	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); if it then does not link, "
 		  "restore the factory value") },
-	/* TASKS #624 (SFP-WP): the SDK's EEPROM write protection, put into (or lifted from) the driver at the same SIGHUP */
+	/* the SDK's EEPROM write protection, put into (or lifted from) the driver at the same SIGHUP */ /*@ TASKS #624 (SFP-WP) */
 	{ .key = "sfp_eeprom.default.write_protect", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPI2C,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_ROUTER,
 	  .meaning = GK_T("1 = the router cannot change what the module tells it (EEPROM write protection)"),
@@ -773,7 +799,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("a router writes into the EEPROM and changes the identity or settings it reads back"),
 	  .verify = GK_T("doc:sfp_i2c"),
 	  .risk = GK_T("the router reads the new value only at its next read of the module (re-plug, or restart its SFP port)") },
-	/* W1244 (SFP-A0-SRC): who answers the router at A0h — the census of the router's bus (auto, W1291), the module's own chip, or the
+	/*@ W1244 (SFP-A0-SRC): who answers the router at A0h — the census of the router's bus (auto, W1291), the module's own chip, or the
 	 * emulation; read by the boot's `sfp_i2c -d yes` and, at once, by the same SIGHUP (sfp_i2c.c sfp_a0_source_live). Guarded by
 	 * the census, never by a model name */
 	{ .key = "sfp_eeprom.default.a0_source", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPI2C,
@@ -802,7 +828,25 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("re-registration (an attempt: omcid moves the LCT ME); a device netifd does not have cuts LuCI, SSH and this API "
 		  "on the LAN: use --heartbeat") },
 	/* ==== everything else (not in LuCI's declaration: the page's texts for these are its own) ==== */
-	/* A · PLOAM credentials (W922, TASKS #657 D2: /etc/config/gpon is their ONE canonical store): config_onu persists them — the
+	/* the a0_* vendor fields above written into the board's OWN EEPROM chip, where that chip answers the router at A0h — only
+	 * with this switch; read by the EEPROM monitor at the same SIGHUP (sfp_daemon.c a0v_live -> sfp_chipw.c) and at every start
+	 * (an unfinished write is completed only while it is 1). The switch of ONU Configuration › Module EEPROM, shown only on a
+	 * board whose chip can be written; the page draws no apply text of its own for it (no GK_DECL) */ /*@ TASKS #893 b; the LuCI
+	 * half is piece 6 */
+	{ .key = "sfp_eeprom.default.chip_write", .trigger = "change", .effect = "live", .owner = "sfp_i2c",
+	  .reader = "omci-utils-ng/src/sfp_i2c/sfp_chipw.c",
+	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_ROUTER,
+	  .meaning = GK_T("1 = the a0_* vendor fields are written into the board's own EEPROM chip where it answers the router at A0h; 0 or empty = never"),
+	  .detail = GK_T("Some boards carry an EEPROM chip of their own that answers the router at A0h; the vendor fields set here"
+		  " cannot reach the router there unless they are written into that chip. With this on, the module writes them at"
+		  " Save & Apply: only the six vendor fields and the two checksums change, the chip's first content is kept on the"
+		  " module, and a write cut short by a power loss is completed at the next start."),
+	  .when = GK_T("the router should read other vendor fields from the board's own chip (doc:sfp_i2c chip_write.supported)"),
+	  .verify = GK_T("doc:sfp_i2c chip_write.state, .reason"),
+	  .risk = GK_T("a lasting change of the chip; its first content stays in /etc/omci-ng/chip_a0.original. A trial's revert "
+		  "writes the chip again only with each restored a0_* value set and this switch still 1: an emptied field, or the switch "
+		  "back to 0, leaves the chip as written; run -- sfp_i2c --chip-test checks the write path (one unused byte, put back)") },
+	/*@ A · PLOAM credentials (W922, TASKS #657 D2: /etc/config/gpon is their ONE canonical store): config_onu persists them — the
 	 *     EEPROM image and the U-Boot env anchors nSerial / nPassword (anchors_persist), read back only into a blank configuration;
 	 *     the boot hands the CONFIGURED values to the driver (config_onu boot's onu step, co_pure.h co_sn_config / co_pw_config);
 	 *     a change is applied LIVE by omcid inside its re-registration (`credentials`, TASKS #465 Phase 2 / #620, the same rule:
@@ -820,7 +864,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("stuck in O3 with no ONU-ID (events --kinds ploam,ploam_msg: O3, no Assign_ONU-ID; assistant reg.no_id / id.serial): the OLT does not know this serial"),
 	  .verify = GK_T("events --kinds ploam reaches O5"),
 	  .risk = GK_T("counts as an attempt; two ONUs with the same serial on one OLT collide, and an OLT may disable the serial (O7)") },
-	/* #526 IO7 (#597): the conventions for "no password" */
+	/*@ #526 IO7 (#597): the conventions for "no password" */
 	{ .key = "gpon.onu.ploam_password", .trigger = "change", .effect = "reregister", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_DECL | GK_LUCI | GK_SECRET, .judge = GKJ_CREDENTIAL, .kind = GKF_PLOAM, .side = GKS_OLT,
 	  .meaning = GK_T("The PLOAM password the module registers with (10 bytes): as text (up to 10 printable characters) or as hex (20 hex digits), per ploam_password_fmt"),
@@ -845,7 +889,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the password the operator gave is in the other notation (text, or the 10 bytes as 20 hex digits)"),
 	  .verify = GK_T("as for gpon.onu.ploam_password: the line reaches O5"),
 	  .risk = GK_T("changing the format alone changes the bytes sent: convert the password in the same change") },
-	/* network.lct.ifname, the legacy name of network.lct.device (90-gpon-network no longer writes it — W911; a restored stock2 /
+	/*@ network.lct.ifname, the legacy name of network.lct.device (90-gpon-network no longer writes it — W911; a restored stock2 /
 	 * vendor archive still names lct by it): W1036 (R2 #3) — the LCT MAC filter's port is the device netifd uses, and with no
 	 * netifd answering, netifd's own rule (device, else ifname's first word: gk_lct_device). omcid's -g LCT port reads it the
 	 * same way (W1035: omcid_config.c Phase 4). */
@@ -855,12 +899,12 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("none on this image: read only while network.lct.device is absent (a configuration from another firmware)"),
 	  .verify = GK_T("doc:omcid lct.device"),
 	  .risk = GK_T("as network.lct.device while device is absent: a wrong port cuts LuCI and SSH on the LAN") },
-	/* (TASKS #672, W975 — W970 §1.5: E · the rules (gpon.onu.mock_mibs, omci_rules.main.*) and F · the VLAN recipes' options
+	/*@ (TASKS #672, W975 — W970 §1.5: E · the rules (gpon.onu.mock_mibs, omci_rules.main.*) and F · the VLAN recipes' options
 	 *  (iopmask, mvlan, mvlansource, mtvlan, forceuvlan, forceme309, forcemerule, igmp_version, ds_split, lan_mode) are retired
 	 *  with the rules engine and the recipe executor; THE migration table (config_onu files/gpon_config_migrate, its RETIRED
 	 *  rows and row 7 for /etc/config/omci_rules and /etc/omci-ng/rules.d) deletes them from a kept or restored configuration,
 	 *  one log line each — W1133; gpon_keys_check.py K9: a RETIRED row never names a row of this table) */
-	/* F · the local VLAN intent (TASKS #672, W970 §1.1 R7, §1.3 (2)): omcid reads it at every load and recompiles the overlay at
+	/*@ F · the local VLAN intent (TASKS #672, W970 §1.1 R7, §1.3 (2)): omcid reads it at every load and recompiles the overlay at
 	 * once — config_onu's reload is the apply path (`ubus call omcid reload`), no re-registration; declared (GK_DECL), so the ONU
 	 * Configuration page says so ("Applied at once on Save & Apply.") */
 	{ .key = "gpon.onu.uvlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
@@ -880,18 +924,21 @@ const struct gpon_key GPON_KEYS[] = {
 	  .tech = GK_T("Re-marks the service's upstream 802.1p priority (router:operator@priority) to one for which the OLT's 802.1p mapper (ME 130) has a GEM port."),
 	  .untested = true, .suggest = "svc.pbit_gap",
 	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_TVLAN, .side = GKS_ROUTER,
-	  .meaning = GK_T("VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it); S.V:V = the router gets it double-tagged, inside outer VLAN S (1-4094); x:V = the service on operator VLAN V is not delivered"),
+	  .meaning = GK_T("VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it); S.V:V = the router gets it double-tagged, inside outer VLAN S (1-4094); R:V.R = the router sends and gets VLAN R (1-4094) alone and the module carries it inside operator VLAN V, adding V towards the operator and removing it towards the router; x:V = the service on operator VLAN V is not delivered"),
 	  .detail = GK_T("Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs \"router:operator\".\n"
 		  "Example 2:41,3:43,4:u,5:44@5,x:46 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, 5 as 44 with"
 		  " 802.1p priority 5, and operator VLAN 46 is not delivered to the router.\nVLAN 0-4094, \"u\" = untagged, \"@0-7\" ="
 		  " priority, \"@8\" = the router's priority, \"x:V\" = do not deliver operator VLAN V. At most 16 pairs.\n"
 		  "\"S.V:V\" (for example 200.41:41) delivers operator VLAN V double-tagged: the router receives V inside an outer"
 		  " VLAN S (TPID 0x8100) and sends it the same way; the module removes VLAN S before the operator.\n"
+		  "\"R:V.R\" (for example 100:1001.100) is for an operator that expects the router's VLAN R inside its VLAN V when the"
+		  " router cannot tag twice: the router sends and receives VLAN R alone; the module adds VLAN V outside it (TPID 0x8100)"
+		  " towards the operator and removes it towards the router. A router that tags twice itself needs no pair.\n"
 		  "Untagged frames from the router pass unchanged unless a PVID is set."),
 	  .when = GK_T("the router uses its own VLANs for services the OLT carries on others, or a service the router does not use should not reach it (doc:service_map services[].delivery, router.vid)"),
 	  .verify = GK_T("doc:service_map services[].delivery; state services.list delivered"),
 	  .risk = GK_T("a wrong pair can cut the router's internet and this API's host link: use --heartbeat") },
-	/* TASKS #740 (W1160): the TV's delivery at the router's port — omcid's TV arm of R7 (omcid_place.h), live like uvlan / tvlan */
+	/* the TV's delivery at the router's port — omcid's TV arm of R7 (omcid_place.h), live like uvlan / tvlan */ /*@ TASKS #740 (W1160) */
 	{ .key = "gpon.onu.mc_vlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_TV, .kind = GKF_MCVLAN, .side = GKS_ROUTER,
 	  .meaning = GK_T("How the router gets the TV (multicast): u = untagged, 0-4094[@0-7][:1-4094] = on that VLAN with optional egress PCP and OLT source VLAN, x = not delivered (the router's channel requests are not passed on); empty = as the OLT set it up"),
@@ -914,7 +961,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the commands a Save & Apply or the monitor runs, and their failures, must be read (inspect -- logread)"),
 	  .verify = GK_T("inspect -- logread -e config_onu"),
 	  .risk = GK_T("more lines in the RAM system log only") },
-	/* G · the driver knobs: config_onu's driver-knob phase, ONE owner (F9), at boot and at every Save & Apply (co_knobs.c) */
+	/* G · the driver knobs: config_onu's driver-knob phase, ONE owner, at boot and at every Save & Apply (co_knobs.c) */ /*@ F9 */
 	{ .key = "gpon.onu.disable_rx_los_status", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .arg = "1", .def = "1", .side = GKS_ROUTER,
 	  .meaning = GK_T("1 = the LAN link stays up whatever the fibre does (the shipped default); remove the option to report loss of signal to the router (never 0)"),
@@ -995,7 +1042,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("lan_policer is on and short bursts to the module's pages are dropped (raise it)"),
 	  .verify = GK_T("get file:/sys/module/mod_onu/parameters/lan_exc_policer"),
 	  .risk = GK_T("only while lan_policer is 1; the packet engine's meter unit; a value the driver refuses is logged and not applied") },
-	/* TASKS #605 (W872): mod_onu's sn_power_cycling (discovery power stepping, DEVIATIONS B51); the assistant offers it */
+	/*@ TASKS #605 (W872): mod_onu's sn_power_cycling (discovery power stepping, DEVIATIONS B51); the assistant offers it */
 	{ .key = "gpon.onu.sn_power_cycling", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .rescue = true, .stage = "registered", .label = GK_T("Discovery power stepping"),
 	  .helps = GK_T("The line never gets past Registered: the OLT asks for the serial number but never accepts the module."),
@@ -1012,7 +1059,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the OLT requests serial numbers but never assigns an ONU-ID (stuck in O3, no Assign_ONU-ID in events --kinds ploam_msg; assistant reg.power_stepping)"),
 	  .verify = GK_T("events --kinds ploam reaches O4 / O5"),
 	  .risk = GK_T("on an OLT that already receives the module it only slows registration") },
-	/* W1437 part SO: mod_onu's start_offset_mode (the upstream start offset in service, DEVIATIONS B64). ⭐ THE DEFAULT IS THE
+	/*@ W1437 part SO: mod_onu's start_offset_mode (the upstream start offset in service, DEVIATIONS B64). ⭐ THE DEFAULT IS THE
 	 * .def BELOW (the owner decides: "|auto" or "|off"); the driver's own default is off (7.5.1), the knob writes this one */
 	{ .key = "gpon.onu.start_offset", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .rescue = true, .stage = "traffic", .label = GK_T("Upstream grant timing"),
@@ -1034,8 +1081,8 @@ const struct gpon_key GPON_KEYS[] = {
 		  " only when the OLT restarts the module's registration.\nAlways with the header offset / Always without an offset:"
 		  " force one timing; use one only if Automatic does not find the right timing by itself.\nApplied immediately"
 		  " on Save & Apply.") },
-	/* W1447 part USO: the upstream grant scheme's STARTING POINT (common/omng_soe.h) — what worked last with this OLT, and its
-	 * maker's usual scheme, applied at boot before ranging and then `auto`; this one switch backs both out */
+	/* the upstream grant scheme's STARTING POINT (common/omng_soe.h) — what worked last with this OLT, and its
+	 * maker's usual scheme, applied at boot before ranging and then `auto`; this one switch backs both out */ /*@ W1447 part USO */
 	{ .key = "gpon.onu.start_offset_learn", .trigger = "change", .effect = "next_boot", .owner = "config_onu", .reader = GK_KN,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|1", .side = GKS_OLT,
 	  .meaning = GK_T("1 (the default) = start each boot with the upstream timing that worked last with this OLT (else its maker's "
@@ -1049,8 +1096,8 @@ const struct gpon_key GPON_KEYS[] = {
 	  .detail = GK_T("The module remembers the upstream timing that worked with this OLT and starts with it at the next start; "
 		  "it then keeps checking and changes it by itself if the OLT needs another.\nOff: every start begins as the "
 		  "original firmware does.\nTaken at the next start.") },
-	/* W1436: mod_onu's pon_load_sweep (the whole-fibre downstream sweep); a sweep its safety check switched off is never switched
-	 * on again by the knob — only by the owner's off and on (co_knobs.c co_knob_pon_load_sweep) */
+	/* mod_onu's pon_load_sweep (the whole-fibre downstream sweep); a sweep its safety check switched off is never switched
+	 * on again by the knob — only by the owner's off and on (co_knobs.c co_knob_pon_load_sweep) */ /*@ W1436 */
 	{ .key = "gpon.onu.pon_load_sweep", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_OLT,
 	  .meaning = GK_T("1 = measure how busy the whole fibre's downstream is, all homes on it together; empty or 0 = off"),
@@ -1065,7 +1112,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("live pon.sweep_state reads 1 and pon.tree_ds_pm gets values; 2 = its safety check switched it off"),
 	  .risk = GK_T("the chip briefly accepts other homes' frames to count them (discarded at once, never read); its safety check "
 		  "switches it off by itself, and it stays off until the option is switched off and on again or the module restarts") },
-	/* W1154: mod_onu's host_shaper (the host netdev's path limit, DEVIATIONS B54); unset = no limit */
+	/*@ W1154: mod_onu's host_shaper (the host netdev's path limit, DEVIATIONS B54); unset = no limit */
 	{ .key = "gpon.onu.host_shaper", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_OLT,
 	  .meaning = GK_T("1 = limit what the OLT sends the module's own IP host (its management VLAN, DHCP, TR-069) to host_shaper_rate / host_shaper_burst; empty or 0 = no limit"),
@@ -1102,9 +1149,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("only on a board whose TX_DISABLE line from the router reaches a SoC pin (shipped 255 = none)"),
 	  .verify = GK_T("doc:sfp_i2c a2_110.tx_disable_state follows the router; inspect -- logread -e pin_cfg"),
 	  .risk = GK_T("a wrong pin makes the laser follow another line: it can stay off (no registration) or ignore the router") },
-	/* (W908: sfp_pins.tx_fault / mod_def — read by nothing since stock2 — left the shipped config with W911, and their rows;
+	/*@ (W908: sfp_pins.tx_fault / mod_def — read by nothing since stock2 — left the shipped config with W911, and their rows;
 	 *  THE migration table's row 7 deletes the two sections from a kept sfp_pins — W1133) */
-	/* H · boot-only driver initialisation (config_onu boot's onu step; no live path: a hardware re-init, REBOOT_ON_CONFIG_REPORT §2).
+	/*@ H · boot-only driver initialisation (config_onu boot's onu step; no live path: a hardware re-init, REBOOT_ON_CONFIG_REPORT §2).
 	 *     #CLONE-DELTA(7.5.1 option names) W927 (TASKS #657 D3): each named after the 7.5.1 parameter it becomes (mod_onu's CLI
 	 *     help: gtc_cfg_set, gtc_init, psm_cfg_set's mode, gpe_init — uni_port_enable0..3 feed its ictrll[i] AND octrll[i] —,
 	 *     gpe_tod_nmea_cfg_set, lan_synce_cfg_set); stock2's names (nT01, bDlosEnable, nPeNumber, nSyncE_Mode, …) are renamed in a
@@ -1243,7 +1290,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("no symptom calls for it: 6, every packet engine, is shipped"),
 	  .verify = GK_T("get doc:boot refused[] after the reboot"),
 	  .risk = GK_T("fewer engines can lower the packet engine's forwarding capacity (the original firmware ran 4)") },
-	/* /etc/config/nmea, not gpon (W883 F-H, 2026-10-24: onu.sh read them after `config_load nmea`; cb_steps.c nmea_config) */
+	/*@ /etc/config/nmea, not gpon (W883 F-H, 2026-10-24: onu.sh read them after `config_load nmea`; cb_steps.c nmea_config) */
 	{ .key = "nmea.message.format", .trigger = "change", .effect = "next_boot", .owner = "boot", .reader = GK_BOOT,
 	  .kind = GKF_ENUM, .arg = "0|1", .def = "1|", .side = GKS_MODULE,
 	  .meaning = GK_T("The NMEA time message (gpe_tod_nmea_cfg_set format): 0 GPZDA, 1 GPZDG"),
@@ -1257,7 +1304,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("only with nmea.message.format 0 (GPZDA): the shipped configuration notes it is ignored with GPZDG"),
 	  .verify = GK_T("get doc:boot refused[] after the reboot"),
 	  .risk = GK_T("the unit is the driver's; a wrong offset shifts the time the router reads; nothing else") },
-	/* /etc/config/synce + synce_pins: the boot's lan step (lan.sh's synce_config), at boot only (lan_synce_pin_cfg_set / lan_synce_cfg_set after lani;
+	/*@ /etc/config/synce + synce_pins: the boot's lan step (lan.sh's synce_config), at boot only (lan_synce_pin_cfg_set / lan_synce_cfg_set after lani;
 	 * W884 K2 — these had no row). synce_pins: the `pin` sections read BY NAME, as sfp_pins (their names are VALUES of
 	 * `option name` — stock2's nGPIO_ExtPLL_LD / _CF, not renamed: W927) */
 	{ .key = "synce.ethernet.synce_mode", .trigger = "change", .effect = "next_boot", .owner = "boot", .reader = GK_BOOT,
@@ -1284,7 +1331,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("only on a board with an external PLL for SyncE (none shipped: -1)"),
 	  .verify = GK_T("get doc:boot refused[] after the reboot"),
 	  .risk = GK_T("a wrong pin makes the driver drive another SoC line as the PLL's control") },
-	/* (gpon.onu.mib_customized, the drop-in library's switch, has no reader (a RETIRED row of THE migration table, W1133): config_onu's pre-D17 migration went in W908 and
+	/*@ (gpon.onu.mib_customized, the drop-in library's switch, has no reader (a RETIRED row of THE migration table, W1133): config_onu's pre-D17 migration went in W908 and
 	 * omcid's old-format test in W906 — #658 D2, a file is applied as it is; omci_ngd's gpon parse clears it at once
 	 * (ngd_cfg_identity_clear: ngd.json's cfg.mib_customized is always false), and no shipped rule tests it since W907) */
 	{ .key = "gpon.default.olt_type", .trigger = "change", .effect = "next_boot", .owner = "boot", .reader = GK_BOOT,
@@ -1385,8 +1432,8 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("none: the LCT is static by design"),
 	  .verify = GK_T("get uci:network.lct.proto reads static"),
 	  .risk = GK_T("anything but static loses the LCT's static address (LuCI, SSH, this API); the boot only logs that it sets it back") },
-	/* TASKS #789 (W1337): the module's LLDP / MNDP announcements on its host link, transmit only (src/lldp_mndp/lm.h). The service
-	 * /etc/init.d/lldp_mndp is the option's one reader: an instance only while it is 1 — off, no process, no socket, no timer */
+	/* the module's LLDP / MNDP announcements on its host link, transmit only (src/lldp_mndp/lm.h). The service
+	 * /etc/init.d/lldp_mndp is the option's one reader: an instance only while it is 1 — off, no process, no socket, no timer */ /*@ TASKS #789 (W1337) */
 	{ .key = "gpon.onu.lldp_mndp", .trigger = "change", .effect = "live", .owner = "lldp_mndp",
 	  .reader = "omci-utils-ng/src/lldp_mndp/files/lldp_mndp.init",
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_ROUTER,
@@ -1594,7 +1641,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the cause of the monitor's automatic reboots must be read after them"),
 	  .verify = GK_T("after an automatic reboot: get file:/root/one_click"),
 	  .risk = GK_T("each automatic reboot writes the log to flash: leave it off otherwise") },
-	/* the OLT firmware guard (#485, D36): read per call by omcid's PATH wrappers */
+	/* the OLT firmware guard: read per call by omcid's PATH wrappers */ /*@ #485, D36 */
 	{ .key = "gpon.onu.olt_fw_guard", .trigger = "change", .effect = "live", .owner = "fwguard", .reader = "omci-utils-ng/src/fwguard/files/common.sh",
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|1", .side = GKS_MODULE,
 	  .meaning = GK_T("1 (the default) = omcid's firmware guard is on: no flash write or env write from an OLT download; 0 = off"),
@@ -1625,7 +1672,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the owner's (try refuses it, rc 6): the owner's consent, on the PON Logger page"),
 	  .verify = GK_T("get uci:pon_watch.main.collect_personal; state logger.personal_data"),
 	  .risk = GK_T("1 = the logger's reports keep personal data (never the serial, PLOAM password or LOID pair)") },
-	/* N · the agent API (TASKS #669, W947): its switch (read at every call; switching it off reverts an open trial —
+	/*@ N · the agent API (TASKS #669, W947): its switch (read at every call; switching it off reverts an open trial —
 	 * src/agent/files/omci_agent.init) and the trials' default / longest time. The PON Logger page writes the switch and the
 	 * monitoring key's (D39: form fields; GK_LUCI — gpon_keys_check.py K10, W1231); the agent itself never writes either */
 	{ .key = "omci_agent.main.enabled", .trigger = "change", .effect = "live", .owner = "agent", .reader = "omci-utils-ng/src/agent/agent.c",
@@ -1647,15 +1694,15 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the owner's (try refuses it, rc 6): the longest --revert-after or --heartbeat a try may ask"),
 	  .verify = GK_T("get uci:omci_agent.main.max_revert_after"),
 	  .risk = GK_T("it bounds every trial and heartbeat") },
-	/* W1007: the switch-off after this many seconds with no agent call (the idle instance re-reads it every tick) and the
-	 * issue page `omng agent issue` points the owner to (read at each call) */
+	/* the switch-off after this many seconds with no agent call (the idle instance re-reads it every tick) and the
+	 * issue page `omng agent issue` points the owner to (read at each call) */ /*@ W1007 */
 	{ .key = "omci_agent.main.idle_off", .trigger = "change", .effect = "live", .owner = "agent", .reader = "omci-utils-ng/src/agent/ag_auth.c",
 	  .flags = GK_OWNER, .kind = GKF_UINT, .hi = 4294967295u, .side = GKS_MODULE,
 	  .meaning = GK_T("Seconds with no agent call after which the agent API switches itself off; 0 = never"),
 	  .when = GK_T("the owner's (try refuses it, rc 6): the API switches itself off after this many seconds without a call; 0 = never"),
 	  .verify = GK_T("omng agent status login.idle_off_s, login.off_in_s"),
 	  .risk = GK_T("0 leaves the API and its HTTP login on until the owner switches them off") },
-	/* TASKS #739 item 7: the read-only monitoring key's switch — the login omci-monitor made / removed by `omng agent auth` at the
+	/*@ TASKS #739 item 7: the read-only monitoring key's switch — the login omci-monitor made / removed by `omng agent auth` at the
 	 * service's reload (the reload trigger on omci_agent) and by the owner's `omng agent monitor_key` */
 	{ .key = "omci_agent.main.monitor", .trigger = "change", .effect = "live", .owner = "agent", .reader = "omci-utils-ng/src/agent/ag_auth.c",
 	  .flags = GK_LUCI | GK_OWNER, .kind = GKF_FLAG, .def = "0|", .side = GKS_MODULE,
@@ -1665,7 +1712,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("on, that login reads the telemetry snapshot only (no credential, no write)") },
 };
 const unsigned GPON_KEYS_N = sizeof GPON_KEYS / sizeof GPON_KEYS[0];
-/* THE BITS OF THE IOP MASK (W1265; W1334 §5.6, step 6: the policy row iop_mask of common/profile_fields.h PROFILE_POLICY — an
+/*@ THE BITS OF THE IOP MASK (W1265; W1334 §5.6, step 6: the policy row iop_mask of common/profile_fields.h PROFILE_POLICY — an
  * item `iop_mask=N` of the custom profile's `list policy` — since its option gpon.onu.omci_iop_mask left the registry with part
  * O3): one row per bit omcid tests with omcid_iop_isset, ended by a row with bit 0 (gpon_keys_tsv.c prints them as the `bit`
  * rows of the cell row iop_mask) */
@@ -1673,7 +1720,7 @@ const struct gpon_key_bit GK_IOP_BITS[] = {
 		{ .bit = 0x01u, .word = "multicast", .known = true, .src = "omcid_mcc.c omcid_me_mcast.c",
 		  .stage = "service", .helps = GK_T("TV is set up, but the channels the router asks for do not play."),
 		  .tech = GK_T("Forwards multicast without regard to its VLAN and carries channel requests the multicast profile marks unauthorised."),
-		  /* (W1461 LR2: tested — TV played with the bit set on the line filed as 2026-11-10_r679_notjones_ptin_tv, W1260) */
+		  /*@ (W1461 LR2: tested — TV played with the bit set on the line filed as 2026-11-10_r679_notjones_ptin_tv, W1260) */
 		  .label = GK_T("TV: pass channel requests the OLT has not authorised, and forward TV whatever VLAN it arrives on"),
 		  .detail = GK_T("TV is forwarded VLAN-unaware even where the OLT has named a VLAN for the channels (without the bit that happens only for"
 		    " an OLT whose vendor id is ALCL, or while the OLT has named none), and channel requests the profile marks unauthorised are"
@@ -1735,7 +1782,7 @@ const struct gpon_key_bit GK_IOP_BITS[] = {
 /* THE LOOKUPS (gpon_keys_table.c: no other dependency, so a reader that only needs a flag links the table alone) */
 /* the row of key, or NULL */
 const struct gpon_key *gk_row(const char *key);
-/* THE truth of a flag option (W1280, TASKS #777 R3: one rule for every C reader — until then each reader had its own spelling:
+/*@ THE truth of a flag option (W1280, TASKS #777 R3: one rule for every C reader — until then each reader had its own spelling:
  * str_eq(v, "1"), the monitor's is_one, omcid's gk_check + str_eq, sfp_i2c's 1/true/on/yes): value is the stored text (NULL = the
  * option absent), blanks at either end dropped (BLANKS). ON exactly when it is "1"; empty or absent = the option's default — ON
  * only when the def column counts the absent option and "1" alike (gpon.onu.olt_fw_guard), else OFF; any other text (0, a refused
@@ -1744,7 +1791,7 @@ const struct gpon_key *gk_row(const char *key);
 bool gk_flag(const char *key, const char *value);
 /* is value (NULL or "" = the option absent) one of the stored forms of the def column (the default)? NULL = the option absent only */
 bool gk_def_has(const struct gpon_key *k, const char *value);
-/* the default VALUE: the def column's first non-empty item into out ("" and false when there is none or it does not fit cap) —
+/*@ the default VALUE: the def column's first non-empty item into out ("" and false when there is none or it does not fit cap) —
  * the bring-up's value for an empty or refused driver argument, the agent's `default` */
 bool gk_def_value(const struct gpon_key *k, char *out, size_t cap);
 /* the words of a column: a side ("olt", "router", "module"), a judge class ("line", "credential", "router", "tv", "reboot"), a
@@ -1755,7 +1802,7 @@ const char *gk_kind_name(enum gk_kind kind);
 /* the flags as `config_onu keys` prints them: decl, secret, luci, olt, owner joined by ',' ("" for none) */
 void gk_flags_text(unsigned flags, char *out, size_t cap);
 
-/* THE KEY TABLE AS TEXT (gpon_keys_tsv.c, W1280): what `config_onu keys` prints — the header "omng-keys 5", then one TSV row per
+/*@ THE KEY TABLE AS TEXT (gpon_keys_tsv.c, W1280): what `config_onu keys` prints — the header "omng-keys 5", then one TSV row per
  * option, in the table's order: key, trigger, effect, owner, reader, flags (gk_flags_text, "-" = none), form (gk_form_spec),
  * format (gk_format_text), meaning, side, detail, when, verify, risk, kind (gk_kind_name), def (the column as it is, "-" = NULL),
  * judge (gk_judge_name), also, label (W1334 K2c: the option's own label, "-" = none), and W1461 LR1's last-resort members:
@@ -1781,48 +1828,48 @@ bool gk_keys_tsv(char *out, size_t cap, size_t *len);
 #define GK_REFUSED 1
 #define GK_UNKNOWN 2
 typedef const char *(*gk_get_fn)(void *u, const char *key);
-/* THE VALIDATOR BY FORM (W1334 §5.5): value against a form in gk_form_spec's grammar — the form a cell row's `form` gives (a
+/* THE VALIDATOR BY FORM: value against a form in gk_form_spec's grammar — the form a cell row's `form` gives (a
  * PROFILE_FIELDS cell: `config_onu key_check`'s cell:COORD lines), so the page's validator by kind and this one are the pair the
  * shared vectors prove. The kinds a cell's form has: uint, num, enum, ident, omcc, hex. name = what a refusal names (the cell
- * row's home). Returns GK_OK, GK_REFUSED (why) or GK_UNKNOWN (a form of another kind, or none: why says so) */
+ * row's home). Returns GK_OK, GK_REFUSED (why) or GK_UNKNOWN (a form of another kind, or none: why says so) */ /*@ W1334 §5.5 */
 int gk_form_check(const char *name, const char *form, const char *value, char *why, size_t cap);
-/* W1334 §5.6 (part O2): a form in plain words, as gk_format_text gives a row's ("a number from 0 to 65535 …") — what a status
+/*@ W1334 §5.6 (part O2): a form in plain words, as gk_format_text gives a row's ("a number from 0 to 65535 …") — what a status
  * document says a refused value is not, never the value itself (STATUS_SCHEMA §24.1 changes[].why); "" = no form a cell has */
 void gk_form_text(const char *form, char *out, size_t cap);
-/* a text of the table as one TSV field (`config_onu keys`, W1265): \\ \n \f \t \r escaped as two characters each (rpcd
+/*@ a text of the table as one TSV field (`config_onu keys`, W1265): \\ \n \f \t \r escaped as two characters each (rpcd
  * luci.gpon key_forms and the gates undo it); NULL or "" = "-". The length written (out NUL-terminated), or 0 when it does not
  * fit cap */
 size_t gk_tsv_text(const char *s, char *out, size_t cap);
 int gk_check(const char *key, const char *value, gk_get_fn get, void *u, char *why, size_t cap);
-/* W1334 §5.6 (part O5b): THE validator ITEM BY ITEM — a list option's value (gk_list_max > 0: a row list, a custom profile's cells or
+/* THE validator ITEM BY ITEM — a list option's value (gk_list_max > 0: a row list, a custom profile's cells or
  * policy) judged as gk_check judges it, each item reported in its order: cb(u, item, len, GK_OK | GK_REFUSED, why) — item points
  * into value (len bytes, no NUL), why = gk_check's own words for that item (NULL when taken). An item its grammar refuses names
  * no COORD / NAME / LAYER.KIND; the LATER of two items naming one is refused. A fault of the value as a whole (a blank at either
  * end, an empty item, a kind the validator does not know: the walk ends there) and more items than the list holds are reported
  * with item NULL. Returns what gk_check returns for the same value (GK_OK = every report taken; "" = GK_OK, nothing reported);
- * GK_UNKNOWN for a key that is no list option (nothing reported). omcid's profile_resolve answers checks[] with it */
+ * GK_UNKNOWN for a key that is no list option (nothing reported). omcid's profile_resolve answers checks[] with it */ /*@ W1334 §5.6 (part O5b) */
 typedef void (*gk_item_fn)(void *u, const char *item, size_t len, int verdict, const char *why);
 int gk_check_items(const char *key, const char *value, gk_item_fn cb, void *u);
 /* the format as plain words ("a number from 1 to 3", "one of: pptp, veip", …), for the reference and the key table */
 void gk_format_text(const struct gpon_key *f, char *out, size_t cap);
-/* W1334 part O5c: THE validator's words for a text of key it refuses — "it is not " and the row's format text — never the
- * text itself (a refused text may be anything: owner.json's why, omcid.json's omcc_version.rejected / log.level_rejected) */
+/* THE validator's words for a text of key it refuses — "it is not " and the row's format text — never the
+ * text itself (a refused text may be anything: owner.json's why, omcid.json's omcc_version.rejected / log.level_rejected) */ /*@ W1334 part O5c */
 void gk_refused_words(const char *key, char *out, size_t cap);
-/* W1334 part O5c: the word of a GKF_ENUM row's list that value names — the row's own spelling (a row of lo 1 is read in any
- * case) — into out (cap bytes): true; false when THE validator does not take value as one of them (or key is no enum) */
+/* the word of a GKF_ENUM row's list that value names — the row's own spelling (a row of lo 1 is read in any
+ * case) — into out (cap bytes): true; false when THE validator does not take value as one of them (or key is no enum) */ /*@ W1334 part O5c */
 bool gk_enum_word(const char *key, const char *value, char *out, size_t cap);
-/* THE number grammar of GKF_NUM (W1036, R2 #2): "0x"/"0X" and 1-8 hex digits, or decimal digits (a leading 0 is decimal); no
+/*@ THE number grammar of GKF_NUM (W1036, R2 #2): "0x"/"0X" and 1-8 hex digits, or decimal digits (a leading 0 is decimal); no
  * sign, no blank; at most 4294967295. omcid reads gpon.onu.omci_iop_mask and gpon.onu.pon_slot with it — the validator and the
  * reader are this one function. true + *out (may be NULL) = a number. */
 bool gk_num(const char *s, unsigned *out);
-/* THE LCT device rule (W1036 R2 #3, W1035: config_onu's LAN_PORT filter and omcid's -g LCT port read the same): the interface's
+/*@ THE LCT device rule (W1036 R2 #3, W1035: config_onu's LAN_PORT filter and omcid's -g LCT port read the same): the interface's
  * device as netifd uses it — netifd's own answer (`network.interface.lct status` "device") when it gave one, else netifd's
  * precedence over the configuration (interface.c: a `device` option, even an empty one, beats `ifname`): network.lct.device
  * when the option exists, else the first word of the legacy network.lct.ifname (a restored stock2 / 19.07 / vendor archive names
  * lct by ifname only). netifd_dev NULL or "" = no answer; device / ifname NULL = the option does not exist. out "" = no device.
  * How a program asks netifd is its own (config_onu: the ubus CLI, co_knobs.c co_lct_device; omcid: its libubus glue) */
 void gk_lct_device(char *out, size_t cap, const char *netifd_dev, const char *device, const char *ifname);
-/* the format for a program (W1025: `config_onu keys`' form column, which rpcd luci.gpon key_forms hands to LuCI's validators,
+/*@ the format for a program (W1025: `config_onu keys`' form column, which rpcd luci.gpon key_forms hands to LuCI's validators,
  * gpon.js KEYS-PURE): KIND[:ARG…], every bound the C validator applies — uint:LO:HI · num:LO:HI · enum:A|B (a GKF_FLAG too) ·
  * enumi:A|B (W1334 part O5c: one of the words in any case — GKF_ENUM lo 1) · word ·
  * text:N · safe:N · file:N · ident:N (bytes) · serial · ploam:N (bytes) · omcc:V,V,… · uvlan:VLO:VHI · tvlan:VLO:VHI:PMAX:PAIRS ·
@@ -1842,7 +1889,7 @@ unsigned gk_list_max(const struct gpon_key *f);
  * (COORD=VALUE: 7.0.5 with every byte of its 25 written \xHH is 106) */
 #define GK_PROW_ITEM_MAX 95u
 #define GK_PCELL_ITEM_MAX 127u
-/* W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell, GKF_UCELL) — one item CLASS.INSTANCE.ATTR=VALUE:
+/*@ W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell, GKF_UCELL) — one item CLASS.INSTANCE.ATTR=VALUE:
  * CLASS.ATTR one of the card identity's per-unit attributes (gk_ucell_width: 5.4 / 5.5 cardholder expected / actual equipment id,
  * 20 bytes; 6.3 circuit pack serial number 8, 6.4 version 14, 6.5 vendor id 4, 6.9 equipment id 20 — G.988 9.1.5 / 9.1.6, the
  * widths of omcid's own class tables, omcid_me_equip.c), INSTANCE a decimal 0-65535, VALUE in the identity grammar (omng_ident.h:
@@ -1854,7 +1901,7 @@ struct gk_ucell { unsigned short cls, inst; unsigned char attr, len; unsigned ch
 unsigned gk_ucell_width(unsigned cls, unsigned attr);
 bool gk_ucell_kind(unsigned i, unsigned *cls, unsigned *attr, unsigned *width);   /* the i-th coordinate kind (0..GK_UCELL_KINDS) */
 bool gk_ucell_parse(const char *item, struct gk_ucell *out, char *why, size_t cap);
-/* W1446 IDR (TASKS #871): WHERE AN ORIGINAL ONT TAKES A CARD-IDENTITY VALUE FROM — the ONE statement a model makes of a derived card
+/*@ W1446 IDR (TASKS #871): WHERE AN ORIGINAL ONT TAKES A CARD-IDENTITY VALUE FROM — the ONE statement a model makes of a derived card
  * value, per kind of the six above (its member `cp_hw_ver_sync`: an object {"KIND": SOURCE}, or one of the owner's three presets
  * 0 | 1 | all; omcid_library.c, omcid_config.c card_resolve). The sources: serial (the unit's GPON serial as the OLT reads it, 8
  * bytes: 6.3 alone) · serial_vendor (its 4-letter vendor code) · ont_version (256.2 in force) · equipment_id (257.1 in force) ·
@@ -1868,18 +1915,18 @@ const char *gk_card_src_word(unsigned s);
 int gk_card_src_of(const char *w);
 bool gk_card_src_fits(unsigned s, unsigned width);
 int gk_ucell_kind_of(unsigned cls, unsigned attr);
-/* W1334 §5.6: what a list names AT MOST ONCE — a custom profile's cell (its COORD), policy item (its NAME) or switch (its
- * LAYER.KIND) — of one item of f into id (cap bytes): true; false for an item of a list without the rule, or no such item */
+/* what a list names AT MOST ONCE — a custom profile's cell (its COORD), policy item (its NAME) or switch (its
+ * LAYER.KIND) — of one item of f into id (cap bytes): true; false for an item of a list without the rule, or no such item */ /*@ W1334 §5.6 */
 bool gk_list_item_id(const struct gpon_key *f, const char *item, char *id, size_t cap);
-/* W1334 §5.6: the form of cell COORD's value (PROFILE_FIELDS: its own form, else its option's — gk_form_spec) into out, and
- * whether the cell is one of the six common ones (*common, may be NULL): true; false = not a cell of the identity */
+/* the form of cell COORD's value (PROFILE_FIELDS: its own form, else its option's — gk_form_spec) into out, and
+ * whether the cell is one of the six common ones (*common, may be NULL): true; false = not a cell of the identity */ /*@ W1334 §5.6 */
 bool gk_cell_form(const char *coord, char *out, size_t cap, bool *common);
-/* W1334 §5.6: a custom profile section's name — u_ + 1 to 22 of a-z 0-9 _ (the prefix reserved: no fixed section starts so) */
+/* a custom profile section's name — u_ + 1 to 22 of a-z 0-9 _ (the prefix reserved: no fixed section starts so) */ /*@ W1334 §5.6 */
 bool gk_profile_section(const char *name, size_t n);
 /* key gpon.u_NAME.OPTION -> OPTION (a pointer into key), NAME into section (cap bytes, may be NULL); NULL for any other key */
 const char *gk_profile_option(const char *key, char *section, size_t cap);
 
-/* W1334 §5.6 THE COMPARISON behind persona.overrides[] (C3) — ONE pure function for its three producers (the status, omcid's
+/*@ W1334 §5.6 THE COMPARISON behind persona.overrides[] (C3) — ONE pure function for its three producers (the status, omcid's
  * profile_resolve, the import plan). A side is what a cells[] row carries of it: value (the text an owner would type, in the
  * row's form) and hex (the bytes the OLT reads, as hex digits; NULL where the row is no attribute); a side that states nothing
  * (the owner: no item / option; the model: state per unit or not known) is NULL or has neither.
@@ -1897,13 +1944,13 @@ int gk_compare(const char *form, const struct gk_cmp_side *owner, const struct g
 bool gk_form_same(const char *form, const char *a, const char *b);
 /* the items a value of a row list holds (blank-separated words; "" = 0) */
 unsigned gk_list_items(const char *value);
-/* GKF_PERSONA (W1153): the device names of the INSTALLED persona library, '|' separated ("fgw6|ma5671a_own|…"), as the program
+/* GKF_PERSONA: the device names of the INSTALLED persona library, '|' separated ("fgw6|ma5671a_own|…"), as the program
  * learned them — omcid from the library it loaded (omcid_library.h), config_onu by asking omcid (`omcid --library-names`: THE
  * loader, the shipped library + the local profiles; gk_library_names_set below). NULL = none known: gk_check then takes only
  * auto and generic for gpon.onu.persona (the form "enum:auto|generic") — a writer never accepts a name the reader would not
  * find. The copy is kept in a static buffer (the library's own caps: 192 devices + the local profiles, a name of at most 24
  * characters); false = it did not fit or a name is not a library name (a-z first, then a-z 0-9 _, at most 24; never auto or
- * generic): nothing is kept */
+ * generic): nothing is kept */ /*@ W1153 */
 #define GK_PERSONA_LIST_MAX 4992u      /* 192 x 26 */
 bool gk_persona_devices_set(const char *list);
 const char *gk_persona_devices(void);   /* the list kept (NULL = none known) */
@@ -1912,7 +1959,7 @@ bool gk_persona_name_ok(const char *s);  /* a device name by the library's rule 
  * name the rule refuses, or a list that does not fit: the list set to NULL (none known), false */
 #define GK_LIBRARY_NAMES_MAX 8192u     /* the most bytes that answer holds: (2 + 24 + 1) x (196 devices + 64 stacks) = 7020 */
 bool gk_library_names_set(const char *text);
-/* W1419 S4 (part O5b): does THE validator need the library's names (above) to judge value under key? Every line whose row is of
+/*@ W1419 S4 (part O5b): does THE validator need the library's names (above) to judge value under key? Every line whose row is of
  * the persona kind (GKF_PERSONA: gpon.onu.persona, a custom profile's base — never by the key's name) and whose value is not
  * empty, auto or generic. `config_onu key_check` asks omcid once for the names when a line of its batch does */
 bool gk_needs_library(const char *key, const char *value);

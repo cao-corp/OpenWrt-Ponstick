@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_pool.h — a GROWABLE pool of fixed-size elements that NEVER MOVE (PURE tier, host + mips) — W874 (TASKS #648 (4) and
+/*@ omcid_pool.h — a GROWABLE pool of fixed-size elements that NEVER MOVE (PURE tier, host + mips) — W874 (TASKS #648 (4) and
  * the omcid-wide census, port_scoping/a4_specs/W874_omcid_bounds.md).
  *
  * WHY: stock2's omcid mallocs one object per ME, per MIB-upload entry, per multicast / VLAN / PM / MCC object (DATA, W874 §2:

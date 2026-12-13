@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_inflate.c — see co_inflate.h. Algorithm after RFC 1951 §3.2 and the puff.c decoding scheme (M. Adler,
+/*@ co_inflate.c — see co_inflate.h. Algorithm after RFC 1951 §3.2 and the puff.c decoding scheme (M. Adler,
  * zlib licence); this is an independent implementation with error returns instead of longjmp. */
 #include "co_inflate.h"
 #include "crc32/crc32.h"

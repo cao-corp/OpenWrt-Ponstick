@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_fhb.c — W1439 part FHB: what the LENIENT default carries out that stock2 refuses — what the hardware is programmed
+/*@ omcid_test_fhb.c — W1439 part FHB: what the LENIENT default carries out that stock2 refuses — what the hardware is programmed
  * with and what the OLT reads back. Every check is named "fhb …".
  *   t_fhb_ctp_queue_carried   OMCID-FIX(ctp queue carried): an OLT's GEM port network CTP whose upstream queue pointer names no
  *                             ME 277, on a T-CONT the MIB holds, under the default policy -> carried: result 0, the CTP in the

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ft_core.c — the PURE half of `omng flash_test` (ft.h): the facts, the decision, flash_bad, the patterns, the engine over an ops
+/*@ ft_core.c — the PURE half of `omng flash_test` (ft.h): the facts, the decision, flash_bad, the patterns, the engine over an ops
  * table, the document. W840, TASKS #638 step 5. */
 #include "ft.h"
 #include "omng_status.h"
@@ -39,8 +39,8 @@ bool ft_root_is_flash(const char *mounts)
 	return false;
 }
 
-/* W950: image1 starts where U-Boot's partition at 0xC0000 ends (the image0 / image1 boundary moves: `omng flash_map layout`);
- * FT_FLASH_END = the single-slot layout; FT_SLOT1_OFF when no partition starts at 0xC0000 (an @offset-only table) */
+/* image1 starts where U-Boot's partition at 0xC0000 ends (the image0 / image1 boundary moves: `omng flash_map layout`);
+ * FT_FLASH_END = the single-slot layout; FT_SLOT1_OFF when no partition starts at 0xC0000 (an @offset-only table) */ /*@ W950 */
 u32 ft_boundary(const char *mtdparts)
 {
 	struct mtdparts_part p[FT_MTD_MAX];
@@ -94,7 +94,7 @@ void ft_decide(const struct ft_facts *f, s32 want, struct ft_target *t)
 	const struct mtd_row *lin = mtd_named(f, "linux");
 	s32 b_lin = lin ? slot_at(lin->offset, bnd) : -1;
 	s32 b_name = mtd_slot_by_names(f->m, f->nm);
-	/* W950: the single-slot layout — one partition "linux" to the end of the flash, no image0 / image1: nothing to test */
+	/* the single-slot layout — one partition "linux" to the end of the flash, no image0 / image1: nothing to test */ /*@ W950 */
 	if (b_cmd == 0 && bnd == FT_FLASH_END && lin && lin->offset == FT_SLOT0_OFF && lin->size == FT_FLASH_END - FT_SLOT0_OFF &&
 	    mtd_row_find(f->m, f->nm, "image0") == -1 && mtd_row_find(f->m, f->nm, "image1") == -1) {
 		t->booted = 0;
@@ -126,7 +126,7 @@ void ft_decide(const struct ft_facts *f, s32 want, struct ft_target *t)
 				t->off = lo;
 				if (lo < FT_MTD0_END) t->refuse |= OMNG_FR_MTD0;
 				if (lo < FT_MTD1_END && hi > FT_MTD0_END) t->refuse |= OMNG_FR_MTD1;
-				/* W950: the slot as U-Boot's table on the command line places it (the boundary may have moved) */
+				/* the slot as U-Boot's table on the command line places it (the boundary may have moved) */ /*@ W950 */
 				bool win = bnd > FT_SLOT0_OFF && bnd < FT_FLASH_END &&
 					   ((s == 0 && lo == FT_SLOT0_OFF && m->size == bnd - FT_SLOT0_OFF) ||
 					    (s == 1 && lo == bnd && m->size == FT_FLASH_END - bnd));
@@ -250,7 +250,7 @@ void ft_part_caps(const char *part, bool ecc, bool latch, struct ft_part_caps *c
 	/* known = its datasheet's limits are here; a part without them is named, never tested (OMNG_FR_PART_LIMITS, flash_test.c) */
 	c->known = true;
 	if (str_startswith(part, "s25fl128s")) {
-		/* S25FL128S datasheet (via W834 §1.1): 64 KiB sector erase tSE max 650 ms; page program tPP max 750 us x 256 pages =
+		/*@ S25FL128S datasheet (via W834 §1.1): 64 KiB sector erase tSE max 650 ms; page program tPP max 750 us x 256 pages =
 		 * 192 ms — plus the SPI transfer and the driver (INFERENCE: +50 / +100 ms) */
 		c->erase_max_ms = 700;
 		c->prog_max_ms = 300;
@@ -259,7 +259,7 @@ void ft_part_caps(const char *part, bool ecc, bool latch, struct ft_part_caps *c
 		c->erase_max_ms = 2100;
 		c->prog_max_ms = 900;
 	} else if (str_startswith(part, "gd25q64")) {
-		/* GD25Q64C datasheet (§8.6 AC characteristics, its "Times" rows): 64 KiB block erase max 1.2 s, 2.0 s above 50k cycles
+		/*@ GD25Q64C datasheet (§8.6 AC characteristics, its "Times" rows): 64 KiB block erase max 1.2 s, 2.0 s above 50k cycles
 		 * (the part is rated for 100k); page program max 2.4 ms x 256 pages = 614 ms — plus the transfer (as above) */
 		c->erase_max_ms = 2100;
 		c->prog_max_ms = 750;
@@ -270,7 +270,7 @@ void ft_part_caps(const char *part, bool ecc, bool latch, struct ft_part_caps *c
 
 u32 ft_estimate_s(const struct ft_part_caps *c, u32 blocks, u32 npat)
 {
-	/* per block and pattern: erase + blank read + program + verify read (+ the ECC scan); the last erase + blank read.
+	/*@ per block and pattern: erase + blank read + program + verify read (+ the ECC scan); the last erase + blank read.
 	 * S25FL128S: erase 92 ms and a whole-block write ~110 ms (DATA W736 §4.1), a 64 KiB read ~10 ms and the ECC status of a
 	 * block ~17 ms (DATA: 4.07 s for 999,424 units, W834 §1.1). Others: the datasheet's typical (W25Q128 150 ms / 180 ms). */
 	u32 pass_ms, last_ms;

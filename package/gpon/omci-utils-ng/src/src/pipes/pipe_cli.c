@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* pipe_cli.c — the command line shared by omci_pipe and ocal_pipe (drop-ins for stock2's Wake-built ELFs; W474).
+/*@ pipe_cli.c — the command line shared by omci_pipe and ocal_pipe (drop-ins for stock2's Wake-built ELFs; W474).
  *
  * Stock contract kept (SPEC_PIPES §2.2, §4.1 C1-C5): argv[1] exactly "0", "1" or "2" is the pipe number and is
  * dropped; the remaining args are joined by ONE space and "\n" is appended = one request; stdout = the reply bytes
@@ -21,7 +21,7 @@ static char req[PC_REQ_MAX + 1];
 _Static_assert(PC_REQ_MAX == 63999u, "the too-long message below spells the limit out");
 #define PC_TOO_LONG "Error: command too long (max 63999 bytes incl. newline); nothing sent\n"
 
-/* W855: the client's own usage. A server command never starts with '-', so a first word that does is the CLIENT's option:
+/*@ W855: the client's own usage. A server command never starts with '-', so a first word that does is the CLIENT's option:
  * --help / -h the usage on stdout (rc 0) — until W855 `omci_pipe --help` sent "--help" to omcid as a command — and any
  * other one a usage error naming it (rc 2). */
 static void usage(int fd, const char *name, const char *server, const char *nums)

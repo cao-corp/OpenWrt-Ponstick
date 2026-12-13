@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_net_ops.h — the shape of ONE runtime interface request to netifd, shared by the PURE UNI group (omcid_net_cfg.c builds
+/*@ omcid_net_ops.h — the shape of ONE runtime interface request to netifd, shared by the PURE UNI group (omcid_net_cfg.c builds
  * it from ME 134 / 347) and the daemon's libubus glue (sysglue/ubus_glue.c sends it). Plain C (stdint only): the glue is a libc
  * translation unit and never includes lib/ headers.
  *

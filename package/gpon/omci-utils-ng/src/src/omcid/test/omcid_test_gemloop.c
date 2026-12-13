@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_gemloop.c — ME 266 GEM interworking TP: the tail of its update (TASKS #375, coverage ledger §0 items 3 + 4).
+/*@ omcid_test_gemloop.c — ME 266 GEM interworking TP: the tail of its update (TASKS #375, coverage ledger §0 items 3 + 4).
  *   item 4 — stock2 omci_api_gem_interworking_tp_update @0x43b0b0's legs after the bind: the GEM loop (@0x444fcc,
  *            FIO_GPE_GEM_LOOP_CFG_SET 0x80100534), the bridge-port walk for a bidirectional GEM port, the bridge direction
  *            set; and the update @0x4172bc's ME 47 walks + its "CTP ptr 0 -> nothing" rule.
@@ -133,7 +133,7 @@ static void t_gemloop(void)
 	expect(mk_iwtp(&ctx, &mib, &cap, 6, 0x0141, 10, 6, 6, 2) == OMCI_MR_OK && find(&cap, IOC_LOOP) < 0,
 	       "gemloop: interworking option 6 -> no loop leg (@0x43b1f0)");
 
-	/* GEM port network CTP ptr 0 with no CTP 0: stock2's validate (0x41740c) flags attribute 1 -> the Create answers 3,
+	/*@ GEM port network CTP ptr 0 with no CTP 0: stock2's validate (0x41740c) flags attribute 1 -> the Create answers 3,
 	 * nothing driven (its update's own CTP-ptr-0 return @0x4172f4 is never reached from a Create) */
 	expect(mk_iwtp(&ctx, &mib, &cap, 7, 0x0142, 11, 0, 1, 2) == OMCI_MR_PARAM_ERR && cap.total == 0,
 	       "gemloop: CTP ptr 0 -> Create 3 (validate), no ioctl");

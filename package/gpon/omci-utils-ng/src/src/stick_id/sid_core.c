@@ -40,7 +40,7 @@ const char *sid_env_get(const struct sid_in *in, const char *k, u32 *vl)
 
 u32 sid_mtdparts(const char *cmdline, u32 len, struct sid_mtdpart *parts, u32 cap, const char **val, u32 *vlen)
 {
-	/* the LAST mtdparts= word (the kernel's own parse keeps the last one too) and its sflash device — lib/mtd's parser (W908) */
+	/* the LAST mtdparts= word (the kernel's own parse keeps the last one too) and its sflash device — lib/mtd's parser */ /*@ W908 */
 	struct mtdparts_part p[SID_MAX_PARTS];
 	size_t vl;
 	*val = NULL;
@@ -93,15 +93,16 @@ static void eval_board(const struct sid_in *in, struct sid_out *o)
 				same = !o->parts[i].rest && o->parts[i].size_k == SID_BOARDS[r].maps[m][i];
 			if (same) { o->map_row = (int)r; break; }
 		}
-	/* W1183: S1's row converted (sticks.json boards[].converted): its converted flash map AND every env value of that
+	/*@ W1183: S1's row converted (sticks.json boards[].converted): its converted flash map AND every env value of that
 	 * conversion, exact — then the map is that row's layout, never another board's (the G-010S-A's converted map is the
-	 * Source Photonics row's map; without the env values it stays a conflict) */
-	o->converted = false;
+	 * Source Photonics row's map; without the env values it reads `converted_layout`, TASKS #890, never a conflict) */
+	o->converted = o->conv_map = false;
 	if (o->uboot_row >= 0 && SID_BOARDS[o->uboot_row].nconv_parts && o->nparts == SID_BOARDS[o->uboot_row].nconv_parts) {
 		const struct sid_board_row *b = &SID_BOARDS[o->uboot_row];
 		bool same = true;
 		for (u32 i = 0; i < o->nparts && same; i++)
 			same = !o->parts[i].rest && o->parts[i].size_k == b->conv_map[i];
+		o->conv_map = same;
 		for (u32 k = 0; k < b->nconv_env && same; k++) {
 			u32 vl = 0;
 			const char *v = sid_env_get(in, b->conv_key[k], &vl);
@@ -112,7 +113,13 @@ static void eval_board(const struct sid_in *in, struct sid_out *o)
 			o->map_row = o->uboot_row;
 		}
 	}
-	if (o->uboot_row >= 0 && o->map_row >= 0) {
+	if (o->conv_map && !o->converted && o->map_row != o->uboot_row) {
+		/* the board's own U-Boot with exactly its converted map — this firmware's layout, the map of every board
+		 * we convert — but not that conversion's boot settings (converted another way: by hand, an older tool): the U-Boot
+		 * names the board and the map contradicts nothing */ /*@ TASKS #890 */
+		o->board_verdict = "converted_layout";
+		o->board_row = o->uboot_row;
+	} else if (o->uboot_row >= 0 && o->map_row >= 0) {
 		if (o->uboot_row == o->map_row) {
 			o->board_verdict = "certain";
 			o->board_row = o->uboot_row;
@@ -126,14 +133,15 @@ static void eval_board(const struct sid_in *in, struct sid_out *o)
 }
 
 /* ------------------------------------------------------------------------------------------------ eeprom + safety */
-/* W1291: the census of the router's bus mod_sfp_i2c took before the emulation existed, and the engine's collision guard — read
- * from its stats view by the one parser (sfp_rd.c sfp_census_parse) */
+/* the census of the router's bus mod_sfp_i2c took before the emulation existed, and the engine's collision guard — read
+ * from its stats view by the one parser (sfp_rd.c sfp_census_parse) */ /*@ W1291 */
 static void eval_eeprom(const struct sid_in *in, struct sid_out *o)
 {
 	static const char *const W[] = { "unknown", "free", "occupied" };
 	struct sfp_census c;
 	o->census[0] = o->census[1] = NULL;
 	o->chip_valid = -1;
+	o->chip_cc_ok = -1;
 	o->chip_br = o->chip_diag = o->chip_compl = -1;
 	o->contention[0] = o->contention[1] = 0;
 	o->eeprom_basis = "none";
@@ -157,31 +165,38 @@ static void eval_eeprom(const struct sid_in *in, struct sid_out *o)
 		o->eeprom_verdict = c.v[0] == SFP_CENSUS_OCCUPIED ? "chip" : c.v[0] == SFP_CENSUS_FREE ? "emulated" : "undecided";
 		o->safety = "ok";
 	} else if (c.nodrive) {
-		o->eeprom_basis = "census";             /* W1307 F-C1: the census ran and could not drive the bus: not measured */
+		o->eeprom_basis = "census";             /*@ W1307 F-C1: the census ran and could not drive the bus: not measured */
 	}
 	if (in->chip_a0 && in->chip_a0_len == 256) {
-		u8 sum = 0;
-		for (u32 i = 0; i < 63; i++) sum = (u8)(sum + in->chip_a0[i]);
-		o->chip_valid = in->chip_a0[0] == 0x03 && in->chip_a0[1] == 0x04 && sum == in->chip_a0[63];
-		/* TASKS #783: what the chip presents to the router — its vendor name and part number, the same renderer as the
-		 * env's stored image (sfp_a0v_render); only the two fields are read, never the serial's bytes 68-83 */
+		/*@ TASKS #893 b: ONE notion of "the chip holds module data", the identifier (sfp_i2c.c chip_a0_kind's); the checksums are a
+		 * fact of their own beside it */
+		u8 base = 0, ext = 0;
+		for (u32 i = 0; i < 63; i++) base = (u8)(base + in->chip_a0[i]);
+		for (u32 i = 64; i < 95; i++) ext = (u8)(ext + in->chip_a0[i]);
+		o->chip_valid = in->chip_a0[0] == 0x03 && in->chip_a0[1] == 0x04;
+		o->chip_cc_ok = base == in->chip_a0[63] && ext == in->chip_a0[95];
+		/* what the chip presents to the router — its six vendor fields, the same renderer as the env's
+		 * stored image (sfp_a0v_render). The serial is personal (the schema's class, as sfp_i2c's identity.vendor_sn): shown on
+		 * the unit, stripped from a report made without consent */ /*@ TASKS #783 + #886 */
 		if (str_eq(o->eeprom_verdict, "chip")) {
 			sfp_a0v_render(SFP_A0V_NAME, in->chip_a0, o->chip_vendor, sizeof o->chip_vendor);
 			sfp_a0v_render(SFP_A0V_PN, in->chip_a0, o->chip_pn, sizeof o->chip_pn);
 			sfp_a0v_render(SFP_A0V_REV, in->chip_a0, o->chip_rev, sizeof o->chip_rev);
 			sfp_a0v_render(SFP_A0V_SN, in->chip_a0, o->chip_sn, sizeof o->chip_sn);
 			sfp_a0v_render(SFP_A0V_DATE, in->chip_a0, o->chip_date, sizeof o->chip_date);
-			sfp_a0v_render(SFP_A0V_OUI, in->chip_a0, o->chip_oui, sizeof o->chip_oui);
+			/* the OUI always renders "XX:XX:XX"; 00:00:00 is SFF-8472's "unspecified": empty, like a blank text field */
+			if (in->chip_a0[37] | in->chip_a0[38] | in->chip_a0[39])
+				sfp_a0v_render(SFP_A0V_OUI, in->chip_a0, o->chip_oui, sizeof o->chip_oui);
 			o->chip_text = true;
-			/* W1451 EE: what the chip states about the module, raw — whether the router reads the live readings (A2h) at all
+			/*@ W1451 EE: what the chip states about the module, raw — whether the router reads the live readings (A2h) at all
 			 * rests on byte 92 / 94, the rate it sets the lane to on byte 12 */
 			o->chip_br = in->chip_a0[12];
 			o->chip_diag = in->chip_a0[92];
 			o->chip_compl = in->chip_a0[94];
 		}
 	}
-	/* W1298: one contention may be a timing accident (the engine then listens again, and a NAK frees it); a contention FOLLOWED
-	 * by two foreign ACKs on that bank is another device answering at its address */
+	/* one contention may be a timing accident (the engine then listens again, and a NAK frees it); a contention FOLLOWED
+	 * by two foreign ACKs on that bank is another device answering at its address */ /*@ W1298 */
 	for (int k = 0; k < 2; k++)
 		if (o->contention[k] && c.foreign_ack[k] >= 2) o->safety = "collision";
 }
@@ -262,7 +277,7 @@ static u32 mark_matches(const struct sid_in *in, struct sid_out *o, u32 m)
 		}
 		return hits;
 	}
-	if (r->kind == SID_MK_KEY_VALUE_PREFIX) {              /* W1169: the key's value starts with the marker */
+	if (r->kind == SID_MK_KEY_VALUE_PREFIX) {              /* the key's value starts with the marker */ /*@ W1169 */
 		u32 vl = 0, ml = (u32)strlen(r->marker);
 		const char *v = sid_env_get(in, r->key, &vl);
 		return v && vl >= ml && !memcmp(v, r->marker, ml) ? 1 : 0;
@@ -333,7 +348,7 @@ static void eval_user(const struct sid_in *in, struct sid_out *o)
 	}
 }
 
-/* W1060: a verdict that names one kind of EEPROM (chip / emulated); undecided and not_measured fit every model */
+/* a verdict that names one kind of EEPROM (chip / emulated); undecided and not_measured fit every model */ /*@ W1060 */
 static bool eeprom_decided(const struct sid_out *o)
 {
 	return str_eq(o->eeprom_verdict, "chip") || str_eq(o->eeprom_verdict, "emulated");
@@ -348,7 +363,7 @@ void sid_eval(const struct sid_in *in, struct sid_out *o)
 	eval_eeprom(in, o);
 	eval_maker(in, o);
 	eval_user(in, o);
-	/* W1169 (TASKS #749): the one model name — fits the EEPROM verdict and carries the maker's vendor; else the only fit */
+	/* the one model name — fits the EEPROM verdict and carries the maker's vendor; else the only fit */ /*@ W1169 (TASKS #749) */
 	o->model = o->model_basis = NULL;
 	if (o->board_row >= 0) {
 		const struct sid_board_row *b = &SID_BOARDS[o->board_row];
@@ -464,9 +479,9 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	}
 	sb_puts(sb, "],\"match\":");
 	jstr(sb, o->map_row >= 0 ? SID_BOARDS[o->map_row].id : NULL);
-	sb_puts(sb, "},\"converted\":");                 /* W1183 */
+	sb_puts(sb, "},\"converted\":");                 /*@ W1183 */
 	omng_json_bool(sb, o->converted);
-	sb_puts(sb, ",\"model\":");                       /* W1169 */
+	sb_puts(sb, ",\"model\":");                       /*@ W1169 */
 	jstr(sb, o->model);
 	sb_puts(sb, ",\"model_basis\":");
 	jstr(sb, o->model_basis);
@@ -475,7 +490,7 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	jstr(sb, o->eeprom_verdict);
 	sb_puts(sb, ",\"basis\":");
 	jstr(sb, o->eeprom_basis);
-	sb_puts(sb, ",\"census\":");                     /* W1291: the router's bus before the emulation; null = no census */
+	sb_puts(sb, ",\"census\":");                     /* the router's bus before the emulation; null = no census */ /*@ W1291 */
 	if (!o->census[0])
 		sb_puts(sb, "null");
 	else {
@@ -487,7 +502,9 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	}
 	sb_puts(sb, ",\"chip_valid\":");
 	sb_puts(sb, o->chip_valid < 0 ? "null" : o->chip_valid ? "true" : "false");
-	{                                                /* W1451 EE: the chip's stated bit rate, diagnostic type, compliance */
+	sb_puts(sb, ",\"chip_cc_ok\":");
+	sb_puts(sb, o->chip_cc_ok < 0 ? "null" : o->chip_cc_ok ? "true" : "false");
+	{                                                /*@ W1451 EE: the chip's stated bit rate, diagnostic type, compliance */
 		static const char *const K[] = { ",\"chip_br\":", ",\"chip_diag\":", ",\"chip_sff8472\":" };
 		const s32 v[] = { o->chip_br, o->chip_diag, o->chip_compl };
 		for (u32 i = 0; i < 3; i++) {
@@ -545,18 +562,18 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	jstr(sb, o->eeprom_text ? o->eeprom_vendor : NULL);
 	sb_puts(sb, ",\"eeprom_part_number\":");
 	jstr(sb, o->eeprom_text ? o->eeprom_pn : NULL);
-	sb_puts(sb, ",\"chip_vendor\":");                /* TASKS #783 */
+	sb_puts(sb, ",\"chip_vendor\":");                /*@ TASKS #783 */
 	jstr(sb, o->chip_text && o->chip_vendor[0] ? o->chip_vendor : NULL);
 	sb_puts(sb, ",\"chip_pn\":");
 	jstr(sb, o->chip_text && o->chip_pn[0] ? o->chip_pn : NULL);
+	sb_puts(sb, ",\"chip_oui\":");                   /*@ TASKS #886 */
+	jstr(sb, o->chip_text && o->chip_oui[0] ? o->chip_oui : NULL);
 	sb_puts(sb, ",\"chip_rev\":");
 	jstr(sb, o->chip_text && o->chip_rev[0] ? o->chip_rev : NULL);
-	sb_puts(sb, ",\"chip_sn\":");
-	jstr(sb, o->chip_text && o->chip_sn[0] ? o->chip_sn : NULL);
 	sb_puts(sb, ",\"chip_date\":");
 	jstr(sb, o->chip_text && o->chip_date[0] ? o->chip_date : NULL);
-	sb_puts(sb, ",\"chip_oui\":");
-	jstr(sb, o->chip_text && o->chip_oui[0] ? o->chip_oui : NULL);
+	sb_puts(sb, ",\"chip_sn\":");                    /* personal (the schema): never in a report made without consent */
+	jstr(sb, o->chip_text && o->chip_sn[0] ? o->chip_sn : NULL);
 	sb_puts(sb, ",\"image_name\":");
 	juser(sb, in, "image_name");
 	sb_puts(sb, ",\"image0_version\":");
@@ -588,8 +605,11 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 		sb_printf(sb, "%s (", b->name);
 		for (u32 i = 0; i < b->nmodels; i++) sb_printf(sb, "%s%s", i ? " / " : "", b->models[i]);
 		sb_printf(sb, ") - %s", o->board_verdict);
-		if (o->converted)                               /* W1183 */
+		if (o->converted)                               /*@ W1183 */
 			sb_printf(sb, " (U-Boot matches; the flash map and the boot settings are those of %s)\n",
+				  b->conv_text ? b->conv_text : "a layout conversion");
+		else if (str_eq(o->board_verdict, "converted_layout"))   /*@ TASKS #890 */
+			sb_printf(sb, " (U-Boot matches; the flash map is this firmware's layout, as after %s, with other boot settings)\n",
 				  b->conv_text ? b->conv_text : "a layout conversion");
 		else if (str_eq(o->board_verdict, "certain")) sb_puts(sb, " (U-Boot and flash map both match)\n");
 		else sb_printf(sb, " (%s matches; %s)\n", o->uboot_row >= 0 ? "U-Boot" : "the flash map",
@@ -600,14 +620,15 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 			  SID_BOARDS[o->map_row].name);
 	else
 		sb_puts(sb, "an unknown FALC ON stick (neither U-Boot nor the flash map is one we know)\n");
-	if (o->model)                                       /* W1169 */
+	if (o->model)                                       /*@ W1169 */
 		sb_printf(sb, "Model:   %s - %s\n", o->model, str_eq(o->model_basis, "maker") ?
 			  "the board's model whose maker the factory marks name" : "the only model of this board its EEPROM fits");
 	sb_puts(sb, "EEPROM:  ");
 	if (str_eq(o->eeprom_verdict, "chip")) {
 		sb_printf(sb, "a physical EEPROM chip on the module (it answers the router at 0x50%s",
-			  o->chip_valid == 1 ? " with valid module data" : o->chip_valid == 0 ? ", without valid module data" : "");
-		/* W1451 EE: what a valid chip states — a router reads the live readings (A2h, which the module serves) only when the
+			  o->chip_valid == 1 ? (o->chip_cc_ok == 0 ? " with module data, checksum wrong" : " with valid module data")
+			  : o->chip_valid == 0 ? ", without valid module data" : "");
+		/*@ W1451 EE: what a valid chip states — a router reads the live readings (A2h, which the module serves) only when the
 		 * chip declares digital diagnostics; the raw bytes beside the words */
 		if (o->chip_valid == 1)
 			sb_printf(sb, "; it declares %s (A0h byte 92 0x%02x, byte 94 0x%02x) and a nominal bit rate of %u MBd (byte 12)",

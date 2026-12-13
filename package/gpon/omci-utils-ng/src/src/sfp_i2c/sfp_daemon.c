@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sfp_daemon.c — the SFF-8472 monitoring daemon, stock's `sfp_i2c -a` (stock fn_4029e4 and callees; SPEC §4). Since TASKS #657
+/*@ sfp_daemon.c — the SFF-8472 monitoring daemon, stock's `sfp_i2c -a` (stock fn_4029e4 and callees; SPEC §4). Since TASKS #657
  * C6 (W933) a MODULE of omci_ngd (src/omci_ngd/ngd_mod.h): its own thread and poll loop, its signals as bytes on the host's
  * control pipe (sfp_daemon's `ctl`; omci_ngd's methods sfp_reload / sfp_debug / sfp_peek send SIGHUP / SIGUSR1 / SIGUSR2,
  * its stop SIGTERM), its stdout / stderr lines its log lines under the tag sfp_i2c (slog_thread); the sandbox build runs
@@ -46,16 +46,20 @@
  *     write-protect set into the driver's wp[] when it is not there, '0' lifts it when it is (a set made by hand with
  *     `sfp_i2c -p` is left alone); our EEPROM engine refuses the host's writes to protected bits, so a refused write never
  *     reaches the EEPROM and D7 can never store it. Status `write_protect` (what the driver holds, read back with the
- *     oracle's wp_mask_get, and the engine's refusal counter). Never a flash write. */
+ *     oracle's wp_mask_get, and the engine's refusal counter). Never a flash write.
+ *   · TASKS #893 b (sfp_chipw.c): on a board whose OWN chip answers the router at A0h (the engine's A0h bank off) the a0_* fields
+ *     go into that chip at the SIGHUP — only while sfp_eeprom.default.chip_write is '1' — and the emulated A0h is left alone; a
+ *     chip write that did not finish (its journal) is completed at start; status `chip_write`. */
 #include "sfp_i2c.h"
 #include "sfp_dev.h"
 #include "sfp_env.h"
 #include "sfp_flt.h"
 #include "sfp_io.h"
 #include "sfp_rd.h"
+#include "sfp_chip.h"     /* the board's own chip: its write and the status object */ /*@ TASKS #893 b */
 #include "ucf/ucf.h"
 #include "omng_status.h"
-#include "gpon_keys.h"   /* W1280: gk_flag, THE flag truth rule */
+#include "gpon_keys.h"   /* gk_flag, THE flag truth rule */ /*@ W1280 */
 #include "omng_gpio.h"
 #include <stdio.h>     /* snprintf "%f" (sfp_flt.h) */
 #include "str/str.h"
@@ -71,10 +75,10 @@
 #include <syslog.h>
 #include <sys/stat.h>
 
-#define SFP_STATUS_VERSION "omci-utils-ng sfp_i2c 1.6"   /* 1.6: write_protect (TASKS #624); 1.5: br_nominal (TASKS #623); 1.2: `thresholds` (TASKS #545, W646); 1.3: `host_reads`, `vpe1` (#546, W652); 1.4: identity.vendor_oui, identity_original (IO4, W680) */
+#define SFP_STATUS_VERSION "omci-utils-ng sfp_i2c 1.7"   /*@ 1.7: chip_write (TASKS #893 b); 1.6: write_protect (TASKS #624); 1.5: br_nominal (TASKS #623); 1.2: `thresholds` (TASKS #545, W646); 1.3: `host_reads`, `vpe1` (#546, W652); 1.4: identity.vendor_oui, identity_original (IO4, W680) */
 
 
-/* optic / onu ioctls (7.5.1 literal words; SPEC §2.5) */
+/*@ optic / onu ioctls (7.5.1 literal words; SPEC §2.5) */
 #define FIO_OPTIC_EVENT_SET 0x8004dc01u
 #define FIO_OPTIC_EVENT_FIFO 0x4010dc00u
 #define FIO_BOSA_TX_DISABLE 0x2000cf07u
@@ -101,7 +105,7 @@
 #define SAVE_SETTLE_MS 1000u
 #define SAVE_MIN_GAP_MS 30000u
 #define SFP_STOP_LOCK_MS 3000u         /* the env lock at the stop: one other writer's erase + program (1-3 s, sfp_env.h) */
-#define D8_LOG_GAP_MS 3600000u         /* one D8 warning per instance per hour (+ the suppressed count) */
+#define D8_LOG_GAP_MS 3600000u         /*@ one D8 warning per instance per hour (+ the suppressed count) */
 #define DDM_FAIL_NULL 5u               /* F15: consecutive failed DDM passes after which the status DDM is null */
 #define STATUS_PATH OMNG_STATUS_DIR "/sfp_i2c.json"
 
@@ -118,8 +122,8 @@ static struct {
 	int verbose;                   /* 0x4177a0: passes with the host-write dump (SIGUSR2 sets 10) */
 	bool tod_inited;               /* 0x4176b0 */
 	bool run;
-	bool allow_boot_env;           /* D6 */
-	/* D7: dirty[0] A0 image, [1] A2 image, [2] nDyingGaspEnable (value dg_pending) */
+	bool allow_boot_env;           /*@ D6 */
+	/* dirty[0] A0 image, [1] A2 image, [2] nDyingGaspEnable (value dg_pending) */ /*@ D7 */
 	bool dirty[3];
 	bool wr_bad[2];                /* the last host-write flag read of the minor failed (SFP-01: out of the poll set) */
 	u8 dg_pending;
@@ -128,7 +132,7 @@ static struct {
 	u16 ddm[5];
 	u16 alarms, warnings;
 	bool ddm_valid;
-	u32 ddm_fail;                  /* consecutive failed DDM passes (F15) */
+	u32 ddm_fail;                  /* consecutive failed DDM passes */ /*@ F15 */
 	u8 b110;                       /* F2: shadow of A2[110], kept by every write the daemon makes to it */
 	bool b110_valid;
 	bool processing_ok;            /* F16: the doorbell's result, not a constant */
@@ -141,23 +145,25 @@ static struct {
 	bool id_valid;
 	u8 a0orig[96];                 /* IO4: the record of the A0 vendor fields before the first a0_* change */
 	bool a0orig_valid;
-	bool thr_rest, thr_rest_stored;  /* D31: a `-d yes` of this boot restored the factory thresholds (read at start) */
-	struct sfp_br br;              /* SFP-BR-LANE (#623): this boot's run record (read at start, rewritten on SIGHUP) */
+	bool thr_rest, thr_rest_stored;  /* a `-d yes` of this boot restored the factory thresholds (read at start) */ /*@ D31 */
+	struct sfp_br br;              /* SFP-BR-LANE: this boot's run record (read at start, rewritten on SIGHUP) */ /*@ #623 */
 	bool br_valid;
 	u32 thr_rest_at;
 	int pid;
-	struct sfp_rd_minor rd[2];     /* W652: the read-presence drains, A0 / A2 */
-	struct sfp_vpe1_track vpe1;    /* W652: /proc/driver/sfp_i2c/stats, the engine's counters */
-	struct sfp_engine engine;      /* #535: where the engine runs (the same view's `engine:` line) */
+	struct sfp_rd_minor rd[2];     /* the read-presence drains, A0 / A2 */ /*@ W652 */
+	struct sfp_vpe1_track vpe1;    /* /proc/driver/sfp_i2c/stats, the engine's counters */ /*@ W652 */
+	struct sfp_engine engine;      /* where the engine runs (the same view's `engine:` line) */ /*@ #535 */
 	bool have_engine;
-	bool wp_on;                    /* SFP-WP (#624): sfp_eeprom.default.write_protect is '1' (read at start and on SIGHUP) */
+	bool wp_on;                    /* SFP-WP: sfp_eeprom.default.write_protect is '1' (read at start and on SIGHUP) */ /*@ #624 */
 	u8 wp[2][256];                 /* SFP-WP: the driver's wp[] per minor, read back after every change (nr 10) */
 	bool wp_valid[2];
 	bool wp_cnt_have;              /* SFP-WP: the engine's wp_refused as last published (a change rebuilds the tail) */
 	u32 wp_cnt;
-	u64 snap_at;                   /* W1455 part EE2b: when env sfp_snapshot is next compared with what the module serves (sfp_i2c.c
+	u64 snap_at;                   /* when env sfp_snapshot is next compared with what the module serves (sfp_i2c.c
 	                                * sfp_snapshot_sync; 0 = nothing waits): SFP_SNAP_SETTLE_MS after the LAST event that can change
-	                                * it — the start, a reload, a published identity field that moved — so a run of them is one look */
+	                                * it — the start, a reload, a published identity field that moved — so a run of them is one look */ /*@ W1455 part EE2b */
+	struct sfp_chip_view chip;     /* the status `chip_write`: refreshed at start, on SIGHUP and after a write; its driver lines at every
+	                               * stats sample (vpe1_sample: the same read) */ /*@ TASKS #893 b */
 	u64 now;                       /* monotonic ms, read ONCE per loop iteration */
 	u64 t0;
 } D;
@@ -171,7 +177,7 @@ static int ddm_measure(u16 out[5])
 	u8 b[32];
 	int r = dev_fio(D.optic, FIO_MM_LASER_TEMPERATURE_GET, b, 2);
 	if (r) return r;
-	out[0] = sfp_ddm_temp((u16)(b[0] << 8 | b[1]), D.slope, D.offset);      /* the formulas: sfp_flt.h (TASKS #617) */
+	out[0] = sfp_ddm_temp((u16)(b[0] << 8 | b[1]), D.slope, D.offset);      /* the formulas: sfp_flt.h */ /*@ TASKS #617 */
 	r = dev_fio(D.optic, FIO_MM_DDMI_ELECTRICAL_VOLTAGE_GET, b, 4);
 	if (r == -4802) out[1] = 0x80e8;
 	else if (r) return r;
@@ -256,7 +262,7 @@ static void optic_event(void)
 }
 
 /* ------------------------------------------------------------------------------------ env helpers */
-/* fn_4020f4: nDyingGaspEnable as a byte (0xff when absent); *st (may be NULL) = env_get's result: 0 found,
+/*@ fn_4020f4: nDyingGaspEnable as a byte (0xff when absent); *st (may be NULL) = env_get's result: 0 found,
  * ENV_ABSENT, ENV_UNREADABLE (W488 F1: the callers then leave the byte alone instead of writing "absent") */
 static u8 env_dg(int *st)
 {
@@ -280,7 +286,7 @@ static void note_cmd(u8 byte, u8 val, const char *action)
 	strlcpy(c->action, action, sizeof c->action);
 	slog(LOG_NOTICE, "host command A2[%u] = 0x%02x: %s", byte, val, action);
 }
-/* D6: the boot-environment writes of the ToD / serial host commands */
+/* the boot-environment writes of the ToD / serial host commands */ /*@ D6 */
 static int boot_env(const char *const *n, const char *const *v, u32 k, u8 byte)
 {
 	if (!D.allow_boot_env) {
@@ -292,7 +298,7 @@ static int boot_env(const char *const *n, const char *const *v, u32 k, u8 byte)
 			env_count_refused(n[i]);
 			would++;
 		}
-		env_invalidate();                       /* r626 D4: unmapped again until the next read */
+		env_invalidate();                       /*@ r626 D4: unmapped again until the next read */
 		if (would)
 			slog(LOG_WARNING, "host command A2[%u]: U-Boot env not changed (%u of %s … would have been "
 				  "written; enable with sfp_eeprom.default.allow_host_boot_env=1)", byte, would, n[0]);
@@ -320,7 +326,7 @@ static void a2_reset(void)                      /* fn_404a9c */
 	dev_set(1, sfp_default_a2 + 128, 128, 128);
 	dev_set(1, sn, 8, 233);
 	msleep(1);
-	save_mark(1);                               /* D7: stock saved here and now */
+	save_mark(1);                               /* stock saved here and now */ /*@ D7 */
 }
 
 static void flush_saves(const char *why);
@@ -348,10 +354,10 @@ static void cmd_229(u8 val)                     /* fn_40261c: A2[229] = 1 reboot
 {
 	if (val != 1) return;
 	note_cmd(229, val, "reboot");
-	flush_saves("before reboot");               /* D7 */
+	flush_saves("before reboot");               /*@ D7 */
 	msleep(10);
-	/* stock: kill(1, SIGTERM) alone; ours (TASKS #543): the shared reboot (omng_reboot.h) — clean `reboot`, procd's watchdog
-	 * feeding stopped first, sysrq-b 20 s later — because a plain request has left this board up */
+	/* stock: kill(1, SIGTERM) alone; ours: the shared reboot (omng_reboot.h) — clean `reboot`, procd's watchdog
+	 * feeding stopped first, sysrq-b 20 s later — because a plain request has left this board up */ /*@ TASKS #543 */
 	int r = sio_reboot("the host wrote the reboot command to the EEPROM (A2h byte 229)");
 	if (r < 0) slog(LOG_ERR, "host command A2[229]: the reboot could not be started (%d)", r);
 }
@@ -370,7 +376,7 @@ static int cmd_230(u8 val)                      /* fn_402130: ToD / 1PPS */
 		r = dev_fio(D.optic, FIO_BOSA_TX_FAULT_PIN_INPUT, 0, 0);
 		if (r) { OUT("%s ioctl failed, ret=%d\n", "FIO_BOSA_TX_FAULT_PIN_INPUT", r); return r; }
 		cfg[1] = 3;
-		/* stock: system("echo 2 > /sys/class/gpio/export") + system("echo in > …/gpio2/direction") — SoC pin 2 by its number on
+		/*@ stock: system("echo 2 > /sys/class/gpio/export") + system("echo in > …/gpio2/direction") — SoC pin 2 by its number on
 		 * the fixed GPIO bases. #CLONE-DELTA(gpio base) (TASKS #550, DEVIATIONS §G): the banks register at dynamic bases
 		 * (kernel patch 916), so both take the gpiolib number omng_gpio.h gives; none (no bank holds pin 2) = the direction
 		 * write fails, as stock's failed echo did. On fixed bases: "2", as before. */
@@ -389,7 +395,7 @@ static int cmd_230(u8 val)                      /* fn_402130: ToD / 1PPS */
 	}
 	cfg[0] = (val & 2) ? 2 : 0;
 	v5[4] = (val & 2) ? "true" : "false";
-	/* stock: 4 fw_setenv, gpe_tod_init (first time, ToD on), then is1PPS_mode — ONE batch here (D6 gate) */
+	/*@ stock: 4 fw_setenv, gpe_tod_init (first time, ToD on), then is1PPS_mode — ONE batch here (D6 gate) */
 	boot_env(n4, v5, 5, 230);
 	if ((val & 1) && !D.tod_inited) {
 		u32 ti[3] = { 4095, 100, 1 };
@@ -430,7 +436,7 @@ static void cmd_231(u8 val)                     /* fn_4024c0: dying gasp */
 		r = dev_fio(D.onu, GTC_DYING_GASP_CFG_SET, raw, 20);
 		if (r) OUT("Couldn't disable dying gasp ret=%d", r);
 	} else OUT("neither enable nor disable dying gasp");
-	/* F8: stock wrote nDyingGaspEnable at once on every change (a host toggling A2[231] wore mtd1 at the loop's
+	/*@ F8: stock wrote nDyingGaspEnable at once on every change (a host toggling A2[231] wore mtd1 at the loop's
 	 * rate). The driver cfg_set above stays immediate; the env value goes through D7's dirty/deadline machinery
 	 * with the image saves (one write per 30 s at most, flushed on stop and before a self-reboot, skipped when the
 	 * env already holds it). Only the NEXT daemon start reads it back (dyinggaspOnInitializing). */
@@ -441,7 +447,7 @@ static void cmd_231(u8 val)                     /* fn_4024c0: dying gasp */
 	}
 	int st = 0;
 	u8 env = D.dirty[2] ? D.dg_pending : env_dg(&st);   /* what the env holds, or is about to */
-	env_invalidate();                                   /* r626 D4: unmapped again until the next read */
+	env_invalidate();                                   /*@ r626 D4: unmapped again until the next read */
 	if (st == ENV_UNREADABLE) {
 		slog(LOG_ERR, "host command A2[231] = 0x%02x: A2[231] not restored (the U-Boot environment is "
 			  "unreadable)", val);
@@ -457,7 +463,7 @@ static bool cmd_byte(u32 byte, u8 page)
 {
 	return page == 0 ? byte == 227 || (byte >= 229 && byte <= 231) : page == 0x70 && byte == 245;
 }
-/* F7: only a flagged byte OUTSIDE what the unit itself rewrites (A0: any; A2: !sfp_a2_volatile, or >= 128 — upper
+/*@ F7: only a flagged byte OUTSIDE what the unit itself rewrites (A0: any; A2: !sfp_a2_volatile, or >= 128 — upper
  * half / other pages) makes the image dirty and the status identity stale; page select / live-byte traffic costs
  * neither an env load nor a D8 line. Returns whether the identity copies must be re-read. */
 static bool host_writes(const bool readable[2])
@@ -524,7 +530,7 @@ static bool host_writes(const bool readable[2])
 	return refresh;
 }
 
-/* TASKS #546 PHASE 2 (W652): once per DDM pass, drain BOTH read-presence bitmaps (the oracle ioctl rd_get, 0xc2845307 —
+/*@ TASKS #546 PHASE 2 (W652): once per DDM pass, drain BOTH read-presence bitmaps (the oracle ioctl rd_get, 0xc2845307 —
  * clear-on-read, like wr_get, but it leaves write_pending and so poll() alone) and fold them into the status buckets
  * (sfp_rd.h). Stock never issues it; the sandbox differential declares the two calls per pass (sbx_diff.py W652). The clock is
  * read only when a drain saw a bit (an idle pass reads none: `last_seen_s` is the only time this publishes). */
@@ -539,22 +545,27 @@ static void host_reads_drain(void)
 	}
 }
 
-/* W652: /proc/driver/sfp_i2c/stats, at the status cadence (status_tick, only when a document is about to be built) */
+/* /proc/driver/sfp_i2c/stats, at the status cadence (status_tick, only when a document is about to be built) */ /*@ W652 */
 static void vpe1_sample(void)
 {
 	static char buf[2048];                                        /* the TC engine's view with the census: ~900 bytes */
 	long n = sio_read_vpe1_stats(buf, sizeof buf);
 	sfp_vpe1_update(&D.vpe1, n, buf, mono_ms());
 	D.have_engine = n > 0 && sfp_engine_parse(buf, &D.engine) == 0;
-	struct sfp_census c;                                          /* W1298 F7: the banks as the engine answers now — from the */
+	{                                                             /* the driver's chip_wp / chip_write lines, from the same read: */
+		struct sfp_chip_stats cs;                                 /* a change rebuilds the tail */ /*@ TASKS #893 b */
+		sfp_chip_stats_parse(n > 0 ? buf : "", &cs);
+		if (memcmp(&cs, &D.chip.st, sizeof cs)) { D.chip.st = cs; D.tail_dirty = true; }
+	}
+	struct sfp_census c;                                          /*@ W1298 F7: the banks as the engine answers now — from the */
 	if (n > 0 && (sfp_census_parse(buf, &c), c.have_bank)) {     /* same read (one view read per status document) */
 		D.addr[0] = c.bank[0];
 		D.addr[1] = c.bank[1];
 	}
 }
 
-/* ------------------------------------------------------------------------------------ D7 flush */
-/* D8 refusal: counted every time, logged once per instance per D8_LOG_GAP_MS with the number suppressed (F3) */
+/*@ ------------------------------------------------------------------------------------ D7 flush */
+/*@ D8 refusal: counted every time, logged once per instance per D8_LOG_GAP_MS with the number suppressed (F3) */
 static void d8_refused(int m, const char *key, const char *why)
 {
 	static bool logged[2];
@@ -570,7 +581,7 @@ static void d8_refused(int m, const char *key, const char *why)
 	quiet[m] = 0;
 }
 
-/* ONE env_update for everything dirty: both images (masked compare under the write's own lock and read — one env
+/*@ ONE env_update for everything dirty: both images (masked compare under the write's own lock and read — one env
  * load, not one per image plus one for the write: W488 F9) and the pending nDyingGaspEnable (exact compare). */
 static void flush_saves(const char *why)
 {
@@ -592,7 +603,7 @@ static void flush_saves(const char *why)
 		}
 		if (m == 0) {
 			memcpy(D.a0id, img[0], sizeof D.a0id);
-			sfp_br_unapply(img[0]);             /* SFP-BR-LANE (#623): the stored A0 keeps its own byte 12 */
+			sfp_br_unapply(img[0]);             /* SFP-BR-LANE: the stored A0 keeps its own byte 12 */ /*@ #623 */
 		} else { memcpy(D.a2id, img[1], sizeof D.a2id); D.b110 = D.a2id[110]; }
 		const char *key = m ? "sfp_a2_info" : "sfp_a0_low_128";
 		if (!sfp_region_loaded(m, img[m])) { d8_refused(m, key, why); D.dirty[m] = false; continue; }
@@ -617,10 +628,10 @@ static void flush_saves(const char *why)
 	if (!k) return;
 	bool w = false;
 	int r = env_update(names, vals, k, why, &w, sfp_same_image, &c);
-	/* F1: an unreadable env is not "absent" — keep the save pending and retry later. Same for -ESTALE (uenv,
-	 * W493: a copy's path no longer names the object it read; NOTHING was written). Any other write error leaves the
+	/* an unreadable env is not "absent" — keep the save pending and retry later. Same for -ESTALE (uenv,
+	 * a copy's path no longer names the object it read; NOTHING was written). Any other write error leaves the
 	 * OLD values selected by both readers (uenv contract) and is counted in env.failures; it is not retried (a
-	 * persistent failure would erase a sector every 30 s). */
+	 * persistent failure would erase a sector every 30 s). */ /*@ F1; W493 */
 	if (r == ENV_EUNREADABLE || r == -ESTALE) {
 		D.due = mono_ms() + SAVE_MIN_GAP_MS;
 		return;
@@ -628,7 +639,7 @@ static void flush_saves(const char *why)
 	for (int i = 0; i < 3; i++) if (took[i]) D.dirty[i] = false;
 	if (w) D.last_flush = mono_ms();
 	D.tail_dirty = true;
-	/* W922 (TASKS #657 D2 step 3, DEVIATIONS §G "one store per identity value"): the A2 identity fields are a VIEW of
+	/*@ W922 (TASKS #657 D2 step 3, DEVIATIONS §G "one store per identity value"): the A2 identity fields are a VIEW of
 	 * /etc/config/gpon (config_onu writes them); a HOST write that changed one — now stored — is a user change, like a LuCI save:
 	 * config_onu takes the stored field into the configuration, its env anchor and the running ONU (`host_identity`). Until
 	 * W922 it lasted until the next start, whose `config_onu init` wrote the configured value back over it */
@@ -645,8 +656,8 @@ static void flush_saves(const char *why)
 	}
 }
 
-/* ------------------------------------------------------------------------------------ status (§9) */
-/* EEPROM BYTES, not text — deliberately not omng_status.c's omng_json_strn (W908 F-Q): that one stops at a NUL and reads
+/* ------------------------------------------------------------------------------------ status */ /*@ §9 */
+/*@ EEPROM BYTES, not text — deliberately not omng_status.c's omng_json_strn (W908 F-Q): that one stops at a NUL and reads
  * UTF-8; an SFF-8472 field is fixed-width ASCII whose interior NUL / 0xff bytes the document shows as \u00XX each — BYTES CARRIED
  * AS CHARACTERS (each byte the character of its number); a C reader takes them back with lib/json jv_bytes (W1334 part M7 (a0):
  * src/profile/profile.c, the credential scan's A0h serial), never jv_str, which reads TEXT */
@@ -667,7 +678,7 @@ static void json_str(strbuf *sb, const u8 *p, u32 n)
 	while (end && (p[end - 1] == ' ' || p[end - 1] == 0 || p[end - 1] == 0xff)) end--;
 	json_esc(sb, p, end);
 }
-/* The status document (STATUS_SCHEMA.md §sfp_i2c) = TAIL (the envelope head, identity, host writes/commands, env
+/*@ The status document (STATUS_SCHEMA.md §sfp_i2c) = TAIL (the envelope head, identity, host writes/commands, env
  * counters, policy: changes only on EVENTS, rebuilt only when `force`) + HEAD (ploam, DDM, flags: may change every
  * pass; formatted without printf) + the envelope times (appended only when the file is written). The file is replaced
  * only if TAIL+HEAD changed — never a rename of an identical document. Called on events (host writes/commands, saves,
@@ -681,15 +692,15 @@ static const char *bank_word(u8 a)
 	return a == 0xFF ? "off" : (a & 0x80) ? "not decided yet (the router has not read)" : "served";
 }
 
-/* Atomic replace for a TMPFS file: omng_status_write_mode (fixed temp name + rename, no fsync; the directory is created if
+/*@ Atomic replace for a TMPFS file: omng_status_write_mode (fixed temp name + rename, no fsync; the directory is created if
  * it is missing) — 5 syscalls. ROOT-ONLY (W1038, omng_status.h): identity.gpon_sn is class secret (D38) */
 static void status_write(const char *buf, u32 len)
 {
 	(void)omng_status_write_mode(STATUS_PATH, buf, len, OMNG_STATUS_MODE_SECRET);
 }
 
-/* D31: null, or the boot-time restore of the factory thresholds (sfp_i2c.c thr_restore): when (monotonic s, the
- * envelope's updated_s clock) and whether the env write succeeded (false = this boot only; the next boot retries) */
+/* null, or the boot-time restore of the factory thresholds (sfp_i2c.c thr_restore): when (monotonic s, the
+ * envelope's updated_s clock) and whether the env write succeeded (false = this boot only; the next boot retries) */ /*@ D31 */
 static void thr_restored_put(strbuf *sb)
 {
 	if (!D.thr_rest) sb_puts(sb, "  \"thresholds_restored\": null,\n");
@@ -697,7 +708,7 @@ static void thr_restored_put(strbuf *sb)
 			  D.thr_rest_stored ? "true" : "false");
 }
 
-/* TASKS #545 (W646): null, or A2[0..39] — the SFF-8472 alarm/warning thresholds the HOST reads — from the A2 identity copy
+/*@ TASKS #545 (W646): null, or A2[0..39] — the SFF-8472 alarm/warning thresholds the HOST reads — from the A2 identity copy
  * (D.a2id: read at start, after every host write that can change a status field and at every publish — identity_follow, #681 —
  * so a host write into 0..39 is seen at once, another process's within one publish). flag_table_current: the daemon's own alarm/warning flags (A2[112..117], every pass) compare against D.thr, the table
  * read ONCE at start (stock fn_403860's cadence) — false when the two differ (a host write since start, or a failed start read). */
@@ -715,7 +726,7 @@ static void thresholds_put(strbuf *sb)
 	sb_puts(sb, " },\n");
 }
 
-/* IO4 (W680): the A0 vendor OUI (A0[37..39]) as "XX:XX:XX" — never padding-trimmed: 00:00:00 is SFF-8472's "unspecified" */
+/* IO4: the A0 vendor OUI (A0[37..39]) as "XX:XX:XX" — never padding-trimmed: 00:00:00 is SFF-8472's "unspecified" */ /*@ W680 */
 static void oui_put(strbuf *sb, const u8 *a0)
 {
 	char t[12];
@@ -741,8 +752,8 @@ static void identity_original_put(strbuf *sb)
 	sb_puts(sb, " },\n");
 }
 
-/* SFP-BR-LANE (#623): null (no record this boot: `-d yes` skipped A0, or an older one ran), or A0h byte 12 as the host reads it
- * NOW (the live identity copy), the stored image's byte 12, where the value comes from and the lane mode it was derived from */
+/* SFP-BR-LANE: null (no record this boot: `-d yes` skipped A0, or an older one ran), or A0h byte 12 as the host reads it
+ * NOW (the live identity copy), the stored image's byte 12, where the value comes from and the lane mode it was derived from */ /*@ #623 */
 static void br_put(strbuf *sb)
 {
 	if (!D.br_valid || !D.id_valid) { sb_puts(sb, "  \"br_nominal\": null,\n"); return; }
@@ -752,11 +763,22 @@ static void br_put(strbuf *sb)
 	else sb_printf(sb, "%d },\n", D.br.lane);
 }
 
-static void wp_put(strbuf *sb);                 /* SFP-WP (#624), with wp_sync below */
+static void wp_put(strbuf *sb);                 /* SFP-WP, with wp_sync below */ /*@ #624 */
+
+/* `"chip_write": { … },` (tail): writing the board's own EEPROM chip — what this board allows, the switch, the driver's last write,
+ * the journal (sfp_chip.h) */ /*@ TASKS #893 b */
+static void chip_put(strbuf *sb)
+{
+	char t[384];
+	u32 n = sfp_chip_fmt(t, sizeof t, &D.chip);
+	sb_puts(sb, "  ");
+	sb_puts(sb, n ? t : "\"chip_write\": null");
+	sb_puts(sb, ",\n");
+}
 
 static void status_publish(bool force)
 {
-	/* the tail's 4608 (was 3072 before W646's thresholds, ~1.5 KB of them): the largest tail measured by the sandbox +
+	/*@ the tail's 4608 (was 3072 before W646's thresholds, ~1.5 KB of them): the largest tail measured by the sandbox +
 	 * the thresholds keeps > 1 KB spare; a tail that does not fit is not published at all (sb_ok). The head's 1792 (768
 	 * before W652): ~430 B of DDM/flags + host_reads (<= ~640 B at every counter's maximum) + vpe1 (<= ~260 B). */
 	#define HEAD_MAX 1792u
@@ -823,7 +845,8 @@ static void status_publish(bool force)
 			     es.last_at, (D.dirty[0] || D.dirty[1] || D.dirty[2]) ? "true" : "false");
 		sb_printf(&sb, "  \"policy\": { \"allow_host_boot_env\": %s, \"save_min_gap_s\": %u },\n",
 			     D.allow_boot_env ? "true" : "false", SAVE_MIN_GAP_MS / 1000);
-		wp_put(&sb);                                /* SFP-WP (#624) */
+		wp_put(&sb);                                /*@ SFP-WP (#624) */
+		chip_put(&sb);                              /*@ TASKS #893 b */
 		if (!sb_ok(&sb)) return;
 		tail_len = sb.len;
 		tail_valid = tail_new = true;
@@ -834,7 +857,7 @@ static void status_publish(bool force)
 	#define PU(v) do { char t_[11]; int n_ = 0; u32 v_ = (v); do t_[n_++] = (char)('0' + v_ % 10); while ((v_ /= 10)); \
 			   while (n_) *w++ = t_[--n_]; } while (0)
 	PS("  \"status_period_s\": 5,\n  \"eeprom_addr\": ["); PU(D.addr[0]); PS(", "); PU(D.addr[1]);
-	/* W1298 §8 D1: each bank in words — a listening bank (0x80 | address) has not decided yet: the router has not read it */
+	/*@ W1298 §8 D1: each bank in words — a listening bank (0x80 | address) has not decided yet: the router has not read it */
 	PS("], \"eeprom_state\": [\""); PS(bank_word(D.addr[0])); PS("\", \""); PS(bank_word(D.addr[1]));
 	PS("\"], \"processing\": "); PS(D.processing_ok ? "true" : "false");
 	PS(", \"ploam_state\": "); PU(D.ploam);
@@ -862,8 +885,8 @@ static void status_publish(bool force)
 	} else {
 		PS(",\n  \"ddm\": null,\n  \"alarm_flags\": null, \"warning_flags\": null");
 	}
-	/* W652: the host-read buckets and VPE1's counters (sfp_rd.c formats both, bounded; a part that does not fit is null —
-	 * never at the sizes these counters can reach, the 64-byte margin is for the fallbacks and the closing brace) */
+	/* the host-read buckets and VPE1's counters (sfp_rd.c formats both, bounded; a part that does not fit is null —
+	 * never at the sizes these counters can reach, the 64-byte margin is for the fallbacks and the closing brace) */ /*@ W652 */
 	{
 		char *end = head + HEAD_MAX - 64;
 		u32 n;
@@ -907,7 +930,7 @@ static void identity_refresh(void)
 	if (dev_get(0, a0, sizeof a0, 0) >= 0 && dev_get(1, a2, sizeof a2, 0) >= 0) identity_take(a0, a2);
 }
 
-/* TASKS #681 (W1047 F1): the published identity follows the EEPROM, whoever wrote it. A host write refreshes it at once
+/*@ TASKS #681 (W1047 F1): the published identity follows the EEPROM, whoever wrote it. A host write refreshes it at once
  * (host_writes); a write by another PROCESS — the sfp_i2c CLI's `-i N -s V` / `-X` (config_onu's credential set and clear,
  * W1036's auth-mode byte, sfp_img.c sfp_pw_write_mode) — raises no driver event, so the copy was stale until a SIGHUP or a
  * restart and "auth_mode" read the start value. So every publish re-reads the two identity regions (2 ioctls per document,
@@ -924,7 +947,7 @@ static bool identity_follow(void)
 	return true;
 }
 
-/* after each DDM pass. A change of PLOAM state / alarm / warning flags / A2[110] / DDM validity is published at once,
+/*@ after each DDM pass. A change of PLOAM state / alarm / warning flags / A2[110] / DDM validity is published at once,
  * unless another change was published in the last STATUS_DDM_PASSES passes — then it waits for the periodic write
  * (<= 5 s). So a flag flapping every pass (RX power sitting on a threshold) costs one write per 5 passes, not one per
  * pass (W488 F6), and the change test compares the fields themselves (F14: alarms << 8 ^ warnings overlapped). The
@@ -951,19 +974,19 @@ static void status_tick(void)
 	if (changed && since_change >= STATUS_DDM_PASSES) { pub = true; since_change = 0; }
 	if (!pub) return;
 	quiet = 0;
-	vpe1_sample();                                /* W652: <= once per publish (5 s idle), never per pass */
-	{                                             /* SFP-WP (#624): a new refusal count rebuilds the tail */
+	vpe1_sample();                                /* <= once per publish (5 s idle), never per pass */ /*@ W652 */
+	{                                             /* SFP-WP: a new refusal count rebuilds the tail */ /*@ #624 */
 		bool h = D.vpe1.state == 1 && D.vpe1.cur.have_wp;
 		u32 c = h ? D.vpe1.cur.wp_refused : 0;
 		if (h != D.wp_cnt_have || c != D.wp_cnt) D.tail_dirty = true;
 		D.wp_cnt_have = h;
 		D.wp_cnt = c;
 	}
-	if (identity_follow()) {                    /* #681: a CLI write (no driver event) is published in this document */
+	if (identity_follow()) {                    /* a CLI write (no driver event) is published in this document */ /*@ #681 */
 		D.tail_dirty = true;
-		D.snap_at = D.now + SFP_SNAP_SETTLE_MS;   /* W1455 EE2b: what the module answers before the next boot's load may move */
+		D.snap_at = D.now + SFP_SNAP_SETTLE_MS;   /*@ W1455 EE2b: what the module answers before the next boot's load may move */
 	}
-	if (D.snap_at && D.now >= D.snap_at && D.processing_ok) {   /* W1455 EE2b: settled: one look, a write only on a change */
+	if (D.snap_at && D.now >= D.snap_at && D.processing_ok) {   /*@ W1455 EE2b: settled: one look, a write only on a change */
 		int r = sfp_snapshot_sync(D.addr);        /* the banks as the engine answers now (vpe1_sample, above) */
 		D.snap_at = r < 0 ? D.now + SFP_SNAP_SETTLE_MS : 0;   /* a failed attempt: again after the same wait */
 	}
@@ -975,7 +998,7 @@ static void status_tick(void)
 
 /* ------------------------------------------------------------------------------------ main loop */
 
-/* D6: /etc/config/sfp_eeprom `option allow_host_boot_env` (read at start and on SIGHUP): '1' allows — gk_flag, the option
+/*@ D6: /etc/config/sfp_eeprom `option allow_host_boot_env` (read at start and on SIGHUP): '1' allows — gk_flag, the option
  * table's one flag rule (W1280, TASKS #777 R3). The words true / on / yes that this reader also took until W1280 are refused by
  * the option's form (0|1) for every writer, LuCI included; a hand-written one now reads as off, like any other refused value */
 static bool allow_boot_env_read(void)
@@ -985,7 +1008,7 @@ static bool allow_boot_env_read(void)
 		       ucf_get_str("sfp_eeprom.default.allow_host_boot_env", v, sizeof v) >= 0 ? v : NULL);
 }
 
-/* IO4 (W680): on SIGHUP (omci_ngd's sfp_reload: an sfp_eeprom commit, i.e. LuCI's Save & Apply) the configured A0 vendor
+/*@ IO4 (W680): on SIGHUP (omci_ngd's sfp_reload: an sfp_eeprom commit, i.e. LuCI's Save & Apply) the configured A0 vendor
  * fields go into the EEPROM at once and into the stored image through D7's save (settle 1 s, <= 1 env write per 30 s, the
  * masked compare: a write only when the stored image differs). A field already presented is left alone; when the EEPROM
  * already presents every configured field but the STORED image does not (an earlier save that failed), the save is
@@ -997,6 +1020,13 @@ static void a0v_live(void)
 	char names[128];
 	u32 refused = 0, set = sfp_a0v_config(want, &refused, false);
 	if (!set) return;
+	/* the engine's A0h bank is off: the board's own chip answers the router, so the fields can only reach the router in that chip —
+	 * written there when sfp_eeprom.default.chip_write is 1 (sfp_chipw.c); the emulated A0h, which nobody reads, is left */ /*@ TASKS #893 b */
+	if (sfp_chip_answers()) {
+		sfp_chip_a0v(want, set, false);
+		explicit_bzero(want, sizeof want);
+		return;
+	}
 	memset(img, 0, sizeof img);
 	if (dev_get(0, img, SFP_IMG, 0) < 0) { slog(LOG_ERR, "SIGHUP: A0 vendor fields not applied (EEPROM 0 read failed)"); return; }
 	if (!sfp_region_loaded(0, img)) {
@@ -1005,7 +1035,7 @@ static void a0v_live(void)
 		return;
 	}
 	memcpy(before, img, sizeof before);
-	sfp_br_unapply(before);                     /* SFP-BR-LANE (#623): the record holds the stored byte 12, not the derived one */
+	sfp_br_unapply(before);                     /* SFP-BR-LANE: the record holds the stored byte 12, not the derived one */ /*@ #623 */
 	u32 ch = sfp_a0v_apply(img, want, set);
 	if (ch) {
 		sfp_a0v_record(before);
@@ -1020,7 +1050,7 @@ static void a0v_live(void)
 	} else {
 		memset(st, 0, sizeof st);
 		st[0] = 0xff;
-		/* r626 D4: a FRESH read (before r626 this compared against whatever snapshot an earlier read had left —
+		/*@ r626 D4: a FRESH read (before r626 this compared against whatever snapshot an earlier read had left —
 		 * the start-up one when nothing read the env since), released after */
 		env_invalidate();
 		int got = sfp_env_image(0, st, false, 0);
@@ -1035,7 +1065,19 @@ static void a0v_live(void)
 	explicit_bzero(st, sizeof st);
 }
 
-/* SFP-BR-LANE (TASKS #623; sfp_i2c.c br_boot is the boot half): on SIGHUP (an sfp_eeprom commit) A0h byte 12 is derived
+/* the board's own chip at the monitor's start: ONE ordinary attempt (the SIGHUP's chip branch), only while chip_write is 1 — so a
+ * write that ended with the chip holding its old content (no journal kept) is tried again once per start, never in a loop */ /*@ TASKS #893 b */
+static void chip_start_attempt(void)
+{
+	u8 want[SFP_A0V_N][SFP_A0V_MAXLEN];
+	u32 refused = 0, set;
+	if (!sfp_chip_armed() || !sfp_chip_answers()) return;
+	set = sfp_a0v_config(want, &refused, false);
+	if (set) sfp_chip_a0v(want, set, true);
+	explicit_bzero(want, sizeof want);
+}
+
+/*@ SFP-BR-LANE (TASKS #623; sfp_i2c.c br_boot is the boot half): on SIGHUP (an sfp_eeprom commit) A0h byte 12 is derived
  * again from sfp_eeprom.default.a0_br_nominal and env sgmii_mode (a fresh read, which also gives the stored A0 = the base) —
  * into the EEPROM only, CC_BASE with it; the run record is rewritten, so the D7 saves keep storing the stored byte 12. An
  * unloaded A0 (D8) or an unreadable env: nothing changes. `factory` puts the stored byte (and CC_BASE) back. */
@@ -1080,7 +1122,7 @@ static void br_live(void)
 	D.br_valid = true;
 }
 
-/* SFP-WP (TASKS #624): read both minors' wp[] back (the oracle ioctl wp_mask_get, nr 10 — no stock userland issues it) */
+/* SFP-WP: read both minors' wp[] back (the oracle ioctl wp_mask_get, nr 10 — no stock userland issues it) */ /*@ TASKS #624 */
 static void wp_read(void)
 {
 	for (int m = 0; m < 2; m++) D.wp_valid[m] = dev_wp_get(m, D.wp[m]) == 0;
@@ -1129,19 +1171,20 @@ static void wp_put(strbuf *sb)
 
 static void on_signal(int sig)
 {
-	if (sig == SIGHUP) {                                           /* #465: stock ignored it */
+	if (sig == SIGHUP) {                                           /* stock ignored it */ /*@ #465 */
 		bool was = D.allow_boot_env;
 		D.allow_boot_env = allow_boot_env_read();
 		D.tail_dirty = true;                                      /* the status "policy" follows at the next pass */
 		slog(LOG_INFO, "SIGHUP: host boot-env writes %s%s (sfp_eeprom.default.allow_host_boot_env re-read)",
 			  D.allow_boot_env ? "ALLOWED" : "refused", was == D.allow_boot_env ? ", unchanged" : "");
-		int a0 = sfp_a0_source_live();                            /* W1244 (SFP-A0-SRC): the A0h source switch, at once */
+		int a0 = sfp_a0_source_live();                            /* the A0h source switch, at once */ /*@ W1244 (SFP-A0-SRC) */
 		if (a0 >= 0) D.addr[0] = (u8)a0;
 		a0v_live();                                               /* IO4 */
-		br_live();                                                /* SFP-BR-LANE (#623) */
-		wp_sync("SIGHUP");                                        /* SFP-WP (#624) */
-		D.snap_at = mono_ms() + SFP_SNAP_SETTLE_MS;               /* W1455 EE2b: the reload may change what is served */
-		/* TASKS #716: no identity re-read here — tail_dirty makes the next pass publish, and every publish re-reads the
+		br_live();                                                /*@ SFP-BR-LANE (#623) */
+		wp_sync("SIGHUP");                                        /*@ SFP-WP (#624) */
+		sfp_chip_view_get(&D.chip);                               /* after a0v_live's write, if any */ /*@ TASKS #893 b */
+		D.snap_at = mono_ms() + SFP_SNAP_SETTLE_MS;               /*@ W1455 EE2b: the reload may change what is served */
+		/*@ TASKS #716: no identity re-read here — tail_dirty makes the next pass publish, and every publish re-reads the
 		 * identity (identity_follow, #681), so a re-read here changed nothing a document shows */
 		D.a0orig_valid = sfp_a0v_original(D.a0orig);
 	} else if (sig == SIGUSR1) D.quiet = !D.quiet;                 /* fn_4029c0 */
@@ -1152,17 +1195,17 @@ static void on_signal(int sig)
 
 int sfp_daemon(int ctl)
 {
-	env_lock_wait_ms(ENV_LOCK_WAIT_CLI_MS);       /* W933: the start-up's env reads wait as the verbs do (the process's main set it) */
+	env_lock_wait_ms(ENV_LOCK_WAIT_CLI_MS);       /* the start-up's env reads wait as the verbs do (the process's main set it) */ /*@ W933 */
 	D.quiet = true;
 	D.txp_prev = 1;
 	D.slope = 0x1.d79a6cp-1f;                                         /* 0.9211f  (bits 0x3f6bcd36) */
 	D.offset = 0x1.18865ap+1f;                                        /* 2.1916f  (bits 0x400c432d) */
 	D.run = true;
-	D.vpe1.state = -1;                                                /* W652: null until the first sample */
+	D.vpe1.state = -1;                                                /* null until the first sample */ /*@ W652 */
 	D.t0 = mono_ms();
 	D.pid = getpid();
 	D.allow_boot_env = allow_boot_env_read();
-	/* W1298 §8 B2: the monitor OWNS the EEPROM's set-up — the boot's early step only does it sooner. The driver says A2h was never
+	/*@ W1298 §8 B2: the monitor OWNS the EEPROM's set-up — the boot's early step only does it sooner. The driver says A2h was never
 	 * loaded (the early step disabled, or it ran and loaded nothing): the set-up runs HERE, where the early step's would have been
 	 * — before the addresses are read and before the start's own A2h writes (a load after them would overwrite them); nothing
 	 * loaded again -> processing stays off (an empty EEPROM is never served). W1307 F-A3: and FIRST — before the optic and ONU
@@ -1177,7 +1220,7 @@ int sfp_daemon(int ctl)
 	D.optic = sio_open("/dev/optic0");
 	D.onu = D.optic < 0 ? -1 : sio_open("/dev/onu0");
 	if (D.onu < 0) {
-		/* W1307 R-7: the monitor cannot run (a driver missing or failed) — what the router reads is still served: processing
+		/*@ W1307 R-7: the monitor cannot run (a driver missing or failed) — what the router reads is still served: processing
 		 * on for a loaded EEPROM (normally enabled below, after the start's own A2h writes) */
 		if (load_ok && dev_processing(1) == 0)
 			slog(LOG_WARNING, "the EEPROM monitor cannot open the optic / ONU devices: EEPROM processing enabled without it");
@@ -1187,7 +1230,7 @@ int sfp_daemon(int ctl)
 	u32 one = 1;
 	int r = dev_fio(D.optic, FIO_OPTIC_EVENT_SET, &one, 4);
 	if (r) OUT("FIO_OPTIC_EVENT_SET ioctl failed, ret=%d\n", r);
-	/* The BOSA TX off/on pulse is stock's start sequence and stock starts the daemon ONCE per boot. Under procd with
+	/*@ The BOSA TX off/on pulse is stock's start sequence and stock starts the daemon ONCE per boot. Under procd with
 	 * respawn (D21, our image) a crash restarts us in ANY PLOAM state — O7 included, where the pulse would turn the laser
 	 * predriver back on and mask the rogue IRQ enables (W545 F2, W538 H5). So: once per boot, marked in /var/run (tmpfs). */
 	mkdir("/var/run", 0755);
@@ -1231,7 +1274,7 @@ int sfp_daemon(int ctl)
 	}
 	{
 		char s[ENV_V], o[ENV_V];                   /* the snapshot env_dg just took (one env load at start) */
-		sfp_snapshot_note_stored();               /* W1455 part EE2: the stored sfp_snapshot, from the same read */
+		sfp_snapshot_note_stored();               /* the stored sfp_snapshot, from the same read */ /*@ W1455 part EE2 */
 		if (env_get("temp_slope", s, sizeof s) == 0 && env_get("temp_offset", o, sizeof o) == 0) {
 			D.slope = (float)sfp_strtod(s, 0);                /* SFP-MUSL-FLOAT: musl strtod (correctly rounded) */
 			D.offset = (float)sfp_strtod(o, 0);
@@ -1246,16 +1289,19 @@ int sfp_daemon(int ctl)
 		if (a >= 0) dev_set8(1, 373, (u8)a);
 		if (t0 >= 0 && t1 >= 0) dev_set8(1, 230, (u8)(t0 | t1 << 1));
 	}
-	env_invalidate();      /* r626 D4: the start-up snapshot is done with — its images are unmapped (every later read reloads) */
+	env_invalidate();      /*@ r626 D4: the start-up snapshot is done with — its images are unmapped (every later read reloads) */
 	int sfp[2] = { dev_sfp_fd(0), dev_sfp_fd(1) };
 	sfp_read_thresholds(D.thr);
 	D.processing_ok = load_ok && dev_processing(1) == 0;
-	D.snap_at = D.processing_ok ? mono_ms() + SFP_SNAP_SETTLE_MS : 0;   /* W1455 EE2b: the start's own changes settle first */
+	D.snap_at = D.processing_ok ? mono_ms() + SFP_SNAP_SETTLE_MS : 0;   /*@ W1455 EE2b: the start's own changes settle first */
 	identity_refresh();
 	D.a0orig_valid = sfp_a0v_original(D.a0orig);                     /* IO4 */
-	D.thr_rest = sfp_thr_restored(&D.thr_rest_at, &D.thr_rest_stored);    /* D31: this boot's -d yes left a marker */
-	D.br_valid = sfp_br_run(&D.br);                                    /* SFP-BR-LANE (#623): this boot's -d yes record */
-	wp_sync("start");                                                  /* SFP-WP (#624) */
+	D.thr_rest = sfp_thr_restored(&D.thr_rest_at, &D.thr_rest_stored);    /* this boot's -d yes left a marker */ /*@ D31 */
+	D.br_valid = sfp_br_run(&D.br);                                    /* SFP-BR-LANE: this boot's -d yes record */ /*@ #623 */
+	wp_sync("start");                                                  /*@ SFP-WP (#624) */
+	sfp_chip_start(false);           /* the board's own chip: a write that did not finish is completed (or reported) */ /*@ TASKS #893 b */
+	chip_start_attempt();
+	sfp_chip_view_get(&D.chip);
 	env_lock_wait_ms(ENV_LOCK_WAIT_LOOP_MS);                          /* F1: inside the loop a wait stalls the DDM */
 	slog(LOG_INFO, "monitoring started (host boot-env writes %s)", D.allow_boot_env ? "ALLOWED" : "refused");
 
@@ -1266,7 +1312,7 @@ int sfp_daemon(int ctl)
 	int ix0 = -1, ix1 = -1;
 	if (sfp[0] >= 0) { ix0 = (int)n; p[n].fd = sfp[0]; p[n].events = POLLIN; n++; }
 	if (sfp[1] >= 0) { ix1 = (int)n; p[n].fd = sfp[1]; p[n].events = POLLIN; n++; }
-	int ixs = (int)n;                                                  /* W933: the host's control pipe (ngd_mod.h) */
+	int ixs = (int)n;                                                  /* the host's control pipe (ngd_mod.h) */ /*@ W933 */
 	p[n].fd = ctl; p[n].events = POLLIN; n++;
 	/* Stock's cadence (fn_4029e4, DATA): a DDM pass, then select() with a fixed 1000 ms timeout, forever — one pass
 	 * per second at idle, and an extra one after every wake-up. Ours: a pass after every TIMEOUT (idle: exactly
@@ -1281,9 +1327,9 @@ int sfp_daemon(int ctl)
 			if (dev_fio(D.onu, FIO_PLOAM_STATE_GET, st, 12) == 0)
 				D.ploam = (u32)st[0] << 24 | (u32)st[1] << 16 | (u32)st[2] << 8 | st[3];
 			ddm_pass();
-			host_reads_drain();                     /* W652 */
+			host_reads_drain();                     /*@ W652 */
 			status_tick();
-			sio_reap();                             /* TASKS #673: the detached children that exited */
+			sio_reap();                             /* the detached children that exited */ /*@ TASKS #673 */
 			if (ix0 >= 0) p[ix0].fd = sfp[0];       /* SFP-01: a descriptor left out after a failed read is back */
 			if (ix1 >= 0) p[ix1].fd = sfp[1];
 			last_ddm = D.now;
@@ -1331,11 +1377,11 @@ int sfp_daemon(int ctl)
 		/* F11: stock decrements only when select() returned >= 1 ready fd (not on EINTR / a settle timeout) */
 		if (D.verbose && dev_ready) D.verbose--;
 	}
-	/* D7 at the stop (W1038): the shutdown waits for it (omci_ngd.init: K05, synchronous), within NGD_MOD_STOP_MS — so the env
+	/*@ D7 at the stop (W1038): the shutdown waits for it (omci_ngd.init: K05, synchronous), within NGD_MOD_STOP_MS — so the env
 	 * lock is waited for SFP_STOP_LOCK_MS here, not the loop's 10 s; a save the env could not take now is said, never silent */
 	env_lock_wait_ms(SFP_STOP_LOCK_MS);
 	flush_saves("stop");
-	/* W1455 part EE2b: a snapshot still waiting to settle is stored now (a reboot right after a Save & Apply must not leave the
+	/*@ W1455 part EE2b: a snapshot still waiting to settle is stored now (a reboot right after a Save & Apply must not leave the
 	 * early answer the old identity) — unless the env just refused the D7 save (busy: the stop stays within its bound) */
 	if (D.snap_at && D.processing_ok && !D.dirty[0] && !D.dirty[1] && !D.dirty[2])
 		sfp_snapshot_sync(D.addr);

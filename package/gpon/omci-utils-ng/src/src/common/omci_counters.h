@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_counters.h — OUR omcid's OMCI counters (TASKS #632, W832, 2026-10-21): a struct in omcid's own memory, counted
+/*@ omci_counters.h — OUR omcid's OMCI counters (TASKS #632, W832, 2026-10-21): a struct in omcid's own memory, counted
  * by its OMCI hook (src/omcid/omcid_hook.c, at the two OMCI ioctls) and published in /var/run/omci-ng/omci_stats.json
  * (src/omcid/omcid_sys_stats.c; the renderer is src/omci_ngd/ngd_pure.c ngd_omci_json, which omci_ngd's ngd.json `omci` shares
  * with its neutral values — STATUS_SCHEMA §27 / §7).
@@ -43,7 +43,7 @@ struct omio_dir_stats {
 	u32 result[16];    /* responses (AK set, AR clear) of an OMIO_RESULT_ACTIONS action, by result code (low nibble) */
 };
 
-/* The error ring: the last OMIO_ERR_SLOTS responses with a non-zero result (the responses counted in dir[].result[1..15]),
+/*@ The error ring: the last OMIO_ERR_SLOTS responses with a non-zero result (the responses counted in dir[].result[1..15]),
  * in either direction. Writer (omcid_hook.c ring_put, only on such a response): n = err_head++; slot err[n % 16]; the three
  * data words and seq = 2n+2, which names the record. A reader (ngd_pure.c ngd_ring_read) takes record n only if its slot's seq
  * is 2n+2 (a slot of an earlier lap, or one never written, is skipped). omcid's one thread writes and reads them: no seqlock

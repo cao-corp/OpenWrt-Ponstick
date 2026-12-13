@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_asked.h — "WHAT THE OLT ASKED" (TASKS #738 backend + #737 item 3, W1158; the user, 2026-11-07: "all these automatic
+/*@ omcid_asked.h — "WHAT THE OLT ASKED" (TASKS #738 backend + #737 item 3, W1158; the user, 2026-11-07: "all these automatic
  * replies we do to OLT requests should be at the very least displayed in luci" — and for agents too). PURE tier (host + mips).
  * OURS: no stock omcid keeps it. It only RECORDS: no driver request, no answer changed, no OLT-visible effect (the corpus gate's
  * answers axis stays SAME — W1158's replays).
@@ -84,11 +84,11 @@ struct omcid_asked_obs {
 	bool served;                  /* answered from the default policy's store (omcid_accept_serve) */
 	bool held_read;               /* the answer carries a value the default policy HELD (omcid_accept_after) */
 	bool rewritten;               /* the answer rule rewrote the answer (omcid_persona_answer returned true) */
-	bool kept;                    /* ... and the default policy's store KEPT what the request wrote (omcid_accept_took: W1334 part
+	bool kept;                    /*@ ... and the default policy's store KEPT what the request wrote (omcid_accept_took: W1334 part
 					 * M33, N1 — under `success` too, where the rewrite alone keeps nothing) */
-	bool oem_value;               /* W1164: the stock ONT's Set refuses the value (a persona `refuse` rule): oem_refuses */
+	bool oem_value;               /* the stock ONT's Set refuses the value (a persona `refuse` rule): oem_refuses */ /*@ W1164 */
 	u8  cause;                    /* the resource refusal's cause (omcid_resource_cause; OMCID_RES_NONE = none) */
-	bool fixed;                   /* W1189: a fixed answer gave it, nothing carried out (omcid_persona_fixed) — or W1334 C5: the
+	bool fixed;                   /*@ W1189: a fixed answer gave it, nothing carried out (omcid_persona_fixed) — or W1334 C5: the
 					 * policy's done-with-nothing for a class the stock ONT lacks (unknown_class 0) */
 	const struct omng_prow *owner;   /* ... the owner's gpon.onu.persona_answer row that did; NULL = the stock ONT's own
 					  * (a fixed_answers row of the library), or no fixed answer */
@@ -119,9 +119,9 @@ u32  omcid_asked_bytes(void);
 struct omcid_asked_row {
 	u16 cls;
 	u8  action, kind, result, why;   /* result 0xff = no answer */
-	u8  own;                         /* W1230: the result omcid's own path gave BEFORE the answer rule, at the row's first request
+	u8  own;                         /* the result omcid's own path gave BEFORE the answer rule, at the row's first request
 					  * (obs.own; 0xff = none) — for a `kept` row the refusal the default policy turned into done (the
-					  * profile builder's suggestion, omcid_profile.h omcid_profile_suggest_render); not in the document */
+					  * profile builder's suggestion, omcid_profile.h omcid_profile_suggest_render); not in the document */ /*@ W1230 */
 	u8  ninst;
 	bool inst_more;
 	u16 inst[OMCID_ASKED_INST];
@@ -150,7 +150,7 @@ void omcid_asked_counts(struct omcid_asked_counts *c);
 const struct omcid_asked_row *omcid_asked_row_at(u32 i);
 const struct omcid_asked_cls *omcid_asked_cls_at(u32 i);
 void omcid_asked_reset(void);
-/* W1446 RU (TASKS #871, I3): how often this line's OLT READ attribute attr of class cls (a Get / Get current data / Get next naming
+/*@ W1446 RU (TASKS #871, I3): how often this line's OLT READ attribute attr of class cls (a Get / Get current data / Get next naming
  * it; a write does not count: omcid_asked.c says why); _unknown_render: persona.json's `fidelity.asked_unknown` — of a model's
  * unknown attributes ("CLASS.ATTRIBUTE" texts, the library entry's `ua`), the ones read, [{"attr", "reads"}], into the caller's
  * open table (part FL's `fidelity` member calls it) */

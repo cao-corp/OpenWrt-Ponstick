@@ -153,10 +153,10 @@ struct optic_reg_pma
    /** initialisation values before burst starts
        Intelligent burst dual loop control is achieved by the FW reading */
    unsigned int gpon_bfd_slice_pdi_dual_loop_bias_init; /* 0x00000194 */
-   /** status of modulation DAC control
+   /*@* status of modulation DAC control
        used to read back the DAC value for the modulation DAC */
    unsigned int gpon_bfd_slice_pdi_dual_loop_mod_status; /* 0x00000198 */
-   /** status of bias DAC control
+   /*@* status of bias DAC control
        used to read back the DAC value for the bias DAC */
    unsigned int gpon_bfd_slice_pdi_dual_loop_bias_status; /* 0x0000019C */
    /** regulation control parameters

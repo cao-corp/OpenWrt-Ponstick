@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_drop_test.c — unit tests of ngd_drop.c, the drop recorder (TASKS #701, W1097). Host x86_64 + ASan/UBSan and MIPS under
+/*@ ngd_drop_test.c — unit tests of ngd_drop.c, the drop recorder (TASKS #701, W1097). Host x86_64 + ASan/UBSan and MIPS under
  * qemu. Every assertion name starts with "drop:"; the mutation runner (mutate.py, kind "unit") keys on them.
  *
  * t_replay replays the live unit's 2026-11-03 13:28 event (W1093 / W1094: two Deactivate_ONU-ID 11 s apart, the re-ranging of
@@ -56,7 +56,7 @@ static struct ngd_drop D;
 static struct ngd_drop_store S;
 static u8 olog[OLOG_FILE_BYTES] __attribute__((aligned(8)));
 static u64 now;
-static const s64 OFF = 1793604822000ll;   /* wall - mono: mono 107,705,452 ms = 2026-11-03T13:28:47.452Z (W1094's clock map) */
+static const s64 OFF = 1793604822000ll;   /*@ wall - mono: mono 107,705,452 ms = 2026-11-03T13:28:47.452Z (W1094's clock map) */
 static char doc[NGD_DROP_JSON_CAP + 4096];
 
 /* this ONU's serial and a neighbour's (planted: no form of either may reach the document) */
@@ -183,7 +183,7 @@ static void world(void)
 
 static void advance_to(u64 t);
 
-/* the 2026-11-03 13:28 event (W1094's timeline, W1093's steptrace): mono ms 107,705,445 = the first Deactivate_ONU-ID */
+/*@ the 2026-11-03 13:28 event (W1094's timeline, W1093's steptrace): mono ms 107,705,445 = the first Deactivate_ONU-ID */
 static void replay(void)
 {
 	static const u8 z[10], uo[10] = { 0xaa, 2, 3, 0, 0, 0, 0, 0x20, 0, 0 };

@@ -25,7 +25,7 @@ void gpon_join_word(struct gpon_join *j, const char *w, u32 n)
 	j->len += n;
 #ifndef GPON_MUTANT_JOIN_NO_SPACE
 	j->buf[j->len++] = ' ';
-#endif  /* MUTANT (W761 §11.5 M1, W792 §5.2, W888 cb_mutate; one switch since W917): the trailing space dropped — vexd onu /
+#endif  /*@ MUTANT (W761 §11.5 M1, W792 §5.2, W888 cb_mutate; one switch since W917): the trailing space dropped — vexd onu /
 	 * optic mut1, gpon_boot_xdiff m1, cb_mutate and lib_test's mutant build MUST fail on it */
 	j->buf[j->len] = 0;
 }

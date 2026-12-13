@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-/*
+/*@
  * sfp_tc_window.h — TASKS #793 (#FAITHFUL-DEVIATION(sfp_i2c window guard), DEVIATIONS B57): is any byte of the EEPROM engine's
  * window Linux's RAM?
  *

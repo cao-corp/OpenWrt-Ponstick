@@ -67,7 +67,7 @@
 /** HW coprocessor identifier */
 #define ONU_GPE_BRIDGE_PORT_TABLE_COP_ID ONU_GPE_COP_NONE
 /** Table size */
-/* 7.5.1 oracle: BRIDGE_PORT table is 88 entries (4.5.0 carried 128 — divergence,
+/*@ 7.5.1 oracle: BRIDGE_PORT table is 88 entries (4.5.0 carried 128 — divergence,
    pe_tbl_cfg[1].size=88 in mod_onu.ko .rodata+0x1e5e4; bounds/loops must match). */
 #define ONU_GPE_BRIDGE_PORT_TABLE_SIZE 88
 /** Table entry size */
@@ -145,8 +145,8 @@
 /** Table entry size */
 #define ONU_GPE_SHORT_FWD_TABLE_MAC_ENTRY_SIZE 128
 
-/* #FAITHFUL-999zzzw8 (W132 §6.1) */
-/* 7.5.1 oracle: COP id 12 is ONU_GPE_SHORT_FWD_TABLE_MAC_ALTERNATE (1024 rows, 128-bit
+/*@ #FAITHFUL-999zzzw8 (W132 §6.1) */
+/*@ 7.5.1 oracle: COP id 12 is ONU_GPE_SHORT_FWD_TABLE_MAC_ALTERNATE (1024 rows, 128-bit
    entries, no key), served by the same formatter as id 10 — see W116 §3.1 / P2.12(b).
    4.5.0 carried the cop_tbl_cfg row but no id macro. */
 /** Table identifier */
@@ -185,12 +185,12 @@
 /** Table entry size */
 #define ONU_GPE_SHORT_FWD_TABLE_IPV4_MC_ENTRY_SIZE 128
 
-/* #FAITHFUL-999zzzzu1 (W327 §3.1, TASKS #403): the 4.5.0 LONG_FWD_HASH / LONG_FWD_TABLE_IPV6 / _IPV6_MC blocks are gone.
+/*@ #FAITHFUL-999zzzzu1 (W327 §3.1, TASKS #403): the 4.5.0 LONG_FWD_HASH / LONG_FWD_TABLE_IPV6 / _IPV6_MC blocks are gone.
    They aliased ids 33 (US_GEM_PORT, a COP_VARRAY) and 34 (the live DS_MC_IP_SOURCE_FILTER LIST table);
    7.5.1 has no long-forwarding table at all -- its long-fwd verbs use the IPv6-reduction pair (26/27)
    and the short-forwarding pair (9/10) declared elsewhere in this file. */
 
-/** #FAITHFUL-999zzzzs9 (W324 section 6): the ONE downstream multicast source-filter table of 7.5.1.
+/*@* #FAITHFUL-999zzzzs9 (W324 section 6): the ONE downstream multicast source-filter table of 7.5.1.
     cop_tbl_cfg row 34 = MSF table 2, type LIST, 512 rows of 128 bits, key 64 bits, named
     "ONU_GPE_DS_MC_IP_SOURCE_FILTER_TABLE" in the oracle's .rodata (@+0x1eaac). 7.5.1 merged the
     4.5.0 IPv4 and IPv6 source-filter tables (parked below at the unused ids 7 and 13) into it;
@@ -200,7 +200,7 @@
     (they address ids 9/10/11/26/27, W324 section 7) -- see TASKS #403. */
 #define ONU_GPE_DS_MC_IP_SOURCE_FILTER_TABLE_ID ((ONU_GPE_COP_MSF << GPE_TABLE_COP_OFFSET) | 2)
 
-/* #FAITHFUL-999zzzzt6: the parked 4.5.0 id 7 is gone -- the only user (gpe_table_dsmcipv4) addresses the
+/*@ #FAITHFUL-999zzzzt6: the parked 4.5.0 id 7 is gone -- the only user (gpe_table_dsmcipv4) addresses the
    merged ONU_GPE_DS_MC_IP_SOURCE_FILTER_TABLE_ID (34) above, as the oracle does. */
 /** HW coprocessor identifier */
 #define ONU_GPE_DS_MC_IPV4_SOURCE_FILTER_TABLE_COP_ID ONU_GPE_COP_MSF
@@ -209,7 +209,7 @@
 /** Table entry size */
 #define ONU_GPE_DS_MC_IPV4_SOURCE_FILTER_TABLE_ENTRY_SIZE 64
 
-/* #FAITHFUL-999zzzzt6: the parked 4.5.0 id 13 is gone with gpe_table_dsmcipv6 (absent from the oracle). */
+/*@ #FAITHFUL-999zzzzt6: the parked 4.5.0 id 13 is gone with gpe_table_dsmcipv6 (absent from the oracle). */
 /** HW coprocessor identifier */
 #define ONU_GPE_DS_MC_IPV6_SOURCE_FILTER_TABLE_COP_ID ONU_GPE_COP_MSF
 /** Table size */
@@ -289,7 +289,7 @@
 /** Table entry size */
 #define ONU_GPE_REDIRECTION_TABLE_ENTRY_SIZE 32
 
-/* 7.5.1 oracle: pe idx 10 (id 74) is ONU_GPE_VLAN_START_ID_TABLE (ARRAY, 12 entries,
+/*@ 7.5.1 oracle: pe idx 10 (id 74) is ONU_GPE_VLAN_START_ID_TABLE (ARRAY, 12 entries,
    16-bit entries). 4.5.0 carried an UNDEF slot here — this table is new in 7.5.1,
    handled by gpe_table_vlan_start_id@0x3d404. */
 /** Table identifier */
@@ -328,7 +328,7 @@
 /** Table entry size */
 #define ONU_GPE_ACL_FILTER_TABLE_2_ENTRY_SIZE 256
 
-/** 7.5.1 GPE table ids recovered from the ORACLE's own procfs view stubs (#214, 2026-08-13).
+/*@* 7.5.1 GPE table ids recovered from the ORACLE's own procfs view stubs (#214, 2026-08-13).
     Each oracle stub is 12-16 B and does exactly `addiu $5,$zero,<id>` then tail-`j`s to the
     shared display body; the literal below reproduces that <id> through this header's algebra.
 
@@ -350,7 +350,7 @@
 /** L4 filter — oracle gpe_table_l4filter, id 0x2c. */
 #define ONU_GPE_L4_FILTER_TABLE_ID        ((ONU_GPE_COP_EXT << GPE_TABLE_COP_OFFSET) | 4)
 
-/** IPv6 reduction hash / table — oracle gpe_table_ipv6reducthash 0x1a, ipv6reduct 0x1b.
+/*@* IPv6 reduction hash / table — oracle gpe_table_ipv6reducthash 0x1a, ipv6reduct 0x1b.
     #FAITHFUL-999zzzzu1 (W327 §2.6/§2.7): this pair IS what 7.5.1's gpe_long_fwd_add/_delete/_forward resolve the
     IPv6 group in (word-reversed 128-bit key, probe mode 0xb) before programming SHORT_FWD 9/10; the
     4.5.0 LONG_FWD_* macros that used to sit above were aliases of 33/34 and are deleted. */

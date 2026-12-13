@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* gexdump_sim.c — TEST ONLY (never shipped): the OURS side of omci-utils-ng/tools/vendor_exec_diff's gexdump
- * controls (TASKS #589, W761 §11.2). gexdump_cli_test = gexdump.o + this file, linked with
- *   -Wl,--wrap=ioctl  (fake the GPON device: record + answer, byte-identical to gexdump_shim.c)
- *   -Wl,--wrap=gx_socket_open,--wrap=gx_if_flags,--wrap=gx_if_setflags,--wrap=gx_if_index,--wrap=gx_if_bind,
- *   -Wl,--wrap=gx_capture_wait,--wrap=gx_capture_recv,--wrap=gx_capture_send,--wrap=gx_system,
- *   -Wl,--wrap=gx_time_now,--wrap=gx_localtime   (fake the AF_PACKET layer + clock)
+ * controls. gexdump_cli_test = gexdump.o + this file, linked with
+ * -Wl,--wrap=ioctl (fake the GPON device: record + answer, byte-identical to gexdump_shim.c)
+ * -Wl,--wrap=gx_socket_open,--wrap=gx_if_flags,--wrap=gx_if_setflags,--wrap=gx_if_index,--wrap=gx_if_bind,
+ * -Wl,--wrap=gx_capture_wait,--wrap=gx_capture_recv,--wrap=gx_capture_send,--wrap=gx_system,
+ * -Wl,--wrap=gx_time_now,--wrap=gx_localtime (fake the AF_PACKET layer + clock)
  * so every byte of gexdump.c above those seams (option parse, capability, the ex_cfg apply/restore ioctl stream,
  * the exception-header decode, the robust restore + signal handler) is the SHIPPED applet code, and only the
  * driver call + the network/clock are faked. It reads the SAME /fix files and hardcodes the SAME clock constants
  * as gexdump_shim.c (the vendor side), so both sides agree.
  *
  * The GPON record line (axis 1 "primary", /out/ioctl.log) mirrors gexdump_shim.c / fakedev.c exactly:
- *   "<seq> onu req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n"  (per-byte %x, no zero-pad, <=512 bytes)
- */
+ * "<seq> onu req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n" (per-byte %x, no zero-pad, <=512 bytes)
+ */ /*@ TASKS #589, W761 §11.2 */
 #include "base/base.h"
 #include "str/str.h"
 #include "io/io.h"
@@ -21,12 +21,12 @@
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include "../../tests/wrap_musl.h"            /* the fakes below wrap musl's functions (TASKS #608 (2), W833) */
+#include "../../tests/wrap_musl.h"            /*@ the fakes below wrap musl's functions (TASKS #608 (2), W833) */
 
 #define IOC_SIZE(r)  (((r) >> 16) & 0x1fffu)
 #define IOC_ISWRITE(r) ((((r) >> 29) & 4u) != 0u)
 
-/* MUST match gexdump_shim.c: 2022-03-21 15:23:21 UTC and its tm. */
+/*@ MUST match gexdump_shim.c: 2022-03-21 15:23:21 UTC and its tm. */
 #define GX_FAKE_SEC 1647876201L
 static const int GX_TM[9] = { 21, 23, 15, 21, 2, 122, 1, 79, 0 };
 
@@ -114,8 +114,8 @@ long gx_time_now(void);
 void gx_localtime(long t, int tm[9]);
 
 int  gx_socket_open(void) { return open("/dev/null", O_RDONLY | O_CLOEXEC); }
-/* W855: dbg's state, modelled (ours-only cases): UP|RUNNING unless /fix/dbg_down exists; `ifconfig dbg up` (gx_system)
- * brings it up; every flags write is recorded as the last state in /dbg_flags (decimal; outside /out and /tmp, so the vendor-compared files axis is unchanged) */
+/* dbg's state, modelled (ours-only cases): UP|RUNNING unless /fix/dbg_down exists; `ifconfig dbg up` (gx_system)
+ * brings it up; every flags write is recorded as the last state in /dbg_flags (decimal; outside /out and /tmp, so the vendor-compared files axis is unchanged) */ /*@ W855 */
 static int g_dbg = -1;
 static void dbg_init(void)
 {

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_uboot_cmd.c — config_onu's U-Boot page verbs (TASKS #497, DESIGN_UBOOT_PAGE_497.md §5.2). SYS tier: the rules are
+/*@ co_uboot_cmd.c — config_onu's U-Boot page verbs (TASKS #497, DESIGN_UBOOT_PAGE_497.md §5.2). SYS tier: the rules are
  * co_uboot.c (PURE); every env access is co_sys.c's (the fw_printenv lock, the W523 credential guard, the MTD/exe rule of
  * co_env_set — no other writer exists here).
  *
@@ -91,8 +91,8 @@ static void facts_load(struct cu_facts *f, int idx[2])
 		cu_slot_check(mtd_read, &fd, size[s], &f->slot[s]);
 		f->slot[s].present = true;
 		close(fd);
-		/* W840 (TASKS #638): a slot a flash test retired (env flash_bad) is not bootable whatever it holds — so the page's
-		 * validator refuses marking it valid (valid_bad) and choosing it to boot next (committed_bad) */
+		/* a slot a flash test retired (env flash_bad) is not bootable whatever it holds — so the page's
+		 * validator refuses marking it valid (valid_bad) and choosing it to boot next (committed_bad) */ /*@ W840 (TASKS #638) */
 		if (omng_flash_bad_names(co_env_peek(OMNG_FLASH_BAD_VAR), s)) {
 			f->slot[s].ok = false;
 			f->slot[s].kind = 'b';
@@ -101,11 +101,11 @@ static void facts_load(struct cu_facts *f, int idx[2])
 	}
 	struct co_env_health h;
 	if (!co_env_health(&h) && h.redundant) f->identical = h.identical;
-	f->board = co_board();                  /* W1435 UH: the board's console rule for the console note */
+	f->board = co_board();                  /*@ W1435 UH: the board's console rule for the console note */
 }
 
 /* ---------------------------------------------------------------------------------------------------- JSON */
-/* a JSON string: omng_status.c's (W908 F-Q: this file kept its own escaper, which wrote every byte >= 0x7f as its own \u00XX —
+/*@ a JSON string: omng_status.c's (W908 F-Q: this file kept its own escaper, which wrote every byte >= 0x7f as its own \u00XX —
  * the TASKS #501 bug the other documents lost on 2026-09-30: a UTF-8 env value is now its code points) */
 static void jstr(strbuf *sb, const char *s)
 {
@@ -159,7 +159,7 @@ int co_uboot_state(void)
 		}
 		sb_putc(&sb, '}');
 	}
-	/* W1435 UH: the serial console by the board's rule (omng_board_console) — the page's validator reads it (gpon_uboot.js has
+	/*@ W1435 UH: the serial console by the board's rule (omng_board_console) — the page's validator reads it (gpon_uboot.js has
 	 * no copy of the rule); null = this board's rule does not read the value. The page does not edit asc0 */
 	int con = omng_board_console(f.board, cu_get(&g_cur, "asc0"));
 	sb_printf(&sb, "],\"console\":%s", con == 1 ? "true" : con == 0 ? "false" : "null");
@@ -255,8 +255,8 @@ static int apply_batch(struct cu_diff *d, const char *base, int mode)
 	static struct cu_findings fs;
 	cu_validate(&g_cur, &nw, &f, &fs);
 	if (check) {
-		/* TASKS #669 (W947 §4.4): `uboot_check` — the same rules, nothing written, every finding of caution or worse printed;
-		 * rc 2 = refused (as uboot_set would), 4 = a DANGER finding (the agent API's door `uboot`), 0 = clean */
+		/* `uboot_check` — the same rules, nothing written, every finding of caution or worse printed;
+		 * rc 2 = refused (as uboot_set would), 4 = a DANGER finding (the agent API's door `uboot`), 0 = clean */ /*@ TASKS #669 (W947 §4.4) */
 		bool danger = false;
 		for (u32 i = 0; i < fs.n; i++) {
 			if (fs.f[i].level < CU_CAUTION) continue;
@@ -340,7 +340,7 @@ int co_uboot_set(const char *file, const char *base)
 	return apply_batch(&d, base, AB_SET);
 }
 
-/* ---------------------------------------------------------------------------------------------------- clock (W729) */
+/* ---------------------------------------------------------------------------------------------------- clock */ /*@ W729 */
 int co_uboot_sf(const char *mode)
 {
 	int m = str_eq(mode, "fast") ? CU_SF_FAST : str_eq(mode, "fast-only") ? CU_SF_FAST_ONLY : str_eq(mode, "stock") ? CU_SF_STOCK : -1;
@@ -357,7 +357,7 @@ int co_uboot_sf(const char *mode)
 	return apply_batch(&d, NULL, AB_INTERNAL);
 }
 
-/* ---------------------------------------------------------------------------------------------------- defaults (W1453 BD) */
+/*@ ---------------------------------------------------------------------------------------------------- defaults (W1453 BD) */
 /* what a bootdelay other than the stock "3" is, for the line that says it was kept: its value only when it has the shape
  * cu_validate accepts (an optional '-' and 1-6 digits) — any other bytes never reach the log */
 static void bootdelay_kept(char *b, size_t cap)
@@ -390,7 +390,7 @@ int co_uboot_defaults(const char *mode)
 	return apply_batch(&d, NULL, AB_DEFAULTS);
 }
 
-/* `config_onu uboot_check FILE` (TASKS #669): what uboot_set would say about FILE, nothing written (no base, no undo file) */
+/* `config_onu uboot_check FILE`: what uboot_set would say about FILE, nothing written (no base, no undo file) */ /*@ TASKS #669 */
 int co_uboot_check(const char *file)
 {
 	static char text[BATCH_MAX + 1];

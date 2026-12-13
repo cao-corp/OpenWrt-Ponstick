@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mon_core.h — the PURE half of the libc-free `monitor` (omci-utils-ng, W476, 2026-09-25).
+/*@ mon_core.h — the PURE half of the libc-free `monitor` (omci-utils-ng, W476, 2026-09-25).
  *
  * Everything here is deterministic logic with no syscall, so it is unit-tested on the host (ASan/UBSan) and again on
  * MIPS under qemu (src/monitor/mon_test.c). The SYS half (event loop, ioctls, files, spawns) is monitor.c.
@@ -18,23 +18,23 @@
 #include "ucf/ucf.h"
 
 /* ------------------------------------------------------------------------------------------------- config */
-#define MON_LOS_EVENTS 5              /* stock: `sigstatenum < 5` / `== 5` (monitor.c:124-127, ELF @0x4010e2 cmpi 5) */
-#define MON_LOS_WINDOW_DEFAULT 600    /* D1: default 10 min */
+#define MON_LOS_EVENTS 5              /*@ stock: `sigstatenum < 5` / `== 5` (monitor.c:124-127, ELF @0x4010e2 cmpi 5) */
+#define MON_LOS_WINDOW_DEFAULT 600    /* default 10 min */ /*@ D1 */
 #define MON_LOS_WINDOW_MIN 10
 #define MON_LOS_WINDOW_MAX 86400
-#define MON_LOS_CONFIRM_S 10          /* D1: signal must stay back this long; a new loss inside it cancels */
-#define MON_FIFO_THRESHOLD 25         /* stock: count > 25 (ELF @0x400c66 slti 26) */
-#define MON_COP_THRESHOLD (-4000)     /* stock: errorcode < -4000 (ELF @0x400cba slti -4000) */
-#define MON_TX_BACKOFF_MAX 60         /* D2 rate limit: seconds between re-enable attempts while TX will not stay on */
+#define MON_LOS_CONFIRM_S 10          /* signal must stay back this long; a new loss inside it cancels */ /*@ D1 */
+#define MON_FIFO_THRESHOLD 25         /*@ stock: count > 25 (ELF @0x400c66 slti 26) */
+#define MON_COP_THRESHOLD (-4000)     /*@ stock: errorcode < -4000 (ELF @0x400cba slti -4000) */
+#define MON_TX_BACKOFF_MAX 60         /*@ D2 rate limit: seconds between re-enable attempts while TX will not stay on */
 #define MON_ENV_RECHECK_CHECKS 60     /* O5 checks between two env re-reads of reboottry (60 x 5 ticks) */
 
-/* TASKS #465 (user decision Q7 2026-09-25, W518): what > MON_FIFO_THRESHOLD NEW "FIFO[device] overflow"
+/*@ TASKS #465 (user decision Q7 2026-09-25, W518): what > MON_FIFO_THRESHOLD NEW "FIFO[device] overflow"
  * lines do. gpon.onu.fifo_overflow_action: restart (default, also for an absent option) = restart omcid, the event
  * subscriber that has no stall guard of its own (IMPL_MONITOR.md §12); reboot = stock; log = one line, nothing else. */
 enum mon_fifo_action { MON_FIFO_RESTART, MON_FIFO_REBOOT, MON_FIFO_LOG };
 #define MON_FIFO_RESTART_GAP_S 300    /* at most one omcid restart per 5 min; lines meanwhile wait for the next one */
 
-/* ------------------------------------------------------------------------------ omcid stuck (TASKS #583, W740; W757)
+/*@ ------------------------------------------------------------------------------ omcid stuck (TASKS #583, W740; W757)
  * The FIFO overflow lines come late: omcid's event FIFO must FILL first (126 OMCI messages; at the OLT's ~1 retry per
  * second after it gave up, minutes — the live unit, r635, 2026-10-08: omcid stopped at ~45 s of uptime, the first line
  * came at 170 s, the restart at 223 s; r637, 2026-10-09: 12:27:15 → 12:30:18). Two verdicts, both on omcid's OWN OMCI counts
@@ -68,7 +68,7 @@ enum mon_fifo_action { MON_FIFO_RESTART, MON_FIFO_REBOOT, MON_FIFO_LOG };
 #define MON_STUCK_READ_S 5u
 #define MON_STUCK_AGE_S 10u
 #define MON_STUCK_DL_S 900u
-struct mon_stuck_in {                 /* one read of omcid's counts (omcid.json `omci`; the stats page until TASKS #632 step 3) */
+struct mon_stuck_in {                 /*@ one read of omcid's counts (omcid.json `omci`; the stats page until TASKS #632 step 3) */
 	u32 down;                     /* downstream messages omcid read (all four AR/AK classes) */
 	u32 req;                      /* of which requests (AR set, AK clear) */
 	u32 rsp;                      /* upstream responses omcid sent (AK set, AR clear) + failed sends */
@@ -97,7 +97,7 @@ enum mon_stk mon_stuck_page(struct mon_stuck *s, u32 now, bool o5, bool page_ok,
 /* The driver's OMCI downstream count read at `now` (wrap-safe; a count that went BACK — the module reloaded — is a new
  * base). true = verdict A: act once (s->drv_n frames). */
 bool mon_stuck_drv(struct mon_stuck *s, u32 now, u32 drv);
-/* TASKS #632 step 3 (W830): omcid's status document (doc[0..len), STATUS_SCHEMA §24) -> its counts and its process. true when it
+/*@ TASKS #632 step 3 (W830): omcid's status document (doc[0..len), STATUS_SCHEMA §24) -> its counts and its process. true when it
  * is OUR omcid's (`"tool":"omcid"`) and carries the `omci` object: *pid = the envelope's pid, in->down = omci.down, in->req =
  * omci.requests, in->rsp = omci.answers + omci.send_failed (a failed send is a response: the stats page's rule), the software
  * download counts. omcid rewrites the document within a second of a change (doc_tick), so a hung omcid leaves it standing. */
@@ -106,7 +106,7 @@ bool mon_stuck_doc(const char *doc, u32 len, struct mon_stuck_in *in, s32 *pid);
  * signed %d: read back as u32). false: no such line */
 bool mon_onu_status_omci_down(const char *text, u32 *v);
 
-/* ------------------------------------------------------------------- the module's own repair's wake (W1462 AO, part A)
+/*@ ------------------------------------------------------------------- the module's own repair's wake (W1462 AO, part A)
  * The Connection assistant's `omci_assist auto` (fixes.uc auto, CODES.md §9) decides — by ITS diagnosis, the one definition of
  * the deactivation loop — whether the module repairs a line itself; the monitor only WAKES it, never decides: it is the resident
  * process that sees the PLOAM state each second and may start a program (the page must not be needed). Two wakes:
@@ -144,11 +144,11 @@ struct mon_cfg {
 	bool tryreboot;               /* == "1" */
 	s32 totalrebootwait;          /* atoi */
 	s32 totalreboottry;
-	bool sigstatus;               /* disable_sigstatus != "1" (stock: EMPTY; '0' disabled it — TASKS #774) */
-	bool txstatus;                /* enable_txstatus == "1" (stock: NON-EMPTY; '0' enabled it — TASKS #774) */
+	bool sigstatus;               /*@ disable_sigstatus != "1" (stock: EMPTY; '0' disabled it — TASKS #774) */
+	bool txstatus;                /*@ enable_txstatus == "1" (stock: NON-EMPTY; '0' enabled it — TASKS #774) */
 	/* NEW options (all default OFF / stock-on-hardware behaviour) */
-	bool los_restore;             /* D1: gpon.onu.los_restore == "1" arms the 5-LOS restore gesture */
-	u32 los_window_s;             /* D1: gpon.onu.los_restore_window seconds, default 600, clamped 10..86400 */
+	bool los_restore;             /* gpon.onu.los_restore == "1" arms the 5-LOS restore gesture */ /*@ D1 */
+	u32 los_window_s;             /* gpon.onu.los_restore_window seconds, default 600, clamped 10..86400 */ /*@ D1 */
 	bool cop_reboot;              /* gpon.onu.cop_reboot == "1": act on gpetr errorcode < -4000 (stock never does) */
 	u8 fifo_action;               /* enum mon_fifo_action (gpon.onu.fifo_overflow_action) */
 	bool fifo_action_bad;         /* the option holds something else: the default (restart) applies, logged once */
@@ -159,7 +159,7 @@ void mon_cfg_from_uci(struct mon_cfg *c, const ucf_pkg *p);
 /* C atoi(): optional spaces, optional sign, leading digits; garbage -> 0; saturates instead of overflowing. */
 s32 mon_atoi(const char *s);
 
-/* ---------------------------------------------------------------------------- D1: the LOS restore gesture */
+/*@ ---------------------------------------------------------------------------- D1: the LOS restore gesture */
 enum mon_los_state { MON_LOS_IDLE, MON_LOS_ARMED, MON_LOS_CONFIRM };
 struct mon_los {
 	u32 ev[MON_LOS_EVENTS];       /* ring of the most recent signal->LOS edge times */
@@ -183,24 +183,24 @@ struct mon_los {
 #define MON_LOS_GAP_S 2               /* F1: during confirmation, two samples further apart than this = not observed = cancel */
 void mon_los_init(struct mon_los *g);
 /* One 1-second sample. prev/cur: loss_of_signal (0 = signal present, 1 = loss), -1 = unknown (driver error).
- * An unknown sample is NEVER "signal present": during the confirmation it cancels the gesture (F1, W490). */
+ * An unknown sample is NEVER "signal present": during the confirmation it cancels the gesture. */ /*@ F1, W490 */
 u32 mon_los_step(struct mon_los *g, u32 now, int prev, int cur, bool enabled, u32 window_s, u32 confirm_s);
 /* The LOS check is switched off (disable_sigstatus): an armed or confirming gesture is CANCELLED (MON_LA_CANCEL) and
- * the edge series is cleared, so nothing can fire when the check comes back (F1, W490). Returns 0 when idle. */
+ * the edge series is cleared, so nothing can fire when the check comes back. Returns 0 when idle. */ /*@ F1, W490 */
 u32 mon_los_off(struct mon_los *g);
 u32 mon_los_in_window(const struct mon_los *g, u32 now, u32 window_s);
 
-/* --------------------------------------------------------------------------------- D2: the TX re-enable */
-/* Which TX-off periods the monitor may undo (F6/F11, W492). An off period is classified ONCE, at its first off sample:
- *   DRIVER      TX was seen on, and at the first off sample the PLOAM state is O7 (the OLT's emergency stop) or the
- *               driver's power-save FSM is in a laser-off state (psm_state > MON_PSM_ACTIVE_MAX: ASLEEP, WATCH, ...).
- *               Not re-enabled while that cause lasts; re-enabled (with back-off) only if TX is still off after it ended.
- *   HOLD_START  TX has not been seen on since the monitor started (origin unknown, e.g. a disable made before a procd
- *               restart): never re-enabled.
- *   HOLD_DELIBERATE  TX was seen on and went off with the PLOAM and PSM states known and neither explains it: someone
- *               switched the laser off on purpose (`optic bosa_tx_disable`, a tool). Never re-enabled.
- *   HOLD_UNKNOWN     as DELIBERATE, but the PLOAM or PSM state was unreadable at the first off sample: never re-enabled.
- * A HOLD ends only when TX is seen on again (whoever switched it on). */
+/*@ --------------------------------------------------------------------------------- D2: the TX re-enable */
+/* Which TX-off periods the monitor may undo. An off period is classified ONCE, at its first off sample:
+ * DRIVER TX was seen on, and at the first off sample the PLOAM state is O7 (the OLT's emergency stop) or the
+ * driver's power-save FSM is in a laser-off state (psm_state > MON_PSM_ACTIVE_MAX: ASLEEP, WATCH,...).
+ * Not re-enabled while that cause lasts; re-enabled (with back-off) only if TX is still off after it ended.
+ * HOLD_START TX has not been seen on since the monitor started (origin unknown, e.g. a disable made before a procd
+ * restart): never re-enabled.
+ * HOLD_DELIBERATE TX was seen on and went off with the PLOAM and PSM states known and neither explains it: someone
+ * switched the laser off on purpose (`optic bosa_tx_disable`, a tool). Never re-enabled.
+ * HOLD_UNKNOWN as DELIBERATE, but the PLOAM or PSM state was unreadable at the first off sample: never re-enabled.
+ * A HOLD ends only when TX is seen on again (whoever switched it on). */ /*@ F6/F11, W492 */
 #define MON_TX_STABLE_S 60            /* F7: TX must stay on this long before the back-off is forgotten */
 #define MON_PSM_ACTIVE_MAX 3          /* PSM states 0 IDLE, 1 ACTIVE, 2 ACTIVE_HELD, 3 ACTIVE_FREE: laser under normal control */
 enum mon_txd { MON_TXD_UNKNOWN_TX, MON_TXD_ON, MON_TXD_HOLD, MON_TXD_UNKNOWN_STATE, MON_TXD_O7, MON_TXD_PSM, MON_TXD_BACKOFF,
@@ -209,7 +209,7 @@ enum mon_txc { MON_TXC_NONE, MON_TXC_DRIVER, MON_TXC_HOLD_START, MON_TXC_HOLD_DE
 struct mon_tx {
 	u32 next_try, backoff;
 	u32 attempts;                 /* re-enables issued since start (status) */
-	u32 on_since;                 /* start of the current TX-on run (F7) */
+	u32 on_since;                 /* start of the current TX-on run */ /*@ F7 */
 	bool seen_on, on_run;
 	enum mon_txc cause;           /* classification of the current off period (NONE while TX is on) */
 	enum mon_txd last;            /* the previous decision (the caller logs a change once) */
@@ -230,7 +230,7 @@ bool mon_cli_errorcode(const char *reply, s32 *out);
 #define MON_KP_FIFO 0x01
 #define MON_KP_FSM_O5 0x02
 #define MON_KP_PLOAM_LOST 0x04
-#define MON_KSEQ_CAP 1024             /* matching records remembered by the incremental reader (F10) */
+#define MON_KSEQ_CAP 1024             /* matching records remembered by the incremental reader */ /*@ F10 */
 struct mon_kseq {                     /* F10: matching records still in the kernel ring, in sequence order */
 	u32 seq[MON_KSEQ_CAP];
 	u8 pat[MON_KSEQ_CAP];
@@ -265,7 +265,7 @@ void mon_kseq_counts(const struct mon_kseq *s, u32 *fifo, u32 *fsm_o5, u32 *ploa
  * since an action; and the highest remembered sequence number carrying `pat` (false: none) */
 u32 mon_kseq_count_after(const struct mon_kseq *s, u8 pat, u32 after);
 bool mon_kseq_last(const struct mon_kseq *s, u8 pat, u32 *seq);
-/* busybox ping's summary, as stock greps it (the INTENDED pattern: stock's ELF greps the literal "100%% packet
+/*@ busybox ping's summary, as stock greps it (the INTENDED pattern: stock's ELF greps the literal "100%% packet
  * loss", which never matches — IMPL_MONITOR §2 L-2). */
 bool mon_ping_all_lost(const char *out);
 /* An IPv4 dotted quad (the only form the LuCI validator stores); refuses anything that could be an option. */

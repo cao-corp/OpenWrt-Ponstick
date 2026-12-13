@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ft_test.c — unit tests of ft_core.c, `omng flash_test`'s pure tier (W840, TASKS #638 step 5). Host x86_64 + ASan/UBSan and
+/*@ ft_test.c — unit tests of ft_core.c, `omng flash_test`'s pure tier (W840, TASKS #638 step 5). Host x86_64 + ASan/UBSan and
  * MIPS under qemu. Every assertion name starts with "ft:"; the mutation runner (test/ft_mutate.py) keys on them.
  *
  * Every expected value is stated by hand beside the case: the spare's /proc/mtd and mtdparts= (DATA, the spare r658 2026-10-21:
@@ -105,7 +105,7 @@ static void t_decide(void)
 	ft_decide(&f, 0, &t);
 	expect((t.refuse & OMNG_FR_BOOTED) && (t.refuse & OMNG_FR_NO_SLOT) && (t.refuse & OMNG_FR_STARTS_TARGET), "ft:decide.booted");
 
-	/* W950: the boundary moved (image1 at 9 MiB, `omng flash_map layout`): the table on the command line places the slots */
+	/* the boundary moved (image1 at 9 MiB, `omng flash_map layout`): the table on the command line places the slots */ /*@ W950 */
 	{
 		static const char M9[] = "dev:    size   erasesize  name\nmtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 \"uboot_env\"\n"
 					 "mtd2: 00840000 00010000 \"linux\"\nmtd3: 001f0000 00010000 \"kernel\"\nmtd4: 00650000 00010000 \"rootfs\"\n"

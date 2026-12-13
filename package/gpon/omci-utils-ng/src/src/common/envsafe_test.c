@@ -80,7 +80,7 @@ int main(void)
 	/* single-copy config */
 	mk(A, false, 0, "bootcmd=x\nenv_offs=0x40000\nenv_offs_redund=0x80000");
 	expect("single config, U-Boot keeps two copies", run(A, NULL, 0, g, why), OMNG_ENVSAFE_GEOMETRY, why);
-	/* a valid single copy is written like the pair: with U-Boot's own env_offs matching, without one, and the T&W
+	/*@ a valid single copy is written like the pair: with U-Boot's own env_offs matching, without one, and the T&W
 	 * board's shape (env_offs=0x60000 = the uboot_env partition's flash offset, W1305 §2.2) */
 	mk(A, false, 0, "bootcmd=x\nenv_offs=0x40000");
 	expect("single config, single U-Boot copy", run(A, NULL, 0, g, why), OMNG_ENVSAFE_OK, why);

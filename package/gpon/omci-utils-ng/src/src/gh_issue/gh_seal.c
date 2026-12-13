@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gh_seal.c — W1446 part RP (TASKS #871, interface I6): THE SEALED BLOCK. What the module cannot scrub (a file from the original
+/*@ gh_seal.c — W1446 part RP (TASKS #871, interface I6): THE SEALED BLOCK. What the module cannot scrub (a file from the original
  * ONT it cannot read) leaves it only encrypted to the PROJECT'S PUBLIC KEY, so a public issue carries a block only the project
  * can open (omci-utils-ng/tools/unseal.py, with the private key the owner keeps — never in a repository).
  *
@@ -28,7 +28,7 @@
 #include <string.h>
 #include <sys/random.h>
 
-/* THE PROJECT'S PUBLIC KEY (the brief of W1446, R695.md I6) — the only recipient a sealed block of the module's has */
+/*@ THE PROJECT'S PUBLIC KEY (the brief of W1446, R695.md I6) — the only recipient a sealed block of the module's has */
 static const char PROJECT_KEY_PEM[] =
 	"-----BEGIN PUBLIC KEY-----\n"
 	"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkbgS4HZ6lqXlek9VAO3FD9b3CqW7\n"

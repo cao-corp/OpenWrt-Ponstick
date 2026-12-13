@@ -63,7 +63,7 @@ int uenv_parse_config(const char *text, u32 len, struct uenv_cfg *cfg)
 			if (*e2) break;
 		}
 		if (got < 3) continue;
-		/* an env size of 0 is a malformed line, and the whole config is refused (a skipped line would turn a pair into one
+		/*@ an env size of 0 is a malformed line, and the whole config is refused (a skipped line would turn a pair into one
 		 * copy): check_dev divides by the erase size, which falls back to the env size (an MTD with no erase size in the line
 		 * and none from the driver, or a sector count given) — 0 there was a division by zero (outside audit, 2026-11-29) */
 		if (v[0] == 0) return -EINVAL;
@@ -131,7 +131,7 @@ const char *uenv_get(const u8 *data, u32 len, const char *name)
 	return NULL;
 }
 
-/* Offset of the terminating double NUL's SECOND byte (== the append position after the last entry), or -1 if the
+/*@ Offset of the terminating double NUL's SECOND byte (== the append position after the last entry), or -1 if the
  * area is not terminated: fw_env_write's "environment not terminated". The terminator must lie strictly inside the
  * area — an area whose last string runs to (or whose last entry's NUL is) the final byte has no terminator, and
  * returning len there made uenv_set append over the junk and its delete path read data[len] (W487 F4). */
@@ -305,7 +305,7 @@ static int check_dev(struct uenv_dev *d)
 /* bytes a write to this copy may touch: the erase span (>= envsize, check_dev) */
 static u64 dev_span(const struct uenv_dev *d) { return (u64)d->sectors * d->erasesize; }
 
-/* difference 7: two config lines on the SAME object whose erase spans intersect would make "write the other copy"
+/*@ difference 7: two config lines on the SAME object whose erase spans intersect would make "write the other copy"
  * erase the only copy (W487 F6), so such a handle is read-only (uenv_setvars -> -EINVAL). Same object = the identity check_dev recorded, so a second path to the same file
  * or device (a symlink, a hard link) is caught too. Two different mtd nodes aliasing one flash are not detectable. */
 static bool copies_overlap(const struct uenv_dev *a, const struct uenv_dev *b)
@@ -345,7 +345,7 @@ int uenv_open(struct uenv *e, const char *config_path, const char *lockpath, u8 
 	e->redundant = e->cfg.ndev == 2;
 	e->envsize = e->cfg.dev[0].envsize;
 	if (e->redundant && e->cfg.dev[1].envsize != e->envsize) { r = -EINVAL; goto fail; }
-	/* difference 7: overlapping copies are READ like fw_printenv reads them (both images come from the same bytes);
+	/*@ difference 7: overlapping copies are READ like fw_printenv reads them (both images come from the same bytes);
 	 * only uenv_setvars refuses them (W494: sfp_i2c -d must still load its EEPROM from such a config) */
 	e->overlap = e->redundant && copies_overlap(&e->cfg.dev[0], &e->cfg.dev[1]);
 	if (e->envsize < 8 || e->envsize > bufsize || e->envsize > UENV_MAX_SIZE) { r = -EFBIG; goto fail; }
@@ -369,7 +369,7 @@ int uenv_open(struct uenv *e, const char *config_path, const char *lockpath, u8 
 	r = uenv_select(e->img[0], e->redundant ? e->img[1] : NULL, e->envsize, e->scheme, &e->info);
 	if (r < 0) goto fail;                                   /* difference 2: never a default env */
 	e->current = r;
-	/* fw_env's dirty rule needs the copies' data compared; only UENV_SYNC_COPIES reads it (W487 P1: this
+	/*@ fw_env's dirty rule needs the copies' data compared; only UENV_SYNC_COPIES reads it (W487 P1: this
 	 * compare was 21% of every open's instructions for nobody) */
 	if ((flags & UENV_SYNC_COPIES) && e->redundant)
 		e->info.data_differ = memcmp(e->img[0] + 5, e->img[1] + 5, e->envsize - 5) != 0;
@@ -385,7 +385,7 @@ const char *uenv_getvar(const struct uenv *e, const char *name)
 	return uenv_get(e->img[e->current] + hdr, e->envsize - hdr, name);
 }
 
-/* difference 8 (W487 F5): every fd that is WRITTEN is the fd that is checked. It must be the object check_dev
+/*@ difference 8 (W487 F5): every fd that is WRITTEN is the fd that is checked. It must be the object check_dev
  * examined (a path swapped since the open -> -ESTALE), and the char-device gate is applied to it again. Nothing
  * is written before both copies' write fds pass. */
 static int open_for_write(const struct uenv *e, int idx)
@@ -560,7 +560,7 @@ int uenv_setimage(struct uenv *e, const u8 *data, u32 dlen, bool force, bool *wr
 	return commit_work(e, written);
 }
 
-/* THE WRITE PROTOCOL (redundant BOOLEAN = this unit's SPI NOR; W487 F1, model: tests/protocol_model.py):
+/*@ THE WRITE PROTOCOL (redundant BOOLEAN = this unit's SPI NOR; W487 F1, model: tests/protocol_model.py):
  *   1. erase the target (the non-current copy)          -> target invalid: both readers keep the old copy
  *   2. write the new image with its CRC field left 0xFFFFFFFF (erased), flag 1
  *   3. read the target back and compare                 -> still invalid for every reader

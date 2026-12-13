@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_api_mcast.c — the multicast group's omci_api layer (PURE tier, host + mips) — TASKS #375.
+/*@ omcid_api_mcast.c — the multicast group's omci_api layer (PURE tier, host + mips) — TASKS #375.
  *
  * Every driver access goes through omci_api_issue (ctx->dev_issue). D6: each body was re-derived from STOCK2's shipped omcid
  * (md5 5a40144b, MIPS16e, base 0x400000; port_scoping/scripts/mips16_dis.py) — the stock2 VA is cited at each function — and
@@ -16,11 +16,11 @@
 #include "base/base.h"
 #include <string.h>
 
-/* ================================================================================================= map 22 ==
+/*@ ================================================================================================= map 22 ==
  * stock2's mapper type 22: multicast GEM IWTP (281) id -> its GEM port network CTP (268) id (DATA: explicit_map in
  * omci_api_multicast_gem_interworking_tp_update @0x43dc90; read by the VLAN group's association type 6 @0x438da8 and the bridge
  * group's TP type 6 @0x43ca78). File-static, emptied by omci_api_mcast_reset (the group's reset hook). */
-/* W874: map 22's pairs are explicit (both keys free — map22_explicit) and each names a GEM port network CTP (the ME 281's attribute
+/*@ W874: map 22's pairs are explicit (both keys free — map22_explicit) and each names a GEM port network CTP (the ME 281's attribute
  * 1 must name an existing ME 268, mgi_validate), so it holds at most one pair per CTP; a CTP exists only while its GEM port
  * does (omci_api_gem_port_network_ctp_update: GEM_PORT_ADD, gpix < 256 on the 7.5.1 driver) — 256 (DATA, as OMCID_MAP_CAP).
  * stock2's mapper has no count limit (a malloc per pair). Until W874 it was 32: the 33rd multicast GEM IWTP failed its Create.
@@ -73,7 +73,7 @@ void omci_api_mcast_reset(void)
 }
 
 /* ===================================================================== 281 Multicast GEM interworking TP ======== */
-/* CORRECTED vs 4.5.0 (stock2 @0x43dc90): 7.5.1 keeps ONLY the map-22 binding (4.5.0 also programmed the GEM port's MC flag
+/*@ CORRECTED vs 4.5.0 (stock2 @0x43dc90): 7.5.1 keeps ONLY the map-22 binding (4.5.0 also programmed the GEM port's MC flag
  * here; 7.5.1 moved that to the bridge port's TP type 6 leg @0x43cb64). A mapped id answers 0 with nothing changed; else the
  * id is pinned to ctp_ptr (explicit_map, its error returned).
  * OMCID-FIX(mc iwtp ctp remap) — a stock2 defect NOT copied: a Set of attribute 1 on a mapped ME leaves map 22 on the OLD CTP
@@ -86,12 +86,12 @@ int omci_api_multicast_gem_interworking_tp_update(struct omci_ctx *ctx, u16 me_i
 	if (omci_mcast_map22_get(me_id, &cur) == OMCI_API_SUCCESS) {
 		if (cur == ctp_ptr)
 			return OMCI_API_SUCCESS;
-		(void)map22_remove(me_id);   /* OMCID-FIX(mc iwtp ctp remap) */
+		(void)map22_remove(me_id);   /*@ OMCID-FIX(mc iwtp ctp remap) */
 	}
 	return map22_explicit(me_id, ctp_ptr);
 }
 
-/* CONFIRMED in shape vs 4.5.0 (stock2 @0x43dd08): a mapped id is removed (an error returned); an unmapped id -> 0. */
+/*@ CONFIRMED in shape vs 4.5.0 (stock2 @0x43dd08): a mapped id is removed (an error returned); an unmapped id -> 0. */
 int omci_api_multicast_gem_interworking_tp_destroy(struct omci_ctx *ctx, u16 me_id)
 {
 	u32 cur;
@@ -101,7 +101,7 @@ int omci_api_multicast_gem_interworking_tp_destroy(struct omci_ctx *ctx, u16 me_
 	return map22_remove(me_id);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x43dd48 add / @0x43ddb0 remove): 7.5.1 reduced both to a debug print — no driver call; the
+/*@ CORRECTED vs 4.5.0 (stock2 @0x43dd48 add / @0x43ddb0 remove): 7.5.1 reduced both to a debug print — no driver call; the
  * address table is enforced by the MCC (mcc_omci_mc_ipv4_table_match @0x430284). Return 0. */
 int omci_api_multicast_gem_interworking_tp_mc_addr_add(struct omci_ctx *ctx, u16 me_id, u16 gem_port_id, u16 sec_idx,
 						       u32 start, u32 stop)
@@ -116,7 +116,7 @@ int omci_api_multicast_gem_interworking_tp_mc_addr_remove(struct omci_ctx *ctx, 
 	return OMCI_API_SUCCESS;
 }
 
-/* 281 attribute 6 (operational state) — not in 4.5.0's shape (stock2 omci_api_gem_interworking_tp_op_state_get @0x43b378 ->
+/*@ 281 attribute 6 (operational state) — not in 4.5.0's shape (stock2 omci_api_gem_interworking_tp_op_state_get @0x43b378 ->
  * @0x446870): FIO_GPE_GEM_PORT_GET {GEM port id} (a failure -> state 1, return 0); then the GEM port index's DS row (table 25,
  * when the port's direction has bit 1) and US row (table 33, bit 0) — a read error -> state 1, -1; a direction the port lacks
  * counts as valid. State 0 (enabled) when both are valid, else 1. */
@@ -150,18 +150,18 @@ int omci_api_gem_interworking_tp_op_state_get(struct omci_ctx *ctx, u16 me_id, u
 	return 0;
 }
 
-/* stock2 static_acl_table_entry_add @0x43e270 / _remove @0x43e318: a debug print only in 7.5.1 (no ME handler calls them) —
+/*@ stock2 static_acl_table_entry_add @0x43e270 / _remove @0x43e318: a debug print only in 7.5.1 (no ME handler calls them) —
  * nothing to port, so ours has neither */
 
 /* ===================================================================== the ANI exception meter (309 / 65531) ====== */
-#define EXC_METER_RATE_INIT 320000u   /* DATA: cir = pir = 0x4e200 @0x432f32 / @0x43213c */
-#define EXC_METER_BURST     240000u   /* DATA: cbs = pbs = 0x3a980 @0x432f38 */
-#define EXC_METER_MODE      2u        /* DATA: `li v0,2; sw v0,348(sp)` @0x432f3e */
-#define EXC_METER_PPS_INIT  40u       /* DATA: `li v0,40` @0x432fd8 / @0x432156 */
-#define EXC_METER_PPS_MAX   110u      /* DATA: `sltiu s1,111` / `li v0,110` @0x432a40-0x432a76 */
-#define EXC_METER_BPS_PER_PKT 8000u   /* DATA: `li v0,8000` @0x432a86 */
+#define EXC_METER_RATE_INIT 320000u   /*@ DATA: cir = pir = 0x4e200 @0x432f32 / @0x43213c */
+#define EXC_METER_BURST     240000u   /*@ DATA: cbs = pbs = 0x3a980 @0x432f38 */
+#define EXC_METER_MODE      2u        /*@ DATA: `li v0,2; sw v0,348(sp)` @0x432f3e */
+#define EXC_METER_PPS_INIT  40u       /*@ DATA: `li v0,40` @0x432fd8 / @0x432156 */
+#define EXC_METER_PPS_MAX   110u      /*@ DATA: `sltiu s1,111` / `li v0,110` @0x432a40-0x432a76 */
+#define EXC_METER_BPS_PER_PKT 8000u   /*@ DATA: `li v0,8000` @0x432a86 */
 
-/* stock2 meter get @0x445b48: GET {index} -> {cir, pir, cbs, pbs, color, mode}; -3011 -> -3, another error returned */
+/*@ stock2 meter get @0x445b48: GET {index} -> {cir, pir, cbs, pbs, color, mode}; -3011 -> -3, another error returned */
 static int exc_meter_get(struct omci_ctx *ctx, struct gpe_meter_cfg *m)
 {
 	int rc;
@@ -170,14 +170,14 @@ static int exc_meter_get(struct omci_ctx *ctx, struct gpe_meter_cfg *m)
 	rc = omci_api_issue(ctx, OMCID_IOC_GPE_METER_CFG_GET, m, (u32)sizeof *m);
 	if (rc == -3011)
 		return -3;
-	/* stock2's get keeps colour and mode as BYTES of its out struct (`sb` @0x445bca / @0x445bcc), so the SET built from
+	/*@ stock2's get keeps colour and mode as BYTES of its out struct (`sb` @0x445bca / @0x445bcc), so the SET built from
 	 * it carries their low bytes (framework merge 2026-10-14: the words were kept whole) */
 	m->color_aware &= 0xffu;
 	m->mode &= 0xffu;
 	return rc;
 }
 
-/* omci_api_start's ANI-exception step (DATA: stock2 @0x432f2e-0x432fe6; not in 4.5.0): already available -> -3 ("ANI exception
+/*@ omci_api_start's ANI-exception step (DATA: stock2 @0x432f2e-0x432fe6; not in 4.5.0): already available -> -3 ("ANI exception
  * meter exists"); FIO_GPE_METER_CREATE; FIO_GPE_METER_CFG_SET {idx, 320000, 320000, 240000, 240000, color 0, mode 2};
  * FIO_GPE_SCE_CONSTANTS_GET, ani_exception_meter_id = idx, ani_exception_enable = 1, _SET; then available, rate 40.
  * Every failure returned with nothing recorded.
@@ -206,12 +206,12 @@ int omci_api_ani_exception_meter_create(struct omci_ctx *ctx)
 		rc = omci_api_issue(ctx, OMCID_IOC_GPE_SCE_CONSTANTS_GET, sce, (u32)sizeof sce);
 	}
 	if (rc == 0) {
-		sce[15] = idx;   /* gpe_sce_constants.ani_exception_meter_id @0x3c (DWARF; `sw v1,92(sp)`, struct at sp+32) */
-		sce[16] = 1;     /* ani_exception_enable @0x40 (`sw s1,96(sp)`) */
+		sce[15] = idx;   /*@ gpe_sce_constants.ani_exception_meter_id @0x3c (DWARF; `sw v1,92(sp)`, struct at sp+32) */
+		sce[16] = 1;     /*@ ani_exception_enable @0x40 (`sw s1,96(sp)`) */
 		rc = omci_api_issue(ctx, OMCID_IOC_GPE_SCE_CONSTANTS_SET, sce, (u32)sizeof sce);
 	}
 	if (rc != 0) {
-		(void)omci_api_meter_delete(ctx, (u8)idx);   /* OMCID-FIX(exception meter create cleanup) */
+		(void)omci_api_meter_delete(ctx, (u8)idx);   /*@ OMCID-FIX(exception meter create cleanup) */
 		return rc;
 	}
 	exc_meter.avail = true;
@@ -220,7 +220,7 @@ int omci_api_ani_exception_meter_create(struct omci_ctx *ctx)
 	return 0;
 }
 
-/* TASKS #634 (W802) — OMCID-FIX(start adopts the exception meter): omci_api_start's step when the PON line is ALREADY enabled
+/*@ TASKS #634 (W802) — OMCID-FIX(start adopts the exception meter): omci_api_start's step when the PON line is ALREADY enabled
  * (an in-process re-registration's build, a start that is not the boot's first). stock2's omci_api_start returns at once
  * there (@0x432c4c), so its record above stays empty for the process's life — every ME 309 / 65531 Create then answers 1
  * (rate update -3) — while the meter it created at the boot's first start still exists: mod_onu has no path that deletes it
@@ -270,7 +270,7 @@ bool omci_api_ani_exception_meter_avail(u32 *idx)
 	return exc_meter.avail;
 }
 
-/* the MIB-Reset step (DATA: stock2 @0x432124, called from the MIB reset @0x40c36c): not available -> nothing; meter get (a
+/*@ the MIB-Reset step (DATA: stock2 @0x432124, called from the MIB reset @0x40c36c): not available -> nothing; meter get (a
  * failure -> nothing changed); cir = pir = 320000, the rest kept; FIO_GPE_METER_CFG_SET; on success rate = 40. */
 int omci_api_ani_exception_meter_reset(struct omci_ctx *ctx)
 {
@@ -289,7 +289,7 @@ int omci_api_ani_exception_meter_reset(struct omci_ctx *ctx)
 	return rc;
 }
 
-/* ME 309/65531 attribute 6 "Upstream IGMP rate" (DATA: stock2 @0x432a1c; not in 4.5.0): not available -> -3; meter get (its
+/*@ ME 309/65531 attribute 6 "Upstream IGMP rate" (DATA: stock2 @0x432a1c; not in 4.5.0): not available -> -3; meter get (its
  * error returned); a rate not above the stored one -> 0 (the meter only grows until the next MIB reset); else the stored rate
  * = min(rate, 110) packets/s, cir = pir = rate x 8000, the rest kept, FIO_GPE_METER_CFG_SET (its result returned). */
 int omci_api_ani_exception_meter_rate_update(struct omci_ctx *ctx, u32 rate)
@@ -329,7 +329,7 @@ static void evb_set(u32 *w2, u32 k, u8 v)
 	w2[k >> 2] = (w2[k >> 2] & ~(0xffu << sh)) | ((u32)v << sh);
 }
 
-/* the treatment templates (DATA: stock2 .rodata — DS @0x48e0e4, 7 controls x 3 treatments x 8 B; US @0x48e18c, 3 x 3 x 8 B;
+/*@ the treatment templates (DATA: stock2 .rodata — DS @0x48e0e4, 7 controls x 3 treatments x 8 B; US @0x48e18c, 3 x 3 x 8 B;
  * bytes read with rd.py). Per treatment: [0] priority (255 = the TCI's PCP), [2..3] VID (0xffff = the TCI's VID), [4] the
  * 3-bit TPID/DEI selection, [5..7] three 1-bit flags. */
 static const u8 mc_ds_tpl[7][24] = {
@@ -347,7 +347,7 @@ static const u8 mc_us_tpl[3][24] = {
 	{ 0xff,0,0xff,0xff,0x06,0,1,1, 0x09,0,0xff,0xff,0x03,0,1,1, 0x09,0,0xff,0xff,0x03,0,1,0 },
 };
 
-/* stock2 treatment builder @0x43de10: three 8-B treatments from a 24-B template and the TCI. Out byte 3 = PCP (low nibble) |
+/*@ stock2 treatment builder @0x43de10: three 8-B treatments from a 24-B template and the TCI. Out byte 3 = PCP (low nibble) |
  * VID low nibble << 4; byte 2 = VID bits 11..4; byte 1 = VID bit 12 (b0) | (t[4] & 7) << 1; byte 4 = t[5] b0 | t[6] b1 |
  * t[7] b2 | 0x80; byte 7 = 0x0f. The TCI's VID is taken & 0xfff (`li v0,4095` @0x43de1a), a template VID & 0x1fff. */
 static void mc_treatments(u16 tci, const u8 *tpl, struct mc_ev_buf *b)
@@ -367,7 +367,7 @@ static void mc_treatments(u16 tci, const u8 *tpl, struct mc_ev_buf *b)
 	}
 }
 
-/* stock2 mc_ds_vlan_rules_set @0x43dee0 (ctrl < 8) / mc_us_vlan_rules_set @0x43df9c (ctrl < 4): control 0 -> 0 rules; an
+/*@ stock2 mc_ds_vlan_rules_set @0x43dee0 (ctrl < 8) / mc_us_vlan_rules_set @0x43df9c (ctrl < 4): control 0 -> 0 rules; an
  * unsupported control -> -1 ("unsupported DS/US Tag Ctrl"); else three rules (cleared, then byte 3 = 1 / 2 / 4 and byte 4 =
  * 0xa0 each) + three treatments from the control's template, 3 valid rules. */
 static int mc_rules_set(bool ds, u8 ctrl, u16 tci, struct mc_ev_buf *b)
@@ -384,7 +384,7 @@ static int mc_rules_set(bool ds, u8 ctrl, u16 tci, struct mc_ev_buf *b)
 		evb_set(b->rule[r], 3, rule_b3[r]);
 		evb_set(b->rule[r], 4, 0xa0);
 	}
-	/* OMCID-FIX(tv choice) (TASKS #740, ours): upstream OMCID_MC_US_STRIP takes the DOWNSTREAM control 1 template (G.988 "strip
+	/*@ OMCID-FIX(tv choice) (TASKS #740, ours): upstream OMCID_MC_US_STRIP takes the DOWNSTREAM control 1 template (G.988 "strip
 	 * the outer tag", stock2's own bytes) into the upstream set — the three rules are the same, only the set differs. Reached
 	 * only from the owner's TV choice (omcid_place_mc_tags): an OLT's control 4 is refused by the profile's validate (max 3) */
 	mc_treatments(tci, ds ? mc_ds_tpl[ctrl - 1u] : ctrl == OMCID_MC_US_STRIP ? mc_ds_tpl[0] : mc_us_tpl[ctrl - 1u], b);
@@ -392,7 +392,7 @@ static int mc_rules_set(bool ds, u8 ctrl, u16 tci, struct mc_ev_buf *b)
 	return 0;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x43e058; 4.5.0 programmed the MC ext-VLAN through the ME 171 path): for US (dir 0, control
+/*@ CORRECTED vs 4.5.0 (stock2 @0x43e058; 4.5.0 programmed the MC ext-VLAN through the ME 171 path): for US (dir 0, control
  * us_ctrl) then DS (dir 1, control ds_ctrl), each control != 0: the ext-VLAN entry of key 309 << 16 | me_id (the VLAN group's
  * ext_vlan_idx_get, maps 39/40 — an error -> -1 "ExtVLAN index get failed"), FIO_GPE_EXT_VLAN_GET (1044 B, its error
  * returned), the rules + treatments, both TPIDs 0x8100 (sh @0x43e178/0x43e17a), FIO_GPE_EXT_VLAN_SET (its error returned).
@@ -420,7 +420,7 @@ int omci_api_mcast_ext_vlan_set(struct omci_ctx *ctx, u16 me_id, u16 lan, u8 us_
 		rc = mc_rules_set(d == 1, ctrl[d], tci[d], &b);
 		if (rc != 0)
 			return rc;
-		b.evt[0] = 0x81008100u;   /* output_tpid @8, input_tpid @10 (sh 0x8100 @0x43e178 / @0x43e17a) */
+		b.evt[0] = 0x81008100u;   /*@ output_tpid @8, input_tpid @10 (sh 0x8100 @0x43e178 / @0x43e17a) */
 		rc = omci_api_issue(ctx, OMCID_IOC_GPE_EXT_VLAN_SET, &b, (u32)sizeof b);
 		if (rc != 0)
 			return rc;
@@ -429,7 +429,7 @@ int omci_api_mcast_ext_vlan_set(struct omci_ctx *ctx, u16 me_id, u16 lan, u8 us_
 	return omci_api_lan_port_ext_vlan_mc_set(ctx, lan, set[1], (u8)idx[1], set[0], (u8)idx[0]);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x43e200): the US (map 39) then DS (map 40) entry of key 309 << 16 | me_id — a mapped one is
+/*@ CORRECTED vs 4.5.0 (stock2 @0x43e200): the US (map 39) then DS (map 40) entry of key 309 << 16 | me_id — a mapped one is
  * unmapped and deleted (ext_vlan_delete, its error returned) — then the LAN port's MC ext-VLAN fields all 0. */
 int omci_api_mcast_ext_vlan_clear(struct omci_ctx *ctx, u16 me_id, u16 lan)
 {
@@ -445,12 +445,12 @@ int omci_api_mcast_ext_vlan_clear(struct omci_ctx *ctx, u16 me_id, u16 lan)
 	return omci_api_lan_port_ext_vlan_mc_set(ctx, lan, 0, 0, 0, 0);
 }
 
-/* TASKS #842 (ours, no stock2 counterpart): the LAN port's multicast pair READ BACK from the hardware row (table 67) — 1 when
- * its four fields are exactly what omci_api_mcast_ext_vlan_set(me_id, lan, us_ctrl, ., ds_ctrl, .) leaves: a direction with a
+/* the LAN port's multicast pair READ BACK from the hardware row (table 67) — 1 when
+ * its four fields are exactly what omci_api_mcast_ext_vlan_set(me_id, lan, us_ctrl,., ds_ctrl,.) leaves: a direction with a
  * control enabled at the entry mapped for key 309 << 16 | me_id, a direction with control 0 disabled at index 0; 0 when they
  * are not (another writer's pair, a write that did not take); < 0 the row could not be read. The judge of "the pair is this
  * subscriber's" (omcid_place.c tv_realise). Not for a subscriber under a ZTE ME 65282, whose own builder writes the egress pair
- * with the ZTE key's entry. */
+ * with the ZTE key's entry. */ /*@ TASKS #842 (ours, no stock2 counterpart) */
 int omci_api_mcast_ext_vlan_check(struct omci_ctx *ctx, u16 me_id, u16 lan, u8 us_ctrl, u8 ds_ctrl)
 {
 	struct gpe_table_entry e;
@@ -472,7 +472,7 @@ int omci_api_mcast_ext_vlan_check(struct omci_ctx *ctx, u16 me_id, u16 lan, u8 u
 	return 1;
 }
 
-/* TASKS #841 (ours): the LAN port's PLAIN egress set read back from its row (table 67 d3[15]) — 1 on, 0 off, < 0 unreadable. Why
+/*@ TASKS #841 (ours): the LAN port's PLAIN egress set read back from its row (table 67 d3[15]) — 1 on, 0 off, < 0 unreadable. Why
  * the owner's TV choice needs it (DATA, the spare 2026-11-29, W1410 part TV1's record §5): a downstream frame of a joined group
  * meets the multicast egress set; every other downstream frame meets the plain egress pointer — its entry even with the enable
  * bit off (entry 0, the row's init value). Beside an enabled plain set only the joined TV takes the owner's tag. */
@@ -486,7 +486,7 @@ int omci_api_lan_port_plain_egress_on(struct omci_ctx *ctx, u16 lan)
 
 /* (the gpe_lan_port_table (PE 67) MC ext-VLAN fields LP_EXT_VLAN_MC_*: omcid_vlan.h, beside the LAN row's plain ones) */
 
-/* not in 4.5.0 (stock2 @0x446460): table_read(67, lan, 32) (a failure -> -1), the four fields, table_write (its result). */
+/*@ not in 4.5.0 (stock2 @0x446460): table_read(67, lan, 32) (a failure -> -1), the four fields, table_write (its result). */
 int omci_api_lan_port_ext_vlan_mc_set(struct omci_ctx *ctx, u32 lan, u8 egress_en, u8 egress_idx, u8 ingress_en,
 				      u8 ingress_idx)
 {
@@ -500,7 +500,7 @@ int omci_api_lan_port_ext_vlan_mc_set(struct omci_ctx *ctx, u32 lan, u8 egress_e
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_LAN_PORT, &e);
 }
 
-/* stock2 @0x44650c (DATA, 2026-10-14): table_read(67, lan & 0xffff, 32) (`li a1,67; li a3,32` @0x44651a; a failure -> -1);
+/*@ stock2 @0x44650c (DATA, 2026-10-14): table_read(67, lan & 0xffff, 32) (`li a1,67; li a3,32` @0x44651a; a failure -> -1);
  * the byte at entry+32 (data word 4's top byte) gets bit 3 = en & 1 (@0x446530-0x446546: word 4 bit 27); the halfword at
  * entry+24 (data word 2's top half) bits 3..9 = idx & 0x7f (@0x44654a-0x446562: word 2 bits 25..19); table_write (its
  * result, 0x444174). The egress pair of omci_api_lan_port_ext_vlan_mc_set, alone. */
@@ -514,7 +514,7 @@ int omci_api_lan_port_ext_vlan_mc_egress_set(struct omci_ctx *ctx, u32 lan, u8 e
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_LAN_PORT, &e);
 }
 
-/* stock2 @0x443d48 (DATA, 2026-10-14; 310's shutdown calls it after a successful @0x43e200, @0x41f0b2): key = me_id |
+/*@ stock2 @0x443d48 (DATA, 2026-10-14; 310's shutdown calls it after a successful @0x43e200, @0x41f0b2): key = me_id |
  * 0xff020000 (the pool word @0x443d8c: ME 65282, ZTE's extended MC operations profile); map 40 (the DS ext-VLAN map) looked
  * up (0x434de0) — found: unmapped (0x4352a0) and the entry deleted (0x439fc4; an error returned as is); then, found or not,
  * the LAN port's egress MC ext-VLAN pair (0, 0) through 0x44650c, whose result is returned. */
@@ -530,7 +530,7 @@ int omci_api_mcast_zte_ext_vlan_clear(struct omci_ctx *ctx, u16 me_id, u16 lan)
 }
 
 /* ========================================================== 310 + ZTE ME 65282: the subscriber's DS MC ext-VLAN ====== */
-/* the two templates of 0x4438f0 (DATA: the literal pool @0x443d24 -> 0x4901fc for control 1, @0x443d20 -> 0x4901e4 for
+/*@ the two templates of 0x4438f0 (DATA: the literal pool @0x443d24 -> 0x4901fc for control 1, @0x443d20 -> 0x4901e4 for
  * control 2; 2 entries x 12 B, read from the file). Per entry: [0..2] rule byte 3 bits 0..2, [3] rule byte 2 bit 4 AND the
  * per-row switch, [4] treatment byte 3 bits 3..0, [6..7] treatment VID (0xffff = the row's), [8] treatment byte 1 bits
  * 3..1, [9] / [10] treatment byte 4 bits 1 / 2; [5] and [11] are not read. */
@@ -539,7 +539,7 @@ static const u8 zte_tpl_c1[24] = { 0x00, 0x01, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x0
 static const u8 zte_tpl_c2[24] = { 0x00, 0x01, 0x00, 0x00, 0x09, 0x00, 0xff, 0xff, 0x01, 0x01, 0x01, 0x00,
 				   0x00, 0x00, 0x01, 0x01, 0x09, 0x00, 0xff, 0xff, 0x01, 0x01, 0x00, 0x00 };
 
-/* one rule + treatment of 0x4438f0 at index b->num_valid_rules (both 8-B words cleared first, `jalx memset` x 2 @0x443a8e /
+/*@ one rule + treatment of 0x4438f0 at index b->num_valid_rules (both 8-B words cleared first, `jalx memset` x 2 @0x443a8e /
  * @0x443a98 and @0x443bde / @0x443be8). The rule: byte 3 bits 0..2 = template [0..2] & 1, byte 2 bit 4 = [3] & 1, the
  * 12-bit `filt` in byte 0 bit 0 (bit 11) / byte 1 (bits 10..3) / byte 2 bits 7..5 (bits 2..0), byte 4 |= 0x80. The
  * treatment: byte 7 |= 0x0f, byte 3 = vid low nibble << 4 | [4] & 15, byte 2 = vid bits 11..4, byte 1 = vid bit 12 |
@@ -563,7 +563,7 @@ static void zte_rule(struct mc_ev_buf *b, const u8 *t, u16 filt, u16 vid)
 	b->num_valid_rules++;
 }
 
-/* stock2 @0x4438f0 (DATA, 2026-10-15; 310's update calls it after a successful @0x43e058 when a ZTE ME 65282 of the profile's
+/*@ stock2 @0x4438f0 (DATA, 2026-10-15; 310's update calls it after a successful @0x43e058 when a ZTE ME 65282 of the profile's
  * instance exists, @0x41ef8a): (api, me_id = the 310 instance, lan, ctrl = 65282 attr 1, n = attr 2, rows = attr 3).
  *  - ctrl 1 / 2 pick a template (@0x443900-0x443936); any other control: the LAN port's EGRESS MC ext-VLAN pair (0, 0)
  *    through 0x44650c, its result returned (@0x44392c) — no index taken, an earlier ZTE entry stays mapped;

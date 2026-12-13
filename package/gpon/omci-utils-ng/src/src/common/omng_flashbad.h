@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_flashbad.h — the U-Boot variable `flash_bad`: the flash slots a flash test RETIRED (W840, TASKS #638 step 5). Written only by
+/*@ omng_flashbad.h — the U-Boot variable `flash_bad`: the flash slots a flash test RETIRED (W840, TASKS #638 step 5). Written only by
  * `omng flash_test` (src/flash_test/ft.h), together with image<N>_is_valid=0, when a block of the slot failed: "image1:5,17" —
  * entries separated by blanks, each "image<N>" optionally followed by ":<failing blocks>" (informational). A retired slot is never
  * written again by our tools: flash_test refuses it, `config_onu switch` refuses to start it, the U-Boot page reports it as not

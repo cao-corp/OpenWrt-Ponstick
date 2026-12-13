@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_overlay.c — the overlay store and its realisation (omcid_overlay.h; TASKS #672, W970 §0, W973). PURE tier.
+/*@ omcid_overlay.c — the overlay store and its realisation (omcid_overlay.h; TASKS #672, W970 §0, W973). PURE tier.
  * OMCID-FIX(overlay invisible): every OLT-visible path answers the OLT's own MIB (the shadows; no LOCAL instance) — the MIB
  * upload (omcid_mib.c), a Get (omcid_dispatch.c, ME 171's table copy in omcid_me_vlan.c), ME 46's bridge port count
  * (omcid_me_bridge.c); a realisation write sends no AVC and leaves the MIB data sync.
@@ -174,7 +174,7 @@ bool omcid_overlay_view_on(void) { return g_view; }
 
 u8 omcid_overlay_rows_mode(void) { return g_rows_mode; }
 
-/* an OLT Set naming an attribute the overlay overrides on me: the OLT re-provisions what we override. Stock2 validates and
+/*@ an OLT Set naming an attribute the overlay overrides on me: the OLT re-provisions what we override. Stock2 validates and
  * programs the OLT's own image, so the handler runs on it (the shadows in me->data, as for a read), and every override of the
  * ME waits for the next compile — its shadow the OLT's value as the handler leaves it (the new one, or the old one when the
  * Set was refused). Run on the effective image instead, a Set of attribute 4 alone of a re-pointed bridge port was checked
@@ -236,7 +236,7 @@ void omcid_overlay_olt_wrote(struct mib *mib, u16 cls, u16 inst, u8 action, u16 
 	}
 }
 
-/* the OLT creates an id of a LOCAL family: every LOCAL instance of the family at that id goes, newest first (a ME 84 before
+/*@ the OLT creates an id of a LOCAL family: every LOCAL instance of the family at that id goes, newest first (a ME 84 before
  * the bridge port it filters — the port's shutdown takes its 48 / 49 / 50 / 79), then every entry of the family at that id.
  * The yield used to delete the class named alone: the LOCAL ME 84 of a yielded bridge port stayed in the MIB, no longer
  * local — the OLT read it, its upload carried it, and its own Create of that ME 84 answered "exists" (W1030 F3) */
@@ -311,7 +311,7 @@ static int undo(struct omci_ctx *ctx, struct mib *mib, const struct ov_in *e)
 	return write_row(ctx, mib, e->w.inst, row, OMCID_OV_ROWS_OLT);
 }
 
-/* after a refused write (an apply, an undo): is entry e in force, read from the MIB — never "refused, so not in force"
+/*@ after a refused write (an apply, an undo): is entry e in force, read from the MIB — never "refused, so not in force"
  * (OMCID-FIX(overlay invisible), W1030 F2). A refused update leaves me->data as it was (omcid_mib.c me_update): an
  * attribute is ours while me->data differs from its shadow (on a LOCAL ME, which has none: while it was in force before the
  * write, `was`) and keeps the value me->data holds — so the OLT keeps reading the shadow and the next compile writes again or

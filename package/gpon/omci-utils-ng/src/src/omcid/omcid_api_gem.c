@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_api_gem.c — the GEM/T-CONT datapath omci_api layer (PURE tier, host + mips).
+/*@ omcid_api_gem.c — the GEM/T-CONT datapath omci_api layer (PURE tier, host + mips).
  *
  * This is the FIRST per-ME omci_api group (TASKS #375 pattern-setter): each function builds exactly ONE driver
  * struct (DATA layout from OUR mod_onu DWARF, pinned in omcid.h) and issues the LIVE ioctl (DATA id from OUR
@@ -20,17 +20,17 @@
  * leg carries a TODO with its 4.5.0 line reference. This group lands the CORE datapath that carries a GEM.
  */
 #include "omcid.h"
-#include "omcid_place.h"   /* TASKS #672 R1: the LAN owner */
-#include "omcid_qos.h"   /* the QoS group finishes the T-CONT and GEM-CTP legs (TASKS #375) */
-#include "omcid_uni.h"   /* the LAN-port helpers (@0x446234 / @0x446624 / @0x4466b8) and map 31 for the 266 port walk */
-#include "omcid_persona.h"   /* W1079: a failed driver request marks the RESOURCE REFUSAL's cause */
+#include "omcid_place.h"   /*@ TASKS #672 R1: the LAN owner */
+#include "omcid_qos.h"   /* the QoS group finishes the T-CONT and GEM-CTP legs */ /*@ TASKS #375 */
+#include "omcid_uni.h"   /*@ the LAN-port helpers (@0x446234 / @0x446624 / @0x4466b8) and map 31 for the 266 port walk */
+#include "omcid_persona.h"   /* a failed driver request marks the RESOURCE REFUSAL's cause */ /*@ W1079 */
 #include "base/base.h"
 #include <string.h>
 
-/* The single driver-ioctl seam. Routes through ctx->dev_issue when bound (daemon -> dev_ctl on /dev/onu0; test ->
+/*@ The single driver-ioctl seam. Routes through ctx->dev_issue when bound (daemon -> dev_ctl on /dev/onu0; test ->
  * capture shim); a NULL hook / NULL ctx is a successful no-op (the host skeleton has no device). W1079: a request the driver
  * refuses (rc < 0) marks the frame's RESOURCE REFUSAL cause (omcid_persona.h) — what tells "could not fit" from "not here" */
-static u32 g_issue_failed, g_issue_failed_cmd;   /* TASKS #841 (output only): the multicast core's igmp.failed_last */
+static u32 g_issue_failed, g_issue_failed_cmd;   /* the multicast core's igmp.failed_last */ /*@ TASKS #841 (output only) */
 
 u32 omci_api_issue_failed(u32 *cmd)
 {
@@ -77,14 +77,14 @@ int omci_api_tcont_create(struct omci_ctx *ctx, u16 me_id, u16 policy)
 	return omci_api_issue(ctx, OMCID_IOC_GPE_TCONT_CREATE, &cfg, sizeof cfg);   /* 8 B */
 }
 
-/* T-CONT set / delete: the full 7.5.1 bodies (the T-CONT mapper + the FIO_GPE_TCONT_GET slot walk) are the QoS group's
+/*@ T-CONT set / delete: the full 7.5.1 bodies (the T-CONT mapper + the FIO_GPE_TCONT_GET slot walk) are the QoS group's
  * omci_api_tcont_set / omci_api_tcont_delete (omcid_api_qos.c, stock2 @0x441b9c / @0x441da4). */
 
-/* DATA (4.5.0 omci_api_tcont_update l.139-147): alloc_id 0xff/0xffff -> delete, else set. CORRECTED vs 4.5.0: 7.5.1 has
+/*@ DATA (4.5.0 omci_api_tcont_update l.139-147): alloc_id 0xff/0xffff -> delete, else set. CORRECTED vs 4.5.0: 7.5.1 has
  * no omci_api_tcont_update — ME 262's me_update @0x423a70 does this dispatch itself with an IOP gate in front of the
  * delete (omcid_me_datapath.c tcont_update); ours does too, so no such wrapper exists. */
 
-/* CONFIRMED (stock2 omci_api_tcont_destroy @0x441e04 = 4.5.0 l.149-161): no ioctl — the T-CONT map entry is dropped if
+/*@ CONFIRMED (stock2 omci_api_tcont_destroy @0x441e04 = 4.5.0 l.149-161): no ioctl — the T-CONT map entry is dropped if
  * there is one; always 0. (Called by ME 262's me_shutdown @0x423990, whose alloc_id argument it ignores.) */
 int omci_api_tcont_destroy(struct omci_ctx *ctx, u16 me_id)
 {
@@ -95,7 +95,7 @@ int omci_api_tcont_destroy(struct omci_ctx *ctx, u16 me_id)
 }
 
 /* ===================================================================== GEM port network CTP (268) ========= */
-/* CORRECTED vs 4.5.0 (stock2 omci_api_gem_port_network_ctp_update @0x43b3d0, string 0x48d0f4). D6 — stock2's 12
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_gem_port_network_ctp_update @0x43b3d0, string 0x48d0f4). D6 — stock2's 12
  * arguments (me_id, gem_port_id, tcont_ptr, direction, us_pq_ptr, us_dpcm, us_ecm, us_td_ptr, ds_pq_ptr, ds_td_ptr,
  * mcc_enable) CONFIRMED vs ME 268 me_update @0x4178a0-0x4178e8; us_dpcm / us_ecm are 0 there and never read here, and
  * mcc_enable is the constant 1 (`li v0,1; sw v0,44(sp)` @0x4178dc), so this prototype (group 1's) carries the rest and
@@ -139,7 +139,7 @@ int omci_api_gem_port_network_ctp_update(struct omci_ctx *ctx, u16 me_id, u16 ge
 		if (omci_qos_map_explicit(ctx, QOS_MAP_GEMCTP, me_id, ((u32)gem_port_id << 16) | gpix) != OMCI_API_SUCCESS)
 			goto err;
 	} else {
-		/* OMCID-FIX(gem set keeps port state): the SET is the port's CURRENT state with only what ME 268 sets
+		/*@ OMCID-FIX(gem set keeps port state): the SET is the port's CURRENT state with only what ME 268 sets
 		 * replaced (id, gpix, direction). Stock2's arm (0x43b558-0x43b5b0) SETs the buffer it zeroed at 0x43b47a, and the
 		 * 7.5.1 gpe_gem_port_set (0x22224) writes what it is given: is_omci / is_mc (+0x8 / +0xc) as the GPIX's ingress
 		 * queue, encryption_enable (+0x18) as the Port-ID's decryption bit (cleared for any value but 1) — so an OLT Set
@@ -209,12 +209,12 @@ err:
 	if (gpix != 0xffffffffu) {
 		rc = omci_qos_map_id_remove(ctx, QOS_MAP_GEMCTP, me_id);
 		if (rc != OMCI_API_SUCCESS)
-			return rc;   /* stock2 error_notify(262, ...) @0x43b82a first */
+			return rc;   /*@ stock2 error_notify(262, ...) @0x43b82a first */
 	}
 	return OMCI_API_ERROR;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_gem_port_network_ctp_destroy @0x43b888; its 4th argument is the UPSTREAM TD
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_gem_port_network_ctp_destroy @0x43b888; its 4th argument is the UPSTREAM TD
  * pointer — ME 268 me_shutdown @0x417a74 passes data 7-8, where 4.5.0's shutdown passed the US traffic-management
  * pointer). Unmapped -> 0, no ioctl. Else: gemport_meter_delete DS then US, gemport_shaper_delete(td), US + DS GEM table
  * rows cleared, FIO_GPE_GEM_PORT_DELETE {gem_port_id} (result ignored), id_remove (failure returned). */
@@ -238,7 +238,7 @@ int omci_api_gem_port_network_ctp_destroy(struct omci_ctx *ctx, u16 me_id, u16 g
 }
 
 /* ===================================================================== GEM interworking TP (266) ========== */
-/* FIO_GPE_GEM_LOOP_CFG_SET (abi751 GPE_TABLE nr 52, _IOW 16 B; our drv_onu_gpe.c gpe_gem_loop_cfg_set reads in[0..3] =
+/*@ FIO_GPE_GEM_LOOP_CFG_SET (abi751 GPE_TABLE nr 52, _IOW 16 B; our drv_onu_gpe.c gpe_gem_loop_cfg_set reads in[0..3] =
  * {gem_port_index, aux_index, gem_port_loop_en, mac_swap}) — stock2 literal @0x445158, dev_ctl length 16 (`li v0,16`
  * @0x4450f4) */
 #define OMCID_IOC_GPE_GEM_LOOP_CFG_SET 0x80100534u
@@ -249,13 +249,13 @@ struct gpe_gem_loop_cfg {
 	u32 mac_swap;
 };
 
-/* stock2 .bss @0x4a3b70: one byte per GEM port index, the DS row's bridge port saved when a loop is switched on. DATA:
+/*@ stock2 .bss @0x4a3b70: one byte per GEM port index, the DS row's bridge port saved when a loop is switched on. DATA:
  * its only reference is the literal-pool word @0x43b334 (a scan of stock2's file for 0x004a3b70); the update sets it to
  * 0xff when it binds a NEW IWTP (@0x43b1e6-0x43b1ec) and the loop helper reads / fills it; never reset otherwise —
  * copied (process-lifetime, starts at 0 like bss). */
 static u8 iwtp_loop_saved[256];
 
-/* stock2 omci_api_gem_port_loop_modify @0x444fcc(ctx, gpix, loop, &saved): the DS GEM row (table 25, size 16) is read
+/*@ stock2 omci_api_gem_port_loop_modify @0x444fcc(ctx, gpix, loop, &saved): the DS GEM row (table 25, size 16) is read
  * (failure -> -1, @0x444fde). loop != 0: the US GEM row (table 33, size 8) too (failure -> -1); both must be valid (DS
  * entry byte 28 bit 7 = DSG_VALID, US entry byte 20 bit 7 = USG_VALID, @0x445000-0x445012; else -1, no ioctl); saved
  * still 0xff -> saved = the DS row's bridge_port_index0 (byte 19 & 0x7f, @0x44507c-0x445090); then {gpix, the US row's
@@ -285,7 +285,7 @@ static int gem_port_loop_modify(struct omci_ctx *ctx, u16 gpix, u16 loop, u8 *sa
 	return omci_api_issue(ctx, OMCID_IOC_GPE_GEM_LOOP_CFG_SET, &c, (u32)sizeof c);
 }
 
-/* stock2 omci_api_gem_interworking_tp_update @0x43b0b0 (args: me_id, gem_port_id, iw_option, svc_profile_ptr, iwtp_ptr,
+/*@ stock2 omci_api_gem_interworking_tp_update @0x43b0b0 (args: me_id, gem_port_id, iw_option, svc_profile_ptr, iwtp_ptr,
  * gal_loopback, the port list — DATA: caller 0x4173ba). FIO_GPE_GEM_PORT_GET {gem_port_id} (28 B; failure -> -1,
  * 0x43b140-0x43b184); gem_port_index < 256 or -1 (`sltiu s1,256` @0x43b188); an IWTP not mapped yet is bound
  * explicit_map(GEMITP->GPIX, me_id, gpix) (type 42, @0x43b1cc / @0x43b1da; its error returned) and its saved-port byte
@@ -306,7 +306,7 @@ int omci_api_gem_interworking_tp_update(struct omci_ctx *ctx, u16 me_id, u16 gem
 	struct gpe_gem_port g;
 	u32 tmp, gpix, bridge_idx = 0;
 	int rc;
-	(void)iwtp_ptr;   /* printed only (@0x43b11e) */
+	(void)iwtp_ptr;   /*@ printed only (@0x43b11e) */
 	memset(&g, 0, sizeof g);
 	g.gem_port_id = gem_port_id;
 	rc = omci_api_issue(ctx, OMCID_IOC_GPE_GEM_PORT_GET, &g, sizeof g);         /* 28 B */
@@ -331,7 +331,7 @@ int omci_api_gem_interworking_tp_update(struct omci_ctx *ctx, u16 me_id, u16 gem
 				continue;
 			if (omci_map_index_get(ctx, OMCI_MAP_MACBRIDGEPORT, ports->e[i].me_id, &bp) != OMCI_API_SUCCESS)
 				continue;
-			/* TASKS #672 R1, OMCID-FIX(lan owner): the LAN's own row only for the LAN owner (omcid_api_bridge.c bp_uni_core) */
+			/*@ TASKS #672 R1, OMCID-FIX(lan owner): the LAN's own row only for the LAN owner (omcid_api_bridge.c bp_uni_core) */
 			if ((tp == 1 || tp == 7) && !omcid_place_lan_owner(ctx, ports->e[i].me_id))
 				continue;
 			if (tp == 1 && omci_map_index_get(ctx, OMCI_MAP_PPTPETHUNI, ports->e[i].tp_ptr, &lan) == OMCI_API_SUCCESS)
@@ -361,7 +361,7 @@ int omci_api_gem_interworking_tp_destroy(struct omci_ctx *ctx, u16 me_id)
 }
 
 /* ===================================================================== GAL Ethernet profile (272) ========= */
-/* DATA (stock2 omci_api_gal_ethernet_profile_update @0x43b050, re-decoded 2026-10-14; reached only from a Set, through
+/*@ DATA (stock2 omci_api_gal_ethernet_profile_update @0x43b050, re-decoded 2026-10-14; reached only from a Set, through
  * 272's update 0x416f34 — a Create never calls it, see gal_create):
  *   value > the cap (u16 global @0x4a2fa0, initial 0x0fff) -> 0, no ioctl                               (0x43b05a)
  *   FIO_GPE_CFG_GET 0x40200402 (32 B; dev_ctl 0x432244 zeroes a READ buffer first, returns min(ret, ioctl rc))

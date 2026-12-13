@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_knobs.h — the DRIVER-KNOB phase of a Save & Apply, and the same code at boot (TASKS #621 Step 4, W798;
+/*@ co_knobs.h — the DRIVER-KNOB phase of a Save & Apply, and the same code at boot (TASKS #621 Step 4, W798;
  * DESIGN_NATIVE_CONFIG §2.1 phase 2, §3.2 groups G and I). ONE owner per knob (F9): every writer of these driver settings in
  * the image is a call into this file — config_onu's reload (all of them, in the fixed order of co_knobs_apply), its init
  * (the LOS pin, as before), and the boot — since TASKS #657 step B `config_onu boot` (boot/cb_steps.c), whose steps call these
@@ -35,7 +35,7 @@
 
 enum { CO_PINS_HOST = 1u, CO_PINS_TX = 2u, CO_PINS_LOS = 4u, CO_PINS_ALL = 7u };
 
-/* rx_los, both halves, and the two sfp_pins lines, in the order TX -> LOS -> host — the boot's (S27 pin_cfg.sh: TX, then
+/*@ rx_los, both halves, and the two sfp_pins lines, in the order TX -> LOS -> host — the boot's (S27 pin_cfg.sh: TX, then
  * LOS; S30 lan_link_mode: GPIO 3), and the order whose last word the replaced Save & Apply had: there config_onu's own LOS pass
  * ran first and lan_link_mode's GPIO 3 read the key after it. (Until W812 the LOS half's "resync" DELETED
  * disable_rx_los_status after a failed disable and GPIO 3 then followed the fibre too; since W812 a failure is logged and the
@@ -43,7 +43,7 @@ enum { CO_PINS_HOST = 1u, CO_PINS_TX = 2u, CO_PINS_LOS = 4u, CO_PINS_ALL = 7u };
  * ("[pin_cfg]" from the pin verbs and the reload, NULL = config_onu's own "[config_onu]" lines, as `init` / `disable` wrote
  * them). */
 void co_pins(unsigned what, const char *log_tag);
-/* `pins [host] [tx] [los]` (none = all three; rc 0) — the SANDBOX build's test entry point (W908: pin_cfg.sh / lan_link_mode,
+/*@ `pins [host] [tx] [los]` (none = all three; rc 0) — the SANDBOX build's test entry point (W908: pin_cfg.sh / lan_link_mode,
  * its callers, are retired; the boot's steps P and H call co_pins) */
 int co_pins_verb(int argc, char **argv);
 
@@ -51,29 +51,29 @@ void co_knob_ignore_rx_loss(void);     /* stock2 config_onu's `ignore` (text, uc
 void co_knob_o1_watchdog(void);        /* onu.sh o1_watchdog */
 void co_knob_lan_watchdog(void);       /* onu.sh lan_watchdog */
 void co_knob_lan_policer(void);        /* onu.sh lan_policer */
-void co_knob_sn_power_cycling(void);   /* TASKS #605 (W872): mod_onu's sn_power_cycling (no shell predecessor) */
-void co_knob_host_shaper(void);        /* W1154: mod_onu's host_shaper, the host netdev's path limit (no shell predecessor) */
-void co_knob_pon_load_sweep(void);     /* W1436: mod_onu's pon_load_sweep; never re-arms a sweep its safety check latched off */
-void co_knob_start_offset(void);       /* W1437 SO: mod_onu's start_offset_mode from gpon.onu.start_offset (default: its .def) */
-/* onu.sh start()'s three, in its order, then TASKS #605's, W1154's, W1436's and W1437's (the boot path's `config_onu knobs`,
+void co_knob_sn_power_cycling(void);   /* mod_onu's sn_power_cycling (no shell predecessor) */ /*@ TASKS #605 (W872) */
+void co_knob_host_shaper(void);        /* mod_onu's host_shaper, the host netdev's path limit (no shell predecessor) */ /*@ W1154 */
+void co_knob_pon_load_sweep(void);     /* mod_onu's pon_load_sweep; never re-arms a sweep its safety check latched off */ /*@ W1436 */
+void co_knob_start_offset(void);       /*@ W1437 SO: mod_onu's start_offset_mode from gpon.onu.start_offset (default: its .def) */
+/*@ onu.sh start()'s three, in its order, then TASKS #605's, W1154's, W1436's and W1437's (the boot path's `config_onu knobs`,
  * after gpei) */
 void co_knobs_onu_boot(void);
 /* the LCT VLAN (network.lct.vlan / vlan_id) against the driver's own `lanplvcg 0`: written only when it differs */
 void co_knob_lct_vlan(void);
-/* F5 + W908 F-J: the LAN_PORT unicast MAC filter of the LCT port and the LCT netdev's MAC against the ONE usable MAC — ONE
+/*@ F5 + W908 F-J: the LAN_PORT unicast MAC filter of the LCT port and the LCT netdev's MAC against the ONE usable MAC — ONE
  * implementation for boot step C and every Save & Apply (co_knobs.c). target: the netdev, the port (1-2 digits) and the MAC
  * (false: no usable port — at_boot logs lct.sh's line and the resolution's note); apply: `lanpmcg` read back, `lan_port_mac_cfg_set`
  * only when it differs, the netdev's MAC when it differs (false: a write failed, logged). co_knob_lct_mac = both, the Save &
  * Apply's (the write announced). */
-/* W1036 (R2 #3): the LCT interface's device as netifd uses it (netifd's answer; without one, netifd's rule over the configuration:
- * device, else ifname's first word); "" = none. at_boot: wait up to 10 s for netifd's object first */
+/* the LCT interface's device as netifd uses it (netifd's answer; without one, netifd's rule over the configuration:
+ * device, else ifname's first word); "" = none. at_boot: wait up to 10 s for netifd's object first */ /*@ W1036 (R2 #3) */
 void co_lct_device(char *dev, size_t cap, bool at_boot);
 struct co_lct_mac_target { char dev[64], port[64], raw[18]; u8 mac[6]; };
 bool co_lct_mac_target(struct co_lct_mac_target *t, bool at_boot);
 bool co_lct_mac_apply(const struct co_lct_mac_target *t, bool announce);
 void co_knob_lct_mac(void);
 
-/* the whole phase, in its fixed order (TASKS #621 Step 4): ignore_rx_loss -> O1 watchdog -> LAN watchdog -> LAN policer ->
+/*@ the whole phase, in its fixed order (TASKS #621 Step 4): ignore_rx_loss -> O1 watchdog -> LAN watchdog -> LAN policer ->
  * discovery power stepping (TASKS #605) ->
  * pins (host, TX, LOS) -> LCT MAC filter -> LCT VLAN — the relative order the replaced paths had (config_onu's own
  * ignore_rx_loss first, then lan_link_mode's reload: the three onu.sh functions, GPIO 3, pin_cfg.sh), the two LCT steps

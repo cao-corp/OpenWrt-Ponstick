@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fm_core.c — the PURE half of `omng flash_map` (fm.h): the env layout, the facts, the decisions, the JFFS2 settings image, the
+/*@ fm_core.c — the PURE half of `omng flash_map` (fm.h): the env layout, the facts, the decisions, the JFFS2 settings image, the
  * stash, the tar header. W950. */
 #include "fm.h"
 #include "co_uboot.h"
@@ -85,7 +85,7 @@ void fm_layout_parse(fm_get_fn get, const void *ctx, struct fm_layout *l)
 	}
 	if (hex0x(G("kernel0_offs"), &v) || v != FM_SLOT0_OFF) BAD("kernel0_offs");
 	if (hex0x(G("image0_addr"), &v) || v != FM_ADDR_BASE + FM_SLOT0_OFF) BAD("image0_addr");
-	if (cu_uboot_hex(G("max_kernel_size"), &l->mks)) BAD("max_kernel_size");   /* U-Boot's own reading (W1186) */
+	if (cu_uboot_hex(G("max_kernel_size"), &l->mks)) BAD("max_kernel_size");   /* U-Boot's own reading */ /*@ W1186 */
 	const char *m0 = G("addmtdparts0"), *m1 = G("addmtdparts1");
 	u32 a = 0, c = 0, a1 = 0, c1 = 0, k1, ad1;
 	if (mp_tail(m0, "linux", NULL, &a, &c)) {
@@ -323,7 +323,7 @@ u32 fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 
 }
 
 /* ============================================================================================== the JFFS2 settings image */
-/* JFFS2's crc32 is the IEEE CRC (reflected poly 0xEDB88320) without the pre- and post-inversion: crc32_ieee's own loop, its
+/*@ JFFS2's crc32 is the IEEE CRC (reflected poly 0xEDB88320) without the pre- and post-inversion: crc32_ieee's own loop, its
  * inversions undone (W1355, TASKS #792 X5: this was a second table of the same CRC, built at run time) */
 u32 fm_jffs2_crc(u32 crc, const void *p, u32 n)
 {

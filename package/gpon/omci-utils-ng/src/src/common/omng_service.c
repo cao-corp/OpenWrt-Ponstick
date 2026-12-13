@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_service.c — ONE SERVICE AS PROCD SEES IT (W1334 part R4b): what `omng agent get service:NAME` answers and what
+/* omng_service.c — ONE SERVICE AS PROCD SEES IT: what `omng agent get service:NAME` answers and what
  * `config_onu service_state NAME` prints — ONE reader, so the agent API's callers and the module's own journal (agent.uc: a
  * trial's service change is planned, and its revert decided, on this reading) read the same, and the journal never reads it
  * through the API's own door, which the API's switch closes. Moved here from src/agent/ag_state.c unchanged but for its root
- * (root = the prefix of /bin/ubus and /etc/init.d: "" on the unit, a test's sandbox otherwise). */
+ * (root = the prefix of /bin/ubus and /etc/init.d: "" on the unit, a test's sandbox otherwise). */ /*@ W1334 part R4b */
 #include "omng_service.h"
 #include "omng_status.h"
 #include "json/json.h"
@@ -46,7 +46,7 @@ static bool cmd_is(struct jv inst, const char *prog)
 	return str_eq(b ? b + 1 : c0, prog);
 }
 
-/* service:NAME — PROCD'S VIEW (W1024; W1022 21-24: `service:omcid` read "stopped" while omcid ran — its procd service is
+/*@ service:NAME — PROCD'S VIEW (W1024; W1022 21-24: `service:omcid` read "stopped" while omcid ran — its procd service is
  * omcid.sh — and `service:nosuchthing` read ok / stopped). ONE call of procd's whole list (root-relative ubus: the tests' fake
  * answers in the sandbox). NAME is a procd service, or the program one of its instances runs (omcid -> omcid.sh: value.service
  * names it). Neither, and no init script either: an error naming the services procd has. try's service: changes read the

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_draft.h — THE PROFILE DRAFT: a set of the owner's identity options proposed before anything is written (W1230; the design
+/*@ omng_draft.h — THE PROFILE DRAFT: a set of the owner's identity options proposed before anything is written (W1230; the design
  * port_scoping/a4_specs/W1225_model_chooser_profile_builder_design.md §3.6 / §3.7, decided W1228). ONE grammar for its two
  * consumers, so a page sends the same draft to both:
  *   omcid's ubus method `profile_resolve`   what the OLT would see with the draft laid over the saved configuration (omcid's own
@@ -44,7 +44,7 @@ struct omng_draft_kv {
 };
 struct omng_draft {
 	u32 n;
-	char section[25];             /* W1334 §5.6: the custom profile section the draft's gpon.u_NAME keys name ("" = none) */
+	char section[25];             /* the custom profile section the draft's gpon.u_NAME keys name ("" = none) */ /*@ W1334 §5.6 */
 	struct omng_draft_kv kv[OMNG_DRAFT_KEYS];
 };
 
@@ -58,11 +58,11 @@ const struct omng_draft_kv *omng_draft_find(const struct omng_draft *d, const ch
 int  omng_draft_words(const struct omng_draft *d, char *buf, u32 cap, const char **words, u32 max);
 /* the GK_OLT options of the registry: their count (the tests: OMNG_DRAFT_KEYS holds them) */
 u32  omng_draft_olt_keys(void);
-/* W1334 §5.6: the options a custom profile section has (gpon.@profile.* rows: OMNG_DRAFT_KEYS holds them beside the GK_OLT ones) */
+/* the options a custom profile section has (gpon.@profile.* rows: OMNG_DRAFT_KEYS holds them beside the GK_OLT ones) */ /*@ W1334 §5.6 */
 u32  omng_draft_profile_keys(void);
-/* W1334 §5.6: may the draft set the section its gpon.u_NAME keys name? It may set the section gpon.onu.persona names — the
+/* may the draft set the section its gpon.u_NAME keys name? It may set the section gpon.onu.persona names — the
  * draft's own value when it sets one, else saved_persona (what the consumer read of the saved configuration; NULL = none).
- * 0 (no section key, or the right one), or -1 and why (plain words, naming the key and both sections) */
+ * 0 (no section key, or the right one), or -1 and why (plain words, naming the key and both sections) */ /*@ W1334 §5.6 */
 int  omng_draft_section(const struct omng_draft *d, const char *saved_persona, char *why, u32 cap);
 
 #endif

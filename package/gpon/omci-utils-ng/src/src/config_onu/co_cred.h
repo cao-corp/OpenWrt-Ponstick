@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_cred.h — TASKS #572 (W747): did a GPON credential CHANGE since the previous boot? — PURE tier (host-testable).
+/*@ co_cred.h — TASKS #572 (W747): did a GPON credential CHANGE since the previous boot? — PURE tier (host-testable).
  *
  * Four credentials, each as the boot's consumers read it (co_cred_sys.c cred_inputs, W747 §2; W922, TASKS #657 D2 step 1:
  * the boot's own rule, co_pure.h co_sn_config / co_pw_config):
@@ -47,7 +47,7 @@ struct co_cred_in {
 	s8 ploam_src;                      /* CC_SRC_*: where the PLOAM password came from */
 	s8 vendor_default;                 /* 1 the decoded PLOAM password is the vendor default "0000000000", 0 not, -1 unknown */
 };
-/* where the PLOAM password came from: none · env nPassword · the vendor default (neither the settings nor the env hold one; W922
+/*@ where the PLOAM password came from: none · env nPassword · the vendor default (neither the settings nor the env hold one; W922
  * step 4 — until then /etc/config/gpon's gpon.ploam.nPassword, "config") · gpon.onu.ploam_password (W922: the configured one,
  * the boot's first source) */
 enum { CC_SRC_NONE = 0, CC_SRC_ENV = 1, CC_SRC_DEFAULT = 2, CC_SRC_SETTINGS = 3 };
@@ -64,7 +64,7 @@ struct co_cred_cmp {
 	s8 vendor_default;                 /* -1 unknown */
 };
 
-/* HMAC-SHA256(salt, "omng-cred-change 1" 0 <key> 0 <form> 0 <bytes>) */
+/*@ HMAC-SHA256(salt, "omng-cred-change 1" 0 <key> 0 <form> 0 <bytes>) */
 void co_cred_digest(const u8 salt[CO_CRED_SALT], int which, u8 form, const u8 *v, u32 n, u8 out[SHA256_LEN]);
 /* fill r->set / r->dig from in, with r->salt already set */
 void co_cred_fill(struct co_cred_rec *r, const struct co_cred_in *in);
@@ -77,7 +77,7 @@ void co_cred_compare(const struct co_cred_rec *prev, const struct co_cred_rec *c
 		     struct co_cred_cmp *out);
 /* the outcome when nothing could be compared (state ENV_UNREADABLE / NO_SALT): every field unknown */
 void co_cred_unknown(struct co_cred_cmp *out, u8 state);
-/* the ONE syslog line (no value, no digest) and the document's section object {…} (STATUS_SCHEMA.md §19) */
+/* the ONE syslog line (no value, no digest) and the document's section object {…} */ /*@ STATUS_SCHEMA.md §19 */
 void co_cred_line(const struct co_cred_cmp *c, strbuf *sb);
 void co_cred_section(const struct co_cred_cmp *c, strbuf *sb);
 

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* qh.h — `omng qos_hw`: what the packet engine's QoS hardware is programmed with, read back (TASKS #498 phase 5, the
+/*@ qh.h — `omng qos_hw`: what the packet engine's QoS hardware is programmed with, read back (TASKS #498 phase 5, the
  * hardware half; contract DESIGN_LIVE_PAGES_498.md §17.2, notes port_scoping/omci_utils/IMPL_QOS_HW.md).
  *
  * One walk over the GPE's config getters through the ONU driver's CLI ioctl, ON DEMAND (the QoS panel's open; rpcd caches the
@@ -31,13 +31,13 @@
 #define QH_VERSION "1"
 #define QH_TCONTS 32u          /* ONU_GPE_MAX_TCONT: gpe_tcont_get refuses idx >= 32 (-5) */
 #define QH_GEM_IDS 4096u       /* ONU_GPE_MAX_GEM_PORT_ID: gpegpg refuses id >= 4096 */
-#define QH_QUEUES 256u         /* EGRESS_QUEUE_ID_MAX (walk 0..255 only: DEVIATIONS A43 — ours refuses 256) */
+#define QH_QUEUES 256u         /*@ EGRESS_QUEUE_ID_MAX (walk 0..255 only: DEVIATIONS A43 — ours refuses 256) */
 #define QH_SCHEDULERS 128u     /* ONU_GPE_MAX_SCHEDULER */
 #define QH_SHAPERS 256u        /* ONU_GPE_MAX_SHAPER */
 #define QH_METERS 512u         /* ONU_GPE_MAX_TBM: meters are PAIRS, even indices 0..510 */
 #define QH_EPORTS 72u          /* ONU_GPE_MAX_EGRESS_PORT */
 #define QH_ALLOC_NONE 255u     /* gpe_tcont_get's alloc_id of a T-CONT that is not valid (oracle movn default 0xff) */
-#define QH_TBL_DS_GEM 25u      /* ONU_GPE_DS_GEM_PORT_TABLE: 256 rows x 128 bits (oracle cop_tbl_cfg row 25, W631 §1.0) */
+#define QH_TBL_DS_GEM 25u      /*@ ONU_GPE_DS_GEM_PORT_TABLE: 256 rows x 128 bits (oracle cop_tbl_cfg row 25, W631 §1.0) */
 #define QH_TBL_US_GEM 33u      /* ONU_GPE_US_GEM_PORT_TABLE: 256 rows x 64 bits (row 33) */
 #define QH_GPIX 256u           /* rows of both tables = GEM port indices (gpix) */
 #define QH_SBINS 1024u         /* scheduler inputs: 128 schedulers x 8 */
@@ -87,7 +87,7 @@ bool qh_errorcode(const char *reply, s32 *v);
  * REVERSED (gpe_table_raw_swap), so printed[k] = data[n-1-k]. false = anything else. */
 bool qh_words(const char *reply, u32 *w, u32 n);
 
-/* the io core qos_hw and vlan_hw share (W1355, TASKS #792 X4): qh_note records "<kind>:<verb>" once in io->err (at most
+/*@ the io core qos_hw and vlan_hw share (W1355, TASKS #792 X4): qh_note records "<kind>:<verb>" once in io->err (at most
  * QH_MAX_ERRORS); qh_xchg sends one command: 1 = answered errorcode 0 (the reply is in io->reply), 0 = answered with another
  * code (or refused by the driver: -EIO), -1 = transport failed (io->dead set) or no errorcode in the reply (each noted) */
 void qh_note(struct qh_io *io, const char *kind, const char *verb);

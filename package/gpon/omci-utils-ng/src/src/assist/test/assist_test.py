@@ -2022,6 +2022,12 @@ def sc_tv_blocked(b):
     tv_traffic(b, forwarded=0, arrived=50000, channels=2)
 
 
+def sc_tv_trickle(b):
+    """TASKS #891 (notjones' PTIN line on r702): frames arrive, the module holds one channel for the router and has passed 438
+    frames of it -> info mc.tv (little TV so far), never the warn of none passing; the service stage stays ok"""
+    tv_traffic(b, forwarded=438, arrived=34500000, channels=1)
+
+
 def sc_tv_waiting(b):
     """nothing has arrived or passed yet (the router has not asked for a channel) -> info mc.tv"""
     tv_traffic(b)
@@ -2493,6 +2499,7 @@ def producer_shaped(m):
     for t in ((m.get("local") or {}).get("tvlan") or []):
         if isinstance(t, dict):
             t.setdefault("router_outer", None)   # TASKS #822: S of an `S.V:V` pair
+            t.setdefault("olt_outer", None)      # TASKS #822 option 1: S of an `R:S.R` pair
     for s in m.get("services") or []:
         for g in s.get("gem_ports") or []:
             for k in ("tcont", "queue"):
@@ -3227,6 +3234,9 @@ SCENARIOS = {
     # TASKS #727 (W1136): TV said "delivered" only on evidence — the mc.tv finding, never the service stage's verdict
     "tv_not_seen": (sc_tv_not_seen, OK5, {"mc.tv_bp:0x0003"}, tv_finding_ok("info", "not_seen", "possibly other subscribers")),
     "tv_blocked": (sc_tv_blocked, OK5, {"mc.tv_bp:0x0003"}, tv_finding_ok("warn", "not_seen", "holds 2 channels")),
+    "tv_trickle": (sc_tv_trickle, OK5, {"mc.tv_bp:0x0003"},
+                   tv_finding_ok("info", "not_seen", "Little TV traffic has reached it so far. The module holds 1 channel for "
+                                 "the router. Frames passed to it so far: 438, too few for a programme being watched.")),
     "tv_waiting": (sc_tv_waiting, OK5, {"mc.tv_bp:0x0003"}, tv_finding_ok("info", "not_seen", "once the router asks")),
     "tv_read_failed": (sc_tv_read_failed, OK5, {"mc.tv_bp:0x0003"}, tv_finding_ok("info", "unknown", "cannot count")),
     "tv_not_read": (sc_tv_not_read, OK5, set(), None),
@@ -4779,7 +4789,7 @@ TV_LINE_SCENARIOS = {
     "persona_named_template", "persona_not_applied", "r599_daniil_pptp", "r599_daniil_veip", "r599_filter_on_recorded_port",
     "r599_filter_on_service_port", "r599_probe_no_service", "r599_wacke_veip", "raw_zero", "refusal_own_uni", "refused",
     "refused_stale", "remote_control", "service_refused", "svc_absent_uni", "svc_absent_uni_control", "svc_broadcast_no", "svc_none",
-    "svc_rf_video", "trace_off", "trace_p1_format", "tv_blocked", "tv_not_read", "tv_not_seen", "tv_old_map",
+    "svc_rf_video", "trace_off", "trace_p1_format", "tv_blocked", "tv_not_read", "tv_not_seen", "tv_old_map", "tv_trickle",
     "tv_read_failed", "tv_waiting", "uni_type", "uni_type_accepted", "uni_type_model", "uni_type_routed",
     "uni_type_routed_absent", "uni_type_routed_dup", "uni_type_shape_pptp", "uni_type_shape_veip", "uni_type_stored",
     "uni_type_stored_lost", "uni_type_stored_pptp_lost", "uni_type_template", "unknown_instance", "unknown_me",

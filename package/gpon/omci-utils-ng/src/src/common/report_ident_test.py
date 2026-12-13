@@ -194,9 +194,9 @@ def mutant_src(src, work, name, old, new):
 # the file every MUTANTS needle is in (the --pon-watch source mutant_src copies): mutant_needles.py judges them there alone
 NEEDLES_IN = {'MUTANTS': 'pon_watch.c'}
 MUTANTS = [
-    # (W1334 part G1b: re-aimed past the spelled / names passes that now follow the identity values' loop)
-    ('m1_identity_mask_off', '\t\tpass_learned(&o, b->s, &cred_val[i]);\n\t\tpass_take(b, &o);\n\t}\n\t{   /* W1334 part G1b: the identity',
-     '\t\tpass_end(&o, b->s, b->s);\n\t\tpass_take(b, &o);\n\t}\n\t{   /* W1334 part G1b: the identity', 'identity'),
+    # (W1334 part G1b: the identity values' pass call alone — unique in pon_watch.c, no comment in the needle)
+    ('m1_identity_mask_off', '\t\tpass_learned(&o, b->s, &cred_val[i]);',
+     '\t\tpass_end(&o, b->s, b->s);', 'identity'),
     # (W1334 G1: re-aimed — cred_learn_kv reads in two passes, the credentials first, then a custom profile's values)
     ('m2_personal_not_learned', 'else if (personal_home(line, strlen(line), ph, sizeof ph))',
      'else if (0 && personal_home(line, strlen(line), ph, sizeof ph))', 'identity'),

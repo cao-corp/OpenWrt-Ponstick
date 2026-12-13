@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng.c — the multi-call entry of /usr/sbin/omng, THE omci-utils-ng program (TASKS #492, DESIGN_OMNG_492.md §0, D29): every
+/*@ omng.c — the multi-call entry of /usr/sbin/omng, THE omci-utils-ng program (TASKS #492, DESIGN_OMNG_492.md §0, D29): every
  * tool is an applet (src/omng/tool.mk's OMNG_APPLETS names them; `omng --list` prints them).
  * An applet runs when the program is called by its name (the installed symlinks: /usr/sbin/<applet> and /usr/libexec/omci-ng/<applet>, the paths every
  * caller uses) or as `omng <applet> [args…]`. The applet sees argv[0] = the name it was called by.
@@ -39,9 +39,9 @@ static const char *base(const char *p)
 	return s ? s + 1 : p ? p : "";
 }
 
-/* W841 (TASKS #639): every env write of this program refreshes the unit snapshot /etc/omci-ng/unit_env.snapshot (the copy
+/* every env write of this program refreshes the unit snapshot /etc/omci-ng/unit_env.snapshot (the copy
  * of the U-Boot environment a configuration backup carries) — src/common/omng_unitsnap.h, installed into omng_env.c's
- * omng_env_written_hook for whichever applet runs */
+ * omng_env_written_hook for whichever applet runs */ /*@ W841 (TASKS #639) */
 void omng_unitsnap_install_hook(void);
 
 int main(int argc, char **argv, char **envp);
@@ -56,9 +56,9 @@ int main(int argc, char **argv, char **envp)
 		program_invocation_short_name = argv[0];
 	}
 	if (a) return a->main(argc, argv, envp);
-	/* W855: `omng --help` / `-h` / `--list`: the usage and the applet list on stdout, rc 0; `omng` alone, an unknown applet
+	/* `omng --help` / `-h` / `--list`: the usage and the applet list on stdout, rc 0; `omng` alone, an unknown applet
 	 * (named), or a link name that is no applet: on stderr, rc 2 (it was 127 for every one of them — busybox's code for a
-	 * missing applet; platform.sh's probe `omng unit_env version` tests success only) */
+	 * missing applet; platform.sh's probe `omng unit_env version` tests success only) */ /*@ W855 */
 	bool help = argc == 2 && str_eq(base(argv[0]), OMNG_NAME) &&
 		    (str_eq(argv[1], "--help") || str_eq(argv[1], "-h") || str_eq(argv[1], "--list"));
 	int fd = help ? 1 : 2;

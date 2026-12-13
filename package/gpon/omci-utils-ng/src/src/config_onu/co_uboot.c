@@ -2,7 +2,7 @@
 /* co_uboot.c — see co_uboot.h (the rules, their codes, and why). PURE: no syscall; the verbs are co_uboot_cmd.c.
  * Mirror: luci-app-gpon tools/gpon_uboot.js (UBOOT-PURE). Keep the two in step; test/uboot_vectors.json pins both. */
 #include "co_uboot.h"
-#include "../common/omng_board.h"   /* W1435 UH: the board's console rule */
+#include "../common/omng_board.h"   /*@ W1435 UH: the board's console rule */
 #include "str/str.h"
 #include "parse/parse.h"
 #include "crc32/crc32.h"
@@ -44,7 +44,7 @@ static bool all_digits(const char *s, u32 min, u32 max)
 	return n >= min && n <= max;
 }
 
-/* U-Boot's reading of a hex argument (co_uboot.h cu_uboot_hex, W1186): simple_strtoul(s, &end, 16) over the whole word */
+/*@ U-Boot's reading of a hex argument (co_uboot.h cu_uboot_hex, W1186): simple_strtoul(s, &end, 16) over the whole word */
 int cu_uboot_hex(const char *s, u32 *v)
 {
 	if (!s || !s[0]) return -1;
@@ -120,8 +120,8 @@ bool cu_parse_addmisc(const char *v, struct cu_tokens *out)
 	return false;
 }
 
-/* RUN [";" RUN_STD] (co_uboot.h): retry = the stock-speed retry half (W735), which U-Boot reaches only when the first bootm
- * RETURNED (or the first run failed: `&&` then skips that bootm and hush goes on after the `;`) */
+/* RUN [";" RUN_STD] (co_uboot.h): retry = the stock-speed retry half, which U-Boot reaches only when the first bootm
+ * RETURNED (or the first run failed: `&&` then skips that bootm and hush goes on after the `;`) */ /*@ W735 */
 static void boot_template(char *b, u32 cap, int slot, int addip, int retry)
 {
 	const char *ip = addip ? " addip" : "";
@@ -234,7 +234,7 @@ int cu_compose(const struct cu_env *e, const struct cu_draft *dr, struct cu_diff
 	return 0;
 }
 
-/* ============================================================================================ the 100 MHz kernel read (W735) */
+/* ============================================================================================ the 100 MHz kernel read */ /*@ W735 */
 #define SF_PFX "sf probe 0"
 static void sf_template(char *b, u32 cap, int slot, u32 arg)
 {
@@ -324,7 +324,7 @@ int cu_sf_compose(const struct cu_env *e, int mode, struct cu_diff *out, char *b
 	return 0;
 }
 
-/* W1453 BD: the W735 batch + bootdelay 3 -> 1, one diff (co_uboot.h) */
+/*@ W1453 BD: the W735 batch + bootdelay 3 -> 1, one diff (co_uboot.h) */
 int cu_defaults_compose(const struct cu_env *e, int sf_mode, struct cu_diff *out, char *buf, u32 cap, const char **why)
 {
 	if (cu_sf_compose(e, sf_mode, out, buf, cap, why)) return -1;
@@ -540,7 +540,7 @@ void cu_slot_check(cu_read_fn rd, void *ctx, u32 size, struct cu_slotfact *o)
 	o->ok = true;
 	o->kernel = 64 + ks;
 	o->reason = "";
-	/* ours = an OpenWrt kernel of our generation (6.12 now, 6.18 next). stock2's uImage is ALSO "MIPS OpenWrt Linux-3.10.108"
+	/*@ ours = an OpenWrt kernel of our generation (6.12 now, 6.18 next). stock2's uImage is ALSO "MIPS OpenWrt Linux-3.10.108"
 	 * (the spare's image1, r591 bench 2026-09-29), so the name alone said "ours" for it: the vendor lineage is 3.x.
 	 * Since #531 (2026-10-03) our images are named "Peter-Pon rNNN OpenWrt 6.12.x" (falcon.mk UIMAGE_NAME); the older name
 	 * stays recognised for the images built before it. */
@@ -566,8 +566,8 @@ void cu_slots_from_proc_mtd(const char *text, u32 len, int idx[2], u32 size[2])
 	/* the booting slot is "linux": by the names (lib/mtd), else — neither image0 nor image1 — by its length */
 	int s = mtd_slot_by_names(r, n);
 	if (s < 0 && mtd_row_find(r, n, "image0") == -1 && mtd_row_find(r, n, "image1") == -1) {
-		/* W950: the single-slot layout (`omng flash_map layout --single`): "linux" to the end of the flash, and BOTH slot
-		 * definitions in the env name it (kernel1_offs = kernel0_offs, addmtdparts1 = addmtdparts0) — so both slots are it */
+		/* the single-slot layout (`omng flash_map layout --single`): "linux" to the end of the flash, and BOTH slot
+		 * definitions in the env name it (kernel1_offs = kernel0_offs, addmtdparts1 = addmtdparts0) — so both slots are it */ /*@ W950 */
 		if (r[l].size == 0xF40000) {
 			idx[0] = idx[1] = (int)r[l].idx;
 			size[0] = size[1] = r[l].size;
@@ -646,7 +646,7 @@ void cu_validate(const struct cu_env *O, const struct cu_env *N, const struct cu
 			if (sf->kernel > maxk) maxk = sf->kernel;
 		}
 		if (!cu_uboot_hex(cu_get(N, "ram_addr"), &ram) && (u64)ram + mks > CU_VPE1_BASE) fnd(out, CU_ERROR, "mks_vpe1", NULL);
-		/* (kernel + kernel/4) rounded up to 64 KiB: platform.sh check 6's bound (#534) */
+		/* (kernel + kernel/4) rounded up to 64 KiB: platform.sh check 6's bound */ /*@ #534 */
 		if (maxk && (u64)mks > (((u64)maxk + maxk / 4 + 0xffffu) & ~(u64)0xffffu)) fnd(out, CU_INFO, "mks_slow", NULL);
 	}
 
@@ -682,7 +682,7 @@ void cu_validate(const struct cu_env *O, const struct cu_env *N, const struct cu
 		if (!str_eq(nv, ov)) fnd(out, CU_ERROR, "script_template", SCRIPTS[i]);
 		else fnd(out, CU_INFO, "custom_script", SCRIPTS[i]);
 	}
-	/* kernelN_from_sf / kernelN_from_sf_std (W735): only a CHANGE is judged; the retry half needs the stock script */
+	/* kernelN_from_sf / kernelN_from_sf_std: only a CHANGE is judged; the retry half needs the stock script */ /*@ W735 */
 	for (int s = 0; s < 2; s++) {
 		char nm[24], sn[24], bn[16];
 		snprintf(nm, sizeof nm, "kernel%d_from_sf", s);
@@ -756,13 +756,13 @@ void cu_validate(const struct cu_env *O, const struct cu_env *N, const struct cu
 	}
 
 	/* ---- cross-checks */
-	/* W1435 UH: the board's ONE console rule (omng_board.h; -1 = this row does not read the value: nothing said) */
+	/*@ W1435 UH: the board's ONE console rule (omng_board.h; -1 = this row does not read the value: nothing said) */
 	int console = omng_board_console(F->board, cu_get(N, "asc0"));
 	if (both && console == 1 && !con) fnd(out, CU_CAUTION, "console_off", NULL);
 	if (console == 0 && con) fnd(out, CU_CAUTION, "console_unused", NULL);
 	if (both && bd && bdv == 0 && !con) fnd(out, CU_DANGER, "no_recovery", NULL);
-	/* W1189 (§2 G5): stock2's U-Boot inputs of the MIB template and the IOP mask are not read by this firmware — the options
-	 * gpon.onu.mib_file / omci_iop_mask are their one home. One still set is named; DEL_NAMES lets the page remove it */
+	/* stock2's U-Boot inputs of the MIB template and the IOP mask are not read by this firmware — the options
+	 * gpon.onu.mib_file / omci_iop_mask are their one home. One still set is named; DEL_NAMES lets the page remove it */ /*@ W1189 (§2 G5) */
 	static const char *const UNUSED[] = { "mib_file", "omci_iop_mask" };
 	for (u32 i = 0; i < ARRAY_LEN(UNUSED); i++)
 		if (cu_get(N, UNUSED[i])) fnd(out, CU_INFO, "unused_variable", UNUSED[i]);
@@ -774,8 +774,8 @@ void cu_validate(const struct cu_env *O, const struct cu_env *N, const struct cu
 /* ============================================================================================ the write path */
 static const char *const SET_NAMES[] = { "bootdelay", "baudrate", "committed_image", "image0_is_valid", "image1_is_valid",
 					 "max_kernel_size", "flashargs", "addmisc", "boot_image0", "boot_image1",
-					 "kernel0_from_sf", "kernel1_from_sf" };   /* the last two: the U-Boot kernel read (W729/W735) */
-static const char *const SETDEL_NAMES[] = { "kernel0_from_sf_std", "kernel1_from_sf_std" };   /* W735: the retry's stock read */
+					 "kernel0_from_sf", "kernel1_from_sf" };   /* the last two: the U-Boot kernel read */ /*@ W729/W735 */
+static const char *const SETDEL_NAMES[] = { "kernel0_from_sf_std", "kernel1_from_sf_std" };   /* the retry's stock read */ /*@ W735 */
 static const char *const DEL_NAMES[] = { "mib_file", "omci_iop_mask", "ploam_emergency_stop_state" };
 static const char *const BASE_EXTRA[] = { "asc0", "ram_addr", "kernel0_offs", "kernel1_offs" };
 

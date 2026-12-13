@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag_model.c — `omng agent model_report` (W1446 part RU, TASKS #871): THE "THIS MODEL WORKS ON MY LINE" DOCUMENT — what the module
+/*@ ag_model.c — `omng agent model_report` (W1446 part RU, TASKS #871): THE "THIS MODEL WORKS ON MY LINE" DOCUMENT — what the module
  * gathered BY ITSELF about the model in force on this line, the body of the report kind `model_works` (gh_issue, part RP) and the
  * model section of the PON Logger's report. It READS only the documents the daemons already write; it writes nothing, drives
  * nothing, and answers while the agent API is switched off (as `telemetry`): it is the owner's report from LuCI and the logger's,

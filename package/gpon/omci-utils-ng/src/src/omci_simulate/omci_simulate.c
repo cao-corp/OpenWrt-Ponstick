@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_simulate — OUR musl replacement for the vendor uClibc ELF opt/lantiq/bin/omci_simulate (TASKS #589, W790;
+/*@ omci_simulate — OUR musl replacement for the vendor uClibc ELF opt/lantiq/bin/omci_simulate (TASKS #589, W790;
  * decode this pass of the vendor main 0x400820-0x4009ba + its helpers send_cmd 0x400bb1 / read_ack 0x400c01 /
  * atg 0x400c59 / mng 0x400ca1 / ats 0x400ce9, port_scoping/omci_utils/SPEC_PIPES.md §2.3, W790 §1).
  *
@@ -288,8 +288,8 @@ int main(int argc, char **argv, char **envp)
 	const char *file = NULL;
 	if (argc > 1 && !str_eq(argv[1], "-h") && !str_eq(argv[1], "--help"))
 		file = (str_eq(argv[1], "-v") || str_eq(argv[1], "--version")) ? NULL : argv[1];
-	/* W855: -h / --help and -v / --version exit 0 (the vendor: 255, as for an error); no FILE is a usage error, on stderr,
-	 * rc 2 (the vendor: the usage on stdout, 255); an unknown option is named (the vendor opened it as the input file) */
+	/* -h / --help and -v / --version exit 0 (the vendor: 255, as for an error); no FILE is a usage error, on stderr,
+	 * rc 2 (the vendor: the usage on stdout, 255); an unknown option is named (the vendor opened it as the input file) */ /*@ W855 */
 	if (argc > 1 && (str_eq(argv[1], "-h") || str_eq(argv[1], "--help"))) {
 		pc_say(1, "Usage: ", argv[0], " [FILE]\n", NULL);   /* vendor: printf("Usage: %s [FILE]\n", argv[0]) */
 		pc_say(1, USAGE_FWD, NULL);

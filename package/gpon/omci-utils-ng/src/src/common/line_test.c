@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* line_test.c — omng_line_leave's decision table on a fake driver (TASKS #672 (3), #688): which driver calls each leave makes,
+/*@ line_test.c — omng_line_leave's decision table on a fake driver (TASKS #672 (3), #688): which driver calls each leave makes,
  * in which order, with which bytes, what it says it did (res.dg), and the reader of omcid's published decision. `make test-line` runs it on the host and on MIPS under qemu. Each check names the rule it
  * pins (omng_line.h); a mutant of the source that breaks a rule fails the check that names it (line_mutants in tool.mk). */
 #include "base/base.h"
@@ -63,7 +63,7 @@ static struct omng_line_res run(struct fake *f, enum omng_line_why why, bool dg)
 int main(void)
 {
 	char want[256];
-	/* 1. a re-registration = 7.5.1's leave: the line off and read back, nothing else — whatever the caller passes. With the
+	/*@ 1. a re-registration = 7.5.1's leave: the line off and read back, nothing else — whatever the caller passes. With the
 	 *    persona's decision OFF (ma5671a_own) and ON (the FGW6, no persona), in O5 with an ONU-ID: no PLOAM read, no Dying_Gasp,
 	 *    no wait (TASKS #688, W1107: on the MEO Nokia OLT a Dying_Gasp before a quick return delayed re-admission) */
 	struct omng_line_res r;
@@ -98,7 +98,7 @@ int main(void)
 		expect(!strcmp(g.log, want) && !memcmp(g.sent, msg, 13) && g.slept == OMNG_LINE_DG_GRACE_MS && r.gasp_sent &&
 		       r.onu_id == 0x2a && r.line_off && r.rc == 0 && r.dg == OMNG_LINE_DG_SENT, what);
 	}
-	/* 4. Dying_Gasp on, not in O5: nothing is sent (it would never reach the OLT, W967 §1.3); a reboot does nothing more */
+	/*@ 4. Dying_Gasp on, not in O5: nothing is sent (it would never reach the OLT, W967 §1.3); a reboot does nothing more */
 	struct fake h = { .o_state = 1, .onu_id = 0x2a };
 	r = run(&h, OMNG_LINE_REBOOT, true);
 	expect(!r.gasp_sent && h.line == 1 && r.rc == 0 && h.slept == 0 && strstr(h.log, "800d030d") == NULL &&
@@ -129,7 +129,7 @@ int main(void)
 	       !strcmp(omng_line_dg_word(OMNG_LINE_DG_NO_STATE), "state_unreadable") &&
 	       !strcmp(omng_line_dg_word(OMNG_LINE_DG_SEND_FAILED), "send_failed") && !omng_line_dg_text(OMNG_LINE_DG_OFF)[0] &&
 	       strstr(omng_line_dg_text(OMNG_LINE_DG_SENT), "Dying_Gasp sent"), "the outcome words and texts");
-	/* 8. omcid's published decision (W1334 part R1: the row `dying_gasp` of persona.cells[], its in_force.value — the one
+	/*@ 8. omcid's published decision (W1334 part R1: the row `dying_gasp` of persona.cells[], its in_force.value — the one
 	 * carrier, §5.6; persona.json our renderer's compact text). A row of another cell before it; `model` says the other word,
 	 * so a reader of the wrong half is caught */
 #define DG_HEAD "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"version\":\"v\",\"pid\":3,\"persona\":{\"name\":\"x\",\"cells\":[" \
@@ -160,7 +160,7 @@ int main(void)
 	expect(omng_line_doc_dying_gasp(d_off, sizeof d_off - 20) == OMNG_LINE_DOC_BAD && omng_line_doc_dying_gasp(NULL, 0) == OMNG_LINE_DOC_BAD,
 	       "doc: a cut document (the row before the cut) or none -> bad, no decision");
 #if defined(__mips__)
-	/* 9. W1408 / W1334 part R1 (the reader's buffer is the document's bound, omng_status.h OMNG_PERSONA_DOC_MAX): a persona.json
+	/*@ 9. W1408 / W1334 part R1 (the reader's buffer is the document's bound, omng_status.h OMNG_PERSONA_DOC_MAX): a persona.json
 	 * at its bound — OMNG_PERSONA_DOC_MAX - 1 bytes, `cells` its LAST member and the row dying_gasp its LAST row, off — is read
 	 * whole and says off (the time of that read printed); one byte more is no document (the no-persona value ON, its reason
 	 * said); no file -> ON, its reason said */

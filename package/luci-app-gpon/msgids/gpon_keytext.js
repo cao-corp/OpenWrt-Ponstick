@@ -42,6 +42,10 @@ _('When the operator pushes a firmware, the module reads its version from the im
 _('Firmware version to report');
 _('The OLT pushes the same firmware to the module again and again.');
 _('Sets the version the software image (ME 7) reports for the image the OLT last pushed, where the version read from the image is missing or wrong.');
+// gpon.onu.power_saving
+_('Never (the default): the module stays awake whatever the OLT asks.');
+_('Follow the OLT: the module uses the power-saving mode the OLT sets. Untested on our lines.');
+_('Power saving');
 // gpon.onu.olt_image_sink
 _('The module never installs a firmware the operator pushes. With this set, it sends each one, as it arrives, to a computer you choose: tcp://HOST:PORT (a listener such as nc -l PORT > image.bin), tftp://HOST/NAME (a TFTP server that accepts uploads) or ftp://USER:PASS@HOST/DIR/ (an FTP server). Any size works: nothing has to fit in the module\'s memory. The computer must be listening before the push starts. The Connection page shows how the last one went. Empty (default): nothing is sent; the firmware can still be fetched with ssh root@MODULE omng olt_image follow --wait > image.bin.');
 // gpon.onu.vendor_id
@@ -88,6 +92,8 @@ _('Automatic (the default): when it starts, before it answers anything, the modu
 _('Identity source');
 _('The router does not recognise the module, or reads the wrong identity from it.');
 _('Chooses what answers the router at EEPROM page A0h, the board\'s own EEPROM chip or the emulated one, instead of the choice made at start.');
+// sfp_eeprom.default.chip_write
+_('Some boards carry an EEPROM chip of their own that answers the router at A0h; the vendor fields set here cannot reach the router there unless they are written into that chip. With this on, the module writes them at Save & Apply: only the six vendor fields and the two checksums change, the chip\'s first content is kept on the module, and a write cut short by a power loss is completed at the next start.');
 // gpon.onu.nSerial
 _('The serial number the OLT checks to recognise the module. Copy it from the label of the operator\'s ONT: 4 letters and 8 hex digits (HWTC1234ABCD), or the 16-digit form (485754431234ABCD), converted automatically.\nLeave it empty to keep the serial number stored in the module now. A serial number the router writes into the module replaces this setting.\nTwo devices with the same serial number on one fibre conflict: disconnect the operator\'s ONT first.');
 // gpon.onu.ploam_password
@@ -98,7 +104,7 @@ _('Text: the password as typed, up to 10 characters; a shorter one is padded wit
 // gpon.onu.uvlan
 _('Frames arriving untagged from the router are tagged with this VLAN towards the operator, and the tag is removed on the way back.\nLeave empty and the module decides: it keeps the operator\'s own rule when that reaches a service, and otherwise finds the VLAN itself (the Connection page shows which). Set a value only to override it.\nEnter "u" to forward them without a tag.');
 // gpon.onu.tvlan
-_('Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs "router:operator".\nExample 2:41,3:43,4:u,5:44@5,x:46 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, 5 as 44 with 802.1p priority 5, and operator VLAN 46 is not delivered to the router.\nVLAN 0-4094, "u" = untagged, "@0-7" = priority, "@8" = the router\'s priority, "x:V" = do not deliver operator VLAN V. At most 16 pairs.\n"S.V:V" (for example 200.41:41) delivers operator VLAN V double-tagged: the router receives V inside an outer VLAN S (TPID 0x8100) and sends it the same way; the module removes VLAN S before the operator.\nUntagged frames from the router pass unchanged unless a PVID is set.');
+_('Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs "router:operator".\nExample 2:41,3:43,4:u,5:44@5,x:46 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, 5 as 44 with 802.1p priority 5, and operator VLAN 46 is not delivered to the router.\nVLAN 0-4094, "u" = untagged, "@0-7" = priority, "@8" = the router\'s priority, "x:V" = do not deliver operator VLAN V. At most 16 pairs.\n"S.V:V" (for example 200.41:41) delivers operator VLAN V double-tagged: the router receives V inside an outer VLAN S (TPID 0x8100) and sends it the same way; the module removes VLAN S before the operator.\n"R:V.R" (for example 100:1001.100) is for an operator that expects the router\'s VLAN R inside its VLAN V when the router cannot tag twice: the router sends and receives VLAN R alone; the module adds VLAN V outside it (TPID 0x8100) towards the operator and removes it towards the router. A router that tags twice itself needs no pair.\nUntagged frames from the router pass unchanged unless a PVID is set.');
 _('VLAN translation');
 _('A service is set up, but nothing it sends reaches the OLT.');
 _('Re-marks the service\'s upstream 802.1p priority (router:operator@priority) to one for which the OLT\'s 802.1p mapper (ME 130) has a GEM port.');

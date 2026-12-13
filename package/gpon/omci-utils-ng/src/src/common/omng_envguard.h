@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_envguard.h — the U-Boot variables no omci-utils-ng program may DELETE (W523, TASKS #465 follow-up, 2026-09-26).
+/*@ omng_envguard.h — the U-Boot variables no omci-utils-ng program may DELETE (W523, TASKS #465 follow-up, 2026-09-26).
  *
  * WHY. These hold THIS unit's identity, credential or calibration, and the U-Boot environment is often their ONLY copy:
  *   nPassword    the PLOAM password's env anchor: what the boot's onu step hands to `onu gtccs` when /etc/config/gpon
@@ -55,7 +55,7 @@ static inline bool omng_env_refuse_delete(const char *name, const char *value, b
 	return present && (!value || !value[0]) && omng_env_protected(name);
 }
 
-/* THE ONE EXCEPTION (W844, TASKS #637 — the reset to defaults; design port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md
+/*@ THE ONE EXCEPTION (W844, TASKS #637 — the reset to defaults; design port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md
  * §2.4; W1036, R2 #5 — every removal of the PLOAM password). nPassword is the one protected variable with no factory value to
  * set instead, and "no PLOAM password" has ONE env form: the variable ABSENT — the boot's onu step then hands the driver the
  * vendor default (config_onu co_pure.h CO_PW_VENDOR_DEFAULT_WORDS; /etc/config/gpon's gpon.ploam.nPassword until W922 step 4),

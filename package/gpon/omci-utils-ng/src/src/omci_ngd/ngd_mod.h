@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_mod.h — the module host of the supervisor (TASKS #657 C6, W933; DESIGN_657 §2 "Consolidation", W885 §7.5 / §8 item 3).
+/*@ ngd_mod.h — the module host of the supervisor (TASKS #657 C6, W933; DESIGN_657 §2 "Consolidation", W885 §7.5 / §8 item 3).
  *
  * omci_ngd hosts two former daemons as THREADS, each with its own state and its own loop: the EEPROM monitor (sfp_i2c's
  * daemon, sfp_daemon.c) and ocal's pipe server (ocal_server.c). A module:
@@ -48,11 +48,11 @@ int ngd_mod_stop(struct ngd_mod *m, u32 wait_ms);
 /* A module that is not stoppable and whose loop returned: its (detached) thread is past its last use of m, so its four
  * descriptors are closed and it is no longer started (nothing left to poll or read). Anything else: nothing. */
 void ngd_mod_release(struct ngd_mod *m);
-/* W1038 (R4 #8): a module's detached children (the EEPROM monitor's hand-over, its reboot) are reaped by the module's own loop
+/* a module's detached children (the EEPROM monitor's hand-over, its reboot) are reaped by the module's own loop
  * (kids[], sfp_io_rt.c) — so one still running when the loop ENDED (a crash, the stop, a module given up for the boot) stayed a
  * zombie until the process exited. The host calls this at each of its wake-ups (a child's SIGCHLD is one): while the loop is not
  * running, m->reap collects them (nothing else touches the module's kids[] then); while it runs, it does nothing.
- * (ngd_mod_reap_idle, below ngd_mod_running.) */
+ * (ngd_mod_reap_idle, below ngd_mod_running.) */ /*@ W1038 (R4 #8) */
 /* readable once the module's loop returned (or ended: a module that failed to start) — a host polls it instead of waking up
  * to look; -1 when not started */
 static inline int ngd_mod_done_fd(const struct ngd_mod *m) { return m->started ? m->done_fd[0] : -1; }
@@ -60,7 +60,7 @@ static inline bool ngd_mod_running(const struct ngd_mod *m)
 {
 	return m->started && !__atomic_load_n(&m->done, __ATOMIC_ACQUIRE);
 }
-static inline void ngd_mod_reap_idle(struct ngd_mod *m)    /* (the comment above: W1038) */
+static inline void ngd_mod_reap_idle(struct ngd_mod *m)    /*@ (the comment above: W1038) */
 {
 	if (m->reap && !ngd_mod_running(m)) m->reap();
 }

@@ -64,7 +64,7 @@ enum optic_bosa_loop_mode {
     Used by \ref FIO_BOSA_RX_CFG_SET and \ref FIO_BOSA_RX_CFG_GET.
     The parameters are application-specific and may be changed during operation.
 */
-/* #FAITHFUL-PORT 7.5.1 wire layout, 22 bytes (0x16). CONFIRMED THREE INDEPENDENT WAYS:
+/*@ #FAITHFUL-PORT 7.5.1 wire layout, 22 bytes (0x16). CONFIRMED THREE INDEPENDENT WAYS:
      (a) the oracle's own usage[] block, which lists the fields IN WIRE ORDER with C types:
            uint32_t dead_zone_elimination · uint8_t lol_threshold_set · uint8_t lol_threshold_clear
            uint16_t los_threshold_set · uint16_t los_threshold_clear · uint32_t rx_overload_threshold
@@ -91,19 +91,19 @@ struct optic_bosa_rx_config {
 	uint8_t lol_threshold_set;
 	/** Loss of lock alarm threshold 2 (clear alarm), in % */
 	uint8_t lol_threshold_clear;
-	/** Loss of signal ASSERT threshold: [mW] << OPTIC_FLOAT2INTSHIFT_POWER.
+	/*@* Loss of signal ASSERT threshold: [mW] << OPTIC_FLOAT2INTSHIFT_POWER.
 	    Oracle optic_check_rx_alarm reads this as ctrl+0x740: LOS is raised when the
 	    measured power falls BELOW it. */
 	uint16_t los_threshold_set;
-	/** Loss of signal DEASSERT threshold (ctrl+0x744). LOS is cleared when the measured
+	/*@* Loss of signal DEASSERT threshold (ctrl+0x744). LOS is cleared when the measured
 	    power rises ABOVE it. ⚠ The oracle does NOT validate clear >= set, and its two
 	    tests are INDEPENDENT `if`s -- with an inverted config both fire in one pass. */
 	uint16_t los_threshold_clear;
-	/** Receiver overload threshold (ctrl+0x748), 32-bit in 7.5.1. */
+	/*@* Receiver overload threshold (ctrl+0x748), 32-bit in 7.5.1. */
 	uint32_t rx_overload_threshold;
-	/** RX power upper alarm threshold (ctrl+0x74c) -> alarm code 10. */
+	/*@* RX power upper alarm threshold (ctrl+0x74c) -> alarm code 10. */
 	uint32_t power_threshold_high;
-	/** RX power lower alarm threshold (ctrl+0x750) -> alarm code 11. */
+	/*@* RX power lower alarm threshold (ctrl+0x750) -> alarm code 11. */
 	uint32_t power_threshold_low;
 } __PACKED__;
 
@@ -123,7 +123,7 @@ struct optic_bosa_tx_config {
 	/** Threshold for stable current bias/modulation
 	    in [% difference from average codeword] */
 	uint8_t stablethreshold[2];
-	/** Phase interpolator setting, controls the phase between modulation
+	/*@* Phase interpolator setting, controls the phase between modulation
 	    output and complement output. The optimum value depends on the
 	    external application, details are t.b.d.
 	    #FAITHFUL-760: MOVED AHEAD of resetthreshold. 7.5.1 puts this 32-bit field
@@ -139,7 +139,7 @@ struct optic_bosa_tx_config {
 	int16_t p0[3];
 	/** High power level at reference [-3dB, -6dB] transmit power [uW]. */
 	int16_t p1[3];
-	/** TX current upper alarm threshold -> alarm code 8 (state bit 24).
+	/*@* TX current upper alarm threshold -> alarm code 8 (state bit 24).
 	    #FAITHFUL-760: 7.5.1 REPLACES 4.5.0's `int16_t pth` with this pair at
 	    payload 0x1e/0x20, taking the struct from 32 to 34 bytes (oracle
 	    bosa_tx_cfg_set @0xee94-0xeec0 -> ctrl+0x754/+0x758). Read by
@@ -176,7 +176,7 @@ struct optic_bosa_loopmode {
 /** GPON optical layer hardware receiver status information.
     Used by \ref FIO_BOSA_RX_STATUS_GET.
 */
-/* #FAITHFUL-999zzzf — REBUILT to the oracle's 32-byte wire layout (was 14).
+/*@ #FAITHFUL-999zzzf — REBUILT to the oracle's 32-byte wire layout (was 14).
    Spec: port_scoping/a4_specs/W19_RSSI_1490_STORAGE_AND_REPLY.md §1, which gives every field with a
    proving store instruction AND a second independent site (the CLI printer's load width).
 
@@ -215,7 +215,7 @@ struct optic_bosa_rx_status {
 	    indicates if the optical transmitter has been enabled by
 	    \ref FIO_BOSA_RX_ENABLE. */
 	uint32_t rx_enable;
-	/** Measured RSSI 1490 receive power ->  [mW]
+	/*@* Measured RSSI 1490 receive power ->  [mW]
 	    << OPTIC_FLOAT2INTSHIFT_POWER
 	    ⚠ 32-bit, copied verbatim from optic_ctrl+0x584. NOT narrowed anywhere. */
 	uint32_t meas_power_1490_rssi;
@@ -231,7 +231,7 @@ struct optic_bosa_rx_status {
 	/** Measured RSSI 1550 voltage -> for receive power calculation [V]
 	    << OPTIC_FLOAT2INTSHIFT_VOLTAGE */
 	uint16_t meas_voltage_1550_rssi;
-	/** Loss of signal,
+	/*@* Loss of signal,
 	    the optical signal is insufficient, detected by the on-chip
 	    optical receiver.  (bit 29 of optic_ctrl+0x8f4) */
 	uint32_t loss_of_signal;
@@ -239,7 +239,7 @@ struct optic_bosa_rx_status {
 		- 0: The CDR is locked.
 		- non-zero:  The CDR is unlocked.  (bit 28) */
 	uint32_t loss_of_lock;
-	/** RSSI receive power above the HIGH threshold (bit 26 of optic_ctrl+0x8f4).
+	/*@* RSSI receive power above the HIGH threshold (bit 26 of optic_ctrl+0x8f4).
 	    Set by optic_check_rx_alarm from sltu(ctrl[0x74c], rssi), alarm id 0xa. */
 	uint32_t power_threshold_high;
 	/** RSSI receive power below the LOW threshold (bit 25).
@@ -265,7 +265,7 @@ struct optic_bosa_tx_status {
 	    This status information is also available in
 	    \ref FIO_GOI_STATUS_GET. */
 	uint16_t modulation_current;
-	/** Transmit optical power.
+	/*@* Transmit optical power.
 	    7.5.1 declares this and never writes it (wire +0x08..0x0b absent from the
 	    oracle's 308-byte store list, W74 SS12 / W772 §2) -- stock userland reads 0.
 	    #599 (W772 item 1, DEVIATIONS §C `tx status power model`) fills it from the
@@ -279,21 +279,21 @@ struct optic_bosa_tx_status {
 	/** Transmit laser Slope Efficiency,
 	    [uW/mA] << OPTIC_FLOAT2INTSHIFT_SLOPEEFFICIENCY. */
 	uint16_t slope_efficiency;
-	/** Transmit power threshold alarm, high -- optic_control+0x8f4 bit 24.
+	/*@* Transmit power threshold alarm, high -- optic_control+0x8f4 bit 24.
 	    SAME BIT, DIFFERENT ABI NAME than bosa_alarm_status_get's
 	    tx_threshold_high (W73/W74): both names are abi_string DATA, for two
 	    different wire structs, and 7.5.1 itself reuses the identifier a third
 	    and fourth time in optic_bosa_rx_config (ctrl+0x74c, a config VALUE)
 	    and optic_bosa_rx_status (bits 26/25).  Do not unify them. */
 	uint32_t power_threshold_high;
-	/** Transmit power threshold alarm, low -- optic_control+0x8f4 bit 23. */
+	/*@* Transmit power threshold alarm, low -- optic_control+0x8f4 bit 23. */
 	uint32_t power_threshold_low;
 } __PACKED__;
 
 /** BOSA alarm status information. Used by \ref FIO_BOSA_ALARM_STATUS_GET.
     Alarm indications are set true if alarm has been detected since the
     last call to \ref FIO_BOSA_ALARM_STATUS_CLEAR. */
-/* 🔴🔴 #FAITHFUL-PORT — THIS STRUCT WAS 8 BYTES AND 7.5.1's IS 56, A 48-BYTE SHORT WRITE.
+/*@ 🔴🔴 #FAITHFUL-PORT — THIS STRUCT WAS 8 BYTES AND 7.5.1's IS 56, A 48-BYTE SHORT WRITE.
    `bosa_function_table[14] FIO_BOSA_ALARM_STATUS_GET` declares `size_out = sizeof(this struct)`,
    and optic_table_dump measured the ORACLE at **56** against our **8**.  `copy_to_user` uses the
    TABLE's size_out, so stock userland's 56-byte buffer got 8 bytes and kept 48 bytes of whatever
@@ -323,7 +323,7 @@ struct optic_bosa_tx_status {
    sit adjacent, which is exactly the shape that gets transcribed one off.  The two internal
    users (drv_optic_bosa.c, drv_optic_cli.c) are updated in this patch. */
 struct optic_bosa_alarm {
-	/** LOS (loss of signal). Oracle ctrl+0x8f4 bit 29. */
+	/*@* LOS (loss of signal). Oracle ctrl+0x8f4 bit 29. */
 	uint32_t loss_of_signal;
 	/** LOL (loss of lock). Bit 28. */
 	uint32_t loss_of_lock;
@@ -367,7 +367,7 @@ struct optic_int_coeff {
 struct optic_stable {
 	/** Bias/Modulation stable attribute. */
 	uint32_t stable[2];
-	/** Bias/Modulation instability event counter.
+	/*@* Bias/Modulation instability event counter.
 	    7.5.1 source: optic_control+0x5a0 / +0x5a4, read-modify-written by
 	    optic_mpd_stable_get when the deviation exceeds ctrl+0x764
 	    (lw 0x5a0 / addiu 1 / sw 0x5a0 at oracle 0xc070-0xc07c, and the
@@ -617,7 +617,7 @@ struct optic_stable {
 */
 #define FIO_BOSA_STABLE_GET _IOR(OPTIC_BOSA_MAGIC, 17, struct optic_stable)
 
-/**
+/*@*
    Read the TX optical power derived from the two MPD loops.
 
    \param uint32_t power  TX power, scale 2^13/125 (see optic_calc_mpd_tx_power)
@@ -631,21 +631,21 @@ struct optic_stable {
 */
 #define FIO_BOSA_TX_POWER_GET _IOR(OPTIC_BOSA_MAGIC, 18, uint32_t)
 
-/**
+/*@*
    Claim the TX_FAULT pin as an OUTPUT and drive it low.
 
    \remarks 7.5.1 slot 19, oracle id 0x2000cf13 => dir NONE => _IO. No payload.
 */
 #define FIO_BOSA_TX_FAULT_PIN_OUTPUT _IO(OPTIC_BOSA_MAGIC, 19)
 
-/**
+/*@*
    Claim the TX_FAULT pin as an INPUT (release it to high-Z).
 
    \remarks 7.5.1 slot 20, oracle id 0x2000cf14 => _IO. No payload.
 */
 #define FIO_BOSA_TX_FAULT_PIN_INPUT _IO(OPTIC_BOSA_MAGIC, 20)
 
-/**
+/*@*
    Release the TX_FAULT pin.
 
    \remarks 7.5.1 slot 21, oracle id 0x2000cf15 => _IO. No payload.

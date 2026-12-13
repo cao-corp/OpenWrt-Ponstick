@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_selfdesc.c — the OMCI self-description MEs 287 "OMCI", 288 "Managed entity", 289 "Attribute" of OUR omcid
+/*@ omcid_me_selfdesc.c — the OMCI self-description MEs 287 "OMCI", 288 "Managed entity", 289 "Attribute" of OUR omcid
  * (TASKS #375; 287 the framework branch, 288 / 289 coverage ledger §0 item 7).
  *
  * DATA (stock2 omcid md5 5a40144b, MIPS16e — port_scoping/scripts/mips16_dis.py):
@@ -78,7 +78,7 @@ static const struct me_class me_omci = {
 };
 
 /* ======================================================================================================== 288 == */
-/* the number of the class's attributes stock2 lists: descriptors with a non-zero prop word counted from attribute 1,
+/*@ the number of the class's attributes stock2 lists: descriptors with a non-zero prop word counted from attribute 1,
  * stopping at the first empty one (@0x41b9d0-0x41b9e4) — the model holds exactly the described ones */
 static u32 attr_count(const struct omcid_model_class *mc)
 {
@@ -88,7 +88,7 @@ static u32 attr_count(const struct omcid_model_class *mc)
 	return n;
 }
 
-/* the 289 instance ids of a class's attributes into buf: (index << 12) | class id, index 0-based (@0x41ba10-0x41ba2c) */
+/*@ the 289 instance ids of a class's attributes into buf: (index << 12) | class id, index 0-based (@0x41ba10-0x41ba2c) */
 static u32 attr_ids(const struct omcid_model_class *mc, u16 cid, u8 *buf, u32 cap, u32 at)
 {
 	u32 n = attr_count(mc);
@@ -97,7 +97,7 @@ static u32 attr_ids(const struct omcid_model_class *mc, u16 cid, u8 *buf, u32 ca
 	return at;
 }
 
-/* tbl_copy @0x41b950. The instance (a class id) is the described class; 287 / 288 / 289 themselves have no record lookup
+/*@ tbl_copy @0x41b950. The instance (a class id) is the described class; 287 / 288 / 289 themselves have no record lookup
  * here (`addiu v0,a1,-287; sltiu v0,2` / `& 4095 == 289` @0x41b96a-0x41b97c -> record NULL: their attribute, alarm and
  * AVC tables are empty).
  *   attr 2 Attributes table: the class's 289 instance ids. ⛔ OMCID-FIX(selfdesc attr table one): stock2's count loop
@@ -181,7 +181,7 @@ static const struct me_attr med_attrs[] = {
 	{ 8, 1,  36, 1, 0, "Support" },
 };
 
-/* Get: the four get handlers fill a copy, then the generic Get (a table attribute in the mask -> its copy). None can fail
+/*@ Get: the four get handlers fill a copy, then the generic Get (a table attribute in the mask -> its copy). None can fail
  * for a served instance (the class is known): name_get @0x41be54 = 25 bytes of the record name (+0x62c; the model's
  * class name, NUL-padded), access_get @0x41bde4 = record +0x648, actions_get @0x41bd54 = a 32-bit map, bit v set when
  * the record's action slot v (+0x588 + 4v, v < 30) is non-NULL (the model's stock_actions), support_get @0x41bce4 =
@@ -215,7 +215,7 @@ static const struct me_class me_med = {
 };
 
 /* ======================================================================================================== 289 == */
-/* tbl_copy @0x410e70: attribute 8 only (else -7); the described attribute (class = instance & 0xfff, number = (instance
+/*@ tbl_copy @0x410e70: attribute 8 only (else -7); the described attribute (class = instance & 0xfff, number = (instance
  * >> 12) + 1) must be an ENUM with a code-point list (descriptor +52 / +56; else -7, @0x410eb8-0x410ec4) -> its code
  * points, BE16 each (@0x410f04-0x410f2c) */
 static enum omci_result att_copy(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *buf, u32 cap,
@@ -252,7 +252,7 @@ static const struct me_attr att_attrs[] = {
 	{ 9, 1,  43, 1, 0, "Support" },
 };
 
-/* Get. A table attribute in the mask -> the table Get (attribute 8 through att_copy). Otherwise the Get core
+/*@ Get. A table attribute in the mask -> the table Get (attribute 8 through att_copy). Otherwise the Get core
  * get_handle_helper 0x429aec reads the WHOLE ME once per requested attribute (me_data_read 0x40ab28 -> the fetch
  * 0x40a9d4, which returns the first getter error, @0x40aab2-0x40aace) and every one of 289's eight getters runs (its
  * attributes' prop words are 0x1: none is outside the fetch mask). DATA: lower_limit_get @0x41116c and upper_limit_get
@@ -283,7 +283,7 @@ static enum omci_result att_get(struct omci_ctx *ctx, struct mib *mib, struct me
 			continue;
 		}
 		if (!req->extended && used + at->size > OMCI_BASELINE_GET_VALUES_MAX)
-			break;   /* `sltu a0,v1; btnez` @0x429b50: the rest is not read */
+			break;   /*@ `sltu a0,v1; btnez` @0x429b50: the rest is not read */
 		used += at->size;
 		exec |= omci_attr_bit(n);
 	}
@@ -308,7 +308,7 @@ static const struct me_class me_att = {
 };
 
 /* ===================================================================================== the transient instance == */
-/* the dispatcher's transient instance (stock2 msg_handle 0x4096de / 0x409708 / 0x409738; the class table there is
+/*@ the dispatcher's transient instance (stock2 msg_handle 0x4096de / 0x409708 / 0x409738; the class table there is
  * stock2's records = the model's classes). OMCID-FIX(selfdesc instance assert): stock2 aborts on a 287 / 288 instance
  * it does not serve (the NULL-class assert above) — ours answers it like any unknown instance (5), as stock2 itself does
  * for 289.

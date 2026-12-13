@@ -34,7 +34,7 @@ enum optic_errorcode optic_ll_dcdc_apd_init ( void );
 enum optic_errorcode optic_ll_dcdc_apd_exit ( void );
 enum optic_errorcode optic_ll_dcdc_apd_set ( const enum optic_activation mode );
 enum optic_errorcode optic_ll_dcdc_apd_get ( enum optic_activation *mode );
-/* 7.5.1's leaf @0x19c00, 208 B, 4 scalars, no out pointer, no argument check. Programs the
+/*@ 7.5.1's leaf @0x19c00, 208 B, 4 scalars, no out pointer, no argument check. Programs the
    pdi_dig_ref codeword UNCONDITIONALLY — which is why it is separate from the ramp step. */
 enum optic_errorcode optic_ll_dcdc_apd_voltage_set ( const int8_t offset_dcdc_apd,
 						     const uint8_t gain_dcdc_apd,

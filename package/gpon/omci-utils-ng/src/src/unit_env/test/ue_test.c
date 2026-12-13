@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ue_test.c — unit tests of the PURE tier of `omng unit_env` (W841): omng_unitsnap.c (the class table, the snapshot's build and
+/* ue_test.c — unit tests of the PURE tier of `omng unit_env`: omng_unitsnap.c (the class table, the snapshot's build and
  * parse, the chip fingerprint) and ue_core.c (the unit decision, the calibration vote, THE RESTORE RULES, the writer's rule).
  * Host x86_64 + ASan/UBSan, and MIPS under qemu. Every assertion name starts with "ue:"; the mutation runner
  * (test/ue_mutate.py) keys on them.
- *   ue_test <vectors dir>     the dir holds synthetic calibrations written by test/ue_vectors.py (gen_vectors.make_goi: the
- *                             units' structure, invented numbers — never a unit's values): goi_a.val goi_a2.val (the same
- *                             calibration encoded again) goi_b.val (another one), goi_a.uci goi_b.uci (their extracted UCI
- *                             files), goi_a_fmt.uci (goi_a.uci reformatted: other quoting and blanks, the same options)
- * Every expected value is stated by hand beside the case, never computed by the code under test. */
+ * ue_test <vectors dir> the dir holds synthetic calibrations written by test/ue_vectors.py (gen_vectors.make_goi: the
+ * units' structure, invented numbers — never a unit's values): goi_a.val goi_a2.val (the same
+ * calibration encoded again) goi_b.val (another one), goi_a.uci goi_b.uci (their extracted UCI
+ * files), goi_a_fmt.uci (goi_a.uci reformatted: other quoting and blanks, the same options)
+ * Every expected value is stated by hand beside the case, never computed by the code under test. */ /*@ W841 */
 #include "ue.h"
 #include "omng_unitsnap.h"
 #include "omng_envguard.h"
@@ -226,7 +226,7 @@ static void t_unit(void)
 	ue_unit_decide(&u, U, M, U);
 	expect(u.same && str_eq(u.basis, "chip"), "ue:unit.chip_match");
 	ue_unit_decide(&u, D, M, U);
-	expect(u.same && str_eq(u.basis, "chip") && u.conflict, "ue:unit.recalibrated");       /* W834 §4.3 */
+	expect(u.same && str_eq(u.basis, "chip") && u.conflict, "ue:unit.recalibrated");       /*@ W834 §4.3 */
 	ue_unit_decide(&u, M, D, U);
 	expect(u.same && u.conflict, "ue:unit.chip_swapped");
 	ue_unit_decide(&u, D, D, M);
@@ -340,7 +340,7 @@ static const struct kv CONF[] = {
 	{ "network", "" }, { "gpon", "" }, { "network.lct.ipaddr", "192.168.1.1" }, { "network.lct.netmask", "255.255.255.0" },
 	{ "network.host.macaddr", "02:00:00:00:00:99" }, { "gpon.onu.asc", "1" }, { NULL, NULL } };
 
-/* N3 (DEVIATIONS §G "MAC one home"): a same-module restore's ethaddr is the host's CONFIGURED MAC as THE resolver reads it
+/*@ N3 (DEVIATIONS §G "MAC one home"): a same-module restore's ethaddr is the host's CONFIGURED MAC as THE resolver reads it
  * (src/common/omng_mac_home.h): the device section naming host wins over the interface's copy (netifd ignores the copy beside
  * it); a device section without a MAC leaves nothing configured (the copy is not read) -> the env's own ethaddr kept */
 static const struct kv CONF_HOME[] = {
@@ -367,8 +367,8 @@ static void t_rules_same(void)
 	/* factory: this module's own stays */
 	expect(row_is(p, "goi_config", UE_A_KEEP, NULL, "own_kept"), "ue:same.goi_kept");
 	expect(row_is(p, "gSerial", UE_A_KEEP, NULL, "own_kept"), "ue:same.gserial_kept");
-	/* identity (W876): EXACTLY the backup's — CONF has no serial / PLOAM password, so the backup's are those its env held (the
-	 * snapshot: OTHR00000002 and the ABC… password), put back; CUR's own serial is not the backup's */
+	/* identity: EXACTLY the backup's — CONF has no serial / PLOAM password, so the backup's are those its env held (the
+	 * snapshot: OTHR00000002 and the ABC… password), put back; CUR's own serial is not the backup's */ /*@ W876 */
 	expect(row_is(p, "nSerial", UE_A_SET, "OTHR00000002", "from_snapshot"), "ue:same.nserial");
 	expect(row_is(p, "nPassword", UE_A_SET, "0x41 0x42 0x43 0x44 0x45 0x46 0x47 0x48 0x49 0x4a", "from_snapshot"),
 	       "ue:same.npassword");
@@ -376,8 +376,8 @@ static void t_rules_same(void)
 	       "ue:same.identity_from_snapshot");
 	/* snapshot-sourced: set, and deleted when the snapshot lacks them */
 	expect(row_is(p, "olt_type", UE_A_DELETE, NULL, "from_snapshot"), "ue:same.olt_type_deleted");
-	/* W1189 (§2 G5): mib_file / omci_iop_mask have no reader — never written, whether the snapshot holds one (omci_iop_mask)
-	 * or only the current env does (mib_file) */
+	/* mib_file / omci_iop_mask have no reader — never written, whether the snapshot holds one (omci_iop_mask)
+	 * or only the current env does (mib_file) */ /*@ W1189 (§2 G5) */
 	expect(row_is(p, "omci_iop_mask", UE_A_SKIP, NULL, "no_reader"), "ue:same.no_reader_snapshot");
 	expect(row_is(p, "mib_file", UE_A_SKIP, NULL, "no_reader"), "ue:same.no_reader_current");
 	expect(!in_batch(p, "omci_iop_mask", NULL) && !in_batch(p, "mib_file", NULL), "ue:same.no_reader_not_written");
@@ -427,8 +427,8 @@ static void t_rules_other(void)
 	expect(row_is(p, "goi_config", UE_A_SKIP, NULL, "other_module_kept"), "ue:other.goi");
 	expect(row_is(p, "ethaddr", UE_A_SKIP, NULL, "other_module_kept"), "ue:other.ethaddr");
 	expect(row_is(p, "gSerial", UE_A_SKIP, NULL, "other_module_kept"), "ue:other.gserial");
-	/* Q4 (W848): the backup (CONF) has no serial: this module's factory serial, which nSerial already is — kept, not written
-	 * (the exact-identity rows: t_rules_foreign_exact) */
+	/* Q4: the backup (CONF) has no serial: this module's factory serial, which nSerial already is — kept, not written
+	 * (the exact-identity rows: t_rules_foreign_exact) */ /*@ W848 */
 	expect(row_is(p, "nSerial", UE_A_KEEP, NULL, "factory_serial") && !in_batch(p, "nSerial", NULL), "ue:other.identity_q4");
 	/* the factory class never travels: the calibration, the factory serial, the MAC, the A0 block */
 	expect(!in_batch(p, "ethaddr", NULL) && !in_batch(p, "goi_config", NULL) && !in_batch(p, "gSerial", NULL),
@@ -440,8 +440,8 @@ static void t_rules_other(void)
 	       "ue:other.no_reader_not_written");
 }
 
-/* Q4 (W848): another module's archive leaves EXACTLY the backup's identity — what this module holds and the backup has not is
- * removed (the env credentials, the A2 image's identity fields), a backup without a serial takes the factory serial */
+/* Q4: another module's archive leaves EXACTLY the backup's identity — what this module holds and the backup has not is
+ * removed (the env credentials, the A2 image's identity fields), a backup without a serial takes the factory serial */ /*@ W848 */
 static void t_rules_foreign_exact(const char *dir)
 {
 	char *a2 = slurp(dir, "a2_in.val", NULL), *a2fs = slurp(dir, "a2_out_fs.val", NULL), *a2k = slurp(dir, "a2_out_keep.val", NULL);
@@ -522,7 +522,7 @@ static void t_rules_foreign_exact(const char *dir)
 	free(nc);
 }
 
-/* W876: THIS module's own archive leaves EXACTLY the backup's identity too — the r660 spare procedure's sequence (W852 §6 C):
+/*@ W876: THIS module's own archive leaves EXACTLY the backup's identity too — the r660 spare procedure's sequence (W852 §6 C):
  * another module's archive restored and booted (its PLOAM password in env nPassword and in the A2 image, mode 2), then the own
  * one, whose backup had no PLOAM password and no LOID pair anywhere */
 static void t_rules_own_exact(const char *dir)
@@ -662,7 +662,7 @@ static void t_rules_conflict(void)
 	const struct ue_plan *p = plan(CU, snap_of(S), C, true, UE_V_MATCH);
 	/* env-only settings: the snapshot's value (the env wins at start) */
 	expect(row_is(p, "olt_type", UE_A_SET, "2", "from_snapshot"), "ue:conflict.olt_type");
-	/* W1189 (§2 G5): no reader, so no conflict either — the configuration's option is the one in force */
+	/* no reader, so no conflict either — the configuration's option is the one in force */ /*@ W1189 (§2 G5) */
 	expect(row_is(p, "mib_file", UE_A_SKIP, NULL, "no_reader"), "ue:conflict.mib_no_reader");
 	/* the console: the snapshot's state ("1" = off) over gpon.onu.asc '1' (on) */
 	expect(row_is(p, "asc0", UE_A_SET, "1", "from_snapshot"), "ue:conflict.asc0_snapshot_wins");
@@ -681,7 +681,7 @@ static void t_rules_conflict(void)
 
 static void t_rules_lct_console(void)
 {
-	/* W1178: the G-010S-A's U-Boot banner as its env carries it (the board fact's env tier, omng_board.h) */
+	/* the G-010S-A's U-Boot banner as its env carries it (the board fact's env tier, omng_board.h) */ /*@ W1178 */
 	static const char *const CU[] = { "ver=U-Boot 2015.04-lantiq-gpon-1.3.6.1 (Feb 07 2018 - 17:12:06)", "asc0=0",
 					  "ipaddr=10.0.0.1", "gatewayip=10.0.0.254", NULL };
 	/* a CIDR list (the first entry is the one ip= can carry), a gateway that is not an address, the Nokia console value */
@@ -692,15 +692,15 @@ static void t_rules_lct_console(void)
 	       "ue:lct.cidr");
 	expect(row_is(p, "gatewayip", UE_A_SKIP, NULL, "gateway_invalid"), "ue:lct.gateway_invalid");
 	expect(row_is(p, "asc0", UE_A_SET, "3", "from_config"), "ue:console.nokia_off");
-	/* W1178: a bare "2015.04" names no board row (stock2's strstr did): the default console-off value; and the MA5671A's own
-	 * U-Boot banner stays on "1" */
+	/* a bare "2015.04" names no board row (stock2's strstr did): the default console-off value; and the MA5671A's own
+	 * U-Boot banner stays on "1" */ /*@ W1178 */
 	static const char *const CB[] = { "ver=U-Boot 2015.04", "asc0=0", NULL };
 	static const char *const CM[] = { "ver=U-Boot 2011.12-lantiq-gpon-1.2.24 (Nov 03 2014 - 22:46:28)", "asc0=0", NULL };
 	static const struct kv C0[] = { { "network", "" }, { "gpon", "" }, { NULL, NULL } };
 	expect(row_is(plan(CB, NULL, C0, true, UE_V_UNKNOWN), "asc0", UE_A_SET, "1", "from_config"), "ue:console.bare_2015_default");
 	expect(row_is(plan(CM, NULL, C0, true, UE_V_UNKNOWN), "asc0", UE_A_SET, "1", "from_config"), "ue:console.ma5671a_off");
-	/* W861: a gateway is restored only when it is a usable host of one of the LCT's subnets (co_lct_gw) — here the list's
-	 * SECOND entry — and stock's 192.168.2.0 (another subnet's network address) is restored as no gateway */
+	/* a gateway is restored only when it is a usable host of one of the LCT's subnets (co_lct_gw) — here the list's
+	 * SECOND entry — and stock's 192.168.2.0 (another subnet's network address) is restored as no gateway */ /*@ W861 */
 	static const struct kv G1[] = { { "network", "" }, { "network.lct.ipaddr", "192.168.8.1/16 10.1.1.1/8" },
 					{ "network.lct.gateway", "10.2.3.4" }, { NULL, NULL } };
 	p = plan(CU, NULL, G1, true, UE_V_UNKNOWN);
@@ -719,8 +719,8 @@ static void t_rules_lct_console(void)
 	expect(row_is(p, "ipaddr", UE_A_SKIP, NULL, "address_invalid") && !in_batch(p, "ipaddr", NULL), "ue:lct.invalid");
 	expect(row_is(p, "gatewayip", UE_A_DELETE, NULL, NULL), "ue:lct.gateway_absent_deleted");
 	expect(!ue_plan_find(p, "asc0") || row_is(p, "asc0", UE_A_SKIP, NULL, NULL), "ue:console.no_source");
-	/* W876: NO gateway configured (lct.sh dropped stock's unusable one) — the env's / the backup's is removed / not put back,
-	 * and the row says why (gateway_unusable); a usable one the configuration lacks is the plain "removed" (from_config) */
+	/* NO gateway configured (lct.sh dropped stock's unusable one) — the env's / the backup's is removed / not put back,
+	 * and the row says why (gateway_unusable); a usable one the configuration lacks is the plain "removed" (from_config) */ /*@ W876 */
 	static const char *const CS[] = { "ver=x", "ipaddr=192.168.1.10", "netmask=255.255.255.0", "gatewayip=192.168.2.0", NULL };
 	static const char *const CN[] = { "ver=x", "ipaddr=192.168.1.10", "netmask=255.255.255.0", NULL };
 	static const struct kv G4[] = { { "network", "" }, { "network.lct.ipaddr", "192.168.1.10" },
@@ -814,7 +814,7 @@ static void t_write_ok(void)
 	expect(!ue_write_ok(ROW("reboottry", UE_A_SET, "0"), &same, NULL, true), "ue:write.runtime");
 	expect(!ue_write_ok(ROW("zz_unknown", UE_A_SET, "1"), &same, NULL, true), "ue:write.unknown");
 	expect(!ue_write_ok(ROW("asc", UE_A_SET, "1"), &same, NULL, true), "ue:write.asc");
-	/* Q4 (W848): the identity class only on ANOTHER module's archive, and only in its own direction */
+	/* Q4: the identity class only on ANOTHER module's archive, and only in its own direction */ /*@ W848 */
 	expect(ue_write_ok(ROW("nPassword", UE_A_DELETE, NULL), &other, NULL, true), "ue:write.foreign_npassword_delete");
 	expect(ue_write_ok(ROW("omci_loid", UE_A_DELETE, NULL), &other, NULL, true), "ue:write.foreign_loid_delete");
 	expect(!ue_write_ok(ROW("nPassword", UE_A_SET, "0x41"), &other, NULL, true), "ue:write.foreign_npassword_set");
@@ -839,8 +839,8 @@ static void t_write_ok(void)
 	/* a row whose class does not belong to its name */
 	r = (struct ue_row){ "committed_image", UE_C_LCT, UE_A_SET, "1", "t" };
 	expect(!ue_write_ok(&r, &same, NULL, true), "ue:write.class_lie");
-	/* W876: this module's own archive WITH its snapshot — a value only as the backup's env held it, a delete only of what it
-	 * did not hold, nSerial never deleted */
+	/* this module's own archive WITH its snapshot — a value only as the backup's env held it, a delete only of what it
+	 * did not hold, nSerial never deleted */ /*@ W876 */
 	static const char *const SN[] = { "nSerial=OWNS00000001", "omci_loid=OWNLOID", "nPassword=0x30 0x30", NULL };
 	const struct ue_snap *s = snap_of(SN);
 	expect(ue_write_ok(ROW("nSerial", UE_A_SET, "OWNS00000001"), &same, s, true), "ue:write.own_serial_snapshot");
@@ -863,7 +863,7 @@ static void t_write_ok(void)
 #undef ROW
 }
 
-/* ============================================================================================== the reset (W844, TASKS #637) */
+/* ============================================================================================== the reset */ /*@ W844, TASKS #637 */
 static void t_reset_small(void)
 {
 	char fs[13];
@@ -873,7 +873,7 @@ static void t_reset_small(void)
 	expect(!ue_factory_serial("FAKE0000001", fs) && !ue_factory_serial("FAKE000000011", fs), "ue:reset.fserial_len");
 	expect(!ue_factory_serial("FA E00000001", fs) && !ue_factory_serial(NULL, fs) && !ue_factory_serial("", fs),
 	       "ue:reset.fserial_vendor");
-	/* the running slot from /proc/mtd's names: lib/mtd's mtd_slot_by_names (tests/lib_test.c, W908) */
+	/*@ the running slot from /proc/mtd's names: lib/mtd's mtd_slot_by_names (tests/lib_test.c, W908) */
 	int sl, st;
 	expect(ue_marker_parse("0", &sl, &st) && sl == 0 && st == 1, "ue:reset.marker0");
 	expect(ue_marker_parse("1:2", &sl, &st) && sl == 1 && st == 2, "ue:reset.marker1_2");
@@ -881,8 +881,8 @@ static void t_reset_small(void)
 	       !ue_marker_parse(NULL, &sl, &st) && !ue_marker_parse("", &sl, &st), "ue:reset.marker_bad");
 }
 
-/* W880: this start's ip= as U-Boot builds it from the env the reset leaves (the expected strings typed by hand from the kernel's
- * field order client-ip:server-ip:gw-ip:netmask:hostname:device:autoconf) */
+/* this start's ip= as U-Boot builds it from the env the reset leaves (the expected strings typed by hand from the kernel's
+ * field order client-ip:server-ip:gw-ip:netmask:hostname:device:autoconf) */ /*@ W880 */
 static void t_reset_boot_ip(void)
 {
 	char o[128];
@@ -1105,7 +1105,7 @@ static void t_reset_write(void)
 	expect(ue_reset_write_ok(ROW("image1_version", UE_A_DELETE, NULL), &slot, true), "ue:rw.slot_version");
 	expect(!ue_reset_write_ok(ROW("image0_version", UE_A_DELETE, NULL), &slot, true), "ue:rw.slot_running_version");
 	expect(!ue_reset_write_ok(ROW("nPassword", UE_A_DELETE, NULL), &slot, true), "ue:rw.slot_only");
-	/* W852 (the r660 integration): a slot a flash test RETIRED (W840's flash_bad) is never marked valid by a reset, in any mode;
+	/*@ W852 (the r660 integration): a slot a flash test RETIRED (W840's flash_bad) is never marked valid by a reset, in any mode;
 	 * marking it invalid stays allowed, and a flash_bad naming the OTHER slot does not touch the running slot's row */
 	struct ue_rw slot_bad_run = { UE_RW_SLOT, 0, false, "image0:3,17" }, slot_bad_other = { UE_RW_SLOT, 0, false, "image1:5" },
 		     run_bad = { UE_RW_RUN, 0, true, "image1" };
@@ -1127,7 +1127,7 @@ static void t_reset_write(void)
 #undef ROW
 }
 
-/* ============================================================================================== the env test + rebuild (W846) */
+/* ============================================================================================== the env test + rebuild */ /*@ W846 */
 #include "crc32/crc32.h"
 static void t_et_geometry(void)
 {

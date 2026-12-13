@@ -68,7 +68,7 @@ int optic_cli_command_add ( char const *short_name,
 			    char const *long_name,
 			    optic_cli_entry cli_entry );
 
-/* #FAITHFUL-999zzzzzzzzzzf5 (W270, task #362): the four handlers 7.5.1 registers from optic_cli_misc_register
+/*@ #FAITHFUL-999zzzzzzzzzzf5 (W270, task #362): the four handlers 7.5.1 registers from optic_cli_misc_register
    but defines in drv_optic_cli_core.c / drv_optic_cli.c (cross-TU in the oracle: named
    relocations, not .text+addend). Declared once here so every defining TU sees a prototype. */
 int optic_cli_help ( struct optic_device *p_dev,

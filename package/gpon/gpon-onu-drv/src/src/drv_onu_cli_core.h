@@ -109,7 +109,7 @@ void onu_cli_autogen_register(void);
 */
 void onu_cli_misc_register(void);
 
-/* #FAITHFUL-999zzzzr1 (W297): these four handlers are registered from a DIFFERENT
+/*@ #FAITHFUL-999zzzzr1 (W297): these four handlers are registered from a DIFFERENT
    translation unit than the one that defines them, because that is where 7.5.1
    registers them, so they cannot stay file-static.
 

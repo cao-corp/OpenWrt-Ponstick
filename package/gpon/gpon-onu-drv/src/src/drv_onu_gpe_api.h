@@ -185,7 +185,7 @@ enum onu_errorcode
 gpe_token_bucket_shaper_status_get(struct onu_device *p_dev,
 				   const struct gpe_token_bucket_shaper_idx *in,
 				   struct gpe_token_bucket_shaper_status *out);
-/* #FAITHFUL-999zzzx1 (W133 §3.1) */
+/*@ #FAITHFUL-999zzzx1 (W133 §3.1) */
 enum onu_errorcode gpe_shaper_create(struct onu_device *p_dev,
 				     uint32_t tbs_scheduler_block_input,
 				     uint32_t pir, uint32_t cir,
@@ -385,7 +385,7 @@ enum onu_errorcode
 gpe_flat_egress_path_create(struct onu_device *p_dev,
 			    const struct gpe_flat_egress_path *param);
 
-/* #FAITHFUL-999zzzzt2: the argument arrives as a full 32-bit word (the ABI dispatcher passes io_buf by value,
+/*@ #FAITHFUL-999zzzzt2: the argument arrives as a full 32-bit word (the ABI dispatcher passes io_buf by value,
    as stock does -- see drv_onu_abi751_tables.c); the oracle masks it to 16 bits itself
    (`andi $4,$5,0xffff' @0x25654), so the parameter is a u32 and the mask is explicit. */
 enum onu_errorcode gpe_fsqm_check(struct onu_device *p_dev, uint32_t len_arg);
@@ -411,8 +411,8 @@ enum onu_errorcode gpe_bridge_cnt_update(struct onu_control *ctrl,
 					 const uint64_t reset_mask,
 					 const bool curr,
 					 void *p_data);
-struct gpe_bridge_port_snapshot;	/* #FAITHFUL-DEVIATION(counter sweep once per tick): drv_onu_gpe_tables_api.h */
-/* #FAITHFUL-DEVIATION(counter sweep once per tick): the periodic sweep's eight
+struct gpe_bridge_port_snapshot;	/*@ #FAITHFUL-DEVIATION(counter sweep once per tick): drv_onu_gpe_tables_api.h */
+/*@ #FAITHFUL-DEVIATION(counter sweep once per tick): the periodic sweep's eight
    gpe_bridge_cnt_update calls from ONE read of the bridge-port table (W437, #425).
    *snap receives that read for the bridge-port loop (#438, W451). */
 void gpe_bridge_cnt_update_all(struct onu_control *ctrl,
@@ -425,7 +425,7 @@ enum onu_errorcode gpe_bridge_port_cnt_update(struct onu_control *ctrl,
 					 const uint64_t reset_mask,
 					 const bool curr,
 					 void *p_data);
-/* #FAITHFUL-DEVIATION(counter sweep once per tick) (#438, W451): gpe_bridge_port_cnt_update with the
+/*@ #FAITHFUL-DEVIATION(counter sweep once per tick) (#438, W451): gpe_bridge_port_cnt_update with the
    validity taken from the sweep's snapshot when that entry was read this tick; the periodic loop only. */
 enum onu_errorcode gpe_bridge_port_cnt_update_snap(struct onu_control *ctrl,
 					 const uint16_t index,
@@ -472,9 +472,9 @@ gpe_tr181_counter_get(struct onu_device *p_dev,
 
 #ifndef SWIG
 enum onu_errorcode gpe_device_capability_get(struct gpe_capability *cap);
-/* #FAITHFUL-999zzzzt9: fills the 28-byte capability cache once (oracle onu_device_init @0x20378); onu_init fails on rc != 0. */
+/*@ #FAITHFUL-999zzzzt9: fills the 28-byte capability cache once (oracle onu_device_init @0x20378); onu_init fails on rc != 0. */
 enum onu_errorcode gpe_capability_cache_init(void);
-/* #FAITHFUL-PORT(438): the cached max_bridge_port word (oracle ctrl+0xF144), the bridge-port sweep bound. */
+/*@ #FAITHFUL-PORT(438): the cached max_bridge_port word (oracle ctrl+0xF144), the bridge-port sweep bound. */
 uint32_t gpe_capability_max_bridge_port_get(void);
 #endif
 
@@ -518,7 +518,7 @@ uint32_t gpe_enqueue_flush(struct onu_control *ctrl, const uint16_t epn);
 
 enum onu_errorcode gpe_enqueue_modify(struct onu_control *ctrl, const uint16_t qid, const bool ena);
 
-/**
+/*@*
    Apply the tail of the 7.5.1 lan_cfg_set: seed the per-port LED shadows with the
    oracle's power-on defaults and then raise the LAN "configured" capability flag
    (oracle ctrl+0xFDEC).
@@ -537,19 +537,19 @@ enum onu_errorcode gpe_enqueue_modify(struct onu_control *ctrl, const uint16_t q
    an all-zero window.
 */
 void lan_led_cfg_defaults_apply(void);
-/* #FAITHFUL-999zzzzv7 (W374 D11): read / clear the same ctrl+0xFDEC shadow (lan_port_cfg_set @0x44890, lan_init @0x42a9c). */
+/*@ #FAITHFUL-999zzzzv7 (W374 D11): read / clear the same ctrl+0xFDEC shadow (lan_port_cfg_set @0x44890, lan_init @0x42a9c). */
 bool lan_cfg_configured_get(void);
 void lan_cfg_configured_clear(void);
 #endif
 
-/** Probe GPIO5 and latch whether PPS/LOS/NTR8K are usable (#223).
+/*@* Probe GPIO5 and latch whether PPS/LOS/NTR8K are usable (#223).
     Faithful to the tail of the oracle's onu_device_init @0x2053c-0x205c0; our
     onu_device_init merged into onu_init, which is why this needs a cross-TU entry
     point rather than living inline. MUST be called LATE in onu_init, matching the
     oracle's position immediately before its `return 0`. */
 void onu_tod_pin_latch_probe(void);
 
-/** Bring up the PSM (power-save-mode) FSM: seed the config words, init the lock and the
+/*@* Bring up the PSM (power-save-mode) FSM: seed the config words, init the lock and the
     wake-up event, and start the FSM thread. #FAITHFUL-PORT(999zzzzb3) of the oracle's
     `psm_init` @0x41644 (288 B).
     ⛔ CALL IT FROM THE ORACLE'S OWN POSITION, which is an init-ORDER observable
@@ -560,7 +560,7 @@ void onu_tod_pin_latch_probe(void);
     ⚠ `psm_exit` is deliberately absent: it has ZERO relocations of any kind in the oracle. */
 int psm_init(struct onu_control *ctrl);
 
-/** One PSM timer expiry: map the armed reason code through the oracle's 4-entry table
+/*@* One PSM timer expiry: map the armed reason code through the oracle's 4-entry table
     (.rodata+0x1BE04 = {0x0000, 0x0100, 0x0200, 0x0080}) and post the resulting event.
     #FAITHFUL-PORT(999zzzzb3) of `psm_on_timer` @0x3fde0 (116 B).
     ⚠ NON-STATIC where the oracle's is FUNC LOCAL, for a FILE-LAYOUT reason only: the oracle
@@ -571,7 +571,7 @@ int psm_init(struct onu_control *ctrl);
     Returns -1 on a reason code >= 4 (oracle @0x3fe08 `sltiu $2,$6,0x4`), else 0. */
 enum onu_errorcode psm_on_timer(struct onu_control *ctrl);
 
-/** Stop the PSM FSM thread: raise bShutDown, wake the event, join. OURS-ONLY — the oracle's
+/*@* Stop the PSM FSM thread: raise bShutDown, wake the event, join. OURS-ONLY — the oracle's
     `psm_exit` @0x41764 is an 8-byte no-op with ZERO relocations, and its `onu_exit` tears down
     only the worker and ToD threads.
     ⛔ MUST be called BEFORE `onu_timer_threads_stop()`: FSM handlers reach psm_timer_arm -> onu_timer_start
@@ -579,16 +579,16 @@ enum onu_errorcode psm_on_timer(struct onu_control *ctrl);
     now also no-ops a late re-arm — 999zzzzx0/#422; the order stays). Idempotent, safe if `psm_init` never ran. */
 void psm_thread_stop(void);
 
-/** Stop the ToD/NMEA thread and delete its event. #FAITHFUL-PORT of the oracle's OWN teardown,
+/*@* Stop the ToD/NMEA thread and delete its event. #FAITHFUL-PORT of the oracle's OWN teardown,
     inlined in its `onu_exit` @.exit.text+0x240..+0x268; a function here only because the `tod_*`
     objects are file-statics in drv_onu_gpe.c.
     ⛔ CALL IT FROM THE ORACLE'S OWN POSITION — immediately after the per-instance
     `ploam_context_free` loop, i.e. between oracle callees 26 and 29. Init/exit ORDER is
     FINISH_PLAN §0 row 6. Idempotent, and safe when `gpe_tod_init` was never called. */
 void tod_thread_stop(void);
-/* #228: no longer file-static — gtc_init (drv_onu_gtc.c) calls it, as the oracle does. */
+/* no longer file-static — gtc_init (drv_onu_gtc.c) calls it, as the oracle does. */ /*@ #228 */
 void onu_los_pin_update(const uint32_t val);
-/* #FAITHFUL-999zzzzu5 (W335 §2): the oracle's anon@0x1e9b0 -- "is anything still asserting LOS?" -- TWO callers
+/*@ #FAITHFUL-999zzzzu5 (W335 §2): the oracle's anon@0x1e9b0 -- "is anything still asserting LOS?" -- TWO callers
    (onu_timer_exec_COUNTER's mode-0 arm and onu_gtc_ds_handle's), so it is a real, noinline function. */
 int synce_los_pin_hold(void);
 
@@ -596,7 +596,7 @@ int synce_los_pin_hold(void);
 
 /*! @} */
 
-/* #B9-PROTO(999zzzzf3): prototypes for functions that GCC 15 -Wmissing-prototypes flagged
+/*@ #B9-PROTO(999zzzzf3): prototypes for functions that GCC 15 -Wmissing-prototypes flagged
    and that CANNOT become static -- each is called from another translation unit (measured:
    1 to 7 non-comment references outside its defining .c). Declaring them is the correct fix
    for this half of B9; the 21 single-TU cases went static in 999zzzzf1 instead.
@@ -616,7 +616,7 @@ void onu_rssi_los_handle(const uint32_t los);
 int gpe_dbg_channel_activate(struct onu_control *ctrl);
 int gpe_dbg_channel_deactivate(struct onu_control *ctrl);
 
-/* #FAITHFUL-999zzzzo1 (#365): the three pieces of state `net_pdu_write` reads to build
+/*@ #FAITHFUL-999zzzzo1 (#365): the three pieces of state `net_pdu_write` reads to build
    the 802.1Q tag. In 7.5.1 all three are onu_control fields and need no linkage at all:
      · ctrl+0xFF11+uni*292 (u8 enable) and ctrl+0xFF12+uni*292 (u16 TCI) — the LCT VLAN,
        written by lan_port_lct_vlan_cfg_set @0x460dc (sb @0x4615c, sh @0x46194) and read
@@ -636,14 +636,14 @@ int gpe_dbg_channel_deactivate(struct onu_control *ctrl);
    re-typing an `extern` at the use site, which is what onu_lport2pport does) keeps ONE
    definition of the struct. */
 struct onu_lct_vlan_cfg {
-	uint8_t  enable;	/* oracle ctrl+0xFF11+lport*292 */
-	uint16_t vlan;		/* oracle ctrl+0xFF12+lport*292, full 16 bits */
+	uint8_t  enable;	/*@ oracle ctrl+0xFF11+lport*292 */
+	uint16_t vlan;		/*@ oracle ctrl+0xFF12+lport*292, full 16 bits */
 };
 extern struct onu_lct_vlan_cfg lan_lct_vlan_cfg[4];
-extern uint8_t  gpe_vinax_tag_shadow[4];	/* oracle ctrl+0x12FA8+instance */
-extern uint32_t gpe_vinax_tag_word;		/* oracle ctrl+0x12FAC */
+extern uint8_t  gpe_vinax_tag_shadow[4];	/*@ oracle ctrl+0x12FA8+instance */
+extern uint32_t gpe_vinax_tag_word;		/*@ oracle ctrl+0x12FAC */
 
-/* #FAITHFUL-DEVIATION(lan exception policer) -- TASKS #567, DEVIATIONS B45: applies the module's LAN exception policer
+/*@ #FAITHFUL-DEVIATION(lan exception policer) -- TASKS #567, DEVIATIONS B45: applies the module's LAN exception policer
    policy to a LAN-port row about to be written (drv_onu_gpe.c; called by gpe_table_entry_intcmd's PE arm only). */
 void gpe_lan_exc_policer_row(struct gpe_lan_port_table *row);
 

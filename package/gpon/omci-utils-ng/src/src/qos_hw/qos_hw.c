@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* qos_hw.c — `omng qos_hw`: the GPE's QoS configuration as the hardware holds it, one JSON document on stdout (TASKS #498
+/*@ qos_hw.c — `omng qos_hw`: the GPE's QoS configuration as the hardware holds it, one JSON document on stdout (TASKS #498
  * phase 5; contract DESIGN_LIVE_PAGES_498.md §17.2, the walk and its verbs: qh.h, notes: IMPL_QOS_HW.md).
  *
  *   qos_hw                      every T-CONT, enabled scheduler / shaper / queue (with its scheduler path), meter, GEM port

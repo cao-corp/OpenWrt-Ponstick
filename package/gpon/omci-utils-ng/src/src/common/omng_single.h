@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_single.h — one running copy of a daemon applet (W855): monitor (ocal until W933: its server is a module of omci_ngd, whose
+/*@ omng_single.h — one running copy of a daemon applet (W855): monitor (ocal until W933: its server is a module of omci_ngd, whose
  * own lock keeps it single).
  *
  * WHY (2026-10-22, a tester on r659): `monitor --help` started a SECOND monitor beside procd's (both acting on O5 / LOS, the

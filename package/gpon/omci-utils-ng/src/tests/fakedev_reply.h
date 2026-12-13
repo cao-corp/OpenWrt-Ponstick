@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fakedev_reply.h — TEST ONLY: the reply and forced-error half of tools/vendor_exec_diff/fakedev.c, for OUR side's fake
+/*@ fakedev_reply.h — TEST ONLY: the reply and forced-error half of tools/vendor_exec_diff/fakedev.c, for OUR side's fake
  * devices (src/ocal/ocal_sim.c, src/optic/optic_sim.c, src/top/top_sim.c) and gpon_boot_xdiff's recorder
  * (tools/gpon_boot_xdiff/gbx_dev.c, W919: it had its own copy of the /fix layout with another missing-file default). One copy,
  * so they cannot drift from each other; fakedev.c (the VENDOR side, freestanding raw syscalls) carries the same rules and is

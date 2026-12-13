@@ -31,26 +31,30 @@ MUTANTS = [
      ["board.cig_converted"]),
     ("conv_off", "\t\tif (same) {\n\t\t\to->converted = true;", "\t\tif (0) {\n\t\t\to->converted = true;",
      ["board.cig_converted", "board.cig_converted_restoring"]),
-    ("conv_text_plain", "if (o->converted)                               /* W1183 */", "if (0)",
+    ("conv_text_plain", "if (o->converted)", "if (0)",
      ["board.cig_converted_text"]),
     # W1169 (TASKS #749): the omci_version value-prefix mark, the model's vendor match
     ("value_prefix_ignored", "return v && vl >= ml && !memcmp(v, r->marker, ml) ? 1 : 0;", "return v ? 1 : 0;",
      ["eeprom.w1169_model_cloned_version_is_no_mark"]),
     ("model_ignores_vendor", "if (o->maker_vendor && b->model_vendor[i] && str_eq(b->model_vendor[i], o->maker_vendor)) {",
      "if (o->maker_vendor) {", ["eeprom.w1169_model_huawei"]),
-    # W1291: the EEPROM verdict is the census, the chip's A0h judged by its identifier AND CC_BASE, safety from the guard
+    # W1291: the EEPROM verdict is the census, safety from the guard; TASKS #893 b: the chip's A0h judged by its identifier
+    # (chip_valid) and, as a fact of its own, its two checksums (chip_cc_ok) — one mutant per fact
     ("census_ignored", 'o->eeprom_verdict = c.v[0] == SFP_CENSUS_OCCUPIED ? "chip" : c.v[0] == SFP_CENSUS_FREE ? "emulated" : "undecided";',
      'o->eeprom_verdict = "emulated";', ["eeprom.occupied", "eeprom.unknown"]),
     ("census_not_run_counts", '\tif (c.ran) {\n\t\to->census[0] = W[c.v[0]];', '\tif (1) {\n\t\to->census[0] = W[c.v[0]];',
      ["eeprom.not_run"]),
-    ("chip_valid_no_checksum", '&& sum == in->chip_a0[63];', ';', ["eeprom.chip_invalid"]),
-    # TASKS #783: the chip's text — only on a chip board, the vendor and part-number fields, never the serial
+    ("chip_valid_no_identifier", 'o->chip_valid = in->chip_a0[0] == 0x03 && in->chip_a0[1] == 0x04;', 'o->chip_valid = 1;',
+     ["eeprom.chip_invalid"]),
+    ("chip_cc_ok_base_only", 'o->chip_cc_ok = base == in->chip_a0[63] && ext == in->chip_a0[95];',
+     'o->chip_cc_ok = base == in->chip_a0[63];', ["eeprom.chip_badext"]),
+    # TASKS #783 + #886: the chip's text — only on a chip board, each field from its own bytes, the serial only in chip_sn
     ("chip_text_chipless", '\t\tif (str_eq(o->eeprom_verdict, "chip")) {\n\t\t\tsfp_a0v_render(SFP_A0V_NAME',
      '\t\tif (1) {\n\t\t\tsfp_a0v_render(SFP_A0V_NAME', ["eeprom.chip_text_chipless"]),
     ("chip_pn_is_serial", "sfp_a0v_render(SFP_A0V_PN, in->chip_a0,", "sfp_a0v_render(SFP_A0V_SN, in->chip_a0,",
-     ["eeprom.chip_text", "eeprom.chip_serial_never"]),
+     ["eeprom.chip_text", "eeprom.chip_serial_only_chip_sn"]),
     ("chip_vendor_is_serial", "sfp_a0v_render(SFP_A0V_NAME, in->chip_a0,", "sfp_a0v_render(SFP_A0V_SN, in->chip_a0,",
-     ["eeprom.chip_text", "eeprom.chip_serial_never"]),
+     ["eeprom.chip_text", "eeprom.chip_serial_only_chip_sn"]),
     ("chip_text_never", "\t\t\to->chip_text = true;", "\t\t\to->chip_text = false;", ["eeprom.chip_text"]),
     ("contention_ignored", '\t\tif (o->contention[k] && c.foreign_ack[k] >= 2) o->safety = "collision";', '\t\t(void)k;',
      ["eeprom.collision", "eeprom.collision_a2"]),

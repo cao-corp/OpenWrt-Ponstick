@@ -25,7 +25,7 @@
 #include "drv_optic_register.h"
 #include "drv_optic_reg_pma.h"
 #if defined(LINUX) && defined(__KERNEL__)
-/* #FAITHFUL-FIX(bert speed unaligned): put_unaligned in optic_ll_bert_speed_get */
+/*@ #FAITHFUL-FIX(bert speed unaligned): put_unaligned in optic_ll_bert_speed_get */
 #include <linux/unaligned.h>
 #endif
 
@@ -283,7 +283,7 @@ enum optic_errorcode optic_ll_bert_speed_get ( uint32_t *speedrate_high_tx,
 
 	reg = pma_r32 ( gpon_bert_pdi_bert_control );
 
-	/* #FAITHFUL-FIX(bert speed unaligned): bert_cfg_get passes two members of the PACKED struct optic_bert_cfg at offsets
+	/*@ #FAITHFUL-FIX(bert speed unaligned): bert_cfg_get passes two members of the PACKED struct optic_bert_cfg at offsets
 	   0x5a / 0x5e; 7.5.1 stores them with an aligned 32-bit sw (@0x1966c, @0x19674) = two emulated AdES and two printed traces
 	   per call. Same value, same four bytes each, alignment-safe store. DEVIATIONS §C `bert speed unaligned`. */
 	put_unaligned ( (reg & PMA_BERT_CONTROL_MODE_2G5_TX) ? 1u : 0u, speedrate_high_tx );

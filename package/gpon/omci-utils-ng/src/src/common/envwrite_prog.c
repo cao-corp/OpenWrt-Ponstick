@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* envwrite_prog.c — omng_env.c's write sequence (omng_uenv_write: the credential guard, the simulation, the tripwire, the MTD
+/*@ envwrite_prog.c — omng_env.c's write sequence (omng_uenv_write: the credential guard, the simulation, the tripwire, the MTD
  * guard, the env-safety verdict and the write — W1363, TASKS #792 X2/X3) run on ONE batch from the command line, inside
  * src/common/envwrite_test.py's chroot (a FILE-backed env opened as a NOR (BOOLEAN-flag) pair, as mtd1 is). Never shipped.
  * Linked with -Wl,--wrap=uenv_set: --corrupt NAME makes every uenv_set the sequence calls ALSO change NAME's first value byte

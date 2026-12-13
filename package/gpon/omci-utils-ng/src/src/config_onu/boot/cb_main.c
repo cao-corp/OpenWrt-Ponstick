@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* cb_main.c — `config_onu boot early|chain|lan|ocal --at-boot|--force`, `config_onu boot --plan` (TASKS #657 step B,
+/*@ cb_main.c — `config_onu boot early|chain|lan|ocal --at-boot|--force`, `config_onu boot --plan` (TASKS #657 step B,
  * W884 §4.1-§4.4, W888; the W898 review's fixes).
  *
  * The native bring-up: ONE process per stage runs the steps of the boot scripts it replaces, in their order (cb_pure.c CB_PLAN =
@@ -41,7 +41,7 @@
 #define CB_INCOMPLETE OMNG_STATUS_DIR "/boot_incomplete"
 #define CB_DOC        OMNG_STATUS_DIR "/boot.json"
 #define CB_STEPS      OMNG_STATUS_DIR "/boot.steps"      /* internal: one line per step of this boot, the document's source */
-#define CB_REFUSED    OMNG_STATUS_DIR "/boot.refused"    /* internal (W1023): one line per refused option, the `refused` source */
+#define CB_REFUSED    OMNG_STATUS_DIR "/boot.refused"    /* internal: one line per refused option, the `refused` source */ /*@ W1023 */
 #define CB_VERSION    "omci-utils-ng config_onu boot 1"
 
 static const struct { const char *id; int (*fn)(void); } STEP_FN[] = {
@@ -163,7 +163,7 @@ static void steps_drop_stage(enum cb_stage st)
 	drop_stage_lines(CB_REFUSED, st);
 }
 
-/* W1023: "<stage>\t<key>\t<value>\t<used>\t<why>\n" (a tab or newline inside a field becomes a space) */
+/* "<stage>\t<key>\t<value>\t<used>\t<why>\n" (a tab or newline inside a field becomes a space) */ /*@ W1023 */
 void cb_refused(const char *key, const char *value, const char *used, const char *why)
 {
 	char line[640];
@@ -351,7 +351,7 @@ static int run(const struct cb_step *s, void *ctx)
 		_exit(fn() & 0xff);
 	}
 	int res, rc;
-	if (p < 0) {                                    /* no fork: the step runs in the stage process, as before W898 */
+	if (p < 0) {                                    /*@ no fork: the step runs in the stage process, as before W898 */
 		rc = fn();
 		res = rc ? CB_R_FAILED : CB_R_OK;
 	} else {

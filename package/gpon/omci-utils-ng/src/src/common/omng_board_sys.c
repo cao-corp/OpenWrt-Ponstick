@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_board_sys.c — the board fact's SYSTEM reader (W1178; the rules: omng_board.h): the U-Boot partition, read-only.
+/*@ omng_board_sys.c — the board fact's SYSTEM reader (W1178; the rules: omng_board.h): the U-Boot partition, read-only.
  * No state is kept: each call reads the partition again (its callers: the boot's pin and optic steps, a Save & Apply's pins,
  * `optic config_apply` / `config_save`, ocal's loader, goi_decode / goi_normalise — a few calls per boot, a 256 KiB read
  * and one sha256 each). */

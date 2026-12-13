@@ -2,22 +2,22 @@
 /* omng_report.h — the PON logger's report (pon_report.tgz) says what it is, and THE judge reads it from the archive's own bytes
  * (review C F1, r684 part RV1).
  *
- * THE RULE (D12/D38): a report the logger made WITH the owner's consent to personal data never goes to GitHub, and none survives a
+ * THE RULE: a report the logger made WITH the owner's consent to personal data never goes to GitHub, and none survives a
  * switch of that consent to off. The running logger's flag (pon_watch.json `personal`) says how the NEXT archive will be made, not
  * how the file on disk was: a logger stopped with consent writes a with-consent archive as it stops, and the next one, started
  * without, found it there. So what is sent or kept is judged by its OWN bytes:
- *   · the logger writes, as the second member of every archive (after README.md, the reader's guide), INDEX.txt, and in it the
- *     line  archive_personal_data="<OMNG_REPORT_PD_MASKED | OMNG_REPORT_PD_INCLUDED>"  — the mode that archive was made in;
- *   · gh_issue uploads an archive only when that line, read from the SAME descriptor it hashes and uploads, says MASKED;
- *   · the logger, starting (or re-packing with --pack-only) with consent off, removes a report file that does not say MASKED
- *     before it publishes `"personal":0`.
+ * · the logger writes, as the second member of every archive (after README.md, the reader's guide), INDEX.txt, and in it the
+ * line archive_personal_data="<OMNG_REPORT_PD_MASKED | OMNG_REPORT_PD_INCLUDED>" — the mode that archive was made in;
+ * · gh_issue uploads an archive only when that line, read from the SAME descriptor it hashes and uploads, says MASKED;
+ * · the logger, starting (or re-packing with --pack-only) with consent off, removes a report file that does not say MASKED
+ * before it publishes `"personal":0`.
  * Anything else — not a gzip'd tar, no INDEX.txt as the first member or the second after README.md, no such line in INDEX.txt's
  * first OMNG_REPORT_JUDGED bytes, a value that is neither of the two — is NOT no-consent: refused, removed. The FIRST line of that
  * name is the one read; the lines the logger writes before it are its own (the header, packed_utc / by / version, serial_vendor =
  * four letters, release = the image's release files and the kernel's name: no owner text, no line break inside a value), and it
  * is the fifth line, well inside the span. Both programs judge the same span whatever their buffers, so they agree.
  * Both programs include this file (the logger from the staging dir: gpon-pon-watch PKG_FILE_DEPENDS), so the spelling is one.
- * Needs zlib (both link -lz). Header-only: static inline. */
+ * Needs zlib (both link -lz). Header-only: static inline. */ /*@ D12/D38 */
 #ifndef OMNG_REPORT_H
 #define OMNG_REPORT_H
 

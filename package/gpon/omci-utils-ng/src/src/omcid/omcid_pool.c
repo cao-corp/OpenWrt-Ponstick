@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_pool.c — growable pools whose elements never move (PURE tier, host + mips). Interface and evidence: omcid_pool.h.
+/*@ omcid_pool.c — growable pools whose elements never move (PURE tier, host + mips). Interface and evidence: omcid_pool.h.
  * W874 (TASKS #648 (4) + the census, port_scoping/a4_specs/W874_omcid_bounds.md). */
 #include "omcid_pool.h"
 #include <string.h>

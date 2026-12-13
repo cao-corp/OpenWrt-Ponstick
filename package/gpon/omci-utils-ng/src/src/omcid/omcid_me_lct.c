@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_lct.c — the "lct" handler group of OUR omcid (TASKS #375, the framework branch): ME 83 PPTP LCT UNI, the ME
+/*@ omcid_me_lct.c — the "lct" handler group of OUR omcid (TASKS #375, the framework branch): ME 83 PPTP LCT UNI, the ME
  * stock2 creates at MIB build for `-g N` (mib_lct_create, omcid_mib.c), and its omci_api layer.
  *
  * Every body below is DATA from stock2's shipped omcid (md5 5a40144b, MIPS16e — port_scoping/scripts/mips16_dis.py), each
@@ -29,20 +29,20 @@ int omci_api_lan_exception_setup(struct omci_ctx *ctx, u8 lport, u8 profile, u32
 	struct gpe_exception_profile_cfg p;
 	struct gpe_lan_exception_cfg_751 l;
 	int rc;
-	/* @0x4331c4-0x4331d6: {profile} -> FIO_GPE_EXCEPTION_PROFILE_CFG_GET (12 B; stock2's other two words are stack) */
+	/*@ @0x4331c4-0x4331d6: {profile} -> FIO_GPE_EXCEPTION_PROFILE_CFG_GET (12 B; stock2's other two words are stack) */
 	memset(&p, 0, sizeof p);
 	p.exception_profile = profile;
 	rc = omci_api_issue(ctx, OMCID_IOC_GPE_EXC_PROFILE_CFG_GET, &p, sizeof p);
 	if (rc != 0)
 		return rc;
-	/* @0x4331e0-0x43320c: ingress = (ingress | ing_set) & ~ing_clr, egress = (egress | eg_set) & ~eg_clr; the profile word
+	/*@ @0x4331e0-0x43320c: ingress = (ingress | ing_set) & ~ing_clr, egress = (egress | eg_set) & ~eg_clr; the profile word
 	 * is the one the GET handed back */
 	p.ingress_exception_mask = (p.ingress_exception_mask | ing_set) & ~ing_clr;
 	p.egress_exception_mask = (p.egress_exception_mask | eg_set) & ~eg_clr;
 	rc = omci_api_issue(ctx, OMCID_IOC_GPE_EXC_PROFILE_CFG_SET, &p, sizeof p);
 	if (rc != 0 || lport == OMCID_LAN_EXC_NO_PORT)
 		return rc;
-	/* @0x433214-0x433240: {lport} -> LAN_EXCEPTION_CFG_GET (16 B), then SET {lport, profile, meter, enable as read} */
+	/*@ @0x433214-0x433240: {lport} -> LAN_EXCEPTION_CFG_GET (16 B), then SET {lport, profile, meter, enable as read} */
 	memset(&l, 0, sizeof l);
 	l.lan_port_index = lport;
 	rc = omci_api_issue(ctx, OMCID_IOC_GPE_LAN_EXC_CFG_GET, &l, sizeof l);
@@ -57,7 +57,7 @@ int omci_api_lan_exception_meter_setup(struct omci_ctx *ctx, u8 lport, u32 meter
 {
 	struct gpe_lan_exception_cfg_751 l;
 	int rc;
-	/* @0x433260-0x433292: {lport} -> GET; SET {lport, profile as read, meter, enable} */
+	/*@ @0x433260-0x433292: {lport} -> GET; SET {lport, profile as read, meter, enable} */
 	memset(&l, 0, sizeof l);
 	l.lan_port_index = lport;
 	rc = omci_api_issue(ctx, OMCID_IOC_GPE_LAN_EXC_CFG_GET, &l, sizeof l);
@@ -85,7 +85,7 @@ int omci_api_pptp_lct_uni_create(struct omci_ctx *ctx, u16 me_id)
 	if (rc != 0)
 		return rc;
 	if (omcid_uni_map_index_get(OMCID_UNI_MAP_LCT_METER, me_id, &meter) == OMCI_API_SUCCESS)
-		return 0;                                     /* @0x43fb9e: `li s0,0` -> return 0 */
+		return 0;                                     /*@ @0x43fb9e: `li s0,0` -> return 0 */
 	rc = omci_api_meter_create(ctx, &meter);
 	if (rc != 0)
 		return rc;
@@ -119,7 +119,7 @@ int omci_api_pptp_lct_uni_update(struct omci_ctx *ctx, u16 me_id, u8 admin_state
 					    OMCID_LCT_EXC_MASK, 0u, 0, 0);
 }
 
-/* 0x43fd84: map 28 (miss -> returned); map 29 hit: the exception meter disabled ("... setup failed" -> returned), the meter
+/*@ 0x43fd84: map 28 (miss -> returned); map 29 hit: the exception meter disabled ("... setup failed" -> returned), the meter
  * deleted, id_remove 29 (each failure returned); then (hit or miss) update(me_id, 1) — the exception bits cleared — and
  * id_remove 28, whose result is returned.
  * OMCID-FIX(lct punt kept) — W1035 (W1028 F1, measured on the spare: profile 1's ingress mask 0x10488000 with omcid up, 0 with
@@ -140,18 +140,18 @@ int omci_api_pptp_lct_uni_destroy(struct omci_ctx *ctx, u16 me_id)
 		rc = omci_api_lan_exception_meter_setup(ctx, (u8)lport, meter, 0);   /* `lbu a1,39(v0)`: the low byte */
 		if (rc != 0)
 			return rc;
-		rc = omci_api_meter_delete(ctx, (u8)meter);                       /* `and a1,v0` with 255 @0x43fe50 */
+		rc = omci_api_meter_delete(ctx, (u8)meter);                       /*@ `and a1,v0` with 255 @0x43fe50 */
 		if (rc != 0)
 			return rc;
 		rc = omcid_uni_map_id_remove(OMCID_UNI_MAP_LCT_METER, me_id);
 		if (rc != 0)
 			return rc;
 	}
-	return omcid_uni_map_id_remove(OMCID_UNI_MAP_LCT, me_id);   /* OMCID-FIX(lct punt kept): no update(me_id, 1) */
+	return omcid_uni_map_id_remove(OMCID_UNI_MAP_LCT, me_id);   /*@ OMCID-FIX(lct punt kept): no update(me_id, 1) */
 }
 
 /* ================================================================================================ ME 83 == */
-/* me_related_prop_set 0x422154(ctx, me, set, clear): the LCT port's own UNI — the VEIP (329) of this instance, else the
+/*@ me_related_prop_set 0x422154(ctx, me, set, clear): the LCT port's own UNI — the VEIP (329) of this instance, else the
  * PPTP (11; neither -> error) — then its UNI-G (264, if any) and its 802.1X extension (290) get flags = (flags | set) &
  * ~clear. Stock2's bit 0 is "not uploaded" (= OMCID_ME_F_HIDDEN here).
  * OMCID-FIX(lct related 290 optional) — a stock2 defect NOT copied: stock2 returns an error when no ME 290 of this
@@ -202,7 +202,7 @@ static enum omci_result lct_init_ex(struct omci_ctx *ctx, struct mib *mib, struc
 		return OMCI_MR_PROC_ERR;
 	if (p->flags & OMCID_ME_F_HIDDEN) {
 		if (!mib_me_find(mib, 329, me->instance))
-			return OMCI_MR_PROC_ERR;              /* -16 @0x4222c6 */
+			return OMCI_MR_PROC_ERR;              /*@ -16 @0x4222c6 */
 		walk_class = 329;
 	}
 	for (p = mib_me_next(mib, walk_class, NULL); p; p = mib_me_next(mib, walk_class, p))
@@ -211,13 +211,13 @@ static enum omci_result lct_init_ex(struct omci_ctx *ctx, struct mib *mib, struc
 	if (visible >= 2 && lct_related_prop_set(mib, me, OMCID_ME_F_HIDDEN, 0) != 0)
 		return OMCI_MR_PROC_ERR;
 	memset(img, 0, sizeof img);
-	img[0] = init_data ? init_data[0] : 0;           /* @0x4222f4-0x422306 */
+	img[0] = init_data ? init_data[0] : 0;           /*@ @0x4222f4-0x422306 */
 	if (omci_api_pptp_lct_uni_create(ctx, me->instance) != 0)
-		return OMCI_MR_PROC_ERR;                      /* -13 @0x42232c */
+		return OMCI_MR_PROC_ERR;                      /*@ -13 @0x42232c */
 	return mib_me_default_init(ctx, mib, me, img);
 }
 
-/* me_update 0x4220d8: attribute 1 in the mask -> (stock2: me flags locked bit = (admin == 1), @0x4220fe-0x42210e — nothing
+/*@ me_update 0x4220d8: attribute 1 in the mask -> (stock2: me flags locked bit = (admin == 1), @0x4220fe-0x42210e — nothing
  * reads it, not kept, W1433 AU6) omci_api_pptp_lct_uni_update(me_id, admin) — "DRV ERR(%d) Can't update Managed
  * Entity" -> -13. Nothing else in the mask does anything. */
 static enum omci_result lct_update_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
@@ -228,7 +228,7 @@ static enum omci_result lct_update_ex(struct omci_ctx *ctx, struct mib *mib, str
 	return omci_api_pptp_lct_uni_update(ctx, me->instance, nd[0]) != 0 ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
 }
 
-/* me_shutdown 0x422208: destroy ("DRV ERR(%d) Can't delete Managed Entity" -> -13, nothing more; the management punt is kept:
+/*@ me_shutdown 0x422208: destroy ("DRV ERR(%d) Can't delete Managed Entity" -> -13, nothing more; the management punt is kept:
  * OMCID-FIX(lct punt kept) above); an ME that finished its init (me+28, our OMCI_ME_F_INITIALIZED) then un-hides its UNI
  * (related_prop_set(clear = hidden)). */
 static void lct_shutdown_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me)

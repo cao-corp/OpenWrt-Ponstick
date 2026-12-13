@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_config.c — TASKS #619: omcid configures itself (omcid_config.c) and the MIB transform stage (omcid_mibfile.c).
+/*@ omcid_test_config.c — TASKS #619: omcid configures itself (omcid_config.c) and the MIB transform stage (omcid_mibfile.c).
  * The whole-corpus proof against the r653 init script is `make test-mib_build_equiv`; these are the unit checks of each
  * decision (a table stands in for libuci / fw_printenv / stat) and of the status document's shape (§24). */
 #include "omcid_test.h"
 #include "omcid_uni.h"   /* r684 part IH1: omcid_iphost_me */
 #include "omcid_config.h"
 #include "omcid_equip.h"   /* OMCID_ENV_ABSENT */
-#include "omcid_rbjson.h"  /* the section as the file holds it (W906) */
+#include "omcid_rbjson.h"  /* the section as the file holds it */ /*@ W906 */
 #include "str/str.h"
 #include <string.h>
 
@@ -14,7 +14,7 @@ struct kv { const char *k, *v; };
 struct tio {
 	const struct kv *uci, *env;
 	const char *const *files;
-	const char *netifd;          /* W1035: netifd's device of lct (NULL = netifd does not answer) */
+	const char *netifd;          /* netifd's device of lct (NULL = netifd does not answer) */ /*@ W1035 */
 	u32 netifd_asked;
 };
 
@@ -57,7 +57,7 @@ static int t_netifd(void *user, char *out, u32 cap)
 	return 0;
 }
 
-static struct tio g_t;   /* the last resolve's inputs (W1035: netifd's answer, set by the caller first) */
+static struct tio g_t;   /*@ the last resolve's inputs (W1035: netifd's answer, set by the caller first) */
 static void resolve(struct omcid_cfg *c, u32 given, const struct kv *uci, const struct kv *env, const char *const *files)
 {
 	struct omcid_cfg_io io = { &g_t, t_uci, t_env, t_file, t_netifd, 0 };
@@ -104,7 +104,7 @@ static void t_cfg_phases(void)
 	static const char *const files1[] = { "/etc/mibs/data_2g_8q.ini", NULL };
 	static const char *const files0[] = { NULL };
 	static const struct kv noenv[] = { { NULL, NULL } };
-	/* W1189 (TASKS #734): the U-Boot variables mib_file and omci_iop_mask are no longer read — the options alone are the
+	/*@ W1189 (TASKS #734): the U-Boot variables mib_file and omci_iop_mask are no longer read — the options alone are the
 	 * owner's home of the template and the mask (until r680 the variables won, omcid.sh's rule) */
 	resolve(&c, 0, uci1, env1, files1);
 	expect(str_eq(words(&c), "-d 0 -p /etc/mibs/voice_1g_4q.ini -o 176 -i 7 -g3 -l /tmp/log/omcid_debug"),
@@ -123,7 +123,7 @@ static void t_cfg_phases(void)
 	expect(str_eq(words(&c), "-p /etc/mibs/voice_1g_4q.ini -o 176 -l /tmp/log/omcid_debug") && c.iop_src == OMCID_SRC_ARGV,
 	       "cfg: a key given on the command line is not resolved (it overrides)");
 	{
-		/* TASKS #774, OMCID-FIX(log console flag): '1' alone is the console; a value outside the key's 0|1 form is the
+		/*@ TASKS #774, OMCID-FIX(log console flag): '1' alone is the console; a value outside the key's 0|1 form is the
 		 * default (the file, source default) */
 		static const struct kv u1[] = { { "gpon.onu.omci_log_to_console", " 1 " }, { NULL, NULL } };
 		static const struct kv uy[] = { { "gpon.onu.omci_log_to_console", "yes" }, { NULL, NULL } };
@@ -143,7 +143,7 @@ static void t_cfg_phases(void)
 		expect(c.xf.prx126 && c.xf.slot == 14 && c.xf.active, "cfg: prx126 on the auto VEIP template, slot 14");
 		expect(c.dbg_bad && str_eq(c.dbg_raw, "3 4") && c.dbg_src == OMCID_SRC_DEFAULT, "cfg: '3 4' is a refused level text");
 	}
-	/* W1035: -g's device is THE LCT device rule (gk_lct_device, config_onu's LAN_PORT filter reads the same) — netifd's own
+	/*@ W1035: -g's device is THE LCT device rule (gk_lct_device, config_onu's LAN_PORT filter reads the same) — netifd's own
 	 * answer when the configuration has the interface, else network.lct.device, else the first word of network.lct.ifname
 	 * (W906 to W1035: .device only — a restored archive naming lct by ifname built no LCT ME: no -g) */
 	{
@@ -176,11 +176,11 @@ static void t_cfg_phases(void)
 		       "cfg lct: no network.lct section -> netifd not asked; .device read as before");
 		g_t.netifd = NULL;
 	}
-	/* W855: ONE range 0..4 (omcid_dbg_level_set's): 4 is a level, 5 / 7 / 42 / abc are not — the default -d 3, the text kept
+	/*@ W855: ONE range 0..4 (omcid_dbg_level_set's): 4 is a level, 5 / 7 / 42 / abc are not — the default -d 3, the text kept
 	 * for the start's log line and the status (until W855 5..7 were passed on as -d 5..7, which omcid then ignored) */
 	{
 		static const char *const bad[] = { "5", "7", "42", "abc", " 9 ", "-1" };
-		/* W1036 (gpon_keys.h BLANKS): the text as read has its blanks at either end dropped (" 9 " is kept as "9") */
+		/* the text as read has its blanks at either end dropped (" 9 " is kept as "9") */ /*@ W1036 (gpon_keys.h BLANKS) */
 		static const char *const raw[] = { "5", "7", "42", "abc", "9", "-1" };
 		static struct kv u[] = { { "gpon.onu.omci_log_level", NULL }, { NULL, NULL } };
 		u[0].v = "4";
@@ -209,7 +209,7 @@ static void t_cfg_phases(void)
 		resolve(&c, 0, u, noenv, files0);
 		expect(c.slot_bad && c.xf.slot == -1 && !c.xf.active, "cfg: pon_slot 256 is ignored (logged), not truncated");
 	}
-	{	/* OMCID-FIX(pon slot decimal), NOSY-3 F1: a leading zero is decimal, never octal; "08" is a slot, not a silent no-op */
+	{	/*@ OMCID-FIX(pon slot decimal), NOSY-3 F1: a leading zero is decimal, never octal; "08" is a slot, not a silent no-op */
 		static const struct kv u[] = { { "gpon.onu.pon_slot", "010" }, { NULL, NULL } };
 		resolve(&c, 0, u, noenv, files0);
 		expect(!c.slot_bad && c.xf.slot == 10, "cfg: pon_slot 010 = slot 10 (decimal), not 8 (octal)");
@@ -222,9 +222,9 @@ static void t_cfg_phases(void)
 }
 OMCID_UTEST(t_cfg_phases);
 
-/* TASKS #621: the identity resolver (omcid_config.h "the identity") — each case is a r657 mechanism's decision: config_onu's
+/* the identity resolver (omcid_config.h "the identity") — each case is a r657 mechanism's decision: config_onu's
  * EEPROM write (trimmed, fits, no byte after a 0x00, not old format), 7b.1 / 7b.3, and the shipped answer rules (the RAW
- * text, a first byte != 0, pad). The whole-wire proof against r657's own code is `make test-ident-matrix`. */
+ * text, a first byte != 0, pad). The whole-wire proof against r657's own code is `make test-ident-matrix`. */ /*@ TASKS #621 */
 static void t_cfg_identity(void)
 {
 	static struct omcid_cfg c;
@@ -235,7 +235,7 @@ static void t_cfg_identity(void)
 	static const struct kv ok[] = { { "gpon.onu.vendor_id", " HWTC " }, { "gpon.onu.equipment_id", "HG8240H5\\0\\0" },
 					{ "gpon.onu.ont_version", "168D.A" }, { NULL, NULL } };
 	static const struct kv empty[] = { { "gpon.onu.vendor_id", "" }, { "gpon.onu.equipment_id", "\\0" }, { NULL, NULL } };
-	/* W1334 part O5c: an option of blanks alone trims to no value — the module's own (until then SPGA / SPGMAC) */
+	/* an option of blanks alone trims to no value — the module's own (until then SPGA / SPGMAC) */ /*@ W1334 part O5c */
 	static const struct kv blanks[] = { { "gpon.onu.vendor_id", "   " }, { "gpon.onu.equipment_id", " \t " }, { NULL, NULL } };
 	static const struct kv old[] = { { "gpon.onu.vendor_id", "ALCL" }, { "gpon.onu.mib_customized", "1" }, { NULL, NULL } };
 	static const struct kv stock[] = { { "gpon.onu.vendor_id", "HWTC" },
@@ -244,7 +244,7 @@ static void t_cfg_identity(void)
 	static const struct kv pad[] = { { "gpon.onu.equipment_id", " MOD\\0" }, { "gpon.onu.ont_version", "V1" },
 					 { "gpon.onu.ident_pad", "space" }, { "gpon.onu.vendor_id", "ZTEG" }, { NULL, NULL } };
 	static const struct kv pad0[] = { { "gpon.onu.ont_version", "\\0V1" }, { "gpon.onu.equipment_id", "\\0M" }, { NULL, NULL } };
-	/* W1334 §5.6 (part O2): a text typed with its own blanks keeps them; the TM option is the custom profile's cell 256.4 */
+	/* a text typed with its own blanks keeps them; the TM option is the custom profile's cell 256.4 */ /*@ W1334 §5.6 (part O2) */
 	static const struct kv padown[] = { { "gpon.onu.equipment_id", "MOD\\x20\\x20" }, { NULL, NULL } };
 	static const struct kv tm[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.cell", "256.4=1" },
 					{ NULL, NULL } };
@@ -252,7 +252,7 @@ static void t_cfg_identity(void)
 	static const struct kv all[] = { { "gpon.onu.vendor_id", "ALCL" },
 					 { "gpon.onu.ont_version", "3FE5" }, { "gpon.onu.equipment_id", "G-010S-P" }, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.policy", "card_identity=all" }, { NULL, NULL } };
 	static const struct kv allpart[] = { { "gpon.onu.ont_version", "3FE5" }, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.policy", "card_identity=all" }, { NULL, NULL } };
-	/* W1189 (R3): a typed software version applies (the on / off option that gated it is gone) */
+	/* a typed software version applies (the on / off option that gated it is gone) */ /*@ W1189 (R3) */
 	static const struct kv sw[] = { { "gpon.onu.omcid_version", "V5R019" }, { NULL, NULL } };
 	static const struct kv sw2[] = { { "gpon.onu.omcid_version2", "W2" }, { NULL, NULL } };
 	static const struct kv swoff[] = { { "gpon.onu.omcid_version", "\\0V5R019" }, { NULL, NULL } };
@@ -283,7 +283,7 @@ static void t_cfg_identity(void)
 	resolve(&c, 0, noenv, noenv, NULL);
 	expect(c.id.vendor_src == OMCID_ID_EEPROM && c.id.equip_src == OMCID_ID_EEPROM && !c.id.version_set && !c.xf.ident,
 	       "ident: absent -> the EEPROM / the template (stock2's)");
-	/* #658 D2 (W908): a pre-D17 ("old format") file is applied as it is — by config_onu and here */
+	/*@ #658 D2 (W908): a pre-D17 ("old format") file is applied as it is — by config_onu and here */
 	resolve(&c, 0, old, noenv, NULL);
 	expect(c.id.vendor_src == OMCID_ID_CONFIG && !memcmp(c.id.vendor, "ALCL", 4) && c.id.equip_src == OMCID_ID_EEPROM,
 	       "ident: mib_customized present: the vendor id applied as it is (no old format)");
@@ -331,9 +331,9 @@ static void t_cfg_identity(void)
 }
 OMCID_UTEST(t_cfg_identity);
 
-/* D37 (W804): the LOID pair UCI first — each case is the r657 chain's decision (config_onu's trimmed read, sfp_i2c's 24 / 12-
+/* the LOID pair UCI first — each case is the r657 chain's decision (config_onu's trimmed read, sfp_i2c's 24 / 12-
  * byte field, a byte >= 0x80 = a clear that `-g` never mirrors, omcid's env read stopping at a newline). The wire proof against
- * r657 is `make test-ident-matrix` (the LOID cases). */
+ * r657 is `make test-ident-matrix` (the LOID cases). */ /*@ D37 (W804) */
 static void t_cfg_loid(void)
 {
 	static struct omcid_cfg c;
@@ -489,7 +489,7 @@ static void t_cfg_xform(void)
 OMCID_UTEST(t_cfg_xform);
 
 /* the status documents' members: well-formed and carrying what the readers take (the schema: test-omcid-json) */
-/* the configuration's members, the member `persona` and the member `owner` as one JSON object — what `ubus call omcid status`
+/*@ the configuration's members, the member `persona` and the member `owner` as one JSON object — what `ubus call omcid status`
  * answers (W1408, W1419 P1: the daemon's document, omcid.json, then the identity's, persona.json, then the owner's settings,
  * owner.json; omcid_config.h omcid_doc_members) — through the builder the files are written with (omcid_rbjson.c) */
 static void render(strbuf *sb, const struct omcid_cfg *c, const struct omcid_opts *o, const struct omcid_doc_state *st)
@@ -531,10 +531,10 @@ static void t_cfg_render(void)
 }
 OMCID_UTEST(t_cfg_render);
 
-/* W1036 (R2 #2, R5 #3, R2 #8): omcid's option readers refuse what the option registry refuses (gpon_keys.c gk_check / gk_num)
+/* omcid's option readers refuse what the option registry refuses (gpon_keys.c gk_check / gk_num)
  * — a refused value is named (the log line, omcid.json `rejected`) and the next source or the default is used, never an exit;
  * ONE number grammar for gpon.onu.omci_iop_mask / the U-Boot omci_iop_mask / pon_slot (decimal, or hex after 0x; a leading 0
- * is decimal); a blank at either end is dropped, never part of the value */
+ * is decimal); a blank at either end is dropped, never part of the value */ /*@ W1036 (R2 #2, R5 #3, R2 #8) */
 static void msg_say(void *user, const char *line)
 {
 	sb_printf((strbuf *)user, "%s\n", line);
@@ -567,7 +567,7 @@ static void t_cfg_registry(void)
 	uo[0].v = " 176 ";
 	resolve(&c, 0, uo, noenv, files0);
 	expect(strstr(words(&c), "-o 176 ") && !c.omcc_bad && c.omcc_src == OMCID_SRC_UCI, "registry: ' 176 ' is 176 (blanks dropped)");
-	/* the IOP mask: one grammar; the word is the number in decimal. W1189: the U-Boot variable omci_iop_mask is no longer
+	/*@ the IOP mask: one grammar; the word is the number in decimal. W1189: the U-Boot variable omci_iop_mask is no longer
 	 * read (rows 10-12: whatever it holds, the item alone decides). W1334 §5.6 (part O3): the mask is the custom profile's
 	 * item iop_mask (gpon.onu.omci_iop_mask is read no more) — a list item holds no blank, so " 7 " and "7 8" of the option
 	 * are "007" and "7.8" here */
@@ -644,8 +644,8 @@ static void t_cfg_registry(void)
 	       "registry: omcc_version.rejected in the document — THE validator's words, the text quoted nowhere (W1334 part O5c); "
 	       "the row omcc in force = the one omcid runs (no persona, no stack: TASKS #707), the refused text a refused change of owner.json, "
 	       "named, not quoted (W1419 P1)");
-	/* W1334 part O5c (W1422 L5): no document quotes a text THE validator refuses — omcid.json's identity texts are null where
-	 * refused, as read where taken; a refused log level is named in the validator's words */
+	/* no document quotes a text THE validator refuses — omcid.json's identity texts are null where
+	 * refused, as read where taken; a refused log level is named in the validator's words */ /*@ W1334 part O5c (W1422 L5) */
 	{
 		static const struct kv ur[] = { { "gpon.onu.vendor_id", "\\x41BCDE" }, { "gpon.onu.equipment_id", "X\\0Y" },
 						{ "gpon.onu.ont_version", "CC4.A" }, { "gpon.onu.omci_log_level", "abc" }, { NULL, NULL } };
@@ -663,7 +663,7 @@ static void t_cfg_registry(void)
 		       "ident: omcid.json quotes a unit's identity text only where THE validator takes it (the refused vendor id and "
 		       "equipment id null, the ONT version as read); the refused log level named by the validator's words (W1334 part O5c)");
 	}
-	/* W1334 part O5c (W1422 L12): a template name THE validator refuses — a path — is no value: named, not loaded */
+	/* a template name THE validator refuses — a path — is no value: named, not loaded */ /*@ W1334 part O5c (W1422 L12) */
 	{
 		static const struct kv up[] = { { "gpon.onu.mib_file", "../mibs/x.ini" }, { NULL, NULL } };
 		resolve(&c, 0, up, noenv, files0);
@@ -677,10 +677,10 @@ static void t_cfg_registry(void)
 }
 OMCID_UTEST(t_cfg_registry);
 
-/* W1334 part RL1: every option of the owner's that omcid refuses is said ONCE in the start's log — named by its option, in the
+/* every option of the owner's that omcid refuses is said ONCE in the start's log — named by its option, in the
  * validator's words (owner.json changes[].why), never with the stored text — with or without a custom profile; an option with
  * a line of its own (the template, the PON slot, the IP hosts, the OMCC version) keeps that one line; a taken one says nothing.
- * Every refused text below carries the marker ZQX, which no line may hold */
+ * Every refused text below carries the marker ZQX, which no line may hold */ /*@ W1334 part RL1 */
 static u32 occurs(const char *s, const char *what)
 {
 	u32 n = 0;
@@ -762,7 +762,7 @@ static void t_cfg_refused_option(void)
 }
 OMCID_UTEST(t_cfg_refused_option);
 
-/* TASKS #666 — OMCID-FIX(mib build fallback): the configuration a start falls back to when the MIB cannot be built from the
+/*@ TASKS #666 — OMCID-FIX(mib build fallback): the configuration a start falls back to when the MIB cannot be built from the
  * one it resolved — the shipped defaults (every gpon option and U-Boot override ignored), the LCT port and the log settings
  * kept — and the document's mib_fallback (null, or what failed and what runs) */
 static void t_cfg_fallback(void)
@@ -771,7 +771,7 @@ static void t_cfg_fallback(void)
 	static struct omcid_opts o;
 	static char buf[32768];
 	static const struct kv none[] = { { NULL, NULL } };
-	/* (W1189: the boot loader's variables omcid still reads are the serial's — its maker code selects the stack; a made-up
+	/*@ (W1189: the boot loader's variables omcid still reads are the serial's — its maker code selects the stack; a made-up
 	 * serial of Huawei's code) */
 	static const struct kv env[] = { { "nSerial", "HWTC0000B002" }, { NULL, NULL } };
 	static const struct kv u[] = { { "gpon.onu.mib_file", "voice_1g_4q.ini" }, { "gpon.onu.omcc_version", "128" },
@@ -802,7 +802,7 @@ static void t_cfg_fallback(void)
 	expect(str_eq(words(&d), "-d 3 -p /etc/mibs/data_1g_8q_us1280_ds512.ini -o 160 -i 0 -l /tmp/log/omcid_debug") &&
 	       str_eq(d.tmpl, c.tmpl), "mib build fallback: the same MIB inputs as an empty configuration");
 	{
-		/* W1035: the fallback keeps the LCT device by THE rule — the legacy ifname, and netifd's own answer */
+		/* the fallback keeps the LCT device by THE rule — the legacy ifname, and netifd's own answer */ /*@ W1035 */
 		static const struct kv li[] = { { "network.lct", "interface" }, { "network.lct.ifname", "lct0" }, { NULL, NULL } };
 		t.uci = li;
 		omcid_cfg_resolve_fallback(&d, 0, &io);
@@ -843,9 +843,9 @@ static void t_cfg_fallback(void)
 }
 OMCID_UTEST(t_cfg_fallback);
 
-/* W866 (TASKS #633 MT1): gpon.onu.ip_hosts — the reader (decimal 1..10; 1 / unset = none added; anything else ignored), the
- * loader (instances 1 .. N-1 after the last line, the template's own kept, NO_IF, uploaded, zero image, ADD edits, a
- * template without instance 0 gets none, a MIB reset rebuilds them) and the status document */
+/* gpon.onu.ip_hosts — the reader (decimal 1..10; 1 / unset = none added; anything else ignored), the
+ * loader (instances 1.. N-1 after the last line, the template's own kept, NO_IF, uploaded, zero image, ADD edits, a
+ * template without instance 0 gets none, a MIB reset rebuilds them) and the status document */ /*@ W866 (TASKS #633 MT1) */
 static void t_cfg_ip_hosts(void)
 {
 	static struct omcid_cfg c;
@@ -856,7 +856,7 @@ static void t_cfg_ip_hosts(void)
 	static const struct { const char *v; u8 want; bool bad; } rd[] = {
 		{ "3", 3, false }, { "10", 10, false }, { "2", 2, false }, { " 4 ", 4, false }, { "1", 0, false }, { "", 0, false },
 		{ "0", 0, true }, { "11", 0, true }, { "abc", 0, true }, { "3x", 0, true }, { "-2", 0, true }, { "0x3", 0, true },
-		/* W1334 part O5c: one judge — THE validator refuses "+3" (until then omcid ran 3 while owner.json said refused) */
+		/* one judge — THE validator refuses "+3" (until then omcid ran 3 while owner.json said refused) */ /*@ W1334 part O5c */
 		{ "+3", 0, true } };
 	expect(gk_row("gpon.onu.ip_hosts") && gk_row("gpon.onu.ip_hosts")->hi == OMCID_IP_HOSTS_MAX,
 	       "ip_hosts: the option's range (gpon_keys.h) is the transform's array bound OMCID_IP_HOSTS_MAX");
@@ -921,9 +921,9 @@ static void t_cfg_ip_hosts(void)
 	g_xtext = "133 0 0 7200 0 600 0 0 0 0 0 0\n";
 	expect(mib_init_ex(&ctx, &m) == 0 && g_xres.created == 1 && !mib_me_find(&m, 134, 1) && xfp->ip_hosts_no_base &&
 	       xfp->nedit == 0, "ip_hosts: a template with no IP host gets none (said: ip_hosts_no_base)");
-	/* r684 part IH1 (TASKS #825): the count is of IP hosts SHOWN, from THE IP host (omcid_me_uni.c) — under a MIB that shows IP
+	/* r684 part IH1: the count is of IP hosts SHOWN, from THE IP host (omcid_me_uni.c) — under a MIB that shows IP
 	 * host 1 alone (the PTIN-family models) ip_hosts 3 adds 0 and 2 (three shown, 1 still the module's); a module IP host the
-	 * upload leaves out (a hidden line, the only one) gets none */
+	 * upload leaves out (a hidden line, the only one) gets none */ /*@ TASKS #825 */
 	memset(&m, 0, sizeof m);
 	cap_ctx(&ctx, &m, &cap);
 	omcid_omcc_set(&ctx, 160);
@@ -1005,3 +1005,27 @@ static void t_cfg_ip_hosts(void)
 	       strstr(buf, "\"added\":[]"), "ip_hosts: an ignored value in the document (a refused change, the template's one host)");
 }
 OMCID_UTEST(t_cfg_ip_hosts);
+
+/* gpon.onu.power_saving as omcid reads it: `olt` alone follows the OLT; absent, empty, `never` and every text THE validator
+ * refuses run never (the default), a refused one marked */ /*@ TASKS #884 */
+static void t_cfg_power_saving(void)
+{
+	static struct omcid_cfg c;
+	static const struct kv noenv[] = { { NULL, NULL } };
+	static const struct { const char *v; bool olt, bad; } rd[] = {
+		{ NULL, false, false }, { "", false, false }, { "never", false, false }, { "olt", true, false }, { " olt ", true, false },
+		{ "OLT", false, true }, { "Never", false, true }, { "always", false, true }, { "1", false, true },
+		{ "olt                    x", false, true } };
+	struct kv u[2] = { { "gpon.onu.power_saving", NULL }, { NULL, NULL } };
+	u32 ok = 0;
+	for (u32 i = 0; i < ARRAY_LEN(rd); i++) {
+		u[0].v = rd[i].v;
+		resolve(&c, 0, rd[i].v ? u : noenv, noenv, NULL);
+		if (c.ps_olt == rd[i].olt && c.ps_bad == rd[i].bad)
+			ok++;
+		else
+			SAY("  power_saving '%s': olt %d bad %d\n", rd[i].v ? rd[i].v : "(absent)", c.ps_olt, c.ps_bad);
+	}
+	expect(ok == ARRAY_LEN(rd), "power saving: the reader (olt follows the OLT; absent, empty, never and a refused text stay awake)");
+}
+OMCID_UTEST(t_cfg_power_saving);

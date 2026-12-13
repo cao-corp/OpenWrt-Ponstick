@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gh_issue.h — the GitHub issue backend (TASKS #764, W1274; design port_scoping/a4_specs/W1274_github_issue_backend.md).
+/*@ gh_issue.h — the GitHub issue backend (TASKS #764, W1274; design port_scoping/a4_specs/W1274_github_issue_backend.md).
  *
  * ONE program, /usr/libexec/omci-ng/gh_issue, behind LuCI (rpcd luci.gpon gh_*) and the AI agent (`omng agent issue`):
  * an owner reports a problem or suggests a feature from the module. The PUBLIC issue on the project's repository carries the
@@ -33,12 +33,12 @@
 #define GH_API "api.github.com"
 #define GH_VERIFY_PREFIX "https://github.com/"
 #define GH_SCOPES "public_repo gist"
-/* what the owner agrees to before a post (`gh_issue consent`: LuCI's form and the agent's github door read it from here) */
+/*@ what the owner agrees to before a post (`gh_issue consent`: LuCI's form and the agent's github door read it from here) */
 #define GH_CONSENT_TEXT "this posts a public issue on the project's GitHub page under the owner's GitHub login, with a secret gist " \
 	"that anyone with its link can read (the module's report without personal data and the details sent with it): it cannot " \
 	"be taken back from the module, only deleted on GitHub"
 
-/* W1446 part RP: the sentence is TRUE FOR THE KIND (the page and the agent show what `gh_issue consent --kind K` prints, nothing of
+/*@ W1446 part RP: the sentence is TRUE FOR THE KIND (the page and the agent show what `gh_issue consent --kind K` prints, nothing of
  * their own) — model_works posts one public issue and no gist; model_data a public issue and a secret gist with the scrubbed
  * session and / or the sealed block */
 #define GH_CONSENT_TEXT_WORKS "this posts ONE public issue on the project's GitHub page under the owner's GitHub login, and nothing " \
@@ -80,13 +80,13 @@ bool gh_scopes_ok(const char *granted);                 /* "gist,public_repo" (a
 /* what the owner sends: the input document (rpcd / agent) */
 #define GH_MODEL_REPORT_MAX (48u * 1024u)   /* the model_works document (it is the issue's body: GitHub takes 65,536 characters) */
 struct gh_input {
-	char kind[16];                  /* bug | suggestion | model_works | model_data (W1446 part RP, interface I4) */
+	char kind[16];                  /*@ bug | suggestion | model_works | model_data (W1446 part RP, interface I4) */
 	char comment[8192];
 	char country[64], isp[96], ont[96], olt_maker[64];
 	bool consent, report, report_set, no_pack;
-	char extra_name[64];            /* one extra gist file (the agent's draft): name + text */
+	char extra_name[64];            /*@ one extra gist file (the agent's draft): name + text */
 	char extra[48 * 1024];
-	/* W1446 part RP (I4): the model reports */
+	/* the model reports */ /*@ W1446 part RP (I4) */
 	char device[64];                /* the model's device name (the label model:<device>) */
 	char original[12];              /* model_works: the owner's answer original_is_model — yes | no | unknown ("": not given) */
 	char model_report[GH_MODEL_REPORT_MAX];   /* model_works: `omng agent model_report --json`'s document, as JSON text */
@@ -128,7 +128,7 @@ bool gh_details_any(const struct gh_input *in);
 #define GH_PART_RAW  (675u * 1000u)                  /* raw bytes per part: 900,000 base64 characters (< GitHub's 1 MB per file) */
 #define GH_REPORT_MAX (4u * 1024u * 1024u)           /* the largest report put into a gist */
 
-/* W1446 part RP (I4): the model_data gist's files and their bound (a gist file the API returns whole: GH_PART_RAW's rule) */
+/* the model_data gist's files and their bound (a gist file the API returns whole: GH_PART_RAW's rule) */ /*@ W1446 part RP (I4) */
 #define GH_F_SESSION "foreign_session.txt"          /* the original ONT's session as the logger exported it without personal data */
 #define GH_F_SEALED  "sealed.txt"                   /* a sealed block (only the project can open it) */
 #define GH_FILE_TEXT_MAX (900u * 1000u)              /* the largest text file put into a gist (characters) */
@@ -138,7 +138,7 @@ struct gh_part { long bytes; char sha256[65]; };
 void gh_md_readme(strbuf *sb, const struct gh_input *in, const struct gh_module *m, const struct gh_part *s, const struct gh_part *x);
 void gh_md_details(strbuf *sb, const struct gh_input *in, const struct gh_module *m, const struct gh_part *s, const struct gh_part *x);
 
-/* W1446 part RP (I6): THE SEALED BLOCK (gh_seal.c; omci-utils-ng/tools/unseal.py opens it) */
+/* THE SEALED BLOCK (gh_seal.c; omci-utils-ng/tools/unseal.py opens it) */ /*@ W1446 part RP (I6) */
 #define GH_SEAL_MAGIC   "MA5671A-SEALED-1"
 #define GH_SEAL_INFO    "MA5671A-SEALED-1 AES-256-GCM key"
 #define GH_SEAL_VERSION 1u
@@ -152,9 +152,9 @@ int gh_seal(const u8 *in, u32 n, const char *key_pem, char **text, u32 *tlen, ch
 u64 gh_seal_text_len(u32 blob);                      /* the text's length for a BLOB of that many bytes */
 bool gh_sealed_ok(const char *t, u32 n);             /* the text of a sealed block: the first line, then base64 lines only */
 
-/* W1446 part RP (I5): THE FOREIGN SESSION's frames — one OMCI baseline message of 44-48 bytes as hex (88-96 hex digits, either
+/* THE FOREIGN SESSION's frames — one OMCI baseline message of 44-48 bytes as hex (88-96 hex digits, either
  * case): its bytes in m (48), its length in *len; false = not such a message (a device id other than 0x0A, an odd or a wrong
- * count, a non-hex character) */
+ * count, a non-hex character) */ /*@ W1446 part RP (I5) */
 #define GH_FOREIGN_FRAMES_MAX 4096u                  /* frames one session holds (gh_issue.c FOREIGN BOUNDS) */
 #define GH_FOREIGN_CHUNK_MAX  256u                   /* frames one foreign_put carries */
 /* the exported session's text, at most: the own-values search's bound (src/profile/pf.h PF_FILE_MAX: the scan reads no more — a

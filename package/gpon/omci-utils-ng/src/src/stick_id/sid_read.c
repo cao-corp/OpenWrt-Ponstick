@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sid_read.c — the stick's board and maker inputs read from the unit (sid_read.h). Moved out of stick_id.c by W1244 so sfp_i2c reads
+/*@ sid_read.c — the stick's board and maker inputs read from the unit (sid_read.h). Moved out of stick_id.c by W1244 so sfp_i2c reads
  * them the same way (one reader); the code is stick_id.c's, with the tree's root passed in. */
 #include "sid_read.h"
 #include "ui.h"
@@ -26,7 +26,7 @@ long sid_read_small(const char *root, const char *p, char *buf, u32 cap)
 	char full[256];
 	if (!path(full, sizeof full, root, p)) return -1;
 	long n = io_read_file(full, buf, cap);   /* it keeps the terminator byte itself: cap - 1 here cut a 256-byte chip_a0 read */
-	return n < 0 ? -1 : n;                  /* into a 255-byte one, -EFBIG — the chip's A0h never read on a unit (W1298 §9) */
+	return n < 0 ? -1 : n;                  /* into a 255-byte one, -EFBIG — the chip's A0h never read on a unit */ /*@ W1298 §9 */
 }
 
 void sid_uboot_dev(const char *root, char *out, u32 cap)

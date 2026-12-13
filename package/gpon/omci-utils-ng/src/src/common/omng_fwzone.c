@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* omng_fwzone.c — the module's interfaces in the firewall zones' network lists, and the input reachability of its ssh / web
- * ports (W1005). PURE: the ucf model in, ops / verdicts out. Contract and rules: omng_fwzone.h. */
+ * ports. PURE: the ucf model in, ops / verdicts out. Contract and rules: omng_fwzone.h. */ /*@ W1005 */
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -229,7 +229,7 @@ int omng_fw_plan(const ucf_pkg *fw, const ucf_pkg *net, const char *only, struct
 			continue;
 		}
 		if (zl_has(&want[k], h->iface)) continue;
-		/* listed by another zone (the owner's choice — our writers never listed an interface before W1005): kept */
+		/*@ listed by another zone (the owner's choice — our writers never listed an interface before W1005): kept */
 		if (any_zone_lists(fw, h->iface)) continue;
 		zl_add(&want[k], h->iface, (u32)strlen(h->iface));
 		sb_printf(&done, "zone %s lists %s. ", h->zone, h->iface);

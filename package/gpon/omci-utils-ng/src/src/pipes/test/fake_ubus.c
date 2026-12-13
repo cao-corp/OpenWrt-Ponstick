@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fake_ubus.c — TEST ONLY (src/pipes/test/omci_pipe_fe.py, W914): the /bin/ubus of omci_pipe's chroot. It records its argv
+/*@ fake_ubus.c — TEST ONLY (src/pipes/test/omci_pipe_fe.py, W914): the /bin/ubus of omci_pipe's chroot. It records its argv
  * (NUL-separated, /tmp/ubus.argv), prints /tmp/ubus.reply (when it exists) on stdout and exits with the number in /tmp/ubus.rc
  * (default 0). A SEQUENCE of calls (omci_pipe's pages of `cli`, a busy answer asked again): call k (0, 1, …, counted in
  * /tmp/ubus.n) also records /tmp/ubus.argv.<k> and prefers /tmp/ubus.reply.<k> / /tmp/ubus.rc.<k> when they exist.

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_keep.h — OUR omcid's KEPT logs (TASKS #737, W1157): the first provisioning, the latest re-provisioning and the distinct
+/* omcid_keep.h — OUR omcid's KEPT logs: the first provisioning, the latest re-provisioning and the distinct
  * refused requests, kept apart from omci.log's ring for the whole boot (the rules: src/common/omci_keep.h; the files:
- * omcid_sys_keep.c). */
+ * omcid_sys_keep.c). */ /*@ TASKS #737, W1157 */
 #ifndef OMCID_KEEP_H
 #define OMCID_KEEP_H
 

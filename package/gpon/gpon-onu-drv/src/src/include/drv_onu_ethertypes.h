@@ -57,7 +57,7 @@
 #define ONU_ETHERTYPE_APPLETALK_2  0x80F3
 /** IPX */
 #define ONU_ETHERTYPE_IPX          0x8137
-/** Wake on LAN */
+/*@* Wake on LAN */
 #define ONU_ETHERTYPE_WOL          0x0842
 /** MAC control frames */
 #define ONU_ETHERTYPE_MAC_CONTROL  0x8808

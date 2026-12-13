@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* io.c — the descriptor and file COMPOSITES no C library has (io.h), over musl's system calls.
  *
- * TASKS #608 (2), W833: the thin system-call wrappers (rt_open, rt_read, … ~60 of them, each `-1/errno -> -errno`) are gone —
+ * the thin system-call wrappers (rt_open, rt_read, … ~60 of them, each `-1/errno -> -errno`) are gone —
  * every caller calls musl and reads errno itself. What is here is a behaviour musl does not offer: full reads/writes that
  * retry EINTR (and poll on EAGAIN), the bounded FIFO open/read, the atomic file replace, the flock with a deadline, a whole
- * file mapped, a unix socket by path, n random bytes or none. -errno returns (their callers propagate them), O_CLOEXEC. */
+ * file mapped, a unix socket by path, n random bytes or none. -errno returns (their callers propagate them), O_CLOEXEC. */ /*@ TASKS #608 (2), W833 */
 #include "base/base.h"
 #include "io/io.h"
 #include "str/str.h"
@@ -31,9 +31,9 @@ _Static_assert(MIPS_IOC(MIPS_IOC_READ | MIPS_IOC_WRITE, 'M', 7, 1984) == _IOC(_I
 #endif
 
 
-/* TASKS #572 (W747): n random bytes from the kernel's CRNG — getrandom(2) with flags 0 (it blocks only until the CRNG is
+/* n random bytes from the kernel's CRNG — getrandom(2) with flags 0 (it blocks only until the CRNG is
  * first seeded, seconds into a boot at most), EINTR retried, a short read continued; on ENOSYS (a kernel older than 3.17)
- * /dev/urandom. 0 = all n bytes, else -errno and the buffer wiped (never a partial or a predictable value). */
+ * /dev/urandom. 0 = all n bytes, else -errno and the buffer wiped (never a partial or a predictable value). */ /*@ TASKS #572 (W747) */
 int io_random(void *buf, size_t n)
 {
 	u8 *p = buf;

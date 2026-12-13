@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_vlan.h — the VLAN handler group of our own omcid (TASKS #375): Extended VLAN tagging operation configuration data
+/*@ omcid_vlan.h — the VLAN handler group of our own omcid (TASKS #375): Extended VLAN tagging operation configuration data
  * (171), VLAN tagging filter data (84), VLAN tagging operation configuration data (78), and the ext-VLAN omci_api layer
  * the multicast group will reuse (ext-VLAN index allocation, the rule actions, the LAN-port / GEM-port ext-VLAN fields).
  *
@@ -16,7 +16,7 @@
 /* ============================================================================================ ioctl ids (DATA) */
 #define OMCID_IOC_GPE_EXT_VLAN_GET        0xc4140508u /* GE nr 8, IOWR 1044 (in 4 = index, out 1042); stock2 pool 0x43aad4 */
 #define OMCID_IOC_GPE_EXT_VLAN_SET        0x84120509u /* GE nr 9, IOW 1042; stock2 pool 0x43ab08 (passed a 1044-B buffer) */
-#define OMCID_IOC_GPE_EXT_VLAN_CUSTOM_SET 0x80200514u /* GE nr 0x14, IOW 32 (the table's size_in is 84, but the driver copies
+#define OMCID_IOC_GPE_EXT_VLAN_CUSTOM_SET 0x80200514u /*@ GE nr 0x14, IOW 32 (the table's size_in is 84, but the driver copies
                                                          min(hdr.length, 84) and reads 32 — W874: 32 B, as stock2); 0x43aae4 */
 #define OMCID_IOC_GPE_EXT_VLAN_CUSTOM_GET 0x4020051au /* GE nr 0x1a, IOR 32; stock2 pool 0x43aad8 */
 #define OMCID_IOC_GPE_PARSER_CFG_SET      0x8014054bu /* GE nr 0x4b, IOW 20; stock2 pool 0x438fac */
@@ -36,7 +36,7 @@
 #define LP_EXT_VLAN_INDEX_EGRESS  3,  8, 0x7fu
 #define LP_EXT_VLAN_ENABLE_INGRESS 3, 7, 0x1u
 #define LP_EXT_VLAN_INDEX_INGRESS 3,  0, 0x7fu
-/* ... and its multicast ext-VLAN pair, words 2-4 (DATA: DWARF via stock2's byte stores @0x446494-0x4464f6; the multicast
+/*@ ... and its multicast ext-VLAN pair, words 2-4 (DATA: DWARF via stock2's byte stores @0x446494-0x4464f6; the multicast
  * group's omci_api_lan_port_ext_vlan_mc_set writes them, its omci_api_mcast_ext_vlan_check reads them back) */
 #define LP_EXT_VLAN_MC_INDEX_EGRESS  2, 19, 0x7fu
 #define LP_EXT_VLAN_MC_INDEX_INGRESS 2,  6, 0x7fu
@@ -49,7 +49,7 @@
 /* gpe_ds_gem_port_table word 2 (DATA: DWARF; stock2 0x445878 byte data+9 bit 4, word 2 bits 19..13) */
 #define DSG_EXT_VLAN_ENABLE       2, 20, 0x1u
 #define DSG_EXT_VLAN_INDEX        2, 13, 0x7fu
-/* gpe_bridge_port_table word 1-3 tagging-filter fields (DATA: DWARF via W642 §1.4, positions confirmed by stock2 0x442afc-
+/*@ gpe_bridge_port_table word 1-3 tagging-filter fields (DATA: DWARF via W642 §1.4, positions confirmed by stock2 0x442afc-
  * 0x442bb6: byte data+7 = w1[7:0], data+9 = w2[23:16], data+15 = w3[7:0]) */
 #define BP_TAGGING_FILTER_EGRESS  1,  0, 0x7fu
 #define BP_TAGGING_FILTER_INGRESS 2, 16, 0x7fu
@@ -59,12 +59,12 @@
 #define BP_TAGGING_INGRESS_EN     3,  1, 0x1u
 
 /* ============================================================================================== driver structs */
-/* gpe_ext_vlan (DATA: DWARF byte_size 1042): index@0 max_vlans@4 extended_vlan_tbl@8 (8 B) vlan_rule_tbl[64]@0x10
+/*@ gpe_ext_vlan (DATA: DWARF byte_size 1042): index@0 max_vlans@4 extended_vlan_tbl@8 (8 B) vlan_rule_tbl[64]@0x10
  * vlan_treatment_tbl[64]@0x210 num_valid_rules (u16) @0x410. GET returns it in a 1044-B union (in = {u32 index}). Every
  * bitfield word is big-endian on the wire; we keep the struct as BYTES and address fields by byte (as stock does). */
 #define OMCID_EXT_VLAN_BUF        1044u
-#define OMCID_EXT_VLAN_RULES      64u     /* ONU_GPE_MAX_VLANS (DATA: max_vlans 64 written @0x439f6c; `sltiu 64` @0x43a138) */
-#define OMCID_EXT_VLAN_ENTRIES    128u    /* ONU_GPE_EXTENDED_VLAN_TABLE_SIZE (DATA: the free-index scan `cmpi s0,128` @0x439ed2) */
+#define OMCID_EXT_VLAN_RULES      64u     /*@ ONU_GPE_MAX_VLANS (DATA: max_vlans 64 written @0x439f6c; `sltiu 64` @0x43a138) */
+#define OMCID_EXT_VLAN_ENTRIES    128u    /*@ ONU_GPE_EXTENDED_VLAN_TABLE_SIZE (DATA: the free-index scan `cmpi s0,128` @0x439ed2) */
 #define EV_OFF_INDEX      0u
 #define EV_OFF_MAX_VLANS  4u
 #define EV_OFF_OUT_TPID   8u     /* u16: extended_vlan_tbl word0 bits 31..16 */
@@ -100,60 +100,60 @@ enum {
 	EVF_T_REMOVE, EVF_T_O_PRIO, EVF_T_O_VID, EVF_T_O_TPID, EVF_T_I_PRIO, EVF_T_I_VID, EVF_T_I_TPID, EVF_NUM
 };
 
-/* the ext-VLAN index key of an ME: class << 16 | instance (DATA: 0x00ab0000 = 171 @0x438f88, 0x004e0000 = 78 @0x443304) */
+/*@ the ext-VLAN index key of an ME: class << 16 | instance (DATA: 0x00ab0000 = 171 @0x438f88, 0x004e0000 = 78 @0x443304) */
 static inline u32 omci_ext_vlan_key(u16 class_id, u16 me_id) { return (u32)class_id << 16 | me_id; }
 
 /* ====================================================================== the ext-VLAN omci_api layer (PURE) ======
  * Return OMCI_API_SUCCESS (0), OMCI_API_ERROR (-1), OMCI_API_NOT_FOUND (-2) or an ioctl's -errno. */
 void omci_vlan_api_reset(struct omci_ctx *ctx);   /* the group's maps + held DSCP references back to empty */
-/* stock2 ext_vlan_idx_get @0x43a0e4: the ext-VLAN table entry of (key, direction 0 US / 1 DS), created on first use */
+/*@ stock2 ext_vlan_idx_get @0x43a0e4: the ext-VLAN table entry of (key, direction 0 US / 1 DS), created on first use */
 int omci_api_ext_vlan_idx_get(struct omci_ctx *ctx, u32 key, u8 ds, u32 *idx);
-int omci_api_ext_vlan_delete(struct omci_ctx *ctx, u32 idx);                       /* @0x439fc4 */
-int omci_api_ext_vlan_rule_clear(struct omci_ctx *ctx, u8 ds, u32 idx);            /* @0x438aa0 */
-int omci_api_ext_vlan_rule_delete(struct omci_ctx *ctx, u32 key, u8 ds, u32 rule); /* @0x43ab10 */
-/* stock2 omci_api_ext_vlan_filter2action @0x4390a0: OMCI filter (14 values) -> the US and DS actions (both may stay invalid) */
+int omci_api_ext_vlan_delete(struct omci_ctx *ctx, u32 idx);                       /*@ @0x439fc4 */
+int omci_api_ext_vlan_rule_clear(struct omci_ctx *ctx, u8 ds, u32 idx);            /*@ @0x438aa0 */
+int omci_api_ext_vlan_rule_delete(struct omci_ctx *ctx, u32 key, u8 ds, u32 rule); /*@ @0x43ab10 */
+/*@ stock2 omci_api_ext_vlan_filter2action @0x4390a0: OMCI filter (14 values) -> the US and DS actions (both may stay invalid) */
 int omci_api_ext_vlan_filter2action(struct omci_ctx *ctx, u8 ds_mode, const u32 f[EVF_NUM], u8 ds[EVA_SIZE], u8 us[EVA_SIZE]);
-/* stock2 omci_api_ext_vlan_action_add @0x43a130: pack one action into rule/treatment `entry` of the (key, dir) ext-VLAN */
+/*@ stock2 omci_api_ext_vlan_action_add @0x43a130: pack one action into rule/treatment `entry` of the (key, dir) ext-VLAN */
 int omci_api_ext_vlan_action_add(struct omci_ctx *ctx, u32 key, u8 ds, u32 entry, const u8 a[EVA_SIZE]);
-int omci_api_ext_vlan_find_rule(const u32 f[EVF_NUM]);   /* @0x4394f4: rule index, -1 none, -2 several */
-/* TASKS #730 (2) (W1160, ours): k rule slots opened at / closed from the HEAD of (key, dir)'s entry (omcid_api_vlan.c) */
+int omci_api_ext_vlan_find_rule(const u32 f[EVF_NUM]);   /*@ @0x4394f4: rule index, -1 none, -2 several */
+/*@ TASKS #730 (2) (W1160, ours): k rule slots opened at / closed from the HEAD of (key, dir)'s entry (omcid_api_vlan.c) */
 int omci_api_ext_vlan_rules_open(struct omci_ctx *ctx, u32 key, u8 ds, u32 k, u32 *idx);
 int omci_api_ext_vlan_rules_close(struct omci_ctx *ctx, u32 key, u8 ds, u32 k);
-/* TASKS #730 (2): the owner's rows merged into ME 78 inst's own table (omcid_me_vlan.c vtocd_update): true = a merge is in force,
- * *rows the owner's rows it holds, *rc the last merge's result (0 = written) */
+/* the owner's rows merged into ME 78 inst's own table (omcid_me_vlan.c vtocd_update): true = a merge is in force,
+ * *rows the owner's rows it holds, *rc the last merge's result (0 = written) */ /*@ TASKS #730 (2) */
 bool omcid_me78_merged(u16 inst, u32 *rows, int *rc);
-/* LAN-port / GEM-port ext-VLAN fields (stock2 @0x446334 / @0x445734 / @0x445878) */
+/*@ LAN-port / GEM-port ext-VLAN fields (stock2 @0x446334 / @0x445734 / @0x445878) */
 int omci_api_lan_port_ext_vlan_set(struct omci_ctx *ctx, u32 lan, u8 egress_en, u8 egress_idx, u8 ingress_en,
 				   u8 ingress_idx, u8 incremental);
 int omci_api_us_gem_ext_vlan_set(struct omci_ctx *ctx, u32 gpix, u8 en, u8 idx, u8 incremental);
 int omci_api_ds_gem_ext_vlan_set(struct omci_ctx *ctx, u32 gpix, u8 en, u8 idx);
-/* the DSCP->P-bit profiles (stock2 @0x4330a0 / @0x4331a0 / @0x446af4; the same functions group 2 keeps static) */
+/*@ the DSCP->P-bit profiles (stock2 @0x4330a0 / @0x4331a0 / @0x446af4; the same functions group 2 keeps static) */
 u8   omci_api_dscp_profile_create(struct omci_ctx *ctx, const u8 map[24]);
 void omci_api_dscp_profile_delete(struct omci_ctx *ctx, u8 profile);
 int  omci_api_dscp_profile_add(struct omci_ctx *ctx, u8 profile);
 
-/* ME 171 (stock2 @0x438b4c / @0x438fc0 / @0x439364 / @0x439408) */
+/*@ ME 171 (stock2 @0x438b4c / @0x438fc0 / @0x439364 / @0x439408) */
 int omci_api_ext_vlan_cfg_data_update(struct omci_ctx *ctx, u8 assoc, u16 me_id, u16 ptr, u16 in_tpid, u16 out_tpid,
 				      const u8 dscp_map[24], u8 ds_mode);
 int omci_api_ext_vlan_cfg_data_destroy(struct omci_ctx *ctx, u16 me_id);
 int omci_api_ext_vlan_tag_oper_table_entry_remove(struct omci_ctx *ctx, u16 me_id, u32 entry, u8 ds_mode);
 int omci_api_ext_vlan_tag_oper_table_clear(struct omci_ctx *ctx, u16 me_id, u8 ds_mode);
-/* ME 84 (stock2 @0x44293c / @0x442c04) */
-/* W998 (G5): the forward operation's TCI mask (the return) and flag byte (*flags; NULL = not wanted) from the update's own
+/*@ ME 84 (stock2 @0x44293c / @0x442c04) */
+/* the forward operation's TCI mask (the return) and flag byte (*flags; NULL = not wanted) from the update's own
  * table (two by OMCC version: omcc_mask bit 0x380): flags bit 2 untagged frames pass, 3 / 4 ingress / egress filtering, 5
- * pass on a list match, 6 tagged frames dropped, 7 tagged frames passed. PURE */
+ * pass on a list match, 6 tagged frames dropped, 7 tagged frames passed. PURE */ /*@ W998 (G5) */
 u16 omcid_tf_op_mask(u8 fwd_op, u32 omcc_mask, u8 *flags);
 int omci_api_vlan_tagging_filter_data_update(struct omci_ctx *ctx, u16 me_id, const u8 *tci_be, u8 count, u8 fwd_op,
 					     u32 omcc_mask);
 int omci_api_vlan_tagging_filter_data_destroy(struct omci_ctx *ctx, u16 me_id);
-/* ME 78 (stock2 @0x4430dc / @0x443320) */
+/*@ ME 78 (stock2 @0x4430dc / @0x443320) */
 int omci_api_vlan_tagging_operation_conf_data_update(struct omci_ctx *ctx, u16 me_id, u8 us_mode, u16 us_tci,
 						     u8 ds_mode, u8 assoc, u16 ptr);
 int omci_api_vlan_tagging_operation_conf_data_destroy(struct omci_ctx *ctx, u16 me_id);
 /* stock2 0x446ba0: SCE constants common_ip_handling_en = en, meter_l2_only_enable = 1 (ME 171 me_init, IOP 0x20) */
 int omci_api_sce_common_ip_handling(struct omci_ctx *ctx, u8 en);
 
-/* (framework merge, 2026-10-13: ONE store each — the group-local OMCC version, IOP mask and OLT vendor copies are gone)
+/*@ (framework merge, 2026-10-13: ONE store each — the group-local OMCC version, IOP mask and OLT vendor copies are gone)
  * the OMCC version / its bit: the equipment group's omcid_omcc_version() / omcid_omcc_bit() / omcid_omcc_supports()
  * (omcid_equip.h; set by the daemon's omcid_omcc_set from -o). It picks ME 84's forward-operation table and gates its
  * operations 0x15..0x21. The IOP mask: ctx->iop_mask through omcid_iop_isset (omcid_qos.h; -i).
@@ -163,12 +163,12 @@ int omci_api_sce_common_ip_handling(struct omci_ctx *ctx, u8 en);
 bool omci_olt_vendor_is(struct omci_ctx *ctx, const char *four);
 
 /* the ME 171 group state (omcid_me_vlan.c) */
-#define OMCID_EV_INST_MAX  16u    /* ME 171 instances (stock2 mallocs each; the bound is unreachable: 16 ext-VLAN entries in
+#define OMCID_EV_INST_MAX  16u    /*@ ME 171 instances (stock2 mallocs each; the bound is unreachable: 16 ext-VLAN entries in
                                    * all, two per Create — W874, omcid_me_vlan.c struct ev_inst) */
-/* (W874: no RX VLAN table row bound — stock2's list is unbounded (DATA, omcid_me_vlan.c struct ev_inst) and its hardware takes
+/*@ (W874: no RX VLAN table row bound — stock2's list is unbounded (DATA, omcid_me_vlan.c struct ev_inst) and its hardware takes
  * OMCID_EXT_VLAN_RULES rules per direction, which the program enforces; until W874 a 129th row was refused like a failed malloc) */
 
-/* the IOP option mask (stock2 ctx+0x154c, set from `omcid -i` = gpon.onu.omci_iop_mask / U-Boot omci_iop_mask — DATA:
+/*@ the IOP option mask (stock2 ctx+0x154c, set from `omcid -i` = gpon.onu.omci_iop_mask / U-Boot omci_iop_mask — DATA:
  * omcid.sh l.183-187; isset @0x408cec) = ctx->iop_mask, read through omcid_iop_isset (omcid_qos.h). Bits used here: 0x04,
  * 0x08, 0x20. */
 

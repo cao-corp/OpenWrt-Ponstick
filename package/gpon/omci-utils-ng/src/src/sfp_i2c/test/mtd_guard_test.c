@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mtd_guard_test.c — W487 F2 / W488 F18 regression: sfp_i2c's MTD guard compiled exactly as the SHIPPED build
+/*@ mtd_guard_test.c — W487 F2 / W488 F18 regression: sfp_i2c's MTD guard compiled exactly as the SHIPPED build
  * (SFP_I2C_MTD_WRITE=1), exercised from wherever mtd_guard_test.sh starts this binary (a user-namespace chroot with a FAKE
  * /proc/mtd). Since W1363 the guard is a step of omng_env.c's write sequence (omng_uenv_write), run here with sfp_env.c's own
  * parameters (sfp_wr: the switch, "(deleted)" accepted) on a fabricated env: one copy at /dev/mtd1 (a character device), in

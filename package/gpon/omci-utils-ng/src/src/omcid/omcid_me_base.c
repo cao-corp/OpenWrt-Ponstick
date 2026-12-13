@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_base.c — the per-ME layer for the skeleton: the static me_class tables + attribute metadata for the
+/*@ omcid_me_base.c — the per-ME layer for the skeleton: the static me_class tables + attribute metadata for the
  * THREE stub classes (ONU-Data 2, ONU-G 256, ONU2-G 257 — enough for MIB-Reset + a Get round-trip) and the
  * shared generic Create/Set/Delete/Get handlers. Every OTHER class is "unsupported" — dispatch answers it with
  * OMCI_MR_UNKNOWN_ME (omcid_dispatch.c), so there is no catch-all class here.
@@ -15,8 +15,8 @@
 #include "omcid_alarm.h"   /* the ONU-data Get-all-alarms handlers */
 #include "omcid_equip.h"   /* the ONU-G / ONU2-G hooks (handler group "equip", omcid_me_equip.c) */
 #include "omcid_kb_ids.h"   /* the OLT vendor ids, generated from src/kb/kb.json */
-#include "omcid_persona.h"   /* TASKS #735: the stock ONT's attribute access (ME 278 Policy) */
-#include "omcid_present.h"   /* W1443 EA2: the MIB upload request reaches the default allocation's T-CONT */
+#include "omcid_persona.h"   /* the stock ONT's attribute access (ME 278 Policy) */ /*@ TASKS #735 */
+#include "omcid_present.h"   /*@ W1443 EA2: the MIB upload request reaches the default allocation's T-CONT */
 #include "base/base.h"
 #include <string.h>
 #include <sys/socket.h>
@@ -73,7 +73,7 @@ static void onu_g_init(struct mib *mib, struct me *me)
 	omcid_onu_g_init(mib, me);
 }
 
-/* the TEMPLATE path (framework merge, 2026-10-13): stock2's ONU-G / ONU2-G me_init copy the template image and patch it
+/*@ the TEMPLATE path (framework merge, 2026-10-13): stock2's ONU-G / ONU2-G me_init copy the template image and patch it
  * (vendor id / equipment id from the SFP EEPROM, LOID / password from the env — the equipment group's patch functions);
  * the defaults above are the no-template stand-in only (OLT path / ctx-less MIB). DATA: stock2's MIB upload under the
  * harness reports "SPGA" / "SPGMAC" (the EEPROM read failing -> the defaults) where the template says HWTC / MA5671A-G1. */
@@ -112,7 +112,7 @@ static const struct me_attr *attr_by_number(const struct me_class *cls, u8 numbe
 	return NULL;
 }
 
-/* Get (action 9), the non-table core. DATA (stock2, 2026-10-14): the Get action 0x42a44c runs the pre-check 0x429630
+/*@ Get (action 9), the non-table core. DATA (stock2, 2026-10-14): the Get action 0x42a44c runs the pre-check 0x429630
  * (per requested attribute: one the class lacks, one not readable, or an OMCC-gated one -> its bit in the EXECUTION mask)
  * and then get_handle_helper 0x429aec over the REQUESTED mask with a value budget of 25 (baseline) / 1959 (extended): in
  * number order, an attribute whose size would pass the budget ENDS the walk unreported (`sltu` @0x429b50 -> 0x429b90 -
@@ -124,7 +124,7 @@ static const struct me_attr *attr_by_number(const struct me_class *cls, u8 numbe
  * (0x42a584-0x42a5b2); extended result, mask, optional, execution, values (0x42a6a6-0x42a6c8). The OMCC-version gate: an
  * attribute the session's OMCC version does not support is in the class's invalid mask (omcid_me_valid_mask). Until 2026-10-14 ours echoed the
  * requested mask and answered 9 for an attribute past the budget (#375, the coverage-gaps agent's finding). */
-/* TASKS #686 (W1289): THE answer to a Get / Get current data naming an attribute the class does not define, or one the
+/*@ TASKS #686 (W1289): THE answer to a Get / Get current data naming an attribute the class does not define, or one the
  * session's OMCC version does not support (undef), beside the attributes it defines and flagged (failed: not supported, not
  * readable, a getter's error - stock2's 9 with the execution mask, kept). An undefined one is answered as the stock ONT
  * answers it, by the policy slot get_undefined in force (W1334 §5.5; r683's quirk words beside each):
@@ -157,7 +157,7 @@ u8 omcid_get_result(u16 mask, u16 undef, u16 failed, u16 *amask, u16 *opt, u16 *
 	*exec = failed;
 	if (!undef && !failed)
 		return (u8)OMCI_MR_OK;
-	u8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);   /* W1334 §5.5: ONE slot, one word */
+	u8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);   /* ONE slot, one word */ /*@ W1334 §5.5 */
 	if (undef && gu == OMCID_GU_9_MASKS) {
 		*amask = (u16)(*amask & ~failed);
 		*opt = undef;
@@ -190,7 +190,7 @@ enum omci_result omci_generic_get(struct omci_ctx *ctx, struct mib *mib, struct 
 	return omci_generic_get_failed(ctx, mib, me, req, rsp, 0);
 }
 
-/* the same with the attributes whose read FAILED (a class getter's error: me_attr_read_with_interval 0x40acc0 returns
+/*@ the same with the attributes whose read FAILED (a class getter's error: me_attr_read_with_interval 0x40acc0 returns
  * me_data_read's error, get_handle_helper @0x429b6a-0x429b74 ORs the attribute into the execution mask and does not advance
  * the value offset) */
 enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, struct me *me,
@@ -200,14 +200,14 @@ enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, 
 	u8 vals[OMCI_EXT_CONTENT_MAX];
 	u32 nv = 0, max = req->extended ? 1959u : OMCI_BASELINE_GET_VALUES_MAX;
 	u8 result;
-	/* the class's valid mask at this OMCC version (stock2 record+1624 = ~that, filled by mib_create @0x40c91a): an attribute
+	/*@ the class's valid mask at this OMCC version (stock2 record+1624 = ~that, filled by mib_create @0x40c91a): an attribute
 	 * the version does not support is INVALID like one the class lacks (#375 2026-10-14: tester2's Gets of ONU-G attrs 10 /
 	 * 11 - OMCC mask 0x300 - stock2 1 with every mask 0, ours 0 with the value) */
 	u16 valid = mib ? omcid_me_valid_mask(mib, me->cls) : 0xFFFFu;
-	bool masked = omcid_persona_slot(OMCID_POL_GET_UNDEFINED) == OMCID_GU_9_MASKS;   /* W1293: the answer names what it returns */
+	bool masked = omcid_persona_slot(OMCID_POL_GET_UNDEFINED) == OMCID_GU_9_MASKS;   /* the answer names what it returns */ /*@ W1293 */
 	(void)ctx;
 	if (req->content_len < 2) {
-		/* stock2 @0x42a5bc-0x42a5d4: an extended Get under 2 content bytes -> result 1, content length 1 (a baseline
+		/*@ stock2 @0x42a5bc-0x42a5d4: an extended Get under 2 content bytes -> result 1, content length 1 (a baseline
 		 * frame always carries its 32) */
 		omci_rsp_put_u8(rsp, (u8)OMCI_MR_PROC_ERR);
 		return OMCI_MR_PROC_ERR;
@@ -224,7 +224,7 @@ enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, 
 		if (!at || !(valid & bit)) {        /* undefined: the class lacks it, or the OMCC version gates it */
 			undef |= bit;
 		} else {
-			/* not supported (prop 0x100 — the validity getter 0x40ac94 refuses it, @0x40acae) or not readable
+			/*@ not supported (prop 0x100 — the validity getter 0x40ac94 refuses it, @0x40acae) or not readable
 			 * (0x429680-0x42968e): flagged, but not in the class's invalid mask, so the answer is 9 — and the helper
 			 * still reads its value (#375 2026-10-14: the live MIB's Get 268 attrs 1-9, stock2 9 + exec 0x0500 for
 			 * the N attributes 6 and 8, ours 0). W1342 (TASKS #782): what the OLT is SHOWN — the stock ONT's class where
@@ -244,7 +244,7 @@ enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, 
 		if (!at)
 			continue;                       /* its zero-size read fails: flagged above */
 		if (masked && ((undef | exec) & bit))
-			continue;                       /* W1293: MecMgr's walk takes only the valid attributes (validSet) */
+			continue;                       /* MecMgr's walk takes only the valid attributes (validSet) */ /*@ W1293 */
 		if (nv + at->size > max)
 			break;                          /* 0x429b50: the rest is not read, not reported */
 		if (failed & bit) {
@@ -252,8 +252,8 @@ enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, 
 			continue;
 		}
 		{
-			/* W1334 part M31 (1b): an attribute the stock ONT's record holds unsupported — no byte of it in the answer (the
-			 * stock sends no value of an attribute it does not serve): zeros where an absent one's bytes would stand */
+			/* an attribute the stock ONT's record holds unsupported — no byte of it in the answer (the
+			 * stock sends no value of an attribute it does not serve): zeros where an absent one's bytes would stand */ /*@ W1334 part M31 (1b) */
 			struct omcid_attr_shown hs;
 			omcid_attr_shown(mib, me->cls, n, &hs);
 			if (hs.held)   /* request-mutant:get_held_zeroed */
@@ -281,7 +281,7 @@ enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, 
 	return (enum omci_result)result;
 }
 
-/* stock2's ONE Set action 0x42a154 (record slot +0x5a8 of all 93 classes that have a Set — DATA, 2026-10-14) and the
+/*@ stock2's ONE Set action 0x42a154 (record slot +0x5a8 of all 93 classes that have a Set — DATA, 2026-10-14) and the
  * front of its core 0x429e24, which every Set handler of ours runs first:
  *   an extended request with content < 2 bytes -> result 1, response length 1 (@0x42a1ea-0x42a208);
  *   the class's runtime masks (record+0x658 -> u16[], built by mib_create @0x40c8d8-0x40c9aa from each attribute's
@@ -303,7 +303,7 @@ void omcid_set_rsp(struct omci_rsp *rsp, enum omci_result r, u16 opt, u16 exec)
 	omci_rsp_put_be16(rsp, exec);
 }
 
-/* the class's not-supported mask (stock2 record+0x658 word 1: prop 0x100, @0x40c936-0x40c94e) — W1342 (TASKS #782): as the OLT
+/*@ the class's not-supported mask (stock2 record+0x658 word 1: prop 0x100, @0x40c936-0x40c94e) — W1342 (TASKS #782): as the OLT
  * is SHOWN it (omcid_attr_shown): an attribute valid and not defined, i.e. stock2's prop 0x100 unless the stock ONT's class has
  * it */
 u16 omcid_me_nsup_mask(const struct mib *mib, const struct me_class *cls)
@@ -339,7 +339,7 @@ bool omcid_set_perm(struct mib *mib, const struct me *me, const struct omci_msg 
 			valid &= (u16)~bit;
 			continue;
 		}
-		/* W1342 (TASKS #782): what the OLT is SHOWN — the stock ONT's own access where the profile states the class (TASKS
+		/*@ W1342 (TASKS #782): what the OLT is SHOWN — the stock ONT's own access where the profile states the class (TASKS
 		 * #735: the Huawei stack's ME 278 Policy is RW - W1081 §3 - where stock2's model has it read-only and answers its Set 9;
 		 * the G-010G-R's cardholder 3 / 4, circuit pack 1, ONU-G 4 writable, W1306 A1). What a write then DOES is the class's:
 		 * ME 278's update hands the driver the weight only (omci_api_traffic_scheduler_update ignores the policy, as stock2's
@@ -353,7 +353,7 @@ bool omcid_set_perm(struct mib *mib, const struct me *me, const struct omci_msg 
 		*res = OMCI_MR_ATTR_FAILED;
 		return false;
 	}
-	/* W1164: a value the stock ONT's Set refuses (personas.json classes `refuse`: the Huawei ONU-G's battery backup 1 on its
+	/*@ W1164: a value the stock ONT's Set refuses (personas.json classes `refuse`: the Huawei ONU-G's battery backup 1 on its
 	 * own maker's OLT, R020 OMCI_ME_OntSet @0x56924) — its result, every other byte 0 (the OEM's OMCI_PRO_SET_MSG_RESULT
 	 * alone), nothing carried out. An OLT frame's answer only: the CLI / API keep omcid's own. W1440 part HV: asked BEFORE the
 	 * attribute's write access — the stock ONT's own refusal of that very Set is its answer where the attribute it names is one
@@ -406,7 +406,7 @@ bool omcid_set_front(struct mib *mib, const struct me *me, const struct omci_msg
 static enum omci_result onu_data_get(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				     const struct omci_msg *req, struct omci_rsp *rsp)
 {
-	/* stock2's generic Get (0x42a44c) on the ME's data — the data sync IS attribute 1: the generic core's layout (extended:
+	/*@ stock2's generic Get (0x42a44c) on the ME's data — the data sync IS attribute 1: the generic core's layout (extended:
 	 * result, mask, optional mask, execution mask, values — #375 2026-10-14, the differential fuzzer: ours sent result, mask,
 	 * value), budget and invalid-attribute answers */
 	struct me tmp = *me;
@@ -424,7 +424,7 @@ static enum omci_result onu_data_set(struct omci_ctx *ctx, struct mib *mib, stru
 	/* the shared front of stock2's Set (length, permissions -> 9, the fetch -> 1) */
 	if (!omcid_set_front(mib, me, req, rsp, &mask, stage, &r))
 		return r;
-	/* a Set of the data sync is STORED and then COUNTED like any other successful Set: stock2's action thread increments
+	/*@ a Set of the data sync is STORED and then COUNTED like any other successful Set: stock2's action thread increments
 	 * the data sync after every successful Create / Delete / Set (DATA: 0x409a72-0x409a7e -> seq inc 0x40c3c8, `cmpi a0,8`
 	 * — the ME 2 Set included), so Set 5 reads back 6, Set 255 reads 1, Set 0 reads 1 (#375 2026-10-14, the differential
 	 * fuzzer's datasync_set_get / datasync_set0_then_mibreset: ours used to keep the OLT's value) */
@@ -435,7 +435,7 @@ static enum omci_result onu_data_set(struct omci_ctx *ctx, struct mib *mib, stru
 	return OMCI_MR_OK;
 }
 
-/* ---- (framework, 2026-10-13) ONU data's MIB actions, as stock2's (DATA, md5-5a40144b omcid) ----
+/*@ ---- (framework, 2026-10-13) ONU data's MIB actions, as stock2's (DATA, md5-5a40144b omcid) ----
  * MIB reset 0x41fb70: mib_reset(ctx, force 0) (omcid_mib.c mib_reset_ex: rebuilt only when the data sync is non-zero or
  * no snapshot exists — an OLT reset of an unprovisioned MIB is a no-op, "time spent 0 ms" in the harness); the result
  * byte is 1 when it failed, else 0; extended: content length 1. The rebuild's teardown (every ME, then the groups' reset
@@ -450,7 +450,7 @@ static enum omci_result onu_data_mib_reset(struct omci_ctx *ctx, struct mib *mib
 	return rc ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
 }
 
-/* MIB upload 0x41fd98: a non-zero data sync re-takes the snapshot (otherwise the one the last MIB reset took is
+/*@ MIB upload 0x41fd98: a non-zero data sync re-takes the snapshot (otherwise the one the last MIB reset took is
  * served); a snapshot that aborts suppresses the reply (AK cleared @0x41fde4). Baseline: the upload-next command count
  * (2 bytes); extended: the count of EXTENDED upload-next commands, content length 2. A zero baseline count answers
  * count 0 and arms nothing (@0x41fe0e); otherwise the 60-s clean timeout is (re)armed. */
@@ -460,7 +460,7 @@ static enum omci_result onu_data_mib_upload(struct omci_ctx *ctx, struct mib *mi
 	(void)me;
 	if (mib->mib_data_sync != 0 && mib_copy_ex(ctx, mib) != 0)
 		rsp->mt = (u8)(rsp->mt & ~OMCI_MT_AK);   /* no reply (main sends only AK responses) */
-	omcid_present_upload_seen();   /* W1443 EA2: the default allocation's T-CONT's Alloc-ID reaches its image (a Get) now */
+	omcid_present_upload_seen();   /*@ W1443 EA2: the default allocation's T-CONT's Alloc-ID reaches its image (a Get) now */
 	omci_rsp_put_be16(rsp, req->extended ? mib->copy_num_ext : (u16)mib->copy_num);
 	if (mib->copy_num == 0)
 		return OMCI_MR_PROC_ERR;
@@ -514,7 +514,7 @@ static const struct me_class me_onu_data = {
 	},
 };
 
-/* ONU-G hooks (stock2 record 0x46ac78; D6 + every getter in omcid_me_equip.c). Permanent: no Create/Delete. shutdown
+/*@ ONU-G hooks (stock2 record 0x46ac78; D6 + every getter in omcid_me_equip.c). Permanent: no Create/Delete. shutdown
  * 0x4207ba only stops the self-test thread -> none here. */
 static const struct me_class me_onu_g = {
 	.class_id = 256, .name = "ONU-G",
@@ -530,7 +530,7 @@ static const struct me_class me_onu_g = {
 	},
 };
 
-/* ONU2-G hooks (stock2 record 0x46c518). NOT a pure store in 7.5.1: its update writes the priority-queue scale factor into
+/*@ ONU2-G hooks (stock2 record 0x46c518). NOT a pure store in 7.5.1: its update writes the priority-queue scale factor into
  * the GPE GEM block length (omci_api_onu2_g_update 0x43e7b0) — CORRECTED vs SPEC_me_handlers §257. */
 static const struct me_class me_onu2_g = {
 	.class_id = 257, .name = "ONU2-G",
@@ -545,7 +545,7 @@ static const struct me_class me_onu2_g = {
 };
 
 static const struct me_class *const supported[] = { &me_onu_data, &me_onu_g, &me_onu2_g };
-static const u16 default_classes[] = { 2, 256, 257 };   /* instantiated at MIB build (DATA: SPEC §3.3) */
+static const u16 default_classes[] = { 2, 256, 257 };   /*@ instantiated at MIB build (DATA: SPEC §3.3) */
 
 /* The omci_api id<->index maps + the bridge/DSCP state (ctx->api, used by the datapath and bridge groups) belong to
  * the MEs a MIB-Reset drops (4.5.0 omci_api_mapper_reset = mapper_shutdown + mapper_init). At MIB build ctx is NULL

@@ -29,7 +29,7 @@ EXTERN_C_BEGIN
 */
 
 #define OPTIC_RX_READ_CYCLES_LOL  8
-/* 🔴 0xF0ECB3, NOT 0xF1197C. This constant has TWO consumers and 7.5.1 uses the SAME value in
+/*@ 🔴 0xF0ECB3, NOT 0xF1197C. This constant has TWO consumers and 7.5.1 uses the SAME value in
    both, so there is one right answer and ours was wrong in both places:
      · optic_ll_rx_cdr_init writes it into gpon_rx_slice_pdi_cdr3dsm's DSM_CTRL_OFFS field.
        ORACLE writes #0x7e1d966 to pma+0xa0; ours wrote #0x9e232f8 (reg_effect --diff, and by
@@ -91,7 +91,7 @@ enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 enum optic_errorcode optic_ll_rx_dsm_reset (uint8_t lol_set, uint8_t lol_clear);
 enum optic_errorcode optic_ll_rx_dsm_switch (const enum optic_activation mode);
 
-/* #FAITHFUL-DEVIATION(rx event counters) — W954, DEVIATIONS §B B52. Counters of the receive-path events 7.5.1 performs
+/*@ #FAITHFUL-DEVIATION(rx event counters) — W954, DEVIATIONS §B B52. Counters of the receive-path events 7.5.1 performs
    SILENTLY (W953 §6), so a PON drop on fibre can be checked against them: shown read-only as
    /proc/driver/optic/rx_events (drv_optic_linux.c optic_proc_rx_events_get). 7.5.1 keeps none of this.
    Every kind has ONE writer context — the measure kthread (dsm_reset, itemp_range, apd_off, apd_on,

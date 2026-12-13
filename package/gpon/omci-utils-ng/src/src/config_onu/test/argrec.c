@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* argrec.c — test stand-in for /usr/sbin/sfp_i2c in guard_test.sh (W495): appends "<basename> [arg]...\n" to
+/*@ argrec.c — test stand-in for /usr/sbin/sfp_i2c in guard_test.sh (W495): appends "<basename> [arg]...\n" to
  * /cfg/stub.log (the W467 stub format) and exits 0. Static MIPS, so it runs in a chroot that has no shell.
  * TASKS #465 Phase 2 (W762): when /cfg/argrec<argv[1]>.out exists (e.g. /cfg/argrec-g.out), its bytes are written to stdout —
  * what `sfp_i2c -g` prints ("nSerial=<serial>"), which config_onu now captures. TASKS #620: it also stands in for /bin/ubus
@@ -43,7 +43,7 @@ int main(int argc, char **argv, char **envp)
 		snprintf(path, sizeof path, "/cfg/argrec%s.out", argv[1]);
 		long n = io_read_file(path, out, sizeof out);
 		if (n > 0) io_write_all(1, out, (size_t)n);
-		/* TASKS #620: /cfg/argrec<argv[1]>.rc holds the exit code to play (a failing `ubus call`, a failing `sfp_i2c -g`) */
+		/* /cfg/argrec<argv[1]>.rc holds the exit code to play (a failing `ubus call`, a failing `sfp_i2c -g`) */ /*@ TASKS #620 */
 		snprintf(path, sizeof path, "/cfg/argrec%s.rc", argv[1]);
 		n = io_read_file(path, out, sizeof out - 1);
 		if (n > 0) {

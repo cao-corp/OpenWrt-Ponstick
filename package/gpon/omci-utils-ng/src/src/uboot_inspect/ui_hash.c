@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ui_hash.c — MD5 (RFC 1321) and SHA-256 (FIPS 180-4; since TASKS #572 the runtime's sha256) for `omng uboot_inspect` (PURE). Written from the two
+/*@ ui_hash.c — MD5 (RFC 1321) and SHA-256 (FIPS 180-4; since TASKS #572 the runtime's sha256) for `omng uboot_inspect` (PURE). Written from the two
  * specifications; uboot_inspect_test.py holds both to python's hashlib on every length 0..300 and on the real partitions. */
 #include "ui.h"
 #include "sha256/sha256.h"
@@ -96,8 +96,8 @@ void ui_md5_final(struct ui_md5 *c, u8 out[16])
 }
 
 /* ------------------------------------------------------------------------------------------------ SHA-256 */
-/* TASKS #572 (W747): the SHA-256 core written here (W636) moved to the runtime, rt/sha256.c, unchanged, so config_onu's
- * credential digest shares it; these three are its uboot_inspect names. uboot_inspect_test.py still holds them to hashlib. */
+/* the SHA-256 core written here moved to the runtime, rt/sha256.c, unchanged, so config_onu's
+ * credential digest shares it; these three are its uboot_inspect names. uboot_inspect_test.py still holds them to hashlib. */ /*@ TASKS #572 (W747); W636 */
 void ui_sha256_init(struct ui_sha256 *c) { sha256_init(&c->s); }
 void ui_sha256_update(struct ui_sha256 *c, const u8 *p, u32 n) { sha256_update(&c->s, p, n); }
 void ui_sha256_final(struct ui_sha256 *c, u8 out[32]) { sha256_final(&c->s, out); }

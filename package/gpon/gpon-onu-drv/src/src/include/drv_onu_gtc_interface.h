@@ -86,7 +86,7 @@ EXTERN_C_BEGIN
 /** Power saving mode selection.
     Used by \ref gtc_init_data.
 */
-/* #FAITHFUL-PORT (#150): the 7.5.1 enum, lifted verbatim from the ORACLE'S OWN CLI help text
+/*@ #FAITHFUL-PORT (#150): the 7.5.1 enum, lifted verbatim from the ORACLE'S OWN CLI help text
    (`strings -n 3 mod_onu.ko | grep -A18 'Long Form: gtc_power_saving_mode_set'`) and confirmed
    against its handler's branch immediates (@0x3e66c=1, @0x3e680=2, @0x3e688=4).
    🔴 OUR CARRIED 4.5.0 ENUM MEANT SOMETHING ELSE FOR EVERY NON-ZERO VALUE:
@@ -204,7 +204,7 @@ struct gtc_cfg {
 	/** Signal Degrade threshold.
 	For a given value of x, the threshold is 10Ex.*/
 	uint32_t sd_threshold;
-	/** ⚠ 7.5.1 REMOVED `onu_response_time` FROM THIS STRUCT (divergence D61).
+	/*@* ⚠ 7.5.1 REMOVED `onu_response_time` FROM THIS STRUCT (divergence D61).
 	    It is NOT read at any offset by the oracle's gtc_cfg_set@0x3d6e8 or
 	    gtc_cfg_get@0x3d8c8 — all 12 oracle field reads are individually accounted
 	    for, leaving no slot it could hide in. It reappears READ-ONLY under the same
@@ -222,7 +222,7 @@ struct gtc_cfg {
 	/** PLOAMd rogue ONU message identifier, UPSTREAM-RESET variant.
 	    Packs into GTC_RST_ROGUE.MSG_USRST (bits 0-7). */
 	uint32_t rogue_msg_id_upstream_reset;		/* wire +0x10 */
-	/** Required repeat count for the upstream-reset rogue message.
+	/*@* Required repeat count for the upstream-reset rogue message.
 	    Packs into GTC_RST_ROGUE.RPT_USRST (bits 8-10).
 	    ⚠ The oracle RANGE-CHECKS this at gtc_cfg_set+0x10..0x20: (val-1)<3, i.e.
 	    it must be in {1,2,3}; anything else returns literal -5. */
@@ -231,7 +231,7 @@ struct gtc_cfg {
 	    Packs into GTC_RST_ROGUE.MSG_RST (bits 16-23) — a bitfield the register
 	    header already defined and no code used before this patch. */
 	uint32_t rogue_msg_id_device_reset;		/* wire +0x18 */
-	/** 7.5.1 NEW: required repeat count for the device-reset rogue message.
+	/*@* 7.5.1 NEW: required repeat count for the device-reset rogue message.
 	    Packs into GTC_RST_ROGUE.RPT_RST (bits 24-26).
 	    ⚠ Also range-checked {1,2,3} by the oracle (gtc_cfg_set+0x28..0x38). */
 	uint32_t rogue_msg_repeat_device_reset;		/* wire +0x1c */
@@ -243,7 +243,7 @@ struct gtc_cfg {
 	uint32_t ploam_timeout_2;
 	/** set to 1 to force emergency stop state (O7) */
 	uint32_t emergency_stop_state;			/* wire +0x2c (was +0x28) */
-	/** PLOAM password.
+	/*@* PLOAM password.
 	    ⚠ WIRE OFFSET IS 0x30, NOT 0x2c. This is the field that made D61 severe: it
 	    is what authenticates the ONU to the OLT. With the pre-680 54-byte struct the
 	    copy started 4 bytes early, so the password became
@@ -293,7 +293,7 @@ struct gtc_alarm {
 	uint32_t physical_equipment_error;
 	/** TBD */
 	uint32_t loss_of_allocation;
-	/** 7.5.1 ABI additions (D65b, ABI_DRIFT_COMPLETION.md): 5 PLOAM-message
+	/*@* 7.5.1 ABI additions (D65b, ABI_DRIFT_COMPLETION.md): 5 PLOAM-message
 	    alarm bits, all extracted from one cached PLOAM-event register
 	    (gtc_alarm_get@0x3ddec reads gtc_ctx+0x734). Struct widened to match
 	    the oracle's 84B size_out; population wiring (which internal driver
@@ -330,7 +330,7 @@ struct gtc_status {
 	    This value represents the Delay of the MSB Bit of the PSYNC Word in
 	    the 32 Bit Data In Word.*/
 	uint32_t gtc_ds_delay;
-	/** 7.5.1 ABI additions (D65a, ABI_DRIFT_COMPLETION.md), struct widened to
+	/*@* 7.5.1 ABI additions (D65a, ABI_DRIFT_COMPLETION.md), struct widened to
 	    the oracle's 44B size_out. onu_response_time: gtc_status_get calls
 	    gtc_onu_resp_time_ns_get (oracle 0x56d14) — sourced from upstr_gtc_rtime_3
 	    (the register D61 frees up). start_offset_enable: byte from ctrl+0xf08a.
@@ -395,12 +395,12 @@ struct gtc_ranging_val {
     hardware detects a supply voltage drop.
 */
 struct gtc_dgasp_msg {
-	/** Dying Gasp enable (was `dying_gasp_auto` at offset 12 in 4.5.0 — SAME
+	/*@* Dying Gasp enable (was `dying_gasp_auto` at offset 12 in 4.5.0 — SAME
 	    semantic slot, MOVED to offset 0). Oracle gtc_dying_gasp_cfg_set+0x5c..0x70
 	    booleanises it (`sltu $5,zero,$5`) into gtc_dying_gasp_message_set()'s 2nd
 	    arg, then passes it as ltq_sysctl_dgasp_cfg_set()'s 1st arg. */
 	uint32_t dying_gasp_enable;	/* wire +0x00 */
-	/** 7.5.1 NEW: Dying Gasp hysteresis. Oracle passes it as
+	/*@* 7.5.1 NEW: Dying Gasp hysteresis. Oracle passes it as
 	    ltq_sysctl_dgasp_cfg_set()'s 2nd arg (gtc_dying_gasp_cfg_set+0x7c..0x8c) and
 	    gtc_dying_gasp_cfg_get reads it back straight into output+4 from
 	    ltq_sysctl_dgasp_cfg_get()'s 2nd out-param — i.e. it lives in the PLATFORM
@@ -412,7 +412,7 @@ struct gtc_dgasp_msg {
 	    before (see the message field below); the hardware effect is a flagged
 	    follow-up needing a kernel-side export. Task #112 item 4. */
 	uint32_t dying_gasp_hyst;	/* wire +0x04 */
-	/** "Dying Gasp" PLOAMu message.
+	/*@* "Dying Gasp" PLOAMu message.
 	    ⚠ WIRE OFFSET IS 0x08, NOT 0x00 — this reorder is the whole point of the
 	    D65c half of this patch. Before 680 the message array sat at offset 0, so a
 	    SET stored {enable, hyst, msg[0..3]} AS the 12-byte message and a GET wrote
@@ -447,7 +447,7 @@ struct gtc_no_msg_msg {
 struct gtc_op_mode {
 	/** GPON power saving modes.*/
 	enum gtc_power_saving_mode gpon_power_saving_mode;
-	/* #FAITHFUL-999zzzzp8 (#318): THE TRAILING 36 BYTES ARE NOT PADDING — they are NINE
+	/*@ #FAITHFUL-999zzzzp8 (#318): THE TRAILING 36 BYTES ARE NOT PADDING — they are NINE
 	   NAMED uint32_t FIELDS, and D60(d) in ABI_DRIFT_COMPLETION.md called them "pure
 	   padding" because it read only the handler, never the CLI help. ORACLE DATA:
 	   .rodata+0x1c58 (gtcpsmg usage) and .rodata+0x19ec (gtcpsms usage) both enumerate
@@ -645,7 +645,7 @@ struct gtc_cnt_value {
 	uint64_t fec_words_uncorr;
 	/** Total number of received FEC code words.*/
 	uint64_t fec_words_total;
-	/** Number of seconds with FEC-corrected errors (7.5.1 ABI — D66,
+	/*@* Number of seconds with FEC-corrected errors (7.5.1 ABI — D66,
 	    ABI_DRIFT_COMPLETION.md; inserted here per the oracle doc-string order,
 	    explains both the 168B THRESHOLD/TCA and 176B COUNTER_GET targets with
 	    one field). Accumulator wiring in gtc_counter_update is a follow-up. */

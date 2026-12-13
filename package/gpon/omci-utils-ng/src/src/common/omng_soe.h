@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_soe.h — THE UPSTREAM GRANT SCHEME'S STARTING POINT (W1447 part USO, TASKS #866 item 5). PURE tier.
+/*@ omng_soe.h — THE UPSTREAM GRANT SCHEME'S STARTING POINT (W1447 part USO, TASKS #866 item 5). PURE tier.
  *
  * WHY. mod_onu's flag start_offset_enable (ctx+0x6EA) — 0: the OLT's grants counted from the burst's start, 1: the header offset
  * (an OLT that places grants at SStart 0) — is written in 7.5.1 only by the O5 Deactivate_ONU-ID handler and is 0 at every module
@@ -32,7 +32,7 @@
 
 #define OMNG_SOE_REC_PATH  "/etc/omci-ng/start_offset_hint"
 #define OMNG_SOE_REC_MAX   64u
-/* (iii): ten minutes. auto needs 3 s of evidence once grants are refused under load (B64); a correct starting flag refuses none
+/*@ (iii): ten minutes. auto needs 3 s of evidence once grants are refused under load (B64); a correct starting flag refuses none
  * (DATA, W1447 FH §2: the line's v3 snapshots, 24 -> 24 over 180 s). Grants still refused in each of ten consecutive minutes with
  * no application means the driver cannot read the scheme (its sums stay below 2 — the idle refusals of the line's unpatched
  * reports) and the starting flag is the suspect; ten minutes rule out the transient refusals of a ranging or a burst, and stay
@@ -55,7 +55,7 @@ u32  omng_soe_rec_format(const struct omng_soe_rec *r, char *out, u32 cap);
 struct omng_soe_choice {
 	u8   src;            /* OMNG_SOE_SRC_* */
 	s8   start;          /* the starting flag to apply before ranging (0 / 1); -1 = none (the driver's own 0) */
-	char mode[8];        /* the mode to leave start_offset_mode in: the owner's word, else "auto" */
+	char mode[8];        /*@ the mode to leave start_offset_mode in: the owner's word, else "auto" */
 	char why[160];       /* plain words */
 };
 /* owner: gpon.onu.start_offset as stored ("" = not set; a word the caller already validated); learn: gpon.onu.start_offset_learn;
@@ -68,7 +68,7 @@ struct omng_soe_obs {
 	s8   flag;           /* start_offset_enable */
 	char mode[8];        /* start_offset_mode */
 	u64  lost;           /* allocations_lost (refused grants since load) */
-	char olt[5];         /* the OLT-G maker this session ("" = not named yet) */
+	char olt[5];         /*@ the OLT-G maker this session ("" = not named yet) */
 };
 struct omng_soe_keep {
 	bool init;           /* prev_flag holds a sample */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* otop_config.c — the FORMATTED `otop -b -g c` configuration group (TASKS #589, W761 §12.5), OUR musl re-derivation of
+/*@ otop_config.c — the FORMATTED `otop -b -g c` configuration group (TASKS #589, W761 §12.5), OUR musl re-derivation of
  * the vendor otop's config fetch (table_get @0x4013ec) + formatter (entry_get @0x401480). NO live caller reads it (only
  * the `-b` dump-all path). Byte-identity (ioctl stream + stdout, the %f fields — there are none here — N/A) is proven by
  * omci-utils-ng/tools/vendor_exec_diff (otop config controls). No %f fields (all integer / %d.%0Nd fixed-point / enum
@@ -27,7 +27,7 @@
 
 #define CF_BUF 512u
 
-/* the fetch ioctl map (DATA: table_get @0x4013ec — 7 reads; sizes match the req-id size fields, verified) */
+/*@ the fetch ioctl map (DATA: table_get @0x4013ec — 7 reads; sizes match the req-id size fields, verified) */
 static const struct otop_ioc CONFIG_IOCS[] = {
 	{ 0x4032c902u,   0, 50 },   /* temp monitor / thresholds / alarms / polarity / FIFO / rogue */
 	{ 0x4036cb01u,  50, 54 },   /* MM calibration block */

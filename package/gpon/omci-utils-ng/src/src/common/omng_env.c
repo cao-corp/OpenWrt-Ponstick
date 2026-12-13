@@ -88,7 +88,7 @@ static void lock_drop(struct omng_uenv *x)
 	x->lockfd = -1;
 }
 
-/* TASKS #732 (W1147): who holds the lock on the file fd is open on — /proc/locks (fs/locks.c lock_get_status: "N: FLOCK  ADVISORY
+/*@ TASKS #732 (W1147): who holds the lock on the file fd is open on — /proc/locks (fs/locks.c lock_get_status: "N: FLOCK  ADVISORY
  * WRITE <pid> <major>:<minor>:<inode> 0 EOF", major / minor in hex; a WAITER's line "N: -> FLOCK ..." has one field more, so its
  * pid field reads "WRITE" and the pattern does not match it) matched by the file's device and inode, the name from
  * /proc/<pid>/comm: "pid 1234 (fw_printenv)", else "another process" (the holder gone, or not visible from here, or a
@@ -331,7 +331,7 @@ int omng_uenv_write(struct omng_uenv *x, const char *const *names, const char *c
 	u32 hdr = e->redundant ? 5 : 4, dlen = e->envsize - hdr;
 	const u8 *cur = e->img[e->current] + hdr;
 	u8 *sim = e->work + hdr;
-	/* the batch: the keys whose stored value is NOT equivalent (same() under this lock, on this read), and not a MAC kept
+	/*@ the batch: the keys whose stored value is NOT equivalent (same() under this lock, on this read), and not a MAC kept
 	 * (keep_mac, W1368: decided on this read, so nothing can change it before the write) */
 	for (u32 i = 0; i < n; i++) {
 		bool keep = (w->keep_mac >> i) & 1u;
@@ -342,10 +342,10 @@ int omng_uenv_write(struct omng_uenv *x, const char *const *names, const char *c
 		}
 		if (st && w->same && w->same(i, st, w->ctx, &val)) continue;
 		w->idx[w->nb] = i;
-		w->val[w->nb] = val;                  /* W862: the callback's value, when it built one from the stored */
+		w->val[w->nb] = val;                  /* the callback's value, when it built one from the stored */ /*@ W862 */
 		w->nb++;
 	}
-	/* W523 credential guard (omng_envguard.h): a batch that would DELETE a present nPassword / nSerial / goi_config / ethaddr
+	/*@ W523 credential guard (omng_envguard.h): a batch that would DELETE a present nPassword / nSerial / goi_config / ethaddr
 	 * is refused whole — the tripwire below only sees variables OUTSIDE the batch (the -g mode-1 delete of nPassword passed
 	 * it because it was IN the batch). W1036: the guard's ONE exception (nPassword's delete) only when the caller arms it */
 	for (u32 k = 0; k < w->nb; k++) {
@@ -436,7 +436,7 @@ int omng_env_boot_check(const char *flag, const char *tag)
 	return v;
 }
 
-/* W950: the env config of a program running in PREINIT (unit_env's reset, flash_map's layout change): /etc/fw_env.config does not
+/*@ W950: the env config of a program running in PREINIT (unit_env's reset, flash_map's layout change): /etc/fw_env.config does not
  * exist yet there (uci-defaults 30_uboot-envtools writes it into the overlay), so the one that file would write
  * (package/boot/uboot-tools/uboot-envtools/files/lantiq) on the ONE mtd /proc/mtd names "uboot_env", into `tmpcfg`: its copies
  * decided by the partition's size (omng_envsafe_copies — the same rule): the pair at +0 / +0x40000, or one copy at +0 (a 64 KiB

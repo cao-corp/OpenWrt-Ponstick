@@ -32,8 +32,9 @@ TOOL_TESTS += test-assist test-assist-mutants
 .PHONY: test-assist test-assist-mutants test-assist-golden
 ASSIST_TRACE_ARGS = --trace-cli $(abspath $(BM)/omci_trace) --mkring $(abspath $(BM)/trace_mkring) \
                     --corpus $(abspath $(TRACE_ASSIST_CORPUS)) --omng $(abspath $(BM)/omng)
-# (omng: group fixes — the sandbox's config_onu hands key_check, THE option validator the asks call, to it (W1026))
-test-assist: $(BM)/omci_trace $(BM)/trace_mkring $(BM)/omng | $(SCRATCH)
+# (omng: group fixes — the sandbox's config_onu hands key_check, THE option validator the asks call, to it (W1026); the library
+# build/personas.json: assist_test.py's iop_answers reads it, and a fresh tree has none)
+test-assist: $(BM)/omci_trace $(BM)/trace_mkring $(BM)/omng | $(SCRATCH) $(B)/personas.json
 	python3 $(ASSIST_DIR)/test/assist_test.py --rootfs $(ASSIST_ROOTFS) $(ASSIST_TRACE_ARGS)
 
 test-assist-mutants: $(BM)/omci_trace $(BM)/trace_mkring $(BM)/omng | $(SCRATCH)

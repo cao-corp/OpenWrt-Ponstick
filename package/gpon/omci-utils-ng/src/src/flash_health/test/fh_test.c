@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fh_test.c — unit tests of fh_core.c, `omng flash_health`'s pure tier (TASKS #607 item 2). Host x86_64 + ASan/UBSan and
+/*@ fh_test.c — unit tests of fh_core.c, `omng flash_health`'s pure tier (TASKS #607 item 2). Host x86_64 + ASan/UBSan and
  * MIPS under qemu. Every assertion name starts with "fh:"; the mutation runner (test/fh_mutate.py) keys on them.
  *
  * Every expected value is stated by hand beside the case (never computed by the code under test): the status texts the door
@@ -119,7 +119,7 @@ static void t_misc(void)
 	expect(!fh_debugfs_mounted(""), "fh:mounts.empty");
 	expect(fh_mode_parse("none") == FH_SCAN_NONE && fh_mode_parse("linux") == FH_SCAN_LINUX && fh_mode_parse("all") == FH_SCAN_ALL &&
 	       fh_mode_parse("ALL") == -1 && fh_mode_parse("") == -1, "fh:mode");
-	expect(FH_UNITS == 999424u, "fh:units");                       /* the door's eccsr size (patch 918 FALCON_SFLASH_ECC_UNITS) */
+	expect(FH_UNITS == 999424u, "fh:units");                       /*@ the door's eccsr size (patch 918 FALCON_SFLASH_ECC_UNITS) */
 }
 
 /* our image booted from image0 (U-Boot names the booting slot "linux"); offsets as sysfs gives them */
@@ -189,7 +189,7 @@ static void t_feed(void)
 	expect(s.eccdi == 4 && s.eeccd == 2 && s.eecc == 1, "fh:feed.bits");
 	expect(s.nev == 3 && s.ev[0].addr == 0xC0040 && s.ev[0].v == 2 && s.ev[1].addr == 0xC0050 && s.ev[1].v == 4 &&
 	       s.ev[2].addr == 0xC0060 && s.ev[2].v == 3, "fh:feed.events");
-	/* runs: [1 x2 @0xC0010] [2 @0xC0040] [4 @0xC0050] [3 @0xC0060] [1 @0xC0090] */
+	/*@ runs: [1 x2 @0xC0010] [2 @0xC0040] [4 @0xC0050] [3 @0xC0060] [1 @0xC0090] */
 	expect(s.nruns == 5 && s.runs[0].addr == 0xC0010 && s.runs[0].units == 2 && s.runs[0].v == 1 && s.runs[4].addr == 0xC0090 &&
 	       s.runs[4].v == 1, "fh:feed.runs");
 	/* the run at unit 9 continues into the next read */
@@ -349,7 +349,7 @@ static void t_render(void)
 	       has(doc, "error latches   : P_ERR 0  E_ERR 0") && has(doc, "internal ECC    : supported"), "fh:render.text");
 }
 
-/* ---- W1129: Macronix c22018 — the door's texts (patch 918's format strings filled in) and the SFDP spaces the datasheets
+/*@ ---- W1129: Macronix c22018 — the door's texts (patch 918's format strings filled in) and the SFDP spaces the datasheets
  * publish, transcribed byte for byte where the decoder reads them (every other byte 0xFF) ---- */
 static const char ST_MX[] = "part mx25l128xx\njedec c22018\nsr1 0x40\nscur 0xbf\nsfdp present\nerr_latch p_err=1 e_err=0\n"
 			    "ecc unsupported (no internal ECC on this part)\n";
@@ -482,7 +482,7 @@ static void t_mx(void)
 }
 
 
-/* ---- W1434 ZC: a part the door does not know — the GigaDevice GD25Q64 (8 MiB) of a Zyxel PMG3000-D20B. The door prints
+/*@ ---- W1434 ZC: a part the door does not know — the GigaDevice GD25Q64 (8 MiB) of a Zyxel PMG3000-D20B. The door prints
  * patch 918's unknown-part lines and the 6-byte RDID, which a 3-byte-ID part repeats; spi-nor keeps its copy of the part's SFDP.
  * The SFDP below is SYNTHETIC, written here from JESD216's layout: rev 1.6, the basic table (16 DWORDs at 30h: 1-1-2 / 1-2-2 /
  * 1-4-4 / 1-1-4 fast reads, 64 Mbit, QER 110b) and a vendor table id C8h (3 DWORDs at 90h); every other byte 0xFF. ---- */
@@ -547,7 +547,7 @@ static void t_gd(void)
 	b[0x34] = 0x02;
 	expect(fh_sfdp_decode(b, FH_SFDP_LEN, &f) == 0 && f.density == 0, "fh:sfdp.density_tiny");
 
-	/* the quad-enable bit SET: an SR1 bit from the door's sr1 (05h on every part); an SR2 bit from the door's "sr2" only where
+	/*@ the quad-enable bit SET: an SR1 bit from the door's sr1 (05h on every part); an SR2 bit from the door's "sr2" only where
 	 * it is 35h — the GD25Q64 (QE = S9, GD25Q64C §6) and the W25Q128 — never on the S25FL128S (its sr2 is 07h). Synthetic
 	 * register values. */
 	sfdp_gd(b);

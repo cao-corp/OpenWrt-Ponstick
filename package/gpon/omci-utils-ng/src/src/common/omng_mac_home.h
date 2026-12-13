@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_mac_home.h — THE rule for where an interface's MAC address lives and which MAC every reader takes (N3, 2026-11-25: a
+/*@ omng_mac_home.h — THE rule for where an interface's MAC address lives and which MAC every reader takes (N3, 2026-11-25: a
  * tester's r682 note "network.@device[0].macaddr wins over network.lct.macaddr" and its second reader; DEVIATIONS §G "MAC one
  * home", #CLONE-DELTA(MAC one home)).
  *
@@ -166,7 +166,7 @@ static inline bool omng_mac_configured(const struct omng_mac_pick *r)
 	return r->src == OMNG_MAC_SRC_DEVICE || r->src == OMNG_MAC_SRC_IFACE;
 }
 
-/* the ONE log line when a SET candidate before the chosen one was refused (no MAC value in it — D12): "NETDEV MAC: the device
+/*@ the ONE log line when a SET candidate before the chosen one was refused (no MAC value in it — D12): "NETDEV MAC: the device
  * section of NETDEV is all zeros; not usable for NETDEV, so it uses …". "" (false) when nothing set was refused. */
 static inline bool omng_mac_pick_note(const struct omng_mac_pick *r, const char *iface, const char *netdev, char *out, size_t cap)
 {

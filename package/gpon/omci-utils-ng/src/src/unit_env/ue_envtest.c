@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ue_envtest.c — the PURE part of `omng unit_env envtest | rebuild | calgate` (W846, TASKS #638 design step 7): the env
+/*@ ue_envtest.c — the PURE part of `omng unit_env envtest | rebuild | calgate` (W846, TASKS #638 design step 7): the env
  * partition's block map, THE BLOCK RULE (which block may be erased now), the rebuilt area, the test patterns and the calibration
  * gate. The flow, the power-cut table and the reasons: ue.h "the env test + rebuild" and port_scoping/a4_specs/W846_env_rebuild.md.
  * Host-tested (test/ue_test.c "et:" checks) and mutation-tested (test/ue_mutate.py, the W846 mutants). */

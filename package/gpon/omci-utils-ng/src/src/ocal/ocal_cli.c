@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ocal_cli.c — main, the dispatch table (all 77 verbs), the built-ins (help/quit/what) and the handlers.
+/*@ ocal_cli.c — main, the dispatch table (all 77 verbs), the built-ins (help/quit/what) and the handlers.
  *
  * main (vendor @0x402bc8): open("/dev/optic0"); [cli_core_setup]; serve three pipes (oc_server_run, until `quit`);
  * SIGTERM ends the process (the vendor's cli_dummy_if_start waits for `quit` and is killed on SIGTERM, rc 143).
@@ -14,7 +14,7 @@
 #include "ocal_usage.h"
 #include "../common/omng_paths.h"
 #include "../common/omng_release.h"
-#include "../common/omng_env.h"   /* W1363: calibration_status_set writes through THE env write sequence */
+#include "../common/omng_env.h"   /* calibration_status_set writes through THE env write sequence */ /*@ W1363 */
 #include "optic_cal.h"
 #include "ucf/ucf.h"
 #include <stdlib.h>
@@ -36,9 +36,9 @@
 #include <sys/ioctl.h>
 #include <pthread.h>
 
-/* THE SINGLE MTD SWITCH of ocal's env write (W1363): 1 in the shipped program (src/omci_ngd/tool.mk OMNG_FL_omci_ngd: ocal's
+/* THE SINGLE MTD SWITCH of ocal's env write: 1 in the shipped program (src/omci_ngd/tool.mk OMNG_FL_omci_ngd: ocal's
  * server is a module of omci_ngd), 0 in every test build (src/ocal/tool.mk) — omng_env.h's guard writes a char-device env only
- * with it on */
+ * with it on */ /*@ W1363 */
 #ifndef OCAL_MTD_WRITE
 #error "OCAL_MTD_WRITE is ocal's single MTD-write switch; set it (0 or 1) where ocal_cli.c is compiled"
 #endif
@@ -49,11 +49,11 @@ void oc_u(strbuf *out, const char *name, u32 v) { sb_printf(out, "%s=%u ", name,
 void oc_d(strbuf *out, const char *name, s32 v) { sb_printf(out, "%s=%d ", name, v); }
 void oc_end(strbuf *out) { sb_puts(out, "\n"); }
 
-/* The printer. Its texts are the VENDOR's own, byte for byte (every call site cites the vendor address it reproduces),
+/*@ The printer. Its texts are the VENDOR's own, byte for byte (every call site cites the vendor address it reproduces),
  * so they are not ours to reword: gate 2kp's plain-words rule (port_scoping/scripts/plain_msg_check.py) does not apply
  * to them — none carries one of its patterns anyway. Do not "improve" a text: tools/vendor_exec_diff/cases/ocal.py
  * compares the daemon's stdout with the vendor's. */
-int oc_dbg_lvl = 1;                                  /* vendor .data @0x42a70c = 1 */
+int oc_dbg_lvl = 1;                                  /*@ vendor .data @0x42a70c = 1 */
 void oc_dbg(int lvl, const char *fmt, ...)
 {
 	static const char *const name[3] = { "MSG", "WRN", "ERR" };
@@ -71,8 +71,8 @@ void oc_dbg(int lvl, const char *fmt, ...)
 	va_end(ap);
 }
 
-/* the console (W933): C stdio as the vendor's — or, as a module of omci_ngd (ngd_mod.h), the module's log lines, which is what
- * procd made of the old process's stdout / stderr */
+/* the console: C stdio as the vendor's — or, as a module of omci_ngd (ngd_mod.h), the module's log lines, which is what
+ * procd made of the old process's stdout / stderr */ /*@ W933 */
 void oc_vout(FILE *f, const char *fmt, va_list ap)
 {
 	if (slog_console_logs()) slog_vcprintf(f == stderr ? 2 : 1, fmt, ap);
@@ -93,9 +93,9 @@ int oc_iocmd(int fd, u32 req, void *data, u32 len)
 	int r = ioctl(fd, req, &x);
 	int ret = r;
 	if (r < 0) r = -errno;
-	if (ret < 0 || x.error != 0)                 /* vendor @0x405c22..0x405c34 */
+	if (ret < 0 || x.error != 0)                 /*@ vendor @0x405c22..0x405c34 */
 		oc_dbg(OC_ERR, "IOCTL 0x%x FAILED: ret. %d error %d\n", req, ret, x.error);
-	if (r != 0) return r;        /* syscall-level failure: vendor returns x.error (0) — §G, ours the -errno */
+	if (r != 0) return r;        /*@ syscall-level failure: vendor returns x.error (0) — §G, ours the -errno */
 	return x.error;
 }
 
@@ -107,7 +107,7 @@ bool oc_help(const char *args, const char *usage, strbuf *out)
 
 /* (the structs reach the kernel in native MIPS big-endian order: lib/base's get_be16/32, set_be16/32) */
 
-/* ---- the optic ioctl request ids (DATA: recorded from the vendor ocal daemon under qemu + fakedev, W793). ---- */
+/*@ ---- the optic ioctl request ids (DATA: recorded from the vendor ocal daemon under qemu + fakedev, W793). ---- */
 #define FIO_OCAL_BOSA_LOOPMODE_SET 0x8004cf0au  /* _IOW BOSA, 4 B (u32 BE loop_mode) */
 #define FIO_OCAL_BOSA_LOOPMODE_GET 0x4004cf0bu  /* _IOR BOSA, 4 B (u8 at BE offset 3) */
 #define FIO_OCAL_BERT_MODE_SET     0x8004cd06u  /* _IOW BERT, 4 B (u32 BE bert_mode) */
@@ -121,12 +121,12 @@ bool oc_help(const char *args, const char *usage, strbuf *out)
 #define FIO_OCAL_BERT_GET          0x400ccd05u  /* _IOR BERT, 12 B (bert_state = u16 BE at offset 2) */
 #define FIO_OCAL_MPD_CAL_CUR_SET   0x8005d01au  /* _IOW CAL, 5 B {u32 BE powerlevel; u8 cal_current} */
 #define FIO_OCAL_MPD_GAIN_SET      0x8005d016u  /* _IOW CAL, 5 B {u32 BE powerlevel; u8 tia_gain_selector} */
-#define FIO_OCAL_MPD_DBG_CAL_CUR_SET 0x8001d01cu /* _IOW CAL, 1 B cal_current (powerlevel == 3; engine @0x407400) */
-#define FIO_OCAL_MPD_DBG_GAIN_SET  0x8001d018u  /* _IOW CAL, 1 B tia_gain_selector (powerlevel == 3; engine @0x40a654) */
+#define FIO_OCAL_MPD_DBG_CAL_CUR_SET 0x8001d01cu /*@ _IOW CAL, 1 B cal_current (powerlevel == 3; engine @0x407400) */
+#define FIO_OCAL_MPD_DBG_GAIN_SET  0x8001d018u  /*@ _IOW CAL, 1 B tia_gain_selector (powerlevel == 3; engine @0x40a654) */
 #define FIO_OCAL_DCDC_APD_ENABLE   0x2000d102u  /* _IO CAL */
 #define FIO_OCAL_DCDC_APD_DISABLE  0x2000d103u  /* _IO CAL */
 #define FIO_OCAL_OPTIC_DRV_INIT    0x2000c806u  /* _IO OPTIC (FIO_OPTIC_RECONFIG) */
-/* Tier 2 (DATA: vendor ocal daemon under qemu + fakedev, this agent). */
+/*@ Tier 2 (DATA: vendor ocal daemon under qemu + fakedev, this agent). */
 #define FIO_OCAL_BOSA_RX_ENABLE    0x2000cf04u  /* _IO BOSA (rx_state != 0) */
 #define FIO_OCAL_BOSA_RX_DISABLE   0x2000cf05u  /* _IO BOSA (rx_state == 0) */
 #define FIO_OCAL_DEBUG_ENABLE      0x2000d000u  /* _IO CAL  (dbg_state != 0) */
@@ -137,7 +137,7 @@ bool oc_help(const char *args, const char *usage, strbuf *out)
 #define FIO_OCAL_MPD_GAIN_GET      0xc005d017u  /* _IOWR CAL, 5 B {u32 BE powerlevel; u8} (powerlevel < 3) */
 #define FIO_OCAL_MPD_GAIN_GET3     0x4001d019u  /* _IOR CAL, 1 B (powerlevel == 3) */
 #define FIO_OCAL_MPD_LEVEL_GET     0xc00cd029u  /* _IOWR CAL, 12 B {0; u32 BE tia_input @off4; 0}; p0=BE16[0] p1=BE16[2] */
-/* Group A (DATA: vendor ocal daemon under qemu + fakedev + its MIPS16 engines, this agent). */
+/*@ Group A (DATA: vendor ocal daemon under qemu + fakedev + its MIPS16 engines, this agent). */
 #define FIO_OCAL_BERT_SET_IO1      0x2000cd09u  /* _IO BERT, bert_set bert_state==1 */
 #define FIO_OCAL_BERT_SET_IO2      0x2000cd0au  /* _IO BERT, bert_set else-path when BERT_GET[0..3]==1 */
 #define FIO_OCAL_MPD_REG_GET3      0x4010d021u  /* _IOR CAL, 16 B (target/gainref, powerlevel==3) */
@@ -190,12 +190,12 @@ bool oc_help(const char *args, const char *usage, strbuf *out)
 #define U_CDVS "Long Form: ocal_calibration_data_version_set\nShort Form: ocalcdvs\n\nInput Parameter\n- char timestamp[16]\n- char cal_script_ver[10]\n\nOutput Parameter\n- enum ocal_errorcode error\n\n"
 
 /* ============================================================================ TIER 1 handlers ================= */
-/* W843: every engine's ERROR path is the vendor's — its gated print (oc_dbg, texts byte for byte from the ELF, the
+/*@ W843: every engine's ERROR path is the vendor's — its gated print (oc_dbg, texts byte for byte from the ELF, the
  * engine address on each), and its return code: the engines either pass the driver's x.error through (bls, bms, odi,
  * bg, blg, bmg, mof) or return -1 (the rest). A getter whose ioctl fails leaves its output fields unwritten in the
  * vendor (the reply then shows the wrapper's stale stack — not reproducible), so ours reports 0 there (§G, ocal error
  * path uninit fields). */
-static int h_bls(int fd, const char *a, strbuf *o) {             /* engine @0x409988 */
+static int h_bls(int fd, const char *a, strbuf *o) {             /*@ engine @0x409988 */
 	if (oc_help(a, U_BLS, o)) return 0;
 	unsigned char v;
 	if (oc_sscanf(a, "%bu", &v) != 1) { sb_puts(o, U_BLS); return 0; }
@@ -208,7 +208,7 @@ static int h_bls(int fd, const char *a, strbuf *o) {             /* engine @0x40
 #endif
 	oc_err(o, e); oc_end(o); return 0;
 }
-static int h_bms(int fd, const char *a, strbuf *o) {             /* engine @0x40992c */
+static int h_bms(int fd, const char *a, strbuf *o) {             /*@ engine @0x40992c */
 	if (oc_help(a, U_BMS, o)) return 0;
 	unsigned char v;
 	if (oc_sscanf(a, "%bu", &v) != 1) { sb_puts(o, U_BMS); return 0; }
@@ -217,7 +217,7 @@ static int h_bms(int fd, const char *a, strbuf *o) {             /* engine @0x40
 	if (e) oc_dbg(OC_ERR, "BERT_MODE_SET FAILED\n");
 	oc_err(o, e); oc_end(o); return 0;
 }
-/* tia_gain_set (engine @0x409660): the gain write, then the offset find; the find's 4313 is a WARNING (WRN line,
+/*@ tia_gain_set (engine @0x409660): the gain write, then the offset find; the find's 4313 is a WARNING (WRN line,
  * result 0), any other failure an error. */
 static int h_tgs(int fd, const char *a, strbuf *o) {
 	if (oc_help(a, U_TGS, o)) return 0;
@@ -235,7 +235,7 @@ static int h_tgs(int fd, const char *a, strbuf *o) {
 	}
 	oc_err(o, r); oc_end(o); return 0;
 }
-static int h_las(int fd, const char *a, strbuf *o) {             /* engine @0x4096fc */
+static int h_las(int fd, const char *a, strbuf *o) {             /*@ engine @0x4096fc */
 	if (oc_help(a, U_LAS, o)) return 0;
 	unsigned int v;
 	if (oc_sscanf(a, "%u", &v) != 1) { sb_puts(o, U_LAS); return 0; }
@@ -244,7 +244,7 @@ static int h_las(int fd, const char *a, strbuf *o) {             /* engine @0x40
 	if (oc_iocmd(fd, FIO_OCAL_LASER_AGE_SET, b, 4) != 0) { oc_dbg(OC_ERR, "CAL_LASER_AGE_SET FAILED\n"); r = -1; }
 	oc_err(o, r); oc_end(o); return 0;
 }
-/* mpd_cal_current_set / mpd_gain_set (engines @0x407400 / @0x40a654): powerlevel < 3 -> the 5-byte {u32 powerlevel;
+/*@ mpd_cal_current_set / mpd_gain_set (engines @0x407400 / @0x40a654): powerlevel < 3 -> the 5-byte {u32 powerlevel;
  * u8 value} SET; == 3 -> the 1-byte DBG SET of the value alone; > 3 -> -22, no ioctl. A failure prints the request's
  * name and returns -1. (Until W843 ours sent the 5-byte SET for every powerlevel.) */
 static int oc_mpd_set(int fd, const char *a, strbuf *o, const char *usage, u32 req5, u32 req1,
@@ -273,19 +273,19 @@ static int h_mgs(int fd, const char *a, strbuf *o) {
 	return oc_mpd_set(fd, a, o, U_MGS, FIO_OCAL_MPD_GAIN_SET, FIO_OCAL_MPD_DBG_GAIN_SET,
 	                  "FIO_CAL_MPD_GAIN_SET", "FIO_CAL_MPD_DBG_GAIN_SET");
 }
-static int h_dae(int fd, const char *a, strbuf *o) {             /* engine @0x40a724 */
+static int h_dae(int fd, const char *a, strbuf *o) {             /*@ engine @0x40a724 */
 	if (oc_help(a, U_DAE, o)) return 0;
 	int r = 0;
 	if (oc_iocmd(fd, FIO_OCAL_DCDC_APD_ENABLE, 0, 0) != 0) { oc_dbg(OC_ERR, "DCDC_APD_ENABLE execution FAILED\n"); r = -1; }
 	oc_err(o, r); oc_end(o); return 0;
 }
-static int h_dad(int fd, const char *a, strbuf *o) {             /* engine @0x40a74c */
+static int h_dad(int fd, const char *a, strbuf *o) {             /*@ engine @0x40a74c */
 	if (oc_help(a, U_DAD, o)) return 0;
 	int r = 0;
 	if (oc_iocmd(fd, FIO_OCAL_DCDC_APD_DISABLE, 0, 0) != 0) { oc_dbg(OC_ERR, "DCDC_APD_DISABLE execution FAILED\n"); r = -1; }
 	oc_err(o, r); oc_end(o); return 0;
 }
-/* ocal_optic_drv_init (vendor handler @0x4033b0 -> worker @0x407670, W845): FIO_OPTIC_RECONFIG (a failure prints
+/*@ ocal_optic_drv_init (vendor handler @0x4033b0 -> worker @0x407670, W845): FIO_OPTIC_RECONFIG (a failure prints
  * "OPTIC_RECONFIG execution FAILED" and answers the driver's code); the goi engine @0x40d738 — its first phase
  * (ocal_goi.c og_sanitize: the sanitizer over goi_config with its stdout / stderr lines and goi_config rewritten when it
  * changed something, the reload with goi_defaults) and its second, the calibration sent to the driver: src/optic/
@@ -316,7 +316,7 @@ static int oc_odi(int fd)
 			return e;
 		}
 		u8 st[16] = {0};
-		for (u32 left = 100;;) {                /* @0x407698: s1 = 100, decremented AFTER each read */
+		for (u32 left = 100;;) {                /*@ @0x407698: s1 = 100, decremented AFTER each read */
 			struct timespec ts = { 0, 50 * 1000000L };
 			while (nanosleep(&ts, &ts) != 0 && errno == EINTR) {}
 			int r = oc_iocmd(fd, FIO_OCAL_GOI_STATUS_GET, st, 16);
@@ -339,7 +339,7 @@ static int h_odi(int fd, const char *a, strbuf *o) {
 	if (oc_help(a, U_ODI, o)) return 0;
 	oc_err(o, oc_odi(fd)); oc_end(o); return 0;
 }
-/* the plain register getters: on an ioctl failure the engine prints its text and returns -1 (tg @0x4095b4, tgg
+/*@ the plain register getters: on an ioctl failure the engine prints its text and returns -1 (tg @0x4095b4, tgg
  * @0x4096c4, lag @0x409740) or the driver's code (bg @0x4098f4, blg @0x4099b4, bmg @0x409958), output unwritten. */
 static int h_tg(int fd, const char *a, strbuf *o) {
 	if (oc_help(a, U_TG, o)) return 0;
@@ -398,7 +398,7 @@ static int h_lag(int fd, const char *a, strbuf *o) {
 }
 
 /* ============================================================================ TIER 2 handlers ================= */
-/* bosa_rx_set (engine @0x40a774): rx_state!=0 -> enable 0x2000cf04, ==0 -> disable 0x2000cf05 (both _IO). */
+/*@ bosa_rx_set (engine @0x40a774): rx_state!=0 -> enable 0x2000cf04, ==0 -> disable 0x2000cf05 (both _IO). */
 static int h_brs(int fd, const char *a, strbuf *o) {
 	if (oc_help(a, U_BRS, o)) return 0;
 	unsigned char v;
@@ -410,7 +410,7 @@ static int h_brs(int fd, const char *a, strbuf *o) {
 	}
 	oc_err(o, r); oc_end(o); return 0;
 }
-/* debug_enable (engine @0x4073b8): dbg_state!=0 -> enable 0x2000d000, ==0 -> disable 0x2000d001 (both _IO). */
+/*@ debug_enable (engine @0x4073b8): dbg_state!=0 -> enable 0x2000d000, ==0 -> disable 0x2000d001 (both _IO). */
 static int h_de(int fd, const char *a, strbuf *o) {
 	if (oc_help(a, U_DE, o)) return 0;
 	unsigned char v;
@@ -422,7 +422,7 @@ static int h_de(int fd, const char *a, strbuf *o) {
 	}
 	oc_err(o, r); oc_end(o); return 0;
 }
-/* dbg_lvl_set/_get (engines @0x407740/@0x407720): a USERLAND global (data @0x42a70c, default 1 — no ioctl). The
+/*@ dbg_lvl_set/_get (engines @0x407740/@0x407720): a USERLAND global (data @0x42a70c, default 1 — no ioctl). The
  * setter stores iff the signed value < 3 (the vendor's `slti 3`; it does NOT clamp or reject negatives), else -1. */
 static int h_dls(int fd, const char *a, strbuf *o) {
 	(void)fd;
@@ -438,7 +438,7 @@ static int h_dlg(int fd, const char *a, strbuf *o) {
 	if (oc_help(a, U_DLG, o)) return 0;
 	oc_err(o, 0); oc_d(o, "dbg_lvl", oc_dbg_lvl); oc_end(o); return 0;
 }
-/* calibration_ready (engine @0x4067d4): read 100-B goi struct (0x4064cc01); ready=1 iff the four u32 at byte
+/*@ calibration_ready (engine @0x4067d4): read 100-B goi struct (0x4064cc01); ready=1 iff the four u32 at byte
  * offsets 72/76/80/84 are all zero, else 0. */
 static int h_cr(int fd, const char *a, strbuf *o) {
 	if (oc_help(a, U_CR, o)) return 0;
@@ -447,10 +447,10 @@ static int h_cr(int fd, const char *a, strbuf *o) {
 	u32 ready = 0;
 	if (e == 0)
 		ready = (get_be32(b + 72) == 0 && get_be32(b + 76) == 0 && get_be32(b + 80) == 0 && get_be32(b + 84) == 0) ? 1 : 0;
-	else { oc_dbg(OC_ERR, "FIO_MPD_CFG_GET execution FAILED\n"); e = -1; }   /* @0x4067e8; ready unwritten (§G) */
+	else { oc_dbg(OC_ERR, "FIO_MPD_CFG_GET execution FAILED\n"); e = -1; }   /*@ @0x4067e8; ready unwritten (§G) */
 	oc_err(o, e); oc_u(o, "ready", ready); oc_end(o); return 0;
 }
-/* mpd_cal_current_get / mpd_gain_get (engines @0x407468/@0x40a6bc): powerlevel<3 -> _IOWR size-5
+/*@ mpd_cal_current_get / mpd_gain_get (engines @0x407468/@0x40a6bc): powerlevel<3 -> _IOWR size-5
  * {u32 BE powerlevel; u8 0}, read field0=buf[0], quality=buf[4]; ==3 -> _IOR size-1, quality forced 0; >=3(>3)
  * -> -22 with the reply fields UNWRITTEN (the vendor prints uninitialised stack there — not byte-reproducible in a
  * different binary, so pl>=4 is #CLONE-DELTA(ocal mpd get OOB arg) and is NOT driven by the harness; see §G). */
@@ -470,25 +470,25 @@ static int oc_mpd_get(int fd, const char *a, strbuf *o, const char *usage, u32 r
 		e = oc_iocmd(fd, req1, b, 1);
 		if (e) { oc_dbg(OC_ERR, "%s", fail1); e = -1; } else { field0 = b[0]; quality = 0; }
 	} else {
-		e = -22;   /* vendor leaves field0/quality unwritten here; we report 0 (see §G) */
+		e = -22;   /* vendor leaves field0/quality unwritten here; we report 0 */ /*@ see §G */
 	}
 	oc_err(o, e); oc_u(o, f0name, field0); oc_u(o, "quality", quality); oc_end(o); return 0;
 }
 static int h_mccg(int fd, const char *a, strbuf *o) {
 	return oc_mpd_get(fd, a, o, U_MCCG, FIO_OCAL_MPD_CAL_CUR_GET, FIO_OCAL_MPD_CAL_CUR_GET3, "cal_current",
-	                  "CAL_MPD_CAL_CURRENT_GET FAILED\n", "CAL_MPD_DBG_CAL_CURRENT_GET FAILED\n");   /* @0x407468 */
+	                  "CAL_MPD_CAL_CURRENT_GET FAILED\n", "CAL_MPD_DBG_CAL_CURRENT_GET FAILED\n");   /*@ @0x407468 */
 }
 static int h_mgg(int fd, const char *a, strbuf *o) {
 	return oc_mpd_get(fd, a, o, U_MGG, FIO_OCAL_MPD_GAIN_GET, FIO_OCAL_MPD_GAIN_GET3, "tia_gain_selector",
-	                  "CAL_MPD_GAIN_GET FAILED\n", "CAL_MPD_DBG_GAIN_GET FAILED\n");        /* @0x40a6bc */
+	                  "CAL_MPD_GAIN_GET FAILED\n", "CAL_MPD_DBG_GAIN_GET FAILED\n");        /*@ @0x40a6bc */
 }
-/* clk_cfg_get (engine @0x406fc4): zero the 8-byte out struct, return -99 (clk cfg is unsupported on this optic). */
+/*@ clk_cfg_get (engine @0x406fc4): zero the 8-byte out struct, return -99 (clk cfg is unsupported on this optic). */
 static int h_ccg(int fd, const char *a, strbuf *o) {
 	(void)fd;
 	if (oc_help(a, U_CCG, o)) return 0;
 	oc_err(o, -99); oc_u(o, "ref_clk_select", 0); oc_u(o, "ref_clk_freq", 0); oc_end(o); return 0;
 }
-/* clk_cfg_set (engine @0x406fd8): parse enum ref_clk_select + u32 ref_clk_freq, then return -99 unconditionally. */
+/*@ clk_cfg_set (engine @0x406fd8): parse enum ref_clk_select + u32 ref_clk_freq, then return -99 unconditionally. */
 static int h_ccs(int fd, const char *a, strbuf *o) {
 	(void)fd;
 	if (oc_help(a, U_CCS, o)) return 0;
@@ -496,13 +496,13 @@ static int h_ccs(int fd, const char *a, strbuf *o) {
 	if (oc_sscanf(a, "%u %u", &sel, &freq) != 2) { sb_puts(o, U_CCS); return 0; }
 	oc_err(o, -99); oc_end(o); return 0;
 }
-/* version_information_get (engine @0x40681c): ocal_version is the compile-time constant "7.5.1"; reply quotes it. */
+/*@ version_information_get (engine @0x40681c): ocal_version is the compile-time constant "7.5.1"; reply quotes it. */
 static int h_vig(int fd, const char *a, strbuf *o) {
 	(void)fd;
 	if (oc_help(a, U_VIG, o)) return 0;
 	oc_err(o, 0); sb_printf(o, "ocal_version=\"%s\" ", "7.5.1"); oc_end(o); return 0;
 }
-/* mpd_level_get (engine @0x40a37c): request 12 B {0; u32 BE tia_input at offset 4 (the jal-delay-slot store); 0};
+/*@ mpd_level_get (engine @0x40a37c): request 12 B {0; u32 BE tia_input at offset 4 (the jal-delay-slot store); 0};
  * ioctl 0xc00cd029; level_p0 = (int16_t)BE16(result[0]), level_p1 = (int16_t)BE16(result[2]); engine returns 0 on a
  * successful ioctl else -1 (fields left 0). reply is %hd (signed). */
 static int h_mlg(int fd, const char *a, strbuf *o) {
@@ -514,7 +514,7 @@ static int h_mlg(int fd, const char *a, strbuf *o) {
 	int e = oc_iocmd(fd, FIO_OCAL_MPD_LEVEL_GET, b, 12);
 	s32 p0 = 0, p1 = 0;
 	if (e == 0) { p0 = (s16)get_be16(b + 0); p1 = (s16)get_be16(b + 2); }
-	else oc_dbg(OC_ERR, "CAL_MPD_LEVEL_FIND FAILED\n");                  /* @0x40a3b8 */
+	else oc_dbg(OC_ERR, "CAL_MPD_LEVEL_FIND FAILED\n");                  /*@ @0x40a3b8 */
 	oc_err(o, e ? -1 : 0); oc_d(o, "level_p0", p0); oc_d(o, "level_p1", p1); oc_end(o); return 0;
 }
 /* popen + fread(want) as the vendor's three readers do: the command's stdout, at most `want` bytes, NUL-terminated.
@@ -534,7 +534,7 @@ static long oc_popen_read(const char *cmd, char *out, u32 want) {
 	out[n] = 0;
 	return n;
 }
-/* uboot_get (@0x405a60): "fw_printenv <name> 2>&-", 146 bytes read, sscanf "%*[^=]=%64[^\n]" -> out (len bytes).
+/*@ uboot_get (@0x405a60): "fw_printenv <name> 2>&-", 146 bytes read, sscanf "%*[^=]=%64[^\n]" -> out (len bytes).
  * popen failure and an unmatched line print; an empty read returns -1 silently. */
 static int oc_uboot_get(const char *name, char *out, u32 len) {
 	char cmd[146], buf[147], val[65];
@@ -547,7 +547,7 @@ static int oc_uboot_get(const char *name, char *out, u32 len) {
 	strncpy(out, val, len);                             /* strncpy, as the vendor: unterminated at exactly len */
 	return 0;
 }
-/* image_version_get (@0x405b70): the Image Revision of the vendor's image_version (OMNG_VENDOR_IMAGE_VERSION), 64 bytes read, sscanf
+/*@ image_version_get (@0x405b70): the Image Revision of the vendor's image_version (OMNG_VENDOR_IMAGE_VERSION), 64 bytes read, sscanf
  * "Image Revision %10[^\n]" -> out (10 bytes).
  * #CLONE-DELTA(ocal image revision): our image_version names the image ('MA5671A-openwrt', user 2026-10-13) and carries no
  * "Image Revision" line, so the vendor's read failed on every unit — and with it software_version_get and
@@ -570,7 +570,7 @@ static int oc_image_version_get(char *out) {
 	strncpy(out, val, 10);
 	return 0;
 }
-/* calibration_status_get (engine @0x409d90): uboot_get("goi_calibrated", 12 bytes); a failure gives goi_calibrated 0
+/*@ calibration_status_get (engine @0x409d90): uboot_get("goi_calibrated", 12 bytes); a failure gives goi_calibrated 0
  * with errorcode 0; then sscanf "%d" — no conversion prints "...sscanf fail(<sscanf result>)" (no newline: the
  * vendor's text) and errorcode -1. */
 static int h_csg(int fd, const char *a, strbuf *o) {
@@ -587,7 +587,7 @@ static int h_csg(int fd, const char *a, strbuf *o) {
 	}
 	oc_err(o, err); oc_u(o, "goi_calibrated", (u32)goi); oc_end(o); return 0;
 }
-/* software_version_get (engine @0x40683c): os_version from "cat /proc/version" (64 bytes, sscanf "Linux version
+/*@ software_version_get (engine @0x40683c): os_version from "cat /proc/version" (64 bytes, sscanf "Linux version
  * %32[^ ]" -> "Linux_v%s"), then uboot_version (uboot_get "ver", 64), then image_version (image_version_get) — the
  * FIRST failure ends the verb with errorcode -1 and the vendor's "...(); errno %u" line (its value is the -1, printed
  * unsigned); the fields read before it are reported. Under the exec-diff /bin/sh stub the first popen is empty, so the
@@ -621,7 +621,7 @@ static int h_svg(int fd, const char *a, strbuf *o) {
 	sb_printf(o, "uboot_version=\"%s\" image_version=\"%s\" os_version=\"%s\" ", uboot, image, os);
 	oc_end(o); return 0;
 }
-/* calibration_status_set (engine @0x409cbc): the vendor sprintf("%d") the value then
+/*@ calibration_status_set (engine @0x409cbc): the vendor sprintf("%d") the value then
  * fork()+execlp("fw_setenv","fw_setenv","goi_calibrated",valstr)+waitpid; returns -1 if the child's exec/exit failed.
  * #CLONE-DELTA(ocal mtd1 fail-close): FAIL-CLOSED per W523 — the env KEY is the hardcoded literal "goi_calibrated"
  * (never derived from input, so no credential key — nSerial/nPassword/ethaddr/goi_config — is ever reachable), and the
@@ -648,7 +648,7 @@ int h_css(int fd, const char *a, strbuf *o) {         /* non-static: run by src/
 		       w.step == OMNG_UENV_WR_GUARD ? "credential guard" : w.step == OMNG_UENV_WR_FIT ? "does not fit"
 		       : w.step == OMNG_UENV_WR_TRIPWIRE ? "tripwire"
 		       /* constant-folded: the shipped server (OCAL_MTD_WRITE = 1) carries no copy of the switch-off text —
-			* test-omci_ngd-gates asserts it, as test-monitor-gates does for the monitor (W1368) */
+			* test-omci_ngd-gates asserts it, as test-monitor-gates does for the monitor */ /*@ W1368 */
 		       : w.step == OMNG_UENV_WR_MTD && w.mtd_verdict == OMNG_MTD_SWITCH
 		       ? (OCAL_MTD_WRITE ? "MTD guard" : "this build has MTD writes disabled")
 		       : w.step == OMNG_UENV_WR_MTD ? "MTD guard"
@@ -660,7 +660,7 @@ int h_css(int fd, const char *a, strbuf *o) {         /* non-static: run by src/
 }
 
 /* ============================================================================ GROUP A handlers =============== */
-/* bert_enable / bert_disable (helpers @0x405c40 / @0x405c78, shared with laser_get and the characterisation): the
+/*@ bert_enable / bert_disable (helpers @0x405c40 / @0x405c78, shared with laser_get and the characterisation): the
  * driver's code, and on a failure the vendor's "%s:%d %s" line with its own function name and source line. */
 int oc_bert_enable(int fd)
 {
@@ -682,7 +682,7 @@ int oc_bert_disable(int fd)
 	if (e) oc_dbg(OC_ERR, "%s:%d %s", "bert_disable", 2092, "FIO_BERT_DISABLE_WITHOUT_CALIBRATION FAILED\n");
 	return e;
 }
-/* bert_set (engine @0x407574): bert_state = BE16(arg[0..1]); == 1 -> bert_enable, else bert_disable (BERT_GET 12 B;
+/*@ bert_set (engine @0x407574): bert_state = BE16(arg[0..1]); == 1 -> bert_enable, else bert_disable (BERT_GET 12 B;
  * its first word (BE32) == 1 -> _IO 0x2000cd0a). The engine returns -(helper != 0): 0 or -1 (DATA @0x407590-0x40759c;
  * ours returned 1 until W843). */
 static int h_bs(int fd, const char *a, strbuf *o) {
@@ -692,7 +692,7 @@ static int h_bs(int fd, const char *a, strbuf *o) {
 	int iret = (v == 1) ? oc_bert_enable(fd) : oc_bert_disable(fd);
 	oc_err(o, iret ? -1 : 0); oc_end(o); return 0;
 }
-/* mpd_target_get (engine @0x409f0c): memset(out,0,9) then on powerlevel:
+/*@ mpd_target_get (engine @0x409f0c): memset(out,0,9) then on powerlevel:
  *   <3  -> _IOWR 0xc014d01f (20 B); dref_p0=BE32(reply[8..11]), dref_p1=BE32(reply[12..15]), quality=reply[19].
  *   ==3 -> _IOR  0x4010d021 (16 B); same dref_p0/p1 offsets, quality forced 0.
  *   >3  -> -22, fields stay 0 (memset).
@@ -705,10 +705,10 @@ static int h_mtg(int fd, const char *a, strbuf *o) {
 	if (oc_sscanf(a, "%u", &pl) != 1) { sb_puts(o, U_MTG); return 0; }
 	s32 p0 = 0, p1 = 0; u32 q = 0; int e = 0;
 	if (pl < 3) {
-		u8 b[20] = {0}; set_be32(b, pl);           /* #CLONE-DELTA: req[4..19] zeroed (vendor leaks stack) — §G */
+		u8 b[20] = {0}; set_be32(b, pl);           /*@ #CLONE-DELTA: req[4..19] zeroed (vendor leaks stack) — §G */
 		e = oc_iocmd(fd, FIO_OCAL_MPD_REG_GET, b, 20);
 		if (e == 0) { p0 = (s32)get_be32(b + 8); p1 = (s32)get_be32(b + 12); q = b[19]; }
-		else { oc_dbg(OC_ERR, "CAL_MPD_REF_CODEWORD_GET FAILED\n"); e = -1; }          /* @0x409f9a */
+		else { oc_dbg(OC_ERR, "CAL_MPD_REF_CODEWORD_GET FAILED\n"); e = -1; }          /*@ @0x409f9a */
 	} else if (pl == 3) {
 		u8 b[16] = {0};
 		e = oc_iocmd(fd, FIO_OCAL_MPD_REG_GET3, b, 16);
@@ -719,7 +719,7 @@ static int h_mtg(int fd, const char *a, strbuf *o) {
 	}
 	oc_err(o, e); oc_d(o, "dref_p0", p0); oc_d(o, "dref_p1", p1); oc_u(o, "quality", q); oc_end(o); return 0;
 }
-/* mpd_target_set (engine @0x409ddc) / mpd_gainref_set (engine @0x409ff4): GET-modify-SET over the shared reg struct.
+/*@ mpd_target_set (engine @0x409ddc) / mpd_gainref_set (engine @0x409ff4): GET-modify-SET over the shared reg struct.
  *   powerlevel<3  : GET _IOWR 0xc014d01f (20 B) then SET _IOW 0x8014d01e (20 B).
  *   powerlevel==3 : GET _IOR  0x4010d021 (16 B) then SET _IOW 0x8010d020 (16 B).
  *   powerlevel>3  : -22, no ioctl.
@@ -732,9 +732,9 @@ static int h_mts(int fd, const char *a, strbuf *o) {
 	if (oc_sscanf(a, "%u %d %d", &pl, &d0, &d1) != 3) { sb_puts(o, U_MTS); return 0; }
 	int e = 0;
 	if (pl < 3) {
-		u8 g[20] = {0}; set_be32(g, pl);           /* #CLONE-DELTA: GET req[4..19] zeroed (§G) */
+		u8 g[20] = {0}; set_be32(g, pl);           /*@ #CLONE-DELTA: GET req[4..19] zeroed (§G) */
 		e = oc_iocmd(fd, FIO_OCAL_MPD_REG_GET, g, 20);
-		if (e) oc_dbg(OC_ERR, "CAL_MPD_REF_CODEWORD_GET FAILED\n");                  /* @0x409eda / @0x40a0f2 */
+		if (e) oc_dbg(OC_ERR, "CAL_MPD_REF_CODEWORD_GET FAILED\n");                  /*@ @0x409eda / @0x40a0f2 */
 		if (e == 0) {
 			u8 s[20];
 			set_be32(s, pl); set_be32(s + 4, get_be32(g + 0)); set_be32(s + 8, get_be32(g + 4));
@@ -766,9 +766,9 @@ static int h_mgrs(int fd, const char *a, strbuf *o) {
 	if (oc_sscanf(a, "%u %d %d", &pl, &d0, &d1) != 3) { sb_puts(o, U_MGRS); return 0; }
 	int e = 0;
 	if (pl < 3) {
-		u8 g[20] = {0}; set_be32(g, pl);           /* #CLONE-DELTA: GET req[4..19] zeroed (§G) */
+		u8 g[20] = {0}; set_be32(g, pl);           /*@ #CLONE-DELTA: GET req[4..19] zeroed (§G) */
 		e = oc_iocmd(fd, FIO_OCAL_MPD_REG_GET, g, 20);
-		if (e) oc_dbg(OC_ERR, "CAL_MPD_REF_CODEWORD_GET FAILED\n");                  /* @0x409eda / @0x40a0f2 */
+		if (e) oc_dbg(OC_ERR, "CAL_MPD_REF_CODEWORD_GET FAILED\n");                  /*@ @0x409eda / @0x40a0f2 */
 		if (e == 0) {
 			u8 s[20];
 			set_be32(s, pl); set_be32(s + 4, (u32)d0); set_be32(s + 8, (u32)d1);
@@ -794,7 +794,7 @@ static int h_mgrs(int fd, const char *a, strbuf *o) {
 	}
 	oc_err(o, e); oc_end(o); return 0;
 }
-/* current_level_get (engine @0x40a3e4, re-derived W835 from mips16_dis + the PLT: __floatsisf / __addsf3 / __divsf3 /
+/*@ current_level_get (engine @0x40a3e4, re-derived W835 from mips16_dis + the PLT: __floatsisf / __addsf3 / __divsf3 /
  * __extendsfdf2 / __adddf3 / __fixdfsi / __fixsfsi). FIVE reads of the 12-B request {0; u32 BE tia_input @4; u32 BE burst
  * @8} (_IOWR 0xc00cd029); an ioctl error returns -1 at once with both levels 0 (the out bytes are cleared first). Per
  * channel (s16 @0 = level_p0, @2 = level_p1) a float sum starts at 0.0f: a sample in -32699..32699 is ADDED while no
@@ -816,7 +816,7 @@ static int h_clg(int fd, const char *a, strbuf *o) {
 		u8 b[12] = {0};
 		set_be32(b + 4, ti); set_be32(b + 8, burst);
 		if (oc_iocmd(fd, FIO_OCAL_MPD_LEVEL_GET, b, 12) != 0) {
-			oc_dbg(OC_ERR, "CAL_MPD_LEVEL_FIND FAILED\n");                          /* @0x40a44e */
+			oc_dbg(OC_ERR, "CAL_MPD_LEVEL_FIND FAILED\n");                          /*@ @0x40a44e */
 			oc_err(o, -1); oc_d(o, "level_p0", 0); oc_d(o, "level_p1", 0); oc_end(o); return 0;
 		}
 		for (int c = 0; c < 2; c++) {
@@ -836,7 +836,7 @@ static int h_clg(int fd, const char *a, strbuf *o) {
  * cfg_get, cfg_next_get, cal_data_version_get — goi_defaults and/or goi_config, its lines on stderr) and libuci for the
  * writes (cfg_set and cal_data_version_set through oc_cfg_set: ucf, libuci's file format and export form). */
 
-/* cfg_get (engine @0x406d20 -> @0x40f2c0, W845): the vendor's own loader (ocal_goi.c, flag 1) reads goi_defaults, then
+/*@ cfg_get (engine @0x406d20 -> @0x40f2c0, W845): the vendor's own loader (ocal_goi.c, flag 1) reads goi_defaults, then
  * goi_config over it, then the laser age as "LaserAge" — so a key of goi_config wins over goi_defaults' — reporting on
  * STDERR as it goes ("Can't read default GOI config from ...", "goi_config_load error -1", "<file>: ignoring line ...",
  * "Can't read laser age, assuming 0"); the option "sec.opt" is looked up in that table. A miss prints the vendor's
@@ -849,7 +849,7 @@ int oc_cfg_get(const char *name, char *oname, u32 ocap, char *oval, u32 vcap)
 	if (vcap) oval[0] = 0;
 	char *v = og_load_get(name);
 	if (!v) {
-		oc_dbg(OC_ERR, "Config value get error\n");                       /* @0x406d4c */
+		oc_dbg(OC_ERR, "Config value get error\n");                       /*@ @0x406d4c */
 		return -1;
 	}
 	strlcpy(oname, name, ocap);
@@ -857,7 +857,7 @@ int oc_cfg_get(const char *name, char *oname, u32 ocap, char *oval, u32 vcap)
 	free(v);
 	return 0;
 }
-/* cfg_value_get (engine @0x406d7c): a name of 65+ characters is refused ("Param length exceeded"), a missing option
+/*@ cfg_value_get (engine @0x406d7c): a name of 65+ characters is refused ("Param length exceeded"), a missing option
  * reported ("UCI configuration read FAILED"), and the value sscanf'd with `fmt` into `out` — a scan that assigns
  * nothing (0 or EOF) is refused too ("Param string parsing FAILED"). Each refusal returns -1. */
 int oc_cfg_value_get(const char *name, const char *fmt, void *out)
@@ -891,14 +891,14 @@ static int h_cfgg(int fd, const char *a, strbuf *o) {
 	sb_printf(o, "errorcode=%d name=\"%s\" value=\"%s\" ", err, oname, oval);
 	oc_end(o); return 0;
 }
-/* one version field of the calibration text (@0x409b44): after `key`, up to 10 of "0123456789." — found when 5 or more */
+/*@ one version field of the calibration text (@0x409b44): after `key`, up to 10 of "0123456789." — found when 5 or more */
 static bool oc_cdv_find(const char *text, const char *key, char *out)
 {
 	const char *p = strstr(text, key);
 	if (!p || sscanf(p + strlen(key), "%10[0123456789.]", out) != 1) return false;
 	return strlen(out) >= 5;
 }
-/* cal_data_version_get (engine @0x409b80, W845): global.CalibrationTimestamp through cfg_get (goi_defaults, then
+/*@ cal_data_version_get (engine @0x409b80, W845): global.CalibrationTimestamp through cfg_get (goi_defaults, then
  * goi_config over it; a failure prints "ocal_calibration_data_version_get: ocal_cfg_get fail(%d)" and answers -1 with
  * every field empty). The timestamp: "%4u-%2u-%2uT%2u:%2u" re-printed "%04u-%02u-%02uT%02u:%02u", else "unknown". The
  * versions (each "0123456789." characters, 5 or more, else "unknown"): with an "OCAL V" in the text, ocal = after it,
@@ -910,7 +910,7 @@ static int h_cdvg(int fd, const char *a, strbuf *o) {
 	char ts[32] = {0}, csv[16] = {0}, ov[16] = {0}, fw[16] = {0};
 	char oname[65], oval[65];
 	int err = oc_cfg_get("global.CalibrationTimestamp", oname, sizeof oname, oval, sizeof oval);
-	if (err) {                                                                  /* @0x409bd4 */
+	if (err) {                                                                  /*@ @0x409bd4 */
 		oc_dbg(OC_ERR, "ocal_calibration_data_version_get: ocal_cfg_get fail(%d)\n", err);
 		err = -1;
 	} else {
@@ -931,7 +931,7 @@ static int h_cdvg(int fd, const char *a, strbuf *o) {
 	sb_printf(o, "errorcode=%d timestamp=%s cal_script_ver=%s ocal_ver=%s fw_ver=%s ", err, ts, csv, ov, fw);
 	oc_end(o); return 0;
 }
-/* cfg_next_get (engine @0x406f44 -> helper @0x40f38c, W845): the vendor parses ONE file — goi_config (default_cfg 0) or
+/*@ cfg_next_get (engine @0x406f44 -> helper @0x40f38c, W845): the vendor parses ONE file — goi_config (default_cfg 0) or
  * goi_defaults (any other) — with its own parser in the ORDERED mode (ocal_goi.c: every option pushed at the head of one
  * list, so the list runs the file BACKWARDS; a repeated key keeps its first place and takes the last value); an
  * unreadable file prints "Can't read GOI config from '<file>'" on stderr and leaves the list empty. If the cursor names
@@ -963,7 +963,7 @@ static int h_cng(int fd, const char *a, strbuf *o) {
 	sb_printf(o, "errorcode=%d name=\"%s\" value=\"%s\" ", code, oname, oval);
 	oc_end(o); return 0;
 }
-/* cfg_set (engine @0x406e44, W843 + W845): libuci on "/etc/config/goi_config.<name>=<value>" — uci_lookup_ptr (a name uci
+/*@ cfg_set (engine @0x406e44, W843 + W845): libuci on "/etc/config/goi_config.<name>=<value>" — uci_lookup_ptr (a name uci
  * cannot parse, or a goi_config it cannot load: ":1863 UCI option lookup FAILED"), uci_set — an empty value is
  * uci_delete instead (":1871 UCI option value delete FAILED") — (":1878 UCI option value set FAILED": libuci refuses an
  * option of a section that does not exist, and a section type it does not accept), uci_save (":1886 …") and uci_commit
@@ -1009,7 +1009,7 @@ static int h_cfgs(int fd, const char *a, strbuf *o) {
 	if (oc_sscanf(a, "%64s %64[^\n]", name, value) != 2) { sb_puts(o, U_CFGS); return 0; }
 	oc_err(o, oc_cfg_set(name, value)); oc_end(o); return 0;
 }
-/* cal_data_version_set (engine @0x409a40, W845): check the timestamp ("%4u-%2u-%2uT%2u:%2u", exactly 16 characters) and
+/*@ cal_data_version_set (engine @0x409a40, W845): check the timestamp ("%4u-%2u-%2uT%2u:%2u", exactly 16 characters) and
  * the script version ("%3u.%3u.%3u") — a bad one is printed ("wrong timestamp value format(%s)", "wrong calibration
  * script version value format") and LEFT OUT, not refused — then read the image version (image_version_get @0x405b70;
  * a failure prints "image_version_get(); errno %u" with its code and ends the verb with -1), compose
@@ -1182,7 +1182,7 @@ static bool dispatch_line(int fd, char *line, strbuf *out)
 	return false;
 }
 
-/* #CLONE-DELTA(ocal dispatch lock) (§G): the three pipe threads share ONE /dev/optic0 descriptor, and mod_optic's ioctl takes
+/*@ #CLONE-DELTA(ocal dispatch lock) (§G): the three pipe threads share ONE /dev/optic0 descriptor, and mod_optic's ioctl takes
  * no lock of its own (7.5.1's neither), so two commands on two pipes could interleave in the driver's per-descriptor buffer
  * and one client read the other's answer. One command runs at a time, whichever pipe it came on — its ioctls, its file writes
  * and the handlers' static state with it. */
@@ -1190,7 +1190,7 @@ static pthread_mutex_t oc_cmd_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void oc_dispatch(int fd, char *reqbuf, strbuf *out)
 {
-	/* several commands per request, '\n'-separated, executed in order into ONE reply (SPEC_PIPES §1.2). */
+	/*@ several commands per request, '\n'-separated, executed in order into ONE reply (SPEC_PIPES §1.2). */
 	char *s = reqbuf;
 	while (*s) {
 		char *nl = s;
@@ -1206,11 +1206,11 @@ void oc_dispatch(int fd, char *reqbuf, strbuf *out)
 }
 
 /* ------------------------------------------------------------------------------- the server ------------------ */
-/* W933 (TASKS #657 C6): the server is a MODULE of omci_ngd (src/omci_ngd/ngd_mod.h), run on the module's thread: the vendor
+/* the server is a MODULE of omci_ngd (src/omci_ngd/ngd_mod.h), run on the module's thread: the vendor
  * main's open("/dev/optic0") and its three pipes (oc_server_run: its threads block in open(); the process's end ends them, as
  * SIGTERM ended the vendor's — measured rc 143). A client's `quit` ends the server; the handle is closed and 0 returned, as the
- * vendor's main did once cli_dummy_if_start returned (W793 §2): the module ends, omci_ngd goes on (W1436). The command line
- * that started it until then is ocal_main.c. */
+ * vendor's main did once cli_dummy_if_start returned: the module ends, omci_ngd goes on. The command line
+ * that started it until then is ocal_main.c. */ /*@ W933 (TASKS #657 C6); W793 §2; W1436 */
 int ocal_module_run(int ctl)
 {
 	(void)ctl;                                     /* the vendor's server took no signal but its end */

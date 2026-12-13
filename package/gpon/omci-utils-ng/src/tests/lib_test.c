@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* lib_test.c — unit tests for omci-utils-ng's libraries (lib/).
+/*@ lib_test.c — unit tests for omci-utils-ng's libraries (lib/).
  *
  * Built twice:
  *   · host (x86_64, -DRT_HOST_TEST, ASan+UBSan): the PURE tier only, plus DIFFERENTIAL tests against the host libc
@@ -65,7 +65,7 @@
 
 static int n_pass, n_fail;
 static const char *g_section = "";
-/* the test's read-backs, composed from the library's API (W908: lib/ holds what a program calls) — a string option's
+/*@ the test's read-backs, composed from the library's API (W908: lib/ holds what a program calls) — a string option's
  * value (NULL if absent or a list), and the HMAC in one call */
 static const char *ucf_get(const ucf_pkg *p, const char *sec, const char *opt)
 {
@@ -119,7 +119,7 @@ static long t_read_file(const char *path, void *buf, size_t cap)
 static u32 g_rng = 0x12345678;
 static u32 rnd(void) { g_rng ^= g_rng << 13; g_rng ^= g_rng >> 17; g_rng ^= g_rng << 5; return g_rng; }
 
-/* n bytes that END exactly where readable memory ends, so reading one byte past them faults: an exact-size heap block
+/*@ n bytes that END exactly where readable memory ends, so reading one byte past them faults: an exact-size heap block
  * under ASan (host), the tail of a page whose successor is unmapped (MIPS/qemu). W487 F4/F8 regression. */
 #ifdef HOST_TEST
 static u8 *edge_buf(const void *src, size_t n) { u8 *p = malloc(n ? n : 1); memcpy(p, src, n); return p; }
@@ -142,10 +142,10 @@ static void edge_free(u8 *p) { (void)p; }
 #endif
 
 /* ======================================================================================== PURE: memory */
-/* lib/gpon/cli_join.c — the vendor CLIs' argument join (gpon.h "the CLI text"; W917, #658 F-Q) against a model written out
+/*@ lib/gpon/cli_join.c — the vendor CLIs' argument join (gpon.h "the CLI text"; W917, #658 F-Q) against a model written out
  * here: each word + one space; "help" for no word; the running-total bound drops the first word that reaches it and every later
  * one; the bound clamped to the buffer */
-/* lib/json jv_str — ONE READING OF AN ESCAPED CHARACTER (W1334 part M7 (a0)): every \uXXXX is its character's UTF-8 bytes
+/*@ lib/json jv_str — ONE READING OF AN ESCAPED CHARACTER (W1334 part M7 (a0)): every \uXXXX is its character's UTF-8 bytes
  * (U+0080-U+07FF two bytes, a surrogate pair one four-byte character); a lone surrogate or a cut escape is no string; raw bytes
  * are kept as they are. The same reading in common/omng_ubus.c (jv_esc_utf8) */
 static void test_json(void)
@@ -197,7 +197,7 @@ static void test_json(void)
 		struct jv v = jv_at("\"abc\"", "\"abc\"" + 5);
 		CHECK(jv_bytes(v, two, sizeof two) == -1, "jv_bytes: more bytes than cap is no byte string");
 	}
-	/* jv_s64 (W1433 AU4, APP-07): the whole s64 range at both ends, one past either refused; the WHOLE token — a JSON fraction /
+	/*@ jv_s64 (W1433 AU4, APP-07): the whole s64 range at both ends, one past either refused; the WHOLE token — a JSON fraction /
 	 * exponent cut, any other text refused. Until AU4 a bound 16 times too small refused from about 5.8e17 and "12abc" read 12 */
 	{
 		static const struct { const char *t; bool ok; s64 want; } S[] = {
@@ -290,7 +290,7 @@ static void test_mem(void)
 			CHECK(memcmp(b, c, 160) == 0, "memset len %d off %d", len, off);
 		}
 	CHECK(memcmp("abc", "abd", 3) < 0 && memcmp("abd", "abc", 3) > 0 && memcmp("\x80", "\x01", 1) > 0, "memcmp sign/unsigned");
-	/* memcmp: every length x both alignments x the position of the first difference (W487 P1 made the co-aligned
+	/*@ memcmp: every length x both alignments x the position of the first difference (W487 P1 made the co-aligned
 	 * mis-aligned case take the word path) */
 	int mbad = 0;
 	for (int len = 0; len < 48; len++)
@@ -329,7 +329,7 @@ static void test_mem(void)
 static void test_fmt(void)
 {
 	SECTION("fmt");
-	/* the formatter is musl's since W833 (rt_fmt.c deleted; port_scoping/scripts/fmt_spec_diff.py compared every spec the tree
+	/*@ the formatter is musl's since W833 (rt_fmt.c deleted; port_scoping/scripts/fmt_spec_diff.py compared every spec the tree
 	 * uses against it). What stays ours is sb_printf's latch: an append that does not fit leaves the buffer as it was. */
 	char pbuf[12];
 	strbuf ps;
@@ -369,7 +369,7 @@ static void test_fmt(void)
 	CHECK(!sb_path_join(&sb, "/etc/config", "a/b"), "path_join refuses a/b");
 }
 
-/* r626 (W713 P5): the string builder's fast paths (sb_putc without a call to sb_putn, sb_putn without a memcpy call
+/*@ r626 (W713 P5): the string builder's fast paths (sb_putc without a call to sb_putn, sb_putn without a memcpy call
  * up to 8 bytes, sb_putu / sb_putu64 without the formatter) against the pre-r626 definitions — sb_putc =
  * sb_putn(&c, 1), every sb_putn a memcpy, numbers through sb_printf: random operation sequences on random capacities,
  * overflow included. The bytes of the whole buffer, the length and the latch must agree after EVERY operation, so every
@@ -456,7 +456,7 @@ static void test_parse(void)
 	u8 mac[6];
 	CHECK(parse_mac("e2:11:22:33:44:0B", mac) == 0 && mac[0] == 0xe2 && mac[5] == 0x0b, "mac");
 	CHECK(parse_mac("e2:11:22:33:44", mac) == -EINVAL && parse_mac("e2:11:22:33:44:0b:00", mac) == -EINVAL, "mac length");
-	/* W487 F8: a string that ends early must not be read past its NUL (the edge buffer faults on the next byte) */
+	/*@ W487 F8: a string that ends early must not be read past its NUL (the edge buffer faults on the next byte) */
 	static const char *short_macs[] = { "", "a", "aa:", "aa:b", "aa:bb:cc:dd:ee:", "aa:bb:cc:dd:ee:f" };
 	int mfault = 0;
 	for (unsigned i = 0; i < ARRAY_LEN(short_macs); i++) {
@@ -520,7 +520,7 @@ static void test_parse(void)
 		if (~c != crc32_ieee(0, buf, (size_t)len) || ~c2 != crc32_aal5(buf, (size_t)len)) tb++;
 	}
 	CHECK(tb == 0, "crc tables vs bitwise reference: %d mismatches", tb);
-	/* r626 D3: slicing-by-4 reads aligned words — every length 0-64 at every start alignment 0-7, chained from a non-zero
+	/*@ r626 D3: slicing-by-4 reads aligned words — every length 0-64 at every start alignment 0-7, chained from a non-zero
 	 * CRC and split at every point, against the bitwise reference */
 	{
 		static u8 big[96] __attribute__((aligned(8)));
@@ -834,7 +834,7 @@ static void test_uenv_codec(const char *dump_path, const char *etc)
 	static const char CFG0[] = "/dev/mtd1 0x0 0 0x10000\n", CFG0B[] = "/dev/mtd1 0x0 0x10000 0x10000\n/dev/mtd1 0x40000 0x0 0 1\n";
 	CHECK(uenv_parse_config(CFG0, sizeof CFG0 - 1, &cfg) == -EINVAL && uenv_parse_config(CFG0B, sizeof CFG0B - 1, &cfg) == -EINVAL,
 	      "an env size of 0 refused (a malformed line, never a zero divisor)");
-	static const char CFG1[] = "/dev/mtd1 0x0 0x10000 0x10000 1\n";       /* the one-copy line files/lantiq writes (W1434 ZB) */
+	static const char CFG1[] = "/dev/mtd1 0x0 0x10000 0x10000 1\n";       /*@ the one-copy line files/lantiq writes (W1434 ZB) */
 	CHECK(uenv_parse_config(CFG1, sizeof CFG1 - 1, &cfg) == 0 && cfg.ndev == 1 && cfg.dev[0].envsize == 0x10000 &&
 	      cfg.dev[0].sectors == 1, "the one-copy line");
 #ifdef HOST_TEST
@@ -862,7 +862,7 @@ static void test_uenv_codec(const char *dump_path, const char *etc)
 	int nvars = 0;
 	for (const char *e = uenv_next(data, dlen, NULL); e; e = uenv_next(data, dlen, e)) nvars++;
 	CHECK(nvars == 77, "77 variables (DATA: parse_env / TASKS_CLOSED #374), got %d", nvars);
-	g_real_goi = uenv_get(data, dlen, "goi_config");     /* kept in memory ONLY, for the D2 proof in uenv-files */
+	g_real_goi = uenv_get(data, dlen, "goi_config");     /*@ kept in memory ONLY, for the D2 proof in uenv-files */
 	CHECK(uenv_get(data, dlen, "committed_image") && uenv_get(data, dlen, "goi_config") && !uenv_get(data, dlen, "serial#") &&
 	      !uenv_get(data, dlen, ".flags") && !uenv_get(data, dlen, "committed_imag"), "get: exact-name match");
 	/* selection rules */
@@ -933,7 +933,7 @@ static void test_uenv_codec(const char *dump_path, const char *etc)
 		}
 	}
 	CHECK(ndiff == 0, "uenv_set vs fw_env_write: %d of 4000 ops differ (byte-level)", ndiff);
-	/* W487 F4: an area without a double-NUL terminator strictly inside it is refused ("environment not terminated"),
+	/*@ W487 F4: an area without a double-NUL terminator strictly inside it is refused ("environment not terminated"),
 	 * never appended over, and its delete path never reads past the area (edge buffer) */
 	{
 		u8 junk[32];                                          /* "a=1\0" + 28 x 'J', no NUL after the J's */
@@ -1131,13 +1131,13 @@ static void test_spawn(void)
 	u64 dt = mono_ms() - t0;
 	CHECK(pid > 0 && st == -ETIMEDOUT && dt < 2000, "timeout kills and reaps (%d, %llu ms)", st, (unsigned long long)dt);
 	CHECK((kill(pid, 0) != 0 && errno == ESRCH), "no zombie left behind");
-	/* D3 (r626, W715 P7): the pidfd wait (no back-off sleeps) and the forced fallback (the pre-r626 loop) give the same
+	/* the pidfd wait (no back-off sleeps) and the forced fallback (the pre-r626 loop) give the same
 	 * answers: the exit status, the timeout + kill + reap.
-	 * W1056 (TASKS #677): the pidfd property is "no back-off sleep while the CHILD RUNS", not "no sleep at all": under a
+	 * the pidfd property is "no back-off sleep while the CHILD RUNS", not "no sleep at all": under a
 	 * ptracer (suite_stamp runs every row under strace) the pidfd reports the exit while the zombie is visible only to the
 	 * tracer, and the back-off loop then waits for the tracer's reap — 1 sleep in the r674 controls, by the tracer's
 	 * scheduling, not ours. Those sleeps are counted apart (proc_wait_backoff_sleeps_exited) and only they are allowed; the
-	 * fallback never has a pidfd, so never any of them. */
+	 * fallback never has a pidfd, so never any of them. */ /*@ D3 (r626, W715 P7); W1056 (TASKS #677) */
 	const char *argv8[] = { "/bin/sh", "-c", "sleep 0.3; exit 4", NULL };
 	for (int pass = 0; pass < 2; pass++) {
 		bool pidfd = pass == 0;
@@ -1182,7 +1182,7 @@ static void test_spawn(void)
 	const char *argv7[] = { "/bin/sh", "-c", "head -c 5000 /dev/zero", NULL };
 	n = proc_capture(argv7, out, 64, 3000, &st);
 	CHECK(n == -ENOBUFS && WIFEXITED(st), "capture overflow reported, child drained and reaped");
-	/* proc_capture_ex (W908 F-D: the one capture loop — config_onu's run_capture_err and omng_ubus.c's omng_ubus_call_ex are
+	/*@ proc_capture_ex (W908 F-D: the one capture loop — config_onu's run_capture_err and omng_ubus.c's omng_ubus_call_ex are
 	 * its callers now): the caller's environment, stderr merged / dropped, the cut reported (not an error), the spawn and the
 	 * time-out told apart through *status */
 	const char *envx[] = { "PATH=/bin", "W908=x", NULL };
@@ -1205,8 +1205,8 @@ static void test_spawn(void)
 	CHECK(proc_capture_ex(argv1, NULL, PROC_INHERIT, out, 0, 3000, &st, &tr) == -EINVAL, "ex: cap 0 refused");
 }
 
-/* #591 (W767): logd unreachable -> the line goes to /dev/kmsg ("<PRI>TAG[PID]: MSG", one write); logd listening -> never.
- * The kmsg path is a scratch REGULAR file (the code opens it O_APPEND); the real /dev/kmsg is never touched. */
+/* logd unreachable -> the line goes to /dev/kmsg ("<PRI>TAG[PID]: MSG", one write); logd listening -> never.
+ * The kmsg path is a scratch REGULAR file (the code opens it O_APPEND); the real /dev/kmsg is never touched. */ /*@ #591 (W767) */
 static long kmsg_read(const char *k, char *b, size_t cap)
 {
 	long n = io_read_file(k, b, cap - 1);
@@ -1300,7 +1300,7 @@ static void test_syslog_kmsg(void)
 	unlink(k);
 }
 
-/* TASKS #657 C6 (W933): a supervisor's MODULE thread (slog_thread) logs under its own tag on its own socket, and its console
+/*@ TASKS #657 C6 (W933): a supervisor's MODULE thread (slog_thread) logs under its own tag on its own socket, and its console
  * (slog_cprintf) becomes one log line per '\n' — stdout at info, stderr at err, a partial line kept until its end — as procd made
  * of the old process's stdout / stderr; the main thread keeps the process's tag. */
 static int st_sock;
@@ -1498,7 +1498,7 @@ static void test_uci_files(void)
 		stat(p, &st);
 		CHECK(r == 0 && !changed && st.st_ino == ino, "edit: no change = file not rewritten");
 	}
-	/* W1433 AU4 (APP-01): an arena that runs out while the pending delta is applied is -ENOMEM BEFORE anything is written —
+	/*@ W1433 AU4 (APP-01): an arena that runs out while the pending delta is applied is -ENOMEM BEFORE anything is written —
 	 * the file and the delta as they were, so the callers (co_sys.c, monitor.c: they grow on rc < 0) grow and retry. Until
 	 * AU4 the line was taken for malformed and skipped, the commit wrote the file and truncated the delta: the change lost.
 	 * The arena: what a no-delta commit uses + the delta's copy + 1 KiB (the export fits, the delta line's token does not). */
@@ -1553,8 +1553,8 @@ static void test_uci_files(void)
 	CHECK(r == -ETIMEDOUT && mono_ms() - t0 >= 4900, "commit waits for uci's lock, then gives up (bounded) (%d)", r);
 	close(lfd);
 
-	/* TASKS #574 (W727): ucf_load_grow / ucf_grow — a package past every fixed buffer is read (the monitor's gpon
-	 * reader; config_onu shares the bounds). The package `big`: one value of N bytes, then `option asc 'K'`. */
+	/* ucf_load_grow / ucf_grow — a package past every fixed buffer is read (the monitor's gpon
+	 * reader; config_onu shares the bounds). The package `big`: one value of N bytes, then `option asc 'K'`. */ /*@ TASKS #574 (W727) */
 	unlink(dp);
 	u32 bigmax = UCF_FILE_MAX + 200u * 1024;
 	char *bigf = mmap(NULL, bigmax, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -1627,7 +1627,7 @@ static void test_uci_files(void)
 static u8 g_ebuf0[0x10000], g_ebuf1[0x10000], g_ework[0x10000];
 static u8 g_syn[512 * 1024];
 
-/* A SYNTHETIC mtd1 with this unit's layout: copies at 0x0 and 0x40000 (64 KiB), flags 0/1 (copy 1 current, like the
+/*@ A SYNTHETIC mtd1 with this unit's layout: copies at 0x0 and 0x40000 (64 KiB), flags 0/1 (copy 1 current, like the
  * spare's dump), 0xFF elsewhere. FAKE values only — DECISIONS D12(4): real unit data is only READ, in place, from
  * device_backup/ (the codec test); the write-path tests never copy it anywhere (REVIEW_RT_ENV D2). */
 static void make_synthetic_mtd1(u8 *m)
@@ -1743,7 +1743,7 @@ static void test_uenv_files(void)
 		CHECK(r == 0 && wr && e.current == !prev && e.img[e.current][4] == (u8)(f + 1), "incremental: flag+1 on the other copy");
 		uenv_close(&e);
 	}
-	/* W487 F6 (+ W494): two config lines on the SAME file whose erase spans intersect are READ like fw_printenv reads
+	/*@ W487 F6 (+ W494): two config lines on the SAME file whose erase spans intersect are READ like fw_printenv reads
 	 * them, and never WRITTEN ("write the other copy" would erase the only one): setvars -> -EINVAL, file untouched.
 	 * Adjacent spans are an ordinary redundant pair. */
 	static u8 ovl_before[512 * 1024];
@@ -1774,7 +1774,7 @@ static void test_uenv_files(void)
 	if (!r) uenv_close(&e);
 	snprintf(cfg, sizeof cfg, "# test\n%s 0x0 0x10000 0x10000\n%s 0x40000 0x10000 0x10000\n", img, img);
 	io_replace_file(cfgp, cfg, strlen(cfg), 0644);
-	/* D12(4) / W487 D2: nothing of the real dump reached the scratch image (32 bytes of its goi_config as the probe;
+	/*@ D12(4) / W487 D2: nothing of the real dump reached the scratch image (32 bytes of its goi_config as the probe;
 	 * the probe itself is checked against the real dump, where it must be found) */
 	fd = open(img, O_RDONLY, 0);
 	io_pread_full(fd, after, sizeof after, 0);
@@ -1810,7 +1810,7 @@ static void test_gpon_absent(void)
 	CHECK(gpon_cli(-1, GPON_ONU, longcmd, buf, sizeof buf) == -E2BIG, "cli refuses a command the driver would ignore");
 	CHECK(GPON_FIO_ONU_CLI == 0x200001ffu && GPON_FIO_OPTIC_CLI == 0x2000c864u && GPON_FIO_ONU_EVENT_FIFO == 0x400802c8u, "ioctl encodings");
 }
-/* TASKS #572 (W747): io_random fills every byte (32 and 1000), two draws differ, n = 0 is fine */
+/* io_random fills every byte (32 and 1000), two draws differ, n = 0 is fine */ /*@ TASKS #572 (W747) */
 static void test_getrandom(void)
 {
 	static u8 a[1000], b[1000];
@@ -1825,9 +1825,9 @@ static void test_getrandom(void)
 }
 #endif
 
-/* TASKS #572 (W747): SHA-256 (FIPS 180-2 B.1/B.2 + empty) and HMAC-SHA256 (RFC 4231 cases 1, 2, 3, 6, 7 — 6/7: a key longer
+/* SHA-256 (FIPS 180-2 B.1/B.2 + empty) and HMAC-SHA256 (RFC 4231 cases 1, 2, 3, 6, 7 — 6/7: a key longer
  * than the block), byte-at-a-time streaming = one call, and a sweep over every length 0..300 (both digests chained) whose
- * value python's hashlib/hmac computed (W747 §7) */
+ * value python's hashlib/hmac computed */ /*@ TASKS #572 (W747); W747 §7 */
 static void hexs(const u8 *b, u32 n, char *out)
 {
 	static const char hx[] = "0123456789abcdef";
@@ -1899,7 +1899,7 @@ static void test_sha256(void)
 	      "sha256/hmac sweep over lengths 0..300 (hashlib): %s", h);
 }
 
-/* lib/mtd (W908, TASKS #658 F-E): the ONE /proc/mtd + mtdparts= parser of every program — the cases its six predecessors
+/*@ lib/mtd (W908, TASKS #658 F-E): the ONE /proc/mtd + mtdparts= parser of every program — the cases its six predecessors
  * pinned (flash_test, flash_health, unit_env, config_onu, stick_id, the MTD write guard), and the stricter rules (an
  * unprintable or too-long name is no row; a name on two rows is ambiguous; a second mtdparts= device needs the sflash id) */
 static void test_mtd(void)

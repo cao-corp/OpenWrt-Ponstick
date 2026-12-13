@@ -8,7 +8,7 @@
 
 ******************************************************************************/
 
-#include "ifxos_time.h"		/* #FAITHFUL D-wave8d: IFXOS_MSecSleep */
+#include "ifxos_time.h"		/*@ #FAITHFUL D-wave8d: IFXOS_MSecSleep */
 #include "drv_onu_api.h"
 #include "drv_onu_lan_api.h"
 #include "drv_onu_register.h"
@@ -16,7 +16,7 @@
 #include "drv_onu_ll_eim.h"
 
 /* time to wait for disabling phy auto-polling */
-/* #FAITHFUL D-wave8d: MILLISECONDS, and they are SLEEPS, not busy-waits.
+/*@ #FAITHFUL D-wave8d: MILLISECONDS, and they are SLEEPS, not busy-waits.
    ORACLE eim_phy_autopoll_force_current calls IFXOS_MSecSleep(0x14) = 20 ms;
    eim_phy_autopoll_restore_settings sets $4 = 0x28 at 0x5173c and TAIL-JUMPS to
    IFXOS_MSecSleep = 40 ms. IFXOS_MSecSleep is set_current_state(TASK_INTERRUPTIBLE)
@@ -50,7 +50,7 @@
    Read the received 16-bit data word:
    data = MAC_DATA.DATA[15:0]
 */
-/* #FAITHFUL-PORT (#175, patch 999zt) — the A2x MDIO busy-wait bound.
+/*@ #FAITHFUL-PORT (#175, patch 999zt) — the A2x MDIO busy-wait bound.
    ORACLE: eim_mdio_data_read @0x510f8 and @0x51190, eim_mdio_data_write @0x511f4 and
    @0x512a4 all load `addiu $16, $zero, 0x9c4` = 2500, and every one of those loops
    delays `addiu $4, $zero, 0xa` = onu_udelay(10). Four oracle sites, four A2x sites
@@ -362,7 +362,7 @@ void eim_phy_autopoll_restore_settings(uint8_t port_id, uint32_t restore)
 		eim_a2x_w32_mask(0, EIM_MDC_CFG_0_PEN_0 << port_id,
 			mdio_pdi.mdc_cfg_0);
 		eim_a2x_w32(restore, mdio_pdi.phy_addr[port_id]);
-		/* #FAITHFUL D-wave8d: the oracle TAIL-JUMPS to IFXOS_MSecSleep(0x28)
+		/*@ #FAITHFUL D-wave8d: the oracle TAIL-JUMPS to IFXOS_MSecSleep(0x28)
 		   here ($4 set at 0x5173c) -- a 40 ms settle we omitted entirely. */
 		IFXOS_MSecSleep(AUTOPOLL_RESTORE_TIME);
 	}
@@ -383,7 +383,7 @@ int eim_short_preamble_enable_set(const uint8_t uni_port_id, const bool enable)
 	if (uni_port_id >= ONU_GPE_MAX_ETH_UNI)
 		return -1;
 
-	/* #FAITHFUL-FIX(short preamble bit) — DEVIATIONS §C (W403 LL-09, TASKS #421 D9, W423).
+	/*@ #FAITHFUL-FIX(short preamble bit) — DEVIATIONS §C (W403 LL-09, TASKS #421 D9, W423).
 	   The oracle (@0x517f4-0x517fc: `addiu $3,$zero,-0x101' = ~0x100, `and', `or $5,$2,$17' with
 	   $17 = enable & 0xff) clears SHORTPRE (bit 8) and ORs `enable' into bit 0 — the LSB of the
 	   IPG field (EIM_MAC_CTRL_1_IPG_MASK 0xF): "enable" grew the inter-packet gap by one byte
@@ -569,7 +569,7 @@ int eim_fcs_enable(const uint8_t port_id, const bool enable)
 	return 0;
 }
 
-/** #FAITHFUL-PORT(999zzzzs5) eim_mac_jumbo_enable — oracle @0x523a4, 104 B.
+/*@* #FAITHFUL-PORT(999zzzzs5) eim_mac_jumbo_enable — oracle @0x523a4, 104 B.
  *
  * `GMAC[idx]+0x3c = (rd & ~8) | (enable ? 8 : 0)` — bit 3 is EIM_MAC_CTRL_2_MLEN_JUMBO.
  * Address arithmetic verified against the oracle: `andi $4,$4,3` @0x523ac then
@@ -629,7 +629,7 @@ int eim_gmii_mode_get(const uint8_t port_id, enum eim_gmii_mode *mode)
 	return 0;
 }
 
-/** #FAITHFUL-PORT eim_mac_lpi_status_get — oracle @0x52480-region, 132 B (W107 §3).
+/*@* #FAITHFUL-PORT eim_mac_lpi_status_get — oracle @0x52480-region, 132 B (W107 §3).
  *
  * `void f(uint8_t idx, uint8_t out[4])` — two reads, four 1-bit extractions, no return value.
  * ⛔ NO RANGE CHECK AND NO ERROR RETURN. An out-of-range idx is MASKED to `idx & 3`. Do not add a
@@ -712,7 +712,7 @@ void eim_mii_loop_enable(const uint8_t xmii_idx, const bool en)
 		     mii_pdi[xmii_idx & 0x1].mii_cfg);
 }
 
-/** Enable or disable SGMII carrier extension.
+/*@* Enable or disable SGMII carrier extension.
 
     #FAITHFUL-PORT of the oracle's `eim_sgmii_carrier_ext_set` @0x52ac4 (180 B), decoded
     personally 2026-08-27. Two read-modify-writes on the TBI PDI block, both set-or-clear:
@@ -739,7 +739,7 @@ void eim_sgmii_carrier_ext_set(const uint32_t en)
 	sxgmii_w32_mask(0x01, e, tbi_pdi_tbictlt);		/* +0x18 bit 0 */
 }
 
-/** Program the SGMII auto-negotiation advertisement and control.
+/*@* Program the SGMII auto-negotiation advertisement and control.
 
     #FAITHFUL-PORT of the oracle's `eim_sgmii_autonegotiation_setup` @0x52b78 (144 B), decoded
     personally; a4_specs/W120 §C and W107 §Q2 agree instruction-for-instruction.
@@ -762,7 +762,7 @@ void eim_sgmii_carrier_ext_set(const uint32_t en)
     ⚠ Returns literal 0 (`move $2,$zero` @0x52bfc); no error path exists. */
 int eim_sgmii_autonegotiation_setup(const uint32_t mode)
 {
-	/* 🔴 #FAITHFUL-999zzzzgr — BOTH HALVES OF THE LINE THIS REPLACES WERE WRONG, and the
+	/*@ 🔴 #FAITHFUL-999zzzzgr — BOTH HALVES OF THE LINE THIS REPLACES WERE WRONG, and the
 	   comment is what made it look decoded. It read "@0x52b90, level 1 = ONU_DBG_MSG",
 	   citing an oracle address for an OURS-ONLY string and calling level 1 by the name of
 	   level 0. W237 measured the site: the literal is `SGMII: enable ANEG' (symidx 2200,
@@ -775,33 +775,33 @@ int eim_sgmii_autonegotiation_setup(const uint32_t mode)
 	   seeds that to 2. This is parity, not observability. */
 	ONU_DEBUG_WRN("SGMII: enable ANEG");
 
-	eim_sgmii_carrier_ext_set(0);				/* @0x52b98 — FIRST */
+	eim_sgmii_carrier_ext_set(0);				/*@ @0x52b98 — FIRST */
 
 	if (mode == 1) {
-		sxgmii_w32(0x00000000, tbi_pdi_txanegh);	/* @0x52bb8 */
-		sxgmii_w32(0x00000001, tbi_pdi_txanegl);	/* @0x52bd8 */
+		sxgmii_w32(0x00000000, tbi_pdi_txanegh);	/*@ @0x52bb8 */
+		sxgmii_w32(0x00000001, tbi_pdi_txanegl);	/*@ @0x52bd8 */
 	} else if (mode == 2) {
-		sxgmii_w32(0x00000098, tbi_pdi_txanegh);	/* @0x52bc8 */
+		sxgmii_w32(0x00000098, tbi_pdi_txanegh);	/*@ @0x52bc8 */
 		sxgmii_w32(0x00000001, tbi_pdi_txanegl);
 	}
 	/* modes 0 and >= 3 write NEITHER advertisement — the oracle's own third arm. */
 
-	sxgmii_w32(0x00000035, tbi_pdi_anegctl);		/* @0x52be8 — ALL modes */
+	sxgmii_w32(0x00000035, tbi_pdi_anegctl);		/*@ @0x52be8 — ALL modes */
 	return 0;
 }
 
-/* #FAITHFUL-999zzzzzzzzz7 (#475, W558 §2.1-§2.3, §2.6): the four SGMII/SERDES leaves the oracle keeps as NAMED
+/*@ #FAITHFUL-999zzzzzzzzz7 (#475, W558 §2.1-§2.3, §2.6): the four SGMII/SERDES leaves the oracle keeps as NAMED
    functions and our port had inlined into the LAN poll — called from the 7.5.1 autoneg dispatch and poll callbacks in
    drv_onu_lan.c exactly where the oracle calls them. */
 
-/** oracle eim_sgmii_tbisync_get @0x5251c (48 B): `r = R(sxgmii+0x24)`, `return -(((r ^ 8) >> 3) & 1)` (@0x52538-
+/*@* oracle eim_sgmii_tbisync_get @0x5251c (48 B): `r = R(sxgmii+0x24)`, `return -(((r ^ 8) >> 3) & 1)` (@0x52538-
     0x52540) — 0 when TBISTAT bit 3 (sync) is SET, -1 when it is clear. */
 int eim_sgmii_tbisync_get(void)
 {
 	return (sxgmii_r32(tbi_pdi_tbistat) & 0x8) ? 0 : -1;
 }
 
-/** #FAITHFUL-DEVIATION(host lane rx errors) — DEVIATIONS §B B63, W1437 part SG: the TBI's 8b/10b receive-error counter.
+/*@* #FAITHFUL-DEVIATION(host lane rx errors) — DEVIATIONS §B B63, W1437 part SG: the TBI's 8b/10b receive-error counter.
     7.5.1 never touches TBITEST (+0x1C) or RXERR (+0x20) — its complete sxgmii set is +0x00..0x18, 0x24, 0x2C, 0x34,
     0x3C, 0x48 (ORA2 Q3, hand-traced) — so the counter is off on stock and nothing else in the driver writes TBITEST.
     MEASURED on the bench spare (r687): RXERR stays 0 with TBITEST = 0; with RXEREN (bit 2) set it stays 0 on a clean
@@ -819,7 +819,7 @@ uint32_t eim_sgmii_rxerr_get(void)
 	return sxgmii_r32(tbi_pdi_rxerr) & RXERR_RXERRC_MASK;
 }
 
-/** oracle eim_sgmii_autoneg_restart @0x52460 (104 B): ANEGCTL |= 8 (@0x52488), onu_udelay(1) (@0x52490),
+/*@* oracle eim_sgmii_autoneg_restart @0x52460 (104 B): ANEGCTL |= 8 (@0x52488), onu_udelay(1) (@0x52490),
     ANEGCTL &= ~8 (tail @0x524c0). Its ONLY caller is the TBI mode swap's tail (@0x433c8). */
 void eim_sgmii_autoneg_restart(void)
 {
@@ -828,14 +828,14 @@ void eim_sgmii_autoneg_restart(void)
 	sxgmii_w32(sxgmii_r32(tbi_pdi_anegctl) & ~0x8u, tbi_pdi_anegctl);
 }
 
-/** oracle eim_sgmii_autoneg_enable @0x524c8 (84 B): ANEGCTL = (R & ~4) | ((en & 0xff) ? 4 : 0) (`li -5` @0x524f0,
+/*@* oracle eim_sgmii_autoneg_enable @0x524c8 (84 B): ANEGCTL = (R & ~4) | ((en & 0xff) ? 4 : 0) (`li -5` @0x524f0,
     `movz` @0x524fc, tail @0x52514). */
 void eim_sgmii_autoneg_enable(const uint32_t en)
 {
 	sxgmii_w32((sxgmii_r32(tbi_pdi_anegctl) & ~0x4u) | ((en & 0xff) ? 0x4 : 0), tbi_pdi_anegctl);
 }
 
-/** oracle eim_serdes_autonegotiation_setup(duplex, flow) @0x52c08 (204 B) — the 1000BASE-X (autoneg_mode 3)
+/*@* oracle eim_serdes_autonegotiation_setup(duplex, flow) @0x52c08 (204 B) — the 1000BASE-X (autoneg_mode 3)
     advertisement, built from the CONFIGURED duplex and flow control (W550 D3: ours hard-coded 0x1E0):
         duplex 1 -> 0x20 · 2 -> 0x40 · other -> 0x60                         (@0x52c40-0x52c58)
         flow   0,1 -> |0x180 · 2 -> |0x100 · 3 -> |0x080 · >=4 -> nothing    (@0x52c60-0x52c84)
@@ -844,8 +844,8 @@ int eim_serdes_autonegotiation_setup(const uint32_t duplex, const uint32_t flow)
 {
 	uint32_t w;
 
-	ONU_DEBUG_WRN("SERDES: enable ANEG");			/* level 1, @0x52c2c */
-	eim_sgmii_carrier_ext_set(1);				/* @0x52c34 */
+	ONU_DEBUG_WRN("SERDES: enable ANEG");			/*@ level 1, @0x52c2c */
+	eim_sgmii_carrier_ext_set(1);				/*@ @0x52c34 */
 
 	w = (duplex == 1) ? 0x20 : (duplex == 2) ? 0x40 : 0x60;
 	if (flow == 2)
@@ -855,9 +855,9 @@ int eim_serdes_autonegotiation_setup(const uint32_t duplex, const uint32_t flow)
 	else if (flow == 3)
 		w |= 0x080;
 
-	sxgmii_w32(w >> 8, tbi_pdi_txanegh);			/* @0x52c90 */
-	sxgmii_w32(w & 0xff, tbi_pdi_txanegl);			/* @0x52ca0 */
-	sxgmii_w32(0x37, tbi_pdi_anegctl);			/* @0x52cb0 */
+	sxgmii_w32(w >> 8, tbi_pdi_txanegh);			/*@ @0x52c90 */
+	sxgmii_w32(w & 0xff, tbi_pdi_txanegl);			/*@ @0x52ca0 */
+	sxgmii_w32(0x37, tbi_pdi_anegctl);			/*@ @0x52cb0 */
 	return 0;
 }
 
@@ -881,7 +881,7 @@ void eim_mac_cnt_get(const uint8_t idx, struct mac_counter *cnt)
 	const uint8_t port = idx;
 
 	memset(cnt, 0x0, sizeof(struct mac_counter));
-	/* #FAITHFUL-PORT(473 eim mac cnt bound) — 999zzzzzzzzz879, V2 §7a / W587: 7.5.1 returns the zeroed struct
+	/*@ #FAITHFUL-PORT(473 eim mac cnt bound) — 999zzzzzzzzz879, V2 §7a / W587: 7.5.1 returns the zeroed struct
 	   with NO register read for idx >= 4 (`sltiu $2,$17,4' / `beqz' @0x52094/0x52098 -> epilogue); ours used
 	   to read lane idx & 3. Reachable only through a userland portmap byte > 3 (lan_cnt_update). */
 	if (port >= 4)
@@ -897,7 +897,7 @@ void eim_mac_cnt_get(const uint8_t idx, struct mac_counter *cnt)
 	cnt->def_trans = (uint64_t)eim_r32(top_pdi.eim_mib_def_trans[port]);
 }
 
-/* #FAITHFUL-PORT (#178, patch 999zw) — the two LPI TIMER fields of MAC_CTRL_4.
+/*@ #FAITHFUL-PORT (#178, patch 999zw) — the two LPI TIMER fields of MAC_CTRL_4.
 
    ORACLE `eim_mac_lpi_enable` @0x521bc, 296 B, void(uint8_t port, uint8_t enable).
    It performs THREE SEPARATE read-modify-writes on ONE register — MAC_CTRL_4 at
@@ -970,7 +970,7 @@ uint16_t eim_mac_frame_length_get(void)
 	return eim_r32(macs_top_pdi.mac_flen) & EIM_MAC_FLEN_LEN_MASK;
 }
 
-/* #FAITHFUL-AUDIT C-pause: byte-exact transplant of oracle eim_pfsa_set@0x52f48 +
+/*@ #FAITHFUL-AUDIT C-pause: byte-exact transplant of oracle eim_pfsa_set@0x52f48 +
    eim_pfsa_mode_set@0x53038 (llvm-objdump -d -r verified). The Pause-frame Source
    Address is a single GLOBAL value in the EIM MAC-top PDI (the oracle takes no port
    arg): mac_pfsa[2]=(mac0<<8)|mac1, [1]=(mac2<<8)|mac3, [0]=(mac4<<8)|mac5 (0x10/0x0c
@@ -988,7 +988,7 @@ void eim_pfsa_mode_set(const uint8_t enable)
 	eim_w32(enable & 0x1, macs_top_pdi.mac_pfad_cfg);
 }
 
-/* #FAITHFUL-PORT (task #70): eim_pfsa_get@0x52fc4 + eim_pfsa_mode_get@0x5304c — the read-back
+/*@ #FAITHFUL-PORT (task #70): eim_pfsa_get@0x52fc4 + eim_pfsa_mode_get@0x5304c — the read-back
    mirror of eim_pfsa_set/eim_pfsa_mode_set (llvm-objdump -d -r verified). Reads the same 3 EIM
    MAC-top PDI registers (mac_pfsa[2]=0x10, [1]=0x0c, [0]=0x08), each holding two MAC bytes as
    [15:8]|[7:0], MSB-first; mac_pfad_cfg (0x04) bit0 = individual-SA enable. */
@@ -1077,7 +1077,7 @@ void eim_dump(struct seq_file *s)
 		   is_falcon_chip_a1x()?",   ctrl6":"");
 	for (i = 0; i < ONU_GPE_MAX_ETH_UNI; i++) {
 		seq_printf(s, "%08x,", i);
-		/* #FAITHFUL-999zzzzw4 (W390 §eim_dump): the pstat / pisr VALUES, as 7.5.1 reads them (eim+0x28+0x28i and
+		/*@ #FAITHFUL-999zzzzw4 (W390 §eim_dump): the pstat / pisr VALUES, as 7.5.1 reads them (eim+0x28+0x28i and
 		   +0x2c, @0x53138/0x5315c); ours printed the registers' addresses. */
 		seq_printf(s, "%08x,", eim_r32(mac_pdi[i].pstat));
 		seq_printf(s, "%08x,", eim_r32(mac_pdi[i].pisr));
@@ -1092,7 +1092,7 @@ void eim_dump(struct seq_file *s)
 		seq_printf(s, "\n");
 	}
 
-	/* #FAITHFUL-999zzzzgd: 7.5.1's eim_dump @0x53074 prints FOUR tables; ours
+	/*@ #FAITHFUL-999zzzzgd: 7.5.1's eim_dump @0x53074 prints FOUR tables; ours
 	   printed two and then jumped straight to the MDIO device scan.  The two
 	   restored below are the "mdio_pdi" section, verified against the oracle's
 	   own literals -- $LC8 'mdio_pdi\n' @0x53264, $LC9 'mdc_cfg_0, mdc_cfg_1\n'
@@ -1141,7 +1141,7 @@ void eim_dump(struct seq_file *s)
 }
 
 
-/** MDIO master clocking rate — the A2x EIM implementation.
+/*@* MDIO master clocking rate — the A2x EIM implementation.
 
     #FAITHFUL-PORT (#178, patch 999zv). Until now our tree had ONLY the A1x reader
     (sys_eth_mdio_clock_rate_get, guarded by `if (is_falcon_chip_a1x())`), so on this A21 part
@@ -1168,15 +1168,15 @@ void eim_dump(struct seq_file *s)
         (`sltiu $2,$2,0x6` @0x42b50). Stock ships that inconsistency. Do not "fix" it. */
 enum mdio_mode_speed eim_mdio_clock_rate_get(void)
 {
-	uint32_t div = eim_a2x_r32(mdio_pdi.mdc_cfg_1) & 0xff;	/* @0x52e1c andi 0xff */
+	uint32_t div = eim_a2x_r32(mdio_pdi.mdc_cfg_1) & 0xff;	/*@ @0x52e1c andi 0xff */
 
 	switch (div) {
-	case 0xff:	return MDIO_MODE_SPEED_M976;	/* @0x52e58 */
-	case 0x09:	return MDIO_MODE_SPEED_2M5;	/* @0x52e4c */
-	case 0x04:	return MDIO_MODE_SPEED_5M;	/* @0x52e64 */
-	case 0x02:	return MDIO_MODE_SPEED_10M;	/* @0x52e3c */
+	case 0xff:	return MDIO_MODE_SPEED_M976;	/*@ @0x52e58 */
+	case 0x09:	return MDIO_MODE_SPEED_2M5;	/*@ @0x52e4c */
+	case 0x04:	return MDIO_MODE_SPEED_5M;	/*@ @0x52e64 */
+	case 0x02:	return MDIO_MODE_SPEED_10M;	/*@ @0x52e3c */
 	}
-	return MDIO_MODE_SPEED_UNDEFINED;		/* @0x52e44 / @0x52e60 */
+	return MDIO_MODE_SPEED_UNDEFINED;		/*@ @0x52e44 / @0x52e60 */
 }
 
 int eim_mdio_clock_rate_set(const enum mdio_mode_speed val)
@@ -1185,20 +1185,20 @@ int eim_mdio_clock_rate_set(const enum mdio_mode_speed val)
 
 	switch (val) {
 	case MDIO_MODE_SPEED_DEFAULT:
-	case MDIO_MODE_SPEED_M976:	div = 0xff; break;	/* @0x52da4 */
-	case MDIO_MODE_SPEED_2M5:	div = 0x09; break;	/* @0x52db8 */
-	case MDIO_MODE_SPEED_5M:	div = 0x04; break;	/* @0x52dac */
-	case MDIO_MODE_SPEED_10M:	div = 0x02; break;	/* @0x52db4 */
+	case MDIO_MODE_SPEED_M976:	div = 0xff; break;	/*@ @0x52da4 */
+	case MDIO_MODE_SPEED_2M5:	div = 0x09; break;	/*@ @0x52db8 */
+	case MDIO_MODE_SPEED_5M:	div = 0x04; break;	/*@ @0x52dac */
+	case MDIO_MODE_SPEED_10M:	div = 0x02; break;	/*@ @0x52db4 */
 	default:
-		/* @0x52d70 `sltiu $2,$4,5` + @0x52dfc `jr $ra` / `addiu $2,$zero,-1`:
+		/*@ @0x52d70 `sltiu $2,$4,5` + @0x52dfc `jr $ra` / `addiu $2,$zero,-1`:
 		   anything >= 5 (incl. 20M) returns -1 and the register is NOT touched. */
 		return -1;
 	}
 
-	/* read-modify-write, low byte only (@0x52dc8..@0x52ddc) */
+	/*@ read-modify-write, low byte only (@0x52dc8..@0x52ddc) */
 	eim_a2x_w32((eim_a2x_r32(mdio_pdi.mdc_cfg_1) & ~0xffu) | div,
 		    mdio_pdi.mdc_cfg_1);
-	return 0;						/* @0x52de4 move $2,$zero */
+	return 0;						/*@ @0x52de4 move $2,$zero */
 }
 
 #endif

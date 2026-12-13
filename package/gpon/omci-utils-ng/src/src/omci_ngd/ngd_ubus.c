@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_ubus.c — TASKS #632 N2.7 (W828): omci_ngd's libubus client (ngd_ubus.h has the contract). A plain musl translation unit
+/*@ ngd_ubus.c — TASKS #632 N2.7 (W828): omci_ngd's libubus client (ngd_ubus.h has the contract). A plain musl translation unit
  * (libubus / libubox headers, never rt.h); omci_ngd.c is its rt-side caller. Driven from omci_ngd's own poll loop, as omcid's
  * sysglue/ubus_glue.c is from omcid's (DATA: the same libubus — ubus-2026.09.25 — and the same rules, re-read for this file):
  *   - libubus.h's own comment on ubus_handle_event: "call this for read events on ctx->sock.fd when not using uloop" — the socket
@@ -286,7 +286,7 @@ int ngd_ub_connect(void)
 	C.up = true;
 	C.connects++;
 	flush_up();
-	obj_add();                           /* W895: the object omci_ngd, once the daemon serves it (ngd_ub_serve) */
+	obj_add();                           /* the object omci_ngd, once the daemon serves it (ngd_ub_serve) */ /*@ W895 */
 	return 0;
 }
 
@@ -317,7 +317,7 @@ void ngd_ub_counts(struct ngd_ub_counts *out)
 	*out = C;
 }
 
-/* ============================================================================ TASKS #657 C1 + C3 (W895): the object omci_ngd
+/*@ ============================================================================ TASKS #657 C1 + C3 (W895): the object omci_ngd
  * (ngd_ubus.h has the contract). The reply builder backs struct ngd_ub_rb with a blob_buf (omcid's sysglue/ubus_glue.c `bb`
  * pattern); a document is ONE blobmsg string built in place with libubox's string buffer (alloc / realloc / add): no second
  * copy of the text is made here. */
@@ -448,7 +448,7 @@ static void bb_done(struct bb *x)
 		blob_buf_free(&x->b);
 }
 
-/* omcid's R1 (DESIGN_N1 §7.1): the bytes the socket still takes before a send blocks — SO_SNDBUF minus SIOCOUTQ (for an
+/*@ omcid's R1 (DESIGN_N1 §7.1): the bytes the socket still takes before a send blocks — SO_SNDBUF minus SIOCOUTQ (for an
  * AF_UNIX stream the queued skbs' memory, the measure the kernel blocks on); a send needs twice its size plus 4 KiB of it.
  * A socket that cannot be asked is counted and sent (as omcid). */
 static bool headroom_ok(uint32_t need)
@@ -535,7 +535,7 @@ static int parse_call(int k, struct blob_attr *msg, struct ngd_ub_call *c)
 	uint64_t v;
 	memset(c, 0, sizeof *c);
 	c->method = k;
-	c->watch = true;                                  /* live: a call is the heartbeat unless it says watch: false (W900) */
+	c->watch = true;                                  /* live: a call is the heartbeat unless it says watch: false */ /*@ W900 */
 	memset(tb, 0, sizeof tb);
 	if (n && msg && blob_len(msg) && blobmsg_parse(pol, n, tb, blob_data(msg), blob_len(msg)) != 0)   /* ({} = no argument) */
 		return UBUS_STATUS_INVALID_ARGUMENT;

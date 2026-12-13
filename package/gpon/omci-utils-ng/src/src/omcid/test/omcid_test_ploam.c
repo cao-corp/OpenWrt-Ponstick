@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_ploam.c — the PLOAM state change (driver event 3) arms of stock2's event_cb case 2 (TASKS #375, whole-binary
+/*@ omcid_test_ploam.c — the PLOAM state change (driver event 3) arms of stock2's event_cb case 2 (TASKS #375, whole-binary
  * coverage wave slice S1, 2026-10-15): the O7 (emergency stop) entry timer -> ploam_emergency_stop_state(1) after 2 s
  * (0x406768 -> 0x4066e4), the O7 leave -> ploam_emergency_stop_state(0) (@0x408992), OMCID-FIX(o7 timer on leave), and
  * the latch (api+15185) that makes an equal state a no-op. OMCID-FIX(o7 latch not in the env) (TASKS #632 (b)): the value goes
@@ -67,12 +67,12 @@ static void t_ploam_emergency_stop(void)
 	ev3(&ctx, 2, 7);
 	expect(E.n == 2, "ploam O7 leave: the latch already 0 -> no write (@0x4066fe)");
 
-	/* O7 entry from O0 (the boot's own report): no timer (@0x408932) */
+	/*@ O7 entry from O0 (the boot's own report): no timer (@0x408932) */
 	ev3(&ctx, 7, 0);
 	omcid_alarm_tick(&ctx, 30000);
 	expect(E.n == 2, "ploam O7 entered from O0: no timer, no write");
 
-	/* OMCID-FIX(o7 timer on leave): O7 entered and left inside 2 s — stock2's timer would still write 1 after the 0 */
+	/*@ OMCID-FIX(o7 timer on leave): O7 entered and left inside 2 s — stock2's timer would still write 1 after the 0 */
 	ctx.run.emerg_stop = 1;            /* the boot found the unit disabled */
 	ev3(&ctx, 7, 1);
 	omcid_alarm_tick(&ctx, 31000);
@@ -81,7 +81,7 @@ static void t_ploam_emergency_stop(void)
 	omcid_alarm_tick(&ctx, 40000);
 	expect(E.n == 3 && ctx.run.emerg_stop == 0, "ploam OMCID-FIX(o7 timer on leave): the dropped timer writes nothing later");
 
-	/* a failed store leaves the latch unchanged (@0x406722 -> -1) */
+	/*@ a failed store leaves the latch unchanged (@0x406722 -> -1) */
 	E.fail = -1;
 	ev3(&ctx, 7, 2);
 	omcid_alarm_tick(&ctx, 50000);

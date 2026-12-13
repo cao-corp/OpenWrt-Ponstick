@@ -42,7 +42,7 @@ long onu_strtol(const char *cp, char **endp, unsigned int base)
 	return simple_strtol(cp, endp, base);
 }
 
-/* #FAITHFUL-999zzzy1: use simple_strtoll like all three siblings. THREE defects in one
+/*@ #FAITHFUL-999zzzy1: use simple_strtoll like all three siblings. THREE defects in one
    four-line function, and its own siblings are the proof of the fix -- onu_strtol uses
    simple_strtol, onu_strtoul uses simple_strtoul, and onu_strtoull uses simple_strtoull,
    all with (cp, endp, base). Only this one reached for kstrtoll.
@@ -59,7 +59,7 @@ long onu_strtol(const char *cp, char **endp, unsigned int base)
    depend on, so this adds no new import risk. Found by a4_specs/W140. */
 long long onu_strtoll(const char *cp, char **endp, unsigned int base)
 {
-	/* 🔴 #FAITHFUL-PORT(999zzzzc2 / W144 §15): STRIP THE SIGN **BEFORE** THE 0x SNIFF, AND GO
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzc2 / W144 §15): STRIP THE SIGN **BEFORE** THE 0x SNIFF, AND GO
 	   THROUGH OUR OWN `onu_strtoull` — the oracle's structure, and the fix for a real radix bug.
 	   The old body sniffed `cp[0] == '0' && cp[1] == 'x'` at the START of the string, so a
 	   LEADING MINUS defeated it: for `"-0x1F"` at base 10 the sniff failed, base stayed 10, and
@@ -274,7 +274,7 @@ STATIC uint32_t onu_cli_tree_print(struct onu_device *p_dev,
 				p_dev->help_out += ret;
 			}
 		} else {
-			/* #FAITHFUL-999zzzzgs — the MIRROR of 999zzzzzzzzzzd0 in the
+			/*@ #FAITHFUL-999zzzzgs — the MIRROR of 999zzzzzzzzzzd0 in the
 			   optic module, and the two vendor CLI cores are the same source:
 			   the oracle's body here is register-for-register identical to
 			   optic_cli_tree_print's ($21 = the format, $19 = " ", $23 = "%s",
@@ -521,7 +521,7 @@ STATIC bool is_cli_allowed(struct onu_device *p_dev, char *cmd, void *f)
 			}
 		}
 
-		/* #FAITHFUL-999zzzzw4 (W389 §4): after the list, 7.5.1 still admits `help' (strcmp with $LC11
+		/*@ #FAITHFUL-999zzzzw4 (W389 §4): after the list, 7.5.1 still admits `help' (strcmp with $LC11
 		   @0x1519c). CLI gate only — the ioctl gate has no such arm. */
 		return strcmp(cmd, "help") == 0;
 	} else {
@@ -561,7 +561,7 @@ int onu_cli_command_execute(struct onu_device *dev_ctx, char *buffer,
 
 	switch (onu_cli_key_find(cmd, &rec)) {
 	case CLI_STATUS_OK:
-		/* #FAITHFUL-999zzzzw4 (W389 §4): all three replies end in "\n" in 7.5.1 ($LC14 / $LC12 / $LC13 @str+0x6da4 /
+		/*@ #FAITHFUL-999zzzzw4 (W389 §4): all three replies end in "\n" in 7.5.1 ($LC14 / $LC12 / $LC13 @str+0x6da4 /
 		   0x6d50 / 0x6d84) — a literal "\n", not ONU_CRLF, which can be "\r\n". */
 		if (!is_cli_allowed(dev_ctx, cmd, rec.func))
 			return sprintf(buffer, "errorcode=%d\n",
@@ -686,7 +686,7 @@ int onu_cli_shutdown(void)
 	return 0;
 }
 
-/* #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A (W400 ONU-14, the A25 class): onu_cli_sscanf's 's'
+/*@ #FAITHFUL-DEVIATION(cli %s token bound) — DEVIATIONS §A (W400 ONU-14, the A25 class): onu_cli_sscanf's 's'
    arm copies a token of any length (it stops only at ' ', '\t', '\n', '\r' or the end), in the oracle too. A
    wrapper that parses "%s" into a fixed array asks this first: false when ANY whitespace-free run of the command
    reaches `size`, i.e. when the copy plus its NUL could not fit. Measuring the longest run rather than "the n-th
@@ -780,7 +780,7 @@ int32_t onu_cli_sscanf(const char *buf, char const *fmt, ...)
 			break;
 		}
 
-		/* #FAITHFUL-999zzzzw4 (W389 §6): base 0 for d/i/u (`move $23,$zero' @0x155cc/0x155e4), so a leading 0 is
+		/*@ #FAITHFUL-999zzzzw4 (W389 §6): base 0 for d/i/u (`move $23,$zero' @0x155cc/0x155e4), so a leading 0 is
 		   octal and 0x/0X is hex exactly as stock parses them ("010" = 8, "0X1F" = 31, "-0x10" = -16). */
 		switch (*p) {
 		case 'd':
@@ -806,7 +806,7 @@ int32_t onu_cli_sscanf(const char *buf, char const *fmt, ...)
 		case '[':
 			a++;
 			if (*a) {
-				/* #FAITHFUL-999zzzzw4: a SIGNED char (`seb' @0x15620); plain char is unsigned under 6.12's
+				/*@ #FAITHFUL-999zzzzw4: a SIGNED char (`seb' @0x15620); plain char is unsigned under 6.12's
 				   -funsigned-char, so ours kept counts 128..255 that stock turns negative. */
 				array = (signed char)onu_strtol(a, NULL, 10);
 				if (array > 256) {

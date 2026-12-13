@@ -2134,7 +2134,9 @@ function service_after_traffic(inp, svc, traffic, findings) {
 // `seen` raises nothing (the Connection page's TV lane says it); `not_seen` says what the counters show; `unknown` only when the
 // read failed (`not_read` lasts until the first read, at most 10 s; a map without `traffic`, before TASKS #727, is not judged).
 // The mc. prefix keeps it out of the service stage's verdict (a TV profile does not carry the internet). warn only when frames
-// arrive and the module holds channels for the router (its multicast core's groups), yet none passes; else info.
+// arrive and the module holds channels for the router (its multicast core's groups), yet none passes; else info — among them
+// TASKS #891: channels held and some frames passed, fewer than `seen` needs (a tester's PTIN line: 438 in three hours, one
+// channel, ~3,000 frames/s arriving), which is TV reaching the router, only little of it.
 const MC_SEEN_FRAMES = 1000;   // omcid_svc.c SVC_MC_SEEN_FRAMES: what `seen` needs (an arrival count is judged on the same scale)
 function find_tv(m, out) {
 	for (let s in (type(m.services) == 'array') ? m.services : []) {
@@ -2150,8 +2152,8 @@ function find_tv(m, out) {
 			continue;
 		const t = s.traffic;
 		const n = (v) => (type(v) == 'int' && v >= 0) ? v : null;
-		const arr = n(t.arrived), ch = n(t.channels);
-		const facts = { id: '' + (s.id ?? ''), state: t.state, forwarded: n(t.forwarded), arrived: arr, channels: ch,
+		const arr = n(t.arrived), ch = n(t.channels), fwd = n(t.forwarded);
+		const facts = { id: '' + (s.id ?? ''), state: t.state, forwarded: fwd, arrived: arr, channels: ch,
 			reason: (type(t.reason) == 'string') ? t.reason : null };
 		const id = 'mc.tv_' + facts.id;
 		if (t.state == 'unknown' && t.reason == 'read_failed')
@@ -2159,6 +2161,11 @@ function find_tv(m, out) {
 				'The module cannot count the TV traffic on this service, so it cannot tell whether TV reaches the router.', []));
 		else if (t.state != 'not_seen')
 			continue;
+		else if (arr != null && arr >= MC_SEEN_FRAMES && ch && fwd)
+			push(out, finding(id, 'info', 'service', 'mc.tv', facts,
+				'TV is set up for the router. Little TV traffic has reached it so far.',
+				sprintf('The module holds %d channel%s for the router. Frames passed to it so far: %d, too few for a programme '
+					+ 'being watched.', ch, ch == 1 ? '' : 's', fwd), []));
 		else if (arr != null && arr >= MC_SEEN_FRAMES && ch)
 			push(out, finding(id, 'warn', 'service', 'mc.tv', facts, 'TV is set up, but no TV traffic reaches the router.',
 				sprintf('TV traffic arrives and the module holds %d channel%s for the router, yet none passes to it.', ch,

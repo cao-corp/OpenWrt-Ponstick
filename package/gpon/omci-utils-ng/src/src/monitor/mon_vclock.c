@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mon_vclock.c — TEST ONLY (never shipped): the monitor sandbox's VIRTUAL CLOCK (W817, 2026-10-18).
+/*@ mon_vclock.c — TEST ONLY (never shipped): the monitor sandbox's VIRTUAL CLOCK (W817, 2026-10-18).
  *
  * WHY. The sandbox (sbx/) ran every scenario on the host's real clock at 100 ms per monitor second: the player applied its
  * timeline at real instants counted from BEFORE the monitor started, and every program the monitor ran (a stub under qemu)

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_cred.c — TASKS #572 (W747): the credential-change comparison, PURE (no system call; the host tests build it with
+/*@ co_cred.c — TASKS #572 (W747): the credential-change comparison, PURE (no system call; the host tests build it with
  * ASan/UBSan). The contract is in co_cred.h; the design and the D12 review in port_scoping/a4_specs/W747_572_credential_
  * change_booleans.md. Nothing here logs, prints or returns a credential or a digest: the only texts it renders are the log
  * line and the document section, both from struct co_cred_cmp (booleans and fixed words). */

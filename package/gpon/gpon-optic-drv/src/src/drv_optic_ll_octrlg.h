@@ -8,7 +8,7 @@
 
 ******************************************************************************/
 
-/* ⬜ DELIBERATELY EMPTY — #108 / patch 999zzr, 2026-08-18.
+/*@ ⬜ DELIBERATELY EMPTY — #108 / patch 999zzr, 2026-08-18.
 
    OCTRLG IS mod_onu's REGISTER BLOCK ON 7.5.1, NOT mod_optic's. The oracle mod_optic contains no
    `octrlg` symbol, no `optic|octrlg` resource string, and no access to that address range at all;

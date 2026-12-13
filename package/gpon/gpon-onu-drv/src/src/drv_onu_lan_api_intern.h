@@ -39,11 +39,11 @@ EXTERN_C_BEGIN
 #define ONU_NET_NETDEV_LAN3_PORT	4
 /** WAN/LAN Exception Port Number*/
 #define ONU_NET_NETDEV_EXC_PORT		5
-/** Maximum netdev ports — the number of NET DEVICES the netdev module creates.
+/*@* Maximum netdev ports — the number of NET DEVICES the netdev module creates.
     #FAITHFUL-999zzzzp6 (#372): EIGHT, and that is now MEASURED rather than assumed. */
 #define ONU_NET_MAX_NETDEV_PORT		8
 
-/** #FAITHFUL-999zzzzp6 (#372) — 🔴 THIS BLOCK USED TO SAY «⛔ DO NOT RAISE THIS TO 8 … slot 6 is
+/*@* #FAITHFUL-999zzzzp6 (#372) — 🔴 THIS BLOCK USED TO SAY «⛔ DO NOT RAISE THIS TO 8 … slot 6 is
     the port-70 TAP/CLONE target and slot 7 is the class-2 (pdu[2]==0xFE) sink — NEITHER IS A
     NETDEV … nothing in [the oracle] says there are 8 netdevs.» THAT ABSENCE CLAIM IS REFUTED, by
     three independent measurements, and the count IS 8:
@@ -81,7 +81,7 @@ EXTERN_C_BEGIN
 #define ONU_NET_NETDEV_FE_PORT		7
 #define ONU_NET_MAX_CB_SLOT		8
 
-/**
+/*@*
    Receive buffer descriptor.
 
    #FAITHFUL-600: the 7.5.1 oracle's net_buf is FOUR words, not three. Verified
@@ -111,7 +111,7 @@ struct net_buf {
 typedef int (*onu_net_rx_cb_t) (void *handle, struct net_buf *buf);
 typedef int (*onu_net_status_cb_t) (void *handle, const uint8_t link_up);
 
-/* #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994, W597 §13/§21/§22. 7.5.1's callback registration is a TWO-word entry
+/*@ #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994, W597 §13/§21/§22. 7.5.1's callback registration is a TWO-word entry
    {net_dev, ops*} (net_cb_list_register @0x679c8 copies two words to ctrl+0xFD7C+8*port) whose ops TABLE holds the receive
    callback at [0] (onu_gpe_egress_cpu_port_handle @0x68548/0x68620) and the link-status callback at [1], called with TWO
    arguments (net_dev, status & 0xff) by onu_net_status_ani @0x6805c AND onu_net_status_uni @0x68104 alike. The oracle
@@ -131,7 +131,7 @@ struct net_cb {
 typedef int (*onu_net_buf_alloc_t) (const uint32_t len, struct net_buf *buf);
 typedef void (*onu_net_buf_free_t) (struct net_buf *buf);
 
-/**
+/*@*
    Buffer operations the netdev module registers with the ONU driver.
 
    #FAITHFUL-600: the oracle registers TWO ops, not one. mod_onu_netdev.ko
@@ -164,12 +164,12 @@ struct net_dev {
    drv_onu_lan_api.h does not need it because it already uses the type earlier. */
 struct onu_control;
 
-/* #FAITHFUL-PORT lan_phy_led_c_set = the oracle's phy_led_c_set @0x42030 (W108 SS6).
+/*@ #FAITHFUL-PORT lan_phy_led_c_set = the oracle's phy_led_c_set @0x42030 (W108 SS6).
    Declared HERE, not in drv_onu_lan_api.h, because this is the lan header drv_onu_gpe.c already
    includes and its only caller (lan_port_common_led_cfg_set) lives there. External linkage for
    that reason alone; the three return-0 gates and the two MMD 0x1F writes are documented at the
    definition in drv_onu_lan.c. */
-/* #FAITHFUL-PORT: the oracle's phy_eee_status_get output, 10 bytes (W108 §7.3, confirmed by
+/*@ #FAITHFUL-PORT: the oracle's phy_eee_status_get output, 10 bytes (W108 §7.3, confirmed by
    W110 §11.3 from the reader's side). ⛔ THE HOLE AT +5 IS DELIBERATE — it keeps every
    displacement and sizeof matching the oracle, and the two u16s are stored with an aligned `sh`,
    so this struct must NOT be packed. */
@@ -188,7 +188,7 @@ enum onu_errorcode lan_phy_eee_status_get(struct onu_control *ctrl,
 					  const int8_t phy_addr,
 					  struct lan_eee_status *out);
 
-/* #FAITHFUL-PORT lan_phy_led_i_set = the oracle's phy_led_i_set @0x4217c (W108 §7).
+/*@ #FAITHFUL-PORT lan_phy_led_i_set = the oracle's phy_led_i_set @0x4217c (W108 §7).
    ⛔ `phy_addr == -1` returns -6006 HERE and 0 in the c-variant below — deliberate in 7.5.1. */
 enum onu_errorcode lan_phy_led_i_set(struct onu_control *ctrl,
 				     const int8_t phy_addr,
@@ -208,18 +208,18 @@ enum onu_errorcode lan_phy_led_c_set(struct onu_control *ctrl,
 
 int net_cb_list_register(const uint8_t netdev_port, struct net_cb *list);
 
-/** 7.5.1's net_buf_ops_register @0x67b04 (exported under this name; ours was net_dev_register): registers the netdev's
+/*@* 7.5.1's net_buf_ops_register @0x67b04 (exported under this name; ours was net_dev_register): registers the netdev's
     two buffer ops, NULL deregisters. */
 int net_buf_ops_register(struct net_dev *dev);
 
-/** 7.5.1's net_is_port_up @0x67b44 (exported; the oracle netdev's open calls it): 1 when the netdev port's link is up. */
+/*@* 7.5.1's net_is_port_up @0x67b44 (exported; the oracle netdev's open calls it): 1 when the netdev port's link is up. */
 int net_is_port_up(const int netdev_port);
 
-/** 999zzzq: set the MAC of ONE LAN port — the oracle's net_mac_set @0x67ee0. Returns 0 on
+/*@* 999zzzq: set the MAC of ONE LAN port — the oracle's net_mac_set @0x67ee0. Returns 0 on
     success, 0 ALSO when GPE is not initialised, and -1 on a bad port. */
 int net_mac_set(uint32_t netdev_port, const uint8_t *mac);
 
-/** 999zzzq: enable/disable promiscuous mode for one LAN port by setting bit 0 of exception
+/*@* 999zzzq: enable/disable promiscuous mode for one LAN port by setting bit 0 of exception
     profile 1's ingress mask, saving/restoring the previous mask. The oracle's
     net_lan_promisc_mode_enable @0x67a0c. Returns -1 when GPE is not initialised. */
 int net_lan_promisc_mode_enable(uint32_t netdev_port, uint8_t enable);
@@ -236,10 +236,10 @@ int net_port_get(const uint8_t uni);
 */
 int net_uni_get(const uint8_t netdev_port);
 
-/** #FAITHFUL-999zzzzu9: the oracle's ANI status walk (W356 §2) -- see drv_onu_lan.c. */
+/*@* #FAITHFUL-999zzzzu9: the oracle's ANI status walk (W356 §2) -- see drv_onu_lan.c. */
 int onu_net_status_ani(const uint8_t status);
 
-/** #FAITHFUL-999zzzzv8: the oracle's UNI status walk onu_net_status_uni @0x6809c (W379 item 2) -- see drv_onu_lan.c. */
+/*@* #FAITHFUL-999zzzzv8: the oracle's UNI status walk onu_net_status_uni @0x6809c (W379 item 2) -- see drv_onu_lan.c. */
 int onu_net_status_uni(const uint8_t port, const uint8_t status);
 
 /**

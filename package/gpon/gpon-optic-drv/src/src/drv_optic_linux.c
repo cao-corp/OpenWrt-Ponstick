@@ -49,7 +49,7 @@
 #endif
 #include <linux/interrupt.h>
 #include <linux/of.h>
-#include <linux/gpio.h>	/* patch 690: the RX_LOS pin request in optic_init */
+#include <linux/gpio.h>	/*@ patch 690: the RX_LOS pin request in optic_init */
 #include <linux/of_irq.h>
 #include <linux/irqdomain.h>
 #include <linux/random.h>
@@ -66,11 +66,11 @@
 #include <linux/leds.h>
 #include <linux/sched.h>
 #include <linux/timer.h>
-#include <linux/hrtimer.h>	/* #FAITHFUL-DEVIATION(hrtimer slots): optic_timer[] */
-#include <linux/math64.h>	/* #FAITHFUL-DEVIATION(hrtimer slots): div_u64_rem() in optic_timer_expiry() */
-/* #FAITHFUL-999zzzzzzzzzze2: the OTA re-calibration work item (see optic_timer_handler) */
+#include <linux/hrtimer.h>	/*@ #FAITHFUL-DEVIATION(hrtimer slots): optic_timer[] */
+#include <linux/math64.h>	/*@ #FAITHFUL-DEVIATION(hrtimer slots): div_u64_rem() in optic_timer_expiry() */
+/*@ #FAITHFUL-999zzzzzzzzzze2: the OTA re-calibration work item (see optic_timer_handler) */
 #include <linux/workqueue.h>
-#include <gpon_island.h>	/* #FAITHFUL-DEVIATION(gpon cpu0 island): the GPON drivers' CPU on SMP (TASKS #535, W707) */
+#include <gpon_island.h>	/*@ #FAITHFUL-DEVIATION(gpon cpu0 island): the GPON drivers' CPU on SMP (TASKS #535, W707) */
 
 /* for reboot notification */
 #include <linux/notifier.h>
@@ -109,7 +109,7 @@
 #include "drv_optic_common.h"
 #include "drv_optic_calc.h"
 #include "drv_optic_bosa.h"
-#include "drv_optic_mpd.h"	/* #FAITHFUL-999zzzzzzzzzze2: optic_mpd_ota_calibration */
+#include "drv_optic_mpd.h"	/*@ #FAITHFUL-999zzzzzzzzzze2: optic_mpd_ota_calibration */
 #include "drv_optic_cli_core.h"
 #include "drv_optic_timer.h"
 #include "drv_optic_register.h"
@@ -124,8 +124,8 @@
 #include "drv_optic_ll_dcdc_apd.h"
 #include "drv_optic_ll_dcdc_core.h"
 #include "drv_optic_rx.h"		/* optic_rx_pma_rx_data_reset EXPORT_SYMBOL (OD2) */
-#include "drv_optic_ll_rx.h"	/* #FAITHFUL-DEVIATION(rx event counters): optic_rx_events */
-/* #FAITHFUL-FIX(user-copy residual) — CONSUME the user-copy result at every site.
+#include "drv_optic_ll_rx.h"	/*@ #FAITHFUL-DEVIATION(rx event counters): optic_rx_events */
+/*@ #FAITHFUL-FIX(user-copy residual) — CONSUME the user-copy result at every site.
    ⛔ THIS DOES NOT CHANGE CONTROL FLOW, AND THAT IS THE WHOLE POINT.
    W181 settled the oracle: 7.5.1 DISCARDS the residual at 28 of 28 sites across both modules, and
    its access_ok-FAILURE arm SKIPS the copy and continues — e.g. optic_ioctl's final header
@@ -175,14 +175,14 @@ struct optic_irq_table
 	irq_hndl_fct_t irq_hndl;
 };
 
-/* #FAITHFUL-DEVIATION(hrtimer slots) — DEVIATIONS §F-hrtimer, TASKS #422, W415-F3, spec W426: the oracle's three
+/*@ #FAITHFUL-DEVIATION(hrtimer slots) — DEVIATIONS §F-hrtimer, TASKS #422, W415-F3, spec W426: the oracle's three
    timer_list slots (optic_timer, .bss+0x9f0, 3 x 0x1c) are hrtimers armed ABSOLUTE at the tick edge 3.10 would have
    fired them on (optic_timer_expiry()), with softirq expiry, so the callback context is unchanged. 6.12's wheel
    fires every timer_list at least one tick late (kernel/time/timer.c:579 calc_index(), `+ 1' at every level):
    the 50 ms measure tick ran every 52 ms instead of 3.10's 48, the 10 ms APD ramp step every 12 ms instead of 8,
    and the 1 s OTA re-calibration 1-8 ticks late (computed from that source, W426 §3). */
 STATIC struct hrtimer optic_timer[OPTIC_TIMER_GLOBAL_MAX];
-/* #FAITHFUL-DEVIATION(hrtimer slots), OURS: the timers may be armed. Set after hrtimer_init in optic_init, cleared by
+/*@ #FAITHFUL-DEVIATION(hrtimer slots), OURS: the timers may be armed. Set after hrtimer_init in optic_init, cleared by
    optic_exit BEFORE its hrtimer_cancel loop; while false optic_timer_start/_stop do nothing — the job 6.12's
    timer_shutdown_sync did for the timer_list (999zzzzzzzzzzj4), which an hrtimer has no equivalent of. */
 STATIC bool optic_timers_live;
@@ -190,7 +190,7 @@ STATIC bool optic_timers_live;
 /** common timer handler */
 STATIC enum hrtimer_restart optic_timer_handler ( struct hrtimer *t );
 
-/* #FAITHFUL-999zzzzzzzzzze2 — the DEFERRAL half of oracle timer id 2.  The oracle runs
+/*@ #FAITHFUL-999zzzzzzzzzze2 — the DEFERRAL half of oracle timer id 2.  The oracle runs
    optic_mpd_ota_calibration straight out of the timer callback; we cannot (see the block
    above optic_timer_handler), so the id-2 arm hands it to this work item instead.
    ⚠ A DEDICATED ORDERED QUEUE, NOT system_wq: the item can busy-wait for minutes
@@ -224,7 +224,7 @@ struct optic_reg_dcdc *dcdc_apd;
 struct optic_reg_fcsic *fcsic;
 struct optic_reg_fcsi *fcsi;
 struct optic_reg_gtc_pma *gtc_pma;
-/* ⬜ NO pma_int200 AND NO octrlg POINTER — both are register blocks this driver must not
+/*@ ⬜ NO pma_int200 AND NO octrlg POINTER — both are register blocks this driver must not
    reach on 7.5.1. pma_int200 (0xBDD00700) went with patch 999zzo (three witnesses that stock
    never maps that page); octrlg is mod_onu's block and we reach its laser-age counter through
    mod_onu's registered callback instead (patches 840 + 999zza). Removing the pointers is what
@@ -238,7 +238,7 @@ struct optic_reg_gtc *gtc;
 
 static struct class *optic_class;
 
-/* noipa (#535, gpon cpu0 island): each is now called once, from its *_island wrapper, and GCC would fold it in or clone it (.isra) — the
+/*@ noipa (#535, gpon cpu0 island): each is now called once, from its *_island wrapper, and GCC would fold it in or clone it (.isra) — the
    function stays a function of its own, its body unchanged, so the oracle pairing (2gu, 2ho, anon_pair …) still finds it */
 STATIC __attribute__((__noipa__)) int optic_open ( struct inode *inode,
                         struct file *filp);
@@ -291,7 +291,7 @@ STATIC unsigned char debug = OPTIC_DBG_ERR;
 module_param(debug, byte, 0);
 MODULE_PARM_DESC(debug, "off (4), msg (0), warn (1), err (2)");
 
-/* ══ #FAITHFUL-DEVIATION(user: lan-link-mode) #369 999zzzzzzzzzzf6 ═══════════════════════
+/*@ ══ #FAITHFUL-DEVIATION(user: lan-link-mode) #369 999zzzzzzzzzzf6 ═══════════════════════
    THE RUNTIME SWITCH. /sys/module/mod_optic/parameters/rx_los_host_disable, mode 0644:
        echo 1 > …/rx_los_host_disable   # LAN always enabled  (default)
        echo 0 > …/rx_los_host_disable   # LAN enabled only when the fibre is up = 7.5.1
@@ -320,7 +320,7 @@ STATIC int optic_rx_los_host_disable_param_set ( const char *val,
 	if (ret != 0)
 		return ret;
 
-	/* writes optic_rx_los_host_disable (== kp->arg) under the pin mutex and re-drives the
+	/*@ writes optic_rx_los_host_disable (== kp->arg) under the pin mutex and re-drives the
 	   pin from the current latch, so param_get_byte reads back what was applied.
 	   #FAITHFUL-DEVIATION(gpon cpu0 island): a sysfs write runs in the writer's context, on any CPU — the
 	   re-drive runs on the island (gpon_island_call; it touches no user memory). */
@@ -342,7 +342,7 @@ MODULE_PARM_DESC(rx_los_host_disable,
 	"host RX_LOS pin: 1 = never assert, the LAN link survives a fibre outage (default); "
 	"0 = 7.5.1 behaviour, assert RX_LOS toward the SFP host while the fibre is down");
 
-/* #FAITHFUL-DEVIATION(gpon cpu0 island) — DEVIATIONS §F, TASKS #535, W707. Every system-call entry of /dev/optic* (and
+/*@ #FAITHFUL-DEVIATION(gpon cpu0 island) — DEVIATIONS §F, TASKS #535, W707. Every system-call entry of /dev/optic* (and
    /proc/driver/optic, below) runs on GPON_ISLAND_CPU: 7.5.1's exclusion is exact on ONE CPU. A user task reading or
    writing its own memory is pinned there by its first call (gpon_island_enter); release may come from a kworker (a
    delayed fput), so it runs through gpon_island_call. A refused entry fails with -EBUSY. UP: the plain calls. */
@@ -406,7 +406,7 @@ STATIC struct file_operations optic_fops =
 	release:	optic_release_island
 };
 
-/* 🔴 #FAITHFUL-PORT(999zzzzzzzzzza1): OUR DEBUG THRESHOLD WAS ONE LEVEL TOO LOW, SO WE
+/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzzzza1): OUR DEBUG THRESHOLD WAS ONE LEVEL TOO LOW, SO WE
    PRINTED A CLASS OF MESSAGES STOCK GENERATES SILENTLY.
    MEASURED ON BOTH SIDES:
      · The ORACLE keeps `optic_debug_level` at `.data+0x364` and its initial word is
@@ -435,7 +435,7 @@ STATIC struct file_operations optic_fops =
      the shipped default faithful. */
 enum optic_debug_levels optic_debug_level = OPTIC_DBG_ERR;
 
-/* #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§19): `reg_lock` is GONE. ORACLE optic_register_read/write (0x1a370..0x1a468) contain
+/*@ #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§19): `reg_lock` is GONE. ORACLE optic_register_read/write (0x1a370..0x1a468) contain
    no di/ei/ehb and no lock relocation; the FCSI transaction they may issue is serialised INSIDE
    optic_ll_fcsi_read/write on fcsi_reg_lock (999zzzzfe), where the oracle's optic_reg_lock lives.
    Ours wrapped every MMIO access -- including a userland form=16 FCSI write of up to 4 x (100-poll +
@@ -457,21 +457,21 @@ int broadcast_uevent(struct sk_buff *skb, __u32 pid, __u32 group,
 }
 #endif
 
-/* #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§20/§23): `form` is the wire's uint32_t (struct optic_register, interface.h) and the
+/*@ #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§20/§23): `form` is the wire's uint32_t (struct optic_register, interface.h) and the
    oracle dispatches on the FULL word -- `bne $4,0x10` @0x1a384 / `bne $4,0x20` @0x1a3c0 (read),
    0x1a404 / 0x1a448 (write) -- so 0x110 or 0x80000010 falls to the default arm (0xFFFFFFFF / -4001,
    no hardware touched). Our uint8_t parameter made GCC emit `andi 0xff` in optic_register_get/set
    and a malformed form performed the FCSI or raw KSEG1 access stock refuses. Widening, not
    narrowing: the opposite direction from every #FAITHFUL-DEVIATION(... bound). All in-tree callers
    pass literal 8/16/32 (drv_optic_register.h). */
-/* 999zzzzzzzzzzl991, DEVIATIONS §D (W610): the form-0x20 arms of optic_register_read/_write access
+/*@ 999zzzzzzzzzzl991, DEVIATIONS §D (W610): the form-0x20 arms of optic_register_read/_write access
    ANY `addr | KSEG1` with no bound — exactly 7.5.1 (@0x1a3c0 / @0x1a448), reproduced on purpose
    (OPTIC_CHECK_ADDRESSES stays INACTIVE). /dev/optic is root-only; an address such as 0xBE100B50
    bus-errors the board, on stock as on ours. */
 uint32_t optic_register_read ( uint32_t form, void *reg)
 {
 	vuint32_t *addr = (vuint32_t *) ((ulong_t) reg | KSEG1);
-	/* 🔴 #FAITHFUL-PORT(999zzzzzzzz2): INITIALISED. It was a bare `uint32_t value;` and on a
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzz2): INITIALISED. It was a bare `uint32_t value;` and on a
 	   FAILED FCSI read nothing ever wrote it, so this verb handed userland STACK GARBAGE.
 	   ORACLE: its `optic_register_read` TAIL-JUMPS to `optic_ll_fcsi_read` (`j` @0x1a3b4,
 	   delay slot `addiu $sp,$sp,0x18`), so a failed read returns that function's `-1`
@@ -927,7 +927,7 @@ STATIC long optic_ioctl ( struct file *filp,
 
 			p_mem = IFXOS_MemAlloc(width *
 			                       p_transtable_set->table_depth);
-			/* #FAITHFUL-DEVIATION(goi table alloc null), W400 OPT-03 / W418: the oracle copies into
+			/*@ #FAITHFUL-DEVIATION(goi table alloc null), W400 OPT-03 / W418: the oracle copies into
 			   the allocation unchecked (IFXOS_MemAlloc @0x1b0d8 -> __copy_user @0x1b128; the bnez
 			   @0x1b118 is the user-range test). Skipping the copy hands goi_table_set a NULL p_data,
 			   which it already rejects -- exactly what a depth-0 request does today. */
@@ -1113,7 +1113,7 @@ STATIC long optic_ioctl ( struct file *filp,
 		optic_ll_copy ( p_dev, dcdc_apd_function_table, p_exchange, nr,
 				buf );
 	} else
-	/* 🔴🔴 999zzzza1 — 999zzzzc2 CLOSED ONE OF **THREE** DISPATCHERS, AND THE ONE IT MISSED IS
+	/*@ 🔴🔴 999zzzza1 — 999zzzzc2 CLOSED ONE OF **THREE** DISPATCHERS, AND THE ONE IT MISSED IS
 	   THE LIVE ONE. Its own comment (now in drv_optic_devio.c) states it removed "two whole
 	   magics", and in devio.c that is true — its chain goes DCDC_APD -> LDO with the CORE/DDR
 	   blocks gone. But `drv_optic_linux.c` and `drv_optic_base.c` carry their OWN copies of the
@@ -1149,7 +1149,7 @@ STATIC long optic_ioctl ( struct file *filp,
 		optic_ll_copy ( p_dev, ldo_function_table, p_exchange, nr,
 				buf );
 	} else
-	/* 7.5.1 event magic 0xdc (220). #FAITHFUL-999zzzzzzzzzzh3 (W330 O2-§26): THIS ARM USED TO SHADOW ROWS 0/1/2
+	/*@ 7.5.1 event magic 0xdc (220). #FAITHFUL-999zzzzzzzzzzh3 (W330 O2-§26): THIS ARM USED TO SHADOW ROWS 0/1/2
 	   AND THE OPTIC EVENT FIFO WAS THEREFORE DEAD.
 	   The comment that stood here said rows 0/1/2 "never arrive here — drv_optic_devio.c services
 	   them inline first". They do arrive here: devio.c is a DIFFERENT dispatch chain (CLAUDE.md's
@@ -1184,7 +1184,7 @@ STATIC long optic_ioctl ( struct file *filp,
 		if (p_exchange->length<(OPTIC_IO_BUF_SIZE-1)) {
 			OPTIC_COPY_FROM_USER(buf, p_exchange->p_data,
 							p_exchange->length + 1);
-			/* #FAITHFUL-DEVIATION(optic cli command terminator) — DEVIATIONS §A, the optic half of A53 (W1433 part AU7):
+			/*@ #FAITHFUL-DEVIATION(optic cli command terminator) — DEVIATIONS §A, the optic half of A53 (W1433 part AU7):
 			   7.5.1 (@0x1b724 __copy_user, @0x1b730 optic_cli) hands the copied bytes to the parser unterminated, which
 			   walks on into what an earlier reply left in io_buf. Terminate after the copied span (index <=
 			   OPTIC_IO_BUF_SIZE - 1 by the guard above); a command that ends inside what the caller sent parses
@@ -1201,7 +1201,7 @@ STATIC long optic_ioctl ( struct file *filp,
 				p_exchange->error = -1;
 			}
 		} else {
-			/* #FAITHFUL-FIX(optic cli oversize answer) — DEVIATIONS §C, the optic half of `cli oversize answer`: 7.5.1
+			/*@ #FAITHFUL-FIX(optic cli oversize answer) — DEVIATIONS §C, the optic half of `cli oversize answer`: 7.5.1
 			   (guard `sltiu …,0x13ff` @0x1b6f0, `beqz` @0x1b6f4 → the copy-back @0x1b910) stores nothing on this path
 			   and returns 0; ours answers error -1, length 0, as 7.5.1 does for a reply that does not fit
 			   (@0x1b780-0x1b78c). */
@@ -1215,9 +1215,9 @@ STATIC long optic_ioctl ( struct file *filp,
 	if ((type == _IOC_TYPE(FIO_OPTIC_EVENT_FIFO)) &&
 	    (nr == _IOC_NR(FIO_OPTIC_EVENT_FIFO))) {
 		uint32_t len = 0;
-		/* #FAITHFUL-DEVIATION(event fifo copy outside irq-off) — DEVIATIONS §F F-EVFIFO (999zzzzzzzzzzl991,
+		/*@ #FAITHFUL-DEVIATION(event fifo copy outside irq-off) — DEVIATIONS §F F-EVFIFO (999zzzzzzzzzzl991,
 		   W611 difference 3): the user copy runs after the lock is dropped, see below. */
-		/* #FAITHFUL-999zzzzzzzzzzh3 (W330 O2-§26): the oracle removes the element UNDER THE FIFO LOCK and copies
+		/*@ #FAITHFUL-999zzzzzzzzzzh3 (W330 O2-§26): the oracle removes the element UNDER THE FIFO LOCK and copies
 		   what it removed (`optic_spinlock_get` @0x1b7b0, `jal IFX_Var_Fifo_readElement` @0x1b7c0,
 		   `__copy_user` @0x1b7f8, `jal optic_spinlock_release` @0x1b820). Ours PEEKED without the
 		   lock, copied straight out of the FIFO buffer to userland, and only then removed the
@@ -1277,12 +1277,12 @@ STATIC long optic_ioctl ( struct file *filp,
 STATIC void optic_proc_version_get ( struct seq_file *s )
 {
 	seq_printf(s, "%s" OPTIC_CRLF, &optic_whatversion[4]);
-	/* #KERNEL-API(proc version banner) — DEVIATIONS §F F-DATE (999zzzzzzzzzzl994, W600 §0x27b4):
+	/*@ #KERNEL-API(proc version banner) — DEVIATIONS §F F-DATE (999zzzzzzzzzzl994, W600 §0x27b4):
 	   7.5.1 prints "Compiled on %s, %s" with __DATE__/__TIME__ (@0x27d8-0x27f4); the 6.12 kbuild
 	   compiles every module with -Werror=date-time (scripts/Makefile.extrawarn), so we print the
 	   kernel release instead. */
 	seq_printf(s, "Compiled for Linux kernel %s" OPTIC_CRLF, UTS_RELEASE);
-	/* #FAITHFUL-999zzzzzzzzzzd4 the oracle prints THREE lines here, not two:
+	/*@ #FAITHFUL-999zzzzzzzzzzd4 the oracle prints THREE lines here, not two:
 	     27d0  jal seq_printf   $LC38 '%s\n'                 optic_whatversion+4
 	     27f0  jal seq_printf   $LC39 'Compiled on %s, %s\n'  __DATE__, __TIME__
 	     27f8  jal <anon@0x12c>                               the part-type selector
@@ -1300,7 +1300,7 @@ STATIC void optic_proc_version_get ( struct seq_file *s )
 	   when a selector does land, both follow it together and cannot drift.
 	   ⛔ Do NOT hardcode index 4 because this board is a FALC ON-S: the oracle
 	   DECODES it. */
-	/* 999zzzzzzzzzzl94: the oracle's selector (@0x27f8) indexes the table, as in
+	/*@ 999zzzzzzzzzzl94: the oracle's selector (@0x27f8) indexes the table, as in
 	   optic_version_get; the "index 0" note above is history. */
 	seq_printf(s, "ONU Device Type, %s" OPTIC_CRLF,
 		   optic_chip_name[optic_ll_status_part_type_get()]);
@@ -1377,7 +1377,7 @@ STATIC void optic_proc_temptable_get ( struct seq_file *s )
 					  OPTIC_FLOAT2INTSHIFT_VOLTAGE,
 					  100, &vapd_high, &vapd_low );
 
-			/* #FAITHFUL-999zzzzzzzzzzc0: the oracle's third row is the
+			/*@ #FAITHFUL-999zzzzzzzzzzc0: the oracle's third row is the
 			   RX1490 factor and NOTHING else.  Do NOT map its row[0x00]
 			   onto our factor[0]: our factor[] is indexed by
 			   OPTIC_CFACTOR_*, whose slot 0 is PTH, and the LABEL is what
@@ -1389,7 +1389,7 @@ STATIC void optic_proc_temptable_get ( struct seq_file *s )
 			   in the literal.  Matching that makes the .rodata strings identical
 			   instead of merely rendering the same -- string_diff reported all
 			   four as OURS-ONLY when they were concatenated. */
-			/* #FAITHFUL-999zzzzzzzzzzh5: slot 0 -- the oracle's proc dump `lhu $4,0x0($18)` @0x29a0 feeds "RX1490 factor" */
+			/*@ #FAITHFUL-999zzzzzzzzzzh5: slot 0 -- the oracle's proc dump `lhu $4,0x0($18)` @0x29a0 feeds "RX1490 factor" */
 			optic_float2int ( tab[i].factor[OPTIC_CFACTOR_RX1490_751].
 					  corr_factor,
 					  OPTIC_FLOAT2INTSHIFT_CORRFACTOR,
@@ -1406,7 +1406,7 @@ STATIC void optic_proc_temptable_get ( struct seq_file *s )
 						OPTIC_TABLETYPE_TEMP_CORR_MIN],
 					OPTIC_CRLF);
 
-			/* #FAITHFUL-999zzzzzzzzzzc0: 7.5.1 prints Vapd/sat, Ith/SE and
+			/*@ #FAITHFUL-999zzzzzzzzzzc0: 7.5.1 prints Vapd/sat, Ith/SE and
 			   age on ONE row with TWO variants, chosen by ctrl+0x644
 			   (`lw $3,0x644($19)` @0x2a3c, `bne $3,1` @0x2a44).  That field
 			   is our config.dcdc_apd.enable -- our own header already records
@@ -1496,7 +1496,7 @@ STATIC void optic_proc_temptrans_get ( struct seq_file *s )
 			if (((i+1) % 4) == 0)
 				seq_printf(s, OPTIC_CRLF);
 		}
-		/* #FAITHFUL-PORT(473 temptrans tail) — 999zzzzzzzzzzl98, W600 §0x2c14: 7.5.1 closes an
+		/*@ #FAITHFUL-PORT(473 temptrans tail) — 999zzzzzzzzzzl98, W600 §0x2c14: 7.5.1 closes an
 		   unfinished line after the loop (@0x2cec-0x2cfc), with `i` the reused row index — or
 		   the instance index when the range is empty, which prints the newline too. */
 		if (((i + 1) % 4) != 0)
@@ -1529,7 +1529,7 @@ STATIC void optic_proc_gainsettings_get ( struct seq_file *s )
 		p_ctrl = &optic_ctrl[i];
 		measure = &(p_ctrl->calibrate.measurement);
 
-		/* 999zzzzzzzzzzl98, W600 §0x2d34: both of 7.5.1's formats ($LC48/$LC49) end WITHOUT a
+		/*@ 999zzzzzzzzzzl98, W600 §0x2d34: both of 7.5.1's formats ($LC48/$LC49) end WITHOUT a
 		   newline — stock prints the header and the rows as one line. */
 		seq_printf(s,    "gain selector   gain factor   offset   gain correction ");
 		/*                     1              0,25        133        1234,993         */
@@ -1561,7 +1561,7 @@ STATIC void optic_proc_gainsettings_get ( struct seq_file *s )
    \return
    - length of the string
 */
-/* #FAITHFUL-999zzzzzzzzzzc1: rewritten against 7.5.1's optic_proc_monitor_get
+/*@ #FAITHFUL-999zzzzzzzzzzc1: rewritten against 7.5.1's optic_proc_monitor_get
    @0x2e18 (2308 B).  Seventeen seq_printf calls, ordered here by RELOCATION
    OFFSET rather than by .rodata order (the two are not the same thing), every
    format string taken byte-for-byte out of the oracle.
@@ -1687,7 +1687,7 @@ STATIC void optic_proc_monitor_get ( struct seq_file *s )
 				OPTIC_CRLF);
 		}
 
-		/* #FAITHFUL-DEVIATION(monitor cal_current index), FOUR SITES.  The
+		/*@ #FAITHFUL-DEVIATION(monitor cal_current index), FOUR SITES.  The
 		   oracle indexes its 4-entry name table with the stored value and
 		   applies no bound; the setter only ever accepts 2 or 3, but a value
 		   arriving any other way would read past the table.  We clamp to the
@@ -1702,7 +1702,7 @@ STATIC void optic_proc_monitor_get ( struct seq_file *s )
 			OPTIC_CRLF);
 #undef CAL_CUR_NAME
 
-		/* ⚠ gain_correct_p0/_p1 are [OPTIC_POWERLEVEL_MAX] and indexed by
+		/*@ ⚠ gain_correct_p0/_p1 are [OPTIC_POWERLEVEL_MAX] and indexed by
 		   POWERLEVEL, never by gainbank -- OPTIC_GAINBANK_GLOBAL is 3 and
 		   there is no slot 3.  Their 4th column is the dbg_ shadow, which is
 		   also what the oracle does (ctrl+0x544/0x546, apart from its
@@ -1781,7 +1781,7 @@ STATIC void optic_proc_monitor_get ( struct seq_file *s )
 			p_ctrl->calibrate.dbg_dac_offset_delta_p1_c,
 			p_ctrl->calibrate.dbg_dac_offset_delta_p1_f, OPTIC_CRLF);
 
-		/* ⚠ shift 9 / scale 100 on all three ratio rows, NOT CORRFACTOR(11) /
+		/*@ ⚠ shift 9 / scale 100 on all three ratio rows, NOT CORRFACTOR(11) /
 		   1000 -- the oracle's loop @0x3528-0x3554 sets a1 = 9 and a2 = 100 in
 		   the jal delay slot, and its own format carries TWO decimals. */
 		for (j = 0; j < OPTIC_POWERLEVEL_MAX; j++)
@@ -1900,7 +1900,7 @@ STATIC void optic_proc_status_get ( struct seq_file *s )
 			}
 			IFXOS_MutexRelease(&optic_ctrl[i].list_lock);
 		}
-		/* #FAITHFUL-999zzzzzzzzzzd5: the oracle's optic_proc_status_get @0x13aec emits
+		/*@ #FAITHFUL-999zzzzzzzzzzd5: the oracle's optic_proc_status_get @0x13aec emits
 		   EIGHT lines -- `OPTIC[%d]', the three OPTIC FIFO counters, `Device[%d][%d]' and
 		   the three NFC FIFO counters -- and no interrupt-counter line. Dropped, with its
 		   now-unused fetch. ⚠ It also read p_int_cnt[3] TWICE, so the SIGDET column was
@@ -1910,7 +1910,7 @@ STATIC void optic_proc_status_get ( struct seq_file *s )
 #endif
 
 #if defined(CONFIG_PROC_FS) && defined(INCLUDE_PROCFS_SUPPORT)
-/* #FAITHFUL-DEVIATION(rx event counters) — W954, DEVIATIONS §B B52: /proc/driver/optic/rx_events, an ours-only READ-ONLY
+/*@ #FAITHFUL-DEVIATION(rx event counters) — W954, DEVIATIONS §B B52: /proc/driver/optic/rx_events, an ours-only READ-ONLY
    view of the counters drv_optic_ll_rx.h describes. It reads memory only (no register, no driver
    lock): each kind is copied until its seqcount is stable. Times are CLOCK_MONOTONIC ms (the clock
    of omci_ngd's events.json driver_mono_ms); 0 = never. `recent` = the newest 8 events, newest
@@ -2008,12 +2008,12 @@ static struct proc_entry proc_entries[] =
 	{ "monitor", optic_proc_monitor_get},
 	{ "temperatures", optic_proc_temperatures_get},
 	{ "status", optic_proc_status_get},
-	{ "rx_events", optic_proc_rx_events_get},	/* #FAITHFUL-DEVIATION(rx event counters) — W954, the LAST row */
+	{ "rx_events", optic_proc_rx_events_get},	/*@ #FAITHFUL-DEVIATION(rx event counters) — W954, the LAST row */
 };
 #define optic_permission (S_IFREG | S_IRUGO)
 
 
-/* #FAITHFUL-DEVIATION(gpon cpu0 island): /proc/driver/optic reaches the driver from read (the show callback) and lseek
+/*@ #FAITHFUL-DEVIATION(gpon cpu0 island): /proc/driver/optic reaches the driver from read (the show callback) and lseek
    (seq_lseek re-walks it); the reader task is pinned like an ioctl caller */
 STATIC int optic_proc_open_island ( struct inode *inode, struct file *file )
 {
@@ -2095,7 +2095,7 @@ STATIC irqreturn_t optic_isr_pma_tx ( int irq, void *ctrl )
 	struct optic_interrupts *live = &(p_ctrl->state.interrupts);
 	struct optic_interrupts s;
 
-	/* #FAITHFUL-PORT 7.5.1 optic_bosa_tx_isr @0x13988 (356 B).
+	/*@ #FAITHFUL-PORT 7.5.1 optic_bosa_tx_isr @0x13988 (356 B).
 	   The temp is ZEROED BEFORE the call -- oracle 0x139ac `sw $zero,0x1c($sp)` sits in the
 	   jal's DELAY SLOT -- because the handler read-modify-writes it. Reading into the LIVE
 	   state instead (what we did before) destroys the edge information the alarms need, so
@@ -2109,27 +2109,27 @@ STATIC irqreturn_t optic_isr_pma_tx ( int irq, void *ctrl )
 			           p_ctrl->calibrate.thresh_codeword_ovl,
 			           &s );
 
-	/* bit 16 `bias_overload` -> alarm 7. BOTH EDGES: oracle 0x139c8 `ext $6,$6,0x10,0x1`
+	/*@ bit 16 `bias_overload` -> alarm 7. BOTH EDGES: oracle 0x139c8 `ext $6,$6,0x10,0x1`
 	   passes the LIVE bit as val, so a clear is announced too. */
 	if (s.tx_bias_limit != live->tx_bias_limit)
 		optic_alarm ( p_ctrl, OPTIC_ALARM_BIAS_OVERLOAD,
 			      s.tx_bias_limit ? 1 : 0 );
 	live->tx_bias_limit = s.tx_bias_limit;
 
-	/* bit 22 `rogue_ont_p0` -> alarm 3. RISING ONLY: oracle 0x13a04 `addiu $6,$zero,0x1` is
+	/*@ bit 22 `rogue_ont_p0` -> alarm 3. RISING ONLY: oracle 0x13a04 `addiu $6,$zero,0x1` is
 	   a literal, and guard-B (0x139fc `beqz $3`) requires the NEW bit to be set. */
 	if ((s.tx_p0_interburst_alarm != live->tx_p0_interburst_alarm) &&
 	    (s.tx_p0_interburst_alarm == true))
 		optic_alarm ( p_ctrl, OPTIC_ALARM_ROGUE_ONT_P0, 1 );
 	live->tx_p0_interburst_alarm = s.tx_p0_interburst_alarm;
 
-	/* bit 20 -> alarm 1. RISING ONLY, same shape (oracle 0x13a44, guard 0x13a3c). */
+	/*@ bit 20 -> alarm 1. RISING ONLY, same shape (oracle 0x13a44, guard 0x13a3c). */
 	if ((s.tx_p0_intraburst_alarm != live->tx_p0_intraburst_alarm) &&
 	    (s.tx_p0_intraburst_alarm == true))
 		optic_alarm ( p_ctrl, OPTIC_ALARM_TX_P0_INTRA, 1 );
 	live->tx_p0_intraburst_alarm = s.tx_p0_intraburst_alarm;
 
-	/* bits 15 `modulation_overload` and 27 `laser_overload`.
+	/*@ bits 15 `modulation_overload` and 27 `laser_overload`.
 	   ✅ 992 RETIRES THE DEFERRAL THAT SAT HERE.  It said "we have no such field"; patch 940
 	      added `tx_fault_pin` (ctrl+0x778) and the field has existed since.  The blocker was
 	      real when written and nothing rewrote the comment when it was removed — which is why
@@ -2160,7 +2160,7 @@ STATIC irqreturn_t optic_isr_pma_tx ( int irq, void *ctrl )
 	return IRQ_HANDLED;
 }
 
-/**
+/*@*
    Hardirq handler for the TX_DISABLE pin.
    #FAITHFUL-PORT 7.5.1 optic_isr_tx_disable @0x1a63c (88 B).
 
@@ -2200,7 +2200,7 @@ STATIC irqreturn_t optic_isr_tx_disable ( int irq, void *ctrl )
 	return IRQ_HANDLED;
 }
 
-/**
+/*@*
    Register or free the TX_DISABLE GPIO interrupt.
    #FAITHFUL-PORT 7.5.1 optic_irq_tx_disable_init @0x1aca0 (144 B).
 
@@ -2237,7 +2237,7 @@ STATIC irqreturn_t optic_isr_gpio_sd ( int irq, void *ctrl )
 {
 	struct optic_control *p_ctrl = (struct optic_control *) ctrl;
 
-	/* #FAITHFUL-999zzzzzzzzzze8: non-zero test on the widened u32 field. */
+	/*@ #FAITHFUL-999zzzzzzzzzze8: non-zero test on the widened u32 field. */
 	if (p_ctrl->config.omu.signal_detect_avail != 0) {
 		optic_ll_int_omu_handle ( OPTIC_IRQ_TYPE_GPIO_SD ,
 				          p_ctrl->config.omu.signal_detect_port,
@@ -2315,7 +2315,7 @@ void optic_irq_set ( enum optic_manage_mode mode,
 		max = ARRAY_SIZE(optic_irq_tbl_bosa);
 		break;
 	default:
-		/* #FAITHFUL-999zzzzzzzzzzd5: the oracle's optic_irq_set @0x1ad40 (316 B) holds ONE
+		/*@ #FAITHFUL-999zzzzzzzzzzd5: the oracle's optic_irq_set @0x1ad40 (316 B) holds ONE
 		   string, `[optic] Failed to request %s IRQ %d', which we already carry. Its
 		   undefined-mode arm is a bare return. Ours announced through a RAW printk, i.e.
 		   unconditional -- louder than anything 7.5.1 emits, from a case the enum makes
@@ -2325,7 +2325,7 @@ void optic_irq_set ( enum optic_manage_mode mode,
 
 	if (act == OPTIC_ENABLE) {
 		for (i=0; i<max; i++) {
-			/* #FAITHFUL-DEVIATION(gpon cpu0 island): + IRQF_NOBALANCING — on CPU0 (icu_map), not movable */
+			/*@ #FAITHFUL-DEVIATION(gpon cpu0 island): + IRQF_NOBALANCING — on CPU0 (icu_map), not movable */
 			result = request_irq ( optic_irq_tbl[i].irq_num,
 					       optic_irq_tbl[i].irq_hndl,
 					       optic_irq_tbl[i].irq_flag | IRQF_NOBALANCING,
@@ -2357,7 +2357,7 @@ void optic_udelay ( uint32_t u_sec )
 
    \param timer Indicates the timer index
 */
-/* #FAITHFUL-PORT 7.5.1 `optic_timer_handler` @0x1a70c (64 B).  The oracle's handler is a BARE
+/*@ #FAITHFUL-PORT 7.5.1 `optic_timer_handler` @0x1a70c (64 B).  The oracle's handler is a BARE
    3-way demux on the timer id with TAIL CALLS and NO LOCKING AND NO INTERRUPT MASKING of any
    kind:  id 0 -> optic_timer_measure, id 1 -> optic_timer_dcdc_apd_adapt,
    id 2 -> optic_mpd_ota_calibration.  Decoded instruction by instruction; there is no `di`, no
@@ -2415,13 +2415,13 @@ STATIC void optic_ota_recal_work_fn ( struct work_struct *work )
 {
 	(void) work;
 
-	/* #FAITHFUL-999zzzzzzzzzze2 — the oracle's id-2 arm is `j optic_mpd_ota_calibration'
+	/*@ #FAITHFUL-999zzzzzzzzzze2 — the oracle's id-2 arm is `j optic_mpd_ota_calibration'
 	   with a0 = &optic_ctrl (@0x1a73c).  A TAIL jump from a void handler discards the
 	   return, so discarding it here is the faithful reading, not laziness. */
 	(void) optic_mpd_ota_calibration ( &optic_ctrl[0] );
 }
 
-/* #FAITHFUL-DEVIATION(hrtimer slots): an hrtimer callback in HRTIMER_SOFTIRQ — still softirq, interrupts on; it
+/*@ #FAITHFUL-DEVIATION(hrtimer slots): an hrtimer callback in HRTIMER_SOFTIRQ — still softirq, interrupts on; it
    never restarts itself, every re-arm goes through optic_timer_start(). */
 STATIC enum hrtimer_restart optic_timer_handler(struct hrtimer *t)
 {
@@ -2432,7 +2432,7 @@ STATIC enum hrtimer_restart optic_timer_handler(struct hrtimer *t)
 		optic_timer_measure (ctrl);
 	if (timer_no == OPTIC_TIMER_ID_APD_ADAPT)
 		optic_timer_dcdc_apd_adapt (ctrl);
-	/* #FAITHFUL-999zzzzzzzzzze2 — oracle arm 2 @0x1a734..0x1a740.  queue_work() is legal from
+	/*@ #FAITHFUL-999zzzzzzzzzze2 — oracle arm 2 @0x1a734..0x1a740.  queue_work() is legal from
 	   softirq and never sleeps; the NULL test covers an alloc_ordered_workqueue() failure at
 	   init, where losing the DEFERRED re-calibration is degradation, not breakage — the
 	   SYNCHRONOUS run at optic_bosa_powerlevel_set has already happened. */
@@ -2441,7 +2441,7 @@ STATIC enum hrtimer_restart optic_timer_handler(struct hrtimer *t)
 	return HRTIMER_NORESTART;
 }
 
-/* #FAITHFUL-DEVIATION(hrtimer slots) — the EXPIRY 7.5.1's add_timer(jiffies + timeout*250/1000) (optic_timer_start
+/*@ #FAITHFUL-DEVIATION(hrtimer slots) — the EXPIRY 7.5.1's add_timer(jiffies + timeout*250/1000) (optic_timer_start
    @0x1ae84: timeout*250 by shifts, `multu 0x10624dd3' / `mfhi' / `srl 6') got from 3.10, as an absolute
    CLOCK_MONOTONIC time: the tick edge at which jiffies reaches it. q is the oracle's whole-jiffy quantisation (u32
    wrap included); 6.12's high-res tick edges sit on multiples of TICK_NSEC (tick-sched.c tick_init_jiffy_update(),
@@ -2468,7 +2468,7 @@ static __always_inline ktime_t optic_timer_expiry(uint32_t timeout)
 void optic_timer_start(const uint32_t timer_no, uint32_t timeout)
 {
 	/*printk("start timer %d" OPTIC_CRLF, timer_no); */
-	/* #FAITHFUL-DEVIATION(hrtimer slots): the oracle's timer_pending() test (@0x1aea0 `bnez` -> silent return) is
+	/*@ #FAITHFUL-DEVIATION(hrtimer slots): the oracle's timer_pending() test (@0x1aea0 `bnez` -> silent return) is
 	   hrtimer_is_queued(); the expiry is optic_timer_expiry(). No IRQ exclusion, as in the oracle: no optic hard-IRQ
 	   handler reaches this function (measured, W426 §4) and on this UP kernel the one softirq caller, the timer's
 	   own callback, cannot interleave with a process-context caller of the same timer. */
@@ -2485,7 +2485,7 @@ void optic_timer_start(const uint32_t timer_no, uint32_t timeout)
 void optic_timer_stop(const uint32_t timer_no)
 {
 	/*printk("stop timer %d" OPTIC_CRLF, timer_no); */
-	/* #FAITHFUL-DEVIATION(hrtimer slots): the oracle's tail `j del_timer' (@0x1af00) — dequeue, never wait.
+	/*@ #FAITHFUL-DEVIATION(hrtimer slots): the oracle's tail `j del_timer' (@0x1af00) — dequeue, never wait.
 	   hrtimer_try_to_cancel() refuses only while the callback runs, which on this UP kernel only that callback
 	   or a hard IRQ on top of it could observe; neither reaches optic_timer_stop (callers: optic_ctrl_reset,
 	   optic_context_free, cal_mm_disable, optic_mm_init, goi_init_ctrl — process context; W426 §4). */
@@ -2516,7 +2516,7 @@ int32_t optic_spinlock_release ( optic_lock *id, ulong_t flags )
 	return 0;
 }
 
-/* #FAITHFUL-FIX(999zzzzzzzzzzj4), W400 ONU-21 (optic half): the windows optic_probe claimed, released last in
+/*@ #FAITHFUL-FIX(999zzzzzzzzzzj4), W400 ONU-21 (optic half): the windows optic_probe claimed, released last in
    optic_exit. request_mem_region keeps the caller's NAME pointer, so after an rmmod /proc/iomem named freed module
    memory, and a re-insmod found every window busy. Nothing reads this while the module is loaded. */
 static struct { unsigned long start, size; } optic_region[16];
@@ -2529,7 +2529,7 @@ void * optic_probe(const unsigned long addr, const unsigned long size,
 	struct resource *ioarea;
 	void *ptr;
 
-	/* #FAITHFUL-999zzzzzzzzzzd1 — 7.5.1 DOES NOT GIVE UP WHEN THE REGION IS
+	/*@ #FAITHFUL-999zzzzzzzzzzd1 — 7.5.1 DOES NOT GIVE UP WHEN THE REGION IS
 	   ALREADY CLAIMED, and ours did.  optic_probe @0x1b970 (284 B):
 	     1b978  lui/ori $17,0x5fffffff      the KSEG1 mask, applied ONCE
 	     1b994  and   $17,$4,$17            $17 = addr & ~KSEG1, used EVERYWHERE
@@ -2549,7 +2549,7 @@ void * optic_probe(const unsigned long addr, const unsigned long size,
 		ptr = ioremap(ioarea->start, resource_size(ioarea));
 	}
 	if (ptr == NULL) {
-		/* 🔴 #FAITHFUL-DEVIATION(probe release) — TWO BUGS FIXED IN ONE LINE, and
+		/*@ 🔴 #FAITHFUL-DEVIATION(probe release) — TWO BUGS FIXED IN ONE LINE, and
 		   the second is why this is a deviation rather than a correction.
 		   (a) Ours released `addr', UNMASKED, while it had requested
 		       `addr & ~KSEG1' — so the release could never match its own request.
@@ -2576,7 +2576,7 @@ void * optic_probe(const unsigned long addr, const unsigned long size,
 	return ptr;
 }
 
-/* #KERNEL-API(999zzzzzzzzzzl9999) — the ours-only SYS1 window (open-coded ltq_sysctl_ldo1v5_cfg_*, W405 OR-05). 7.5.1
+/*@ #KERNEL-API(999zzzzzzzzzzl9999) — the ours-only SYS1 window (open-coded ltq_sysctl_ldo1v5_cfg_*, W405 OR-05). 7.5.1
    claims no such region, and on 6.12 clock-controller@f00000 owns it, so a claim can only fail: mapped without one (no
    reservation was ever held), which drops one ours-only "Requesting mem reqion failed" line per boot. */
 static void *optic_map_shared(const unsigned long addr, const unsigned long size, const char *name)
@@ -2647,7 +2647,7 @@ void optic_hotplug_timestamp ( const uint32_t timestamp )
 	optic_message_add(skb, "PATH=/sbin:/bin:/usr/sbin:/usr/bin");
 	optic_message_add(skb, "SUBSYSTEM=gpon");
 	optic_message_add(skb, "DEVICENAME=optic");
-	/* #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§17): oracle $LC24 @0x3678 "DEVPATH=optic", the 6th of its EIGHT skb_put/sprintf
+	/*@ #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§17): oracle $LC24 @0x3678 "DEVPATH=optic", the 6th of its EIGHT skb_put/sprintf
 	   pairs (@0x1bb98/0x1bba4). Ours broadcast seven, so a hotplug rule keyed on DEVPATH never saw the
 	   OPTIC_FIFO_TIMESTAMP event. */
 	optic_message_add(skb, "DEVPATH=optic");
@@ -2702,7 +2702,7 @@ static long optic_reboot_on_island(void *arg)
 	return 0;
 }
 
-/* #FAITHFUL-DEVIATION(gpon cpu0 island): the reboot notifier runs in the rebooting task, on any CPU; the DCDC restore
+/*@ #FAITHFUL-DEVIATION(gpon cpu0 island): the reboot notifier runs in the rebooting task, on any CPU; the DCDC restore
    runs on the island (its local_irq_save excludes the driver only there) */
 static int optic_reboot_notify(struct notifier_block *self, unsigned long event,
 			void *ptr)
@@ -2726,7 +2726,7 @@ static struct notifier_block optic_reboot_notifier = {
    \remarks
    Called by the kernel.
 */
-/* #FAITHFUL-PORT 7.5.1 optic_register_los_pin_update. The oracle stores the callback at
+/*@ #FAITHFUL-PORT 7.5.1 optic_register_los_pin_update. The oracle stores the callback at
    ctrl+0x904 and EXPORTS the setter; mod_onu imports it. Until patch 690 we had neither the
    field nor the setter, and #108 recorded it as one of "3 missing optic_* imports" — but the
    real reason it was absent is that its ONLY READER, optic_check_rx_alarm, was unported.
@@ -2737,7 +2737,7 @@ void optic_register_los_pin_update ( void (*cb)(uint32_t los) )
 }
 EXPORT_SYMBOL(optic_register_los_pin_update);
 
-/* #FAITHFUL-PORT 7.5.1 optic_register_laser_age_update @0x12da0 (12 B, three instructions:
+/*@ #FAITHFUL-PORT 7.5.1 optic_register_laser_age_update @0x12da0 (12 B, three instructions:
    `lui $2,HI16 optic_ctrl` / `jr $ra` / `sw $4,0x900($2)` in the delay slot). The sibling of
    optic_register_los_pin_update, one slot lower.
    ⭐ WHY IT IS NOT A HOLLOW WRAPPER — the check that #96 taught this project to make BEFORE
@@ -2751,7 +2751,7 @@ void optic_register_laser_age_update ( void (*cb)(uint32_t *seconds) )
 }
 EXPORT_SYMBOL(optic_register_laser_age_update);
 
-/* #FAITHFUL-PORT(473 sgmii clk callback) 999zzzzzzzzzzl9994 — 7.5.1 optic_sgmii_clk_set_register @0x0 (12 B, three
+/*@ #FAITHFUL-PORT(473 sgmii clk callback) 999zzzzzzzzzzl9994 — 7.5.1 optic_sgmii_clk_set_register @0x0 (12 B, three
    instructions: `lui $2,HI16 optic_ctrl` / `jr $ra` / `sw $4,0x908($2)` in the delay slot), EXPORTED (__ksymtab+0xa0).
    The third sibling of the two setters above: instance 0 only, no lock, no validation, NULL unregisters.
    Its reader is ported (optic_thread_measure @0x554-0x568 -> optic_ll_pll_read_dsm @0x1506c, 999zzzzzzzzzzl9995), so this
@@ -2767,14 +2767,14 @@ int __init optic_init ( void )
 	int result=0, i;
 	struct device *dev;
 
-	/* #FAITHFUL-DEVIATION(print level info) (W684, DEVIATIONS B44): 7.5.1 prints this banner at KERN_DEFAULT ($LC27 = "\x01" "d%s\n"),
+	/*@ #FAITHFUL-DEVIATION(print level info) (W684, DEVIATIONS B44): 7.5.1 prints this banner at KERN_DEFAULT ($LC27 = "\x01" "d%s\n"),
 	   the default level — WARNING on 6.12. A version banner is not a warning: KERN_INFO, same text. */
 	printk(KERN_INFO "%s" OPTIC_CRLF, &optic_whatversion[4]);
-	/* #FAITHFUL-DEVIATION(driver build tag) (DEVIATIONS §B, user 2026-10-07): which Peter-Pon build this is — the banner above and
+	/*@ #FAITHFUL-DEVIATION(driver build tag) (DEVIATIONS §B, user 2026-10-07): which Peter-Pon build this is — the banner above and
 	   OPTIC_VER_STR (the version ioctl) stay 7.5.1.0; a boot log could not tell ours from stock2's without this line. */
 	printk(KERN_INFO "Peter-Pon driver " PP_DRIVER_REV " (a port of the 7.5.1.0 driver above)" OPTIC_CRLF);
 
-	/* #FAITHFUL-PORT(999zzzzzzzzzza1): the init-time `optic_debug_level = OPTIC_DBG_WRN`
+	/*@ #FAITHFUL-PORT(999zzzzzzzzzza1): the init-time `optic_debug_level = OPTIC_DBG_WRN`
 	   that used to sit here is REMOVED. The oracle has no `.rel.init.text` reference to
 	   this symbol at all — see the census above the definition. */
 
@@ -2809,11 +2809,11 @@ int __init optic_init ( void )
 				     ARRAY_SIZE(dcdc_apd_function_table),
 				     OPTIC_DCDC_APD_MAX);
 
-	/* #FAITHFUL-PORT(473 RX_LOS claim at the oracle position) — 999zzzzzzzzzzl990, W614 §B.4 (a):
+	/*@ #FAITHFUL-PORT(473 RX_LOS claim at the oracle position) — 999zzzzzzzzzzl990, W614 §B.4 (a):
 	   7.5.1 claims GPIO 3 HERE, right after the ten table checks and before __register_chrdev
 	   (.init.text+0x15c); ours did it after optic_context_init and the pma probe, i.e. after the
 	   measure/worker threads could already run optic_check_rx_alarm on an unclaimed pin. */
-	/* #FAITHFUL-PORT 7.5.1 optic_init @0x14c: optic_gpio_init(3, 1, NULL, "RX_LOS"), i.e.
+	/*@ #FAITHFUL-PORT 7.5.1 optic_init @0x14c: optic_gpio_init(3, 1, NULL, "RX_LOS"), i.e.
 	   gpio_request(3, "RX_LOS") then gpio_direction_output(3, 1). The label is the oracle's
 	   own string ($LC38 = .rodata.str1.4+0x36ec) and its failure path prints
 	   "[los]gpio3 request failed" ($LC39).
@@ -2822,7 +2822,7 @@ int __init optic_init ( void )
 	   floated, LOS asserted — and the host lane works; the stock baseline capture was taken
 	   over that link. The fear that driving RX_LOS would drop lct0 was refuted by measurement,
 	   not argued away. Without the request, optic_check_rx_alarm would drive an unclaimed pin. */
-	/* 🔴 #FAITHFUL-PORT(999zzzzzzzzz9 / W168): CALL THE HELPER, DO NOT OPEN-CODE A WEAKER
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzzz9 / W168): CALL THE HELPER, DO NOT OPEN-CODE A WEAKER
 	   COPY OF IT. This was an inline `gpio_request()` + `gpio_direction_output()` pair, and
 	   the oracle calls `optic_gpio_init(3, 1, NULL, "RX_LOS")` — relocation
 	   `.rel.init.text` offset 0x15c, `R_MIPS_26 optic_gpio_init`, well inside
@@ -2848,7 +2848,7 @@ int __init optic_init ( void )
 	    != OPTIC_STATUS_OK) {
 		OPTIC_DEBUG_ERR("[los]gpio%d request failed", OPTIC_GPIO_PIN_RX_LOS);
 	} else {
-		/* #FAITHFUL-DEVIATION(user: lan-link-mode) #369 999zzzzzzzzzzf6 — hand the
+		/*@ #FAITHFUL-DEVIATION(user: lan-link-mode) #369 999zzzzzzzzzzf6 — hand the
 		   claimed pin to the policy layer. It drives pin 3 LOW right here when the
 		   policy is DISABLED (the default), because optic_gpio_init has just driven
 		   it HIGH = asserted; when the policy is ENABLED it does NOTHING, so the
@@ -2879,7 +2879,7 @@ int __init optic_init ( void )
 				      MKDEV(major_number, i),
 				      NULL, "optic%d", i);
 		if (IS_ERR(dev)) {
-			/* #FAITHFUL-FIX(optic init unwind) — DEVIATIONS §C (W1436 part DF item 4, found by the outside review).
+			/*@ #FAITHFUL-FIX(optic init unwind) — DEVIATIONS §C (W1436 part DF item 4, found by the outside review).
 			   7.5.1 (.init.text 0x224 → 0x3e8) destroys the class, unregisters the chrdev and returns $18 — which on
 			   this path still holds optic_gpio_init's result, i.e. 0 when pin 3 was claimed: the module stays loaded
 			   with no device, no context and no timers, pin 3 held, and its exit later destroys a freed class. Ours
@@ -2898,18 +2898,18 @@ int __init optic_init ( void )
 	optic_proc_install();
 #endif
 
-	/* #FAITHFUL-999zzzzzzzzzze2 — the loop now runs THREE times, which is the oracle's own
+	/*@ #FAITHFUL-999zzzzzzzzzze2 — the loop now runs THREE times, which is the oracle's own
 	   count (`addiu $18,$zero,0x3' at .init.text+0x260); it ran twice before because
 	   OPTIC_TIMER_GLOBAL_MAX was 2 and timer id 2 was unported.  The work item is set up
 	   BEFORE the timers so no callback can find it uninitialised. */
 	INIT_WORK(&optic_ota_recal_work, optic_ota_recal_work_fn);
-	/* #FAITHFUL-DEVIATION(gpon cpu0 island): a per-CPU (bound) queue with max_active 1, always queued on CPU0 — an
+	/*@ #FAITHFUL-DEVIATION(gpon cpu0 island): a per-CPU (bound) queue with max_active 1, always queued on CPU0 — an
 	   ordered queue is UNBOUND, and its work could run on CPU1; one item at a time on one CPU keeps it ordered */
 	optic_ota_recal_wq = alloc_workqueue("optic_ota_recal", 0, 1);
 	if (optic_ota_recal_wq == NULL)
 		OPTIC_DEBUG_ERR("can't create the OTA re-calibration workqueue");
 
-	/* #FAITHFUL-DEVIATION(hrtimer slots): the oracle's init_timer_key x3 (.init.text loop, `addiu $18,$zero,0x3'
+	/*@ #FAITHFUL-DEVIATION(hrtimer slots): the oracle's init_timer_key x3 (.init.text loop, `addiu $18,$zero,0x3'
 	   @0x260) become ABSOLUTE, softirq-expiry hrtimers (see optic_timer[]). */
 	for (i = 0; i < OPTIC_TIMER_GLOBAL_MAX; i++) {
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6,15,0))
@@ -2933,7 +2933,7 @@ int __init optic_init ( void )
 		result = -ENODEV;
 	dcdc_core = (struct optic_reg_dcdc *) optic_probe (OPTIC_DCDC_CORE_BASE,
 		OPTIC_DCDC_CORE_SIZE, "optic|dcdc_core");
-	/* 999zzzzzzzzzzl990, W614 §B.4 (b): no `optic|dcdc_ddr' probe — 7.5.1 never maps the DDR
+	/*@ 999zzzzzzzzzzl990, W614 §B.4 (b): no `optic|dcdc_ddr' probe — 7.5.1 never maps the DDR
 	   DC-DC window (its `dcdc_ddr' object has zero relocations) and nothing in ours reads it. */
 	dcdc_apd = (struct optic_reg_dcdc *)optic_probe (OPTIC_DCDC_APD_BASE,
 		OPTIC_DCDC_APD_SIZE, "optic|dcdc_apd");
@@ -2946,7 +2946,7 @@ int __init optic_init ( void )
 	pma_inttx =(struct optic_reg_pma_inttx *) optic_probe (OPTIC_PMA_INTTX_BASE,
 		OPTIC_PMA_INTTX_SIZE, "optic|pma_inttx");
 	status = (struct optic_reg_status *)OPTIC_STATUS_BASE;
-	/* ⚠ THE `status` LINES BELOW STAY. They are a DIFFERENT register block and out of scope:
+	/*@ ⚠ THE `status` LINES BELOW STAY. They are a DIFFERENT register block and out of scope:
 	   #108 removes only the octrlg half of this disabled pair, surgically, so the diff cannot
 	   be misread as also deciding anything about OPTIC_STATUS_BASE (which #243 owns). */
 	/*
@@ -2954,7 +2954,7 @@ int __init optic_init ( void )
 		OPTIC_STATUS_SIZE, "optic|status");
 	*/
 	sys1 = (struct optic_reg_sys1 *)optic_map_shared (OPTIC_SYS1_BASE,
-		OPTIC_SYS1_SIZE, "optic|sys1");	/* #KERNEL-API(999zzzzzzzzzzl9999): mapped, not claimed */
+		OPTIC_SYS1_SIZE, "optic|sys1");	/*@ #KERNEL-API(999zzzzzzzzzzl9999): mapped, not claimed */
 	sys_gpon = (struct optic_reg_sys_gpon *) optic_probe (OPTIC_SYS_GPON_BASE,
 		OPTIC_SYS_GPON_SIZE, "optic|sys_gpon");
 	gtc = (struct optic_reg_gtc *)OPTIC_GTC_BASE;
@@ -2975,7 +2975,7 @@ out_unreg_class:
 out_unreg_chrdev:
 	unregister_chrdev(major_number, GPON_OPTIC_NAME);
 out:
-	/* #FAITHFUL-FIX(optic init unwind): a failed load gives pin 3 back (a no-op when it was not claimed); 7.5.1 keeps it */
+	/*@ #FAITHFUL-FIX(optic init unwind): a failed load gives pin 3 back (a no-op when it was not claimed); 7.5.1 keeps it */
 	optic_rx_los_host_pin_release ();
 
 	return result;
@@ -3003,7 +3003,7 @@ void __exit optic_exit ( void )
 	unregister_chrdev (major_number, GPON_OPTIC_NAME);
 	class_destroy (optic_class);
 
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj4), W400 OPT-02: the timers are SHUT DOWN, not the oracle's plain del_timer.
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj4), W400 OPT-02: the timers are SHUT DOWN, not the oracle's plain del_timer.
 	   The worker and measure threads stay alive until optic_context_free below and CAN re-arm a timer
 	   (optic_timer_measure re-arms timer 0; a queued STATE_CHANGE runs goi_init_ctrl).
 	   999zzzzzzzzzzj4 used timer_shutdown_sync; since #FAITHFUL-DEVIATION(hrtimer slots) (W426) — an hrtimer
@@ -3015,7 +3015,7 @@ void __exit optic_exit ( void )
 		hrtimer_cancel (&optic_timer[i]);
 	}
 
-	/* #FAITHFUL-999zzzzzzzzzze2 — A KERNEL-API NECESSITY OF THE DEFERRAL, STATED AS SUCH.
+	/*@ #FAITHFUL-999zzzzzzzzzze2 — A KERNEL-API NECESSITY OF THE DEFERRAL, STATED AS SUCH.
 	   The oracle has nothing to cancel because it has no work item; we do, and a work item
 	   whose function lives in module text MUST NOT outlive the module.  Ordering: the
 	   timer loop above first (no new kicks — since 999zzzzzzzzzzj4 not even from a thread that
@@ -3051,7 +3051,7 @@ void __exit optic_exit ( void )
 		optic_context_free ( &optic_ctrl[i] );
 	}
 
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj4): after the threads are gone — the measure thread drives pin 3. */
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj4): after the threads are gone — the measure thread drives pin 3. */
 	optic_rx_los_host_pin_release ();
 	while (optic_region_n) {
 		optic_region_n--;
@@ -3067,21 +3067,21 @@ EXPORT_SYMBOL(optic_register_write);
    relocation on each is its own __ksymtab entry.  Consumer = mod_sfp_i2c (#6). */
 EXPORT_SYMBOL(optic_rx_enable);
 EXPORT_SYMBOL(optic_rx_status_get);
-/* 999g: the TX twin.  The oracle exports it with a LOCAL ELF binding (EXPORT_SYMBOL
+/* 999g: the TX twin. The oracle exports it with a LOCAL ELF binding (EXPORT_SYMBOL
    on a `static`), which is legal but not expressible here — a non-static definition
-   plus EXPORT_SYMBOL is the same observable ABI.  Consumer is mod_onu (#108). */
+   plus EXPORT_SYMBOL is the same observable ABI. Consumer is mod_onu. */ /*@ #108 */
 EXPORT_SYMBOL(optic_tx_status_get);
-/* #FAITHFUL-PORT(473 export set) 999zzzzzzzzzzl9996: EXPORT_SYMBOL(optic_isr_register) removed -- 7.5.1 exports no
+/*@ #FAITHFUL-PORT(473 export set) 999zzzzzzzzzzl9996: EXPORT_SYMBOL(optic_isr_register) removed -- 7.5.1 exports no
    such name (its __ksymtab_strings has 23 names, this is not one; W611/W617) and nothing we build imports it. */
 EXPORT_SYMBOL(optic_ll_tx_fifo_set);
 EXPORT_SYMBOL(optic_ll_tx_fifo_get);
 EXPORT_SYMBOL(optic_ll_tx_laserdelay_set);
 EXPORT_SYMBOL(optic_ll_tx_laserdelay_get);
-/* 7.5.1 parity: mod_onu's gtc_delay_adjust() needs the GTC_PMA DRC DSDLY field
+/*@ 7.5.1 parity: mod_onu's gtc_delay_adjust() needs the GTC_PMA DRC DSDLY field
    (oracle mod_optic.ko @0x19760). Sixth of the oracle's 16 mod_onu<-mod_optic
    imports; see task #108. */
 EXPORT_SYMBOL(optic_ll_gtc_dsdly_get);
-/* 7.5.1 parity: the NTR / DLL clock-control quartet. mod_onu's TOD/NTR/SyncE paths
+/*@ 7.5.1 parity: the NTR / DLL clock-control quartet. mod_onu's TOD/NTR/SyncE paths
    (gpe_ntr_pin_cfg_set, gpe_tod_pin_cfg_set, lan_synce_cfg_set) call these across
    the module boundary; the oracle has ZERO intra-mod_optic callers for any of them.
    Imports 7-10 of the oracle's 16; see task #108 and PORT_SPEC_68_TOD_SYNCE.md §6. */
@@ -3093,16 +3093,16 @@ EXPORT_SYMBOL(optic_powerlevel_set);
 EXPORT_SYMBOL(optic_powerlevel_get);
 EXPORT_SYMBOL(goi_lts_trigger);
 EXPORT_SYMBOL(optic_tx_enable);
-EXPORT_SYMBOL(optic_rx_pma_rx_data_reset);	/* OD2: cross-module callee of mod_onu's onu_gtc_ds_handle (D7) */
+EXPORT_SYMBOL(optic_rx_pma_rx_data_reset);	/* OD2: cross-module callee of mod_onu's onu_gtc_ds_handle */ /*@ D7 */
 
 MODULE_AUTHOR("lantiq.com");
 MODULE_DESCRIPTION("GPON optic driver - www.lantiq.com");
 MODULE_LICENSE("Dual BSD/GPL");
 MODULE_VERSION(OPTIC_VER_STR);
-MODULE_INFO(peterpon, PP_DRIVER_REV);	/* #FAITHFUL-DEVIATION(driver build tag) */
+MODULE_INFO(peterpon, PP_DRIVER_REV);	/*@ #FAITHFUL-DEVIATION(driver build tag) */
 
 
-/* #FAITHFUL-DEVIATION(gpon cpu0 island): init and exit run on GPON_ISLAND_CPU (CPU0's kworker unless the loader already
+/*@ #FAITHFUL-DEVIATION(gpon cpu0 island): init and exit run on GPON_ISLAND_CPU (CPU0's kworker unless the loader already
    lives there) — they arm the IRQs, threads and timers whose CPU the island fixes */
 static long __init optic_init_on_island(void *arg)
 {

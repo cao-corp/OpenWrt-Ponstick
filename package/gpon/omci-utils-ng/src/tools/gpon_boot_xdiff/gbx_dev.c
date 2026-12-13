@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gbx_dev.c — TEST ONLY (never shipped): the fake /dev/onu0 + /dev/optic0 of tools/gpon_boot_xdiff.py (W889, TASKS #657 step B,
+/*@ gbx_dev.c — TEST ONLY (never shipped): the fake /dev/onu0 + /dev/optic0 of tools/gpon_boot_xdiff.py (W889, TASKS #657 step B,
  * W884 §5.3 "L2"). Linked with -Wl,--wrap=open,--wrap=close,--wrap=ioctl into THREE programs built from the shipped sources
  * (tools/gpon_boot_xdiff/gbx.mk): `onu` (src/onu_cli), `optic` (src/optic) and `config_onu` (src/config_onu, MTD switch 0, NOT the
  * sandbox build: its driver CLI is the shipped gpon_cli on its own fds). ONE recorder for all three, so a driver word the

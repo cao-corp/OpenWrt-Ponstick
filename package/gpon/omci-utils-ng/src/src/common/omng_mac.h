@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_mac.h — the ONE rule for a MAC address this tree may hand to a netdev (lct0, host) or to the U-Boot `ethaddr` the boot
+/*@ omng_mac.h — the ONE rule for a MAC address this tree may hand to a netdev (lct0, host) or to the U-Boot `ethaddr` the boot
  * derives them from (tester report 2026-10-17: "the lct0 MAC is populated incorrectly", "lct0 goes down if the MAC is all
  * zeros"; Daniil's tester report).
  *
@@ -81,7 +81,7 @@ static inline bool omng_mac_usable(const char *s)
 	return omng_mac_check(s, m) == OMNG_MAC_OK;
 }
 
-/* the reason, in English, without the value (D12: a MAC is personal data and never goes to the log) */
+/*@ the reason, in English, without the value (D12: a MAC is personal data and never goes to the log) */
 static inline const char *omng_mac_why(int rc)
 {
 	switch (rc) {
@@ -135,7 +135,7 @@ static inline int omng_mac_port_offset(const char *name)
 	return -1;
 }
 
-/* THE unit's MAC for one offset (W908, #658: config_onu's LCT step and `config_onu mac`, the monitor's restore): omng_mac_derive
+/*@ THE unit's MAC for one offset (W908, #658: config_onu's LCT step and `config_onu mac`, the monitor's restore): omng_mac_derive
  * of `ethaddr` — U-Boot's, as the kernel command line carries it (omng_cmdline.h) — when it is a usable MAC, else of
  * OMNG_MAC_VENDOR_BASE. falcon_base_mac_get derived from a zero or multicast ethaddr too; the rule above never hands one out.
  * true = the ethaddr was used. */

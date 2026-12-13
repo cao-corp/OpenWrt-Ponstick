@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* strip_lib_test.c — libomng_strip (omng_strip.h, W891) driven like the program, for strip_uc_test.py --c-lib.
+/*@ strip_lib_test.c — libomng_strip (omng_strip.h, W891) driven like the program, for strip_uc_test.py --c-lib.
  *
  *   strip_lib_test [--keep-personal] <schema> <tool> <doc>      the program's command line, through the library: the schema
  *                                                               loaded and compiled, the document stripped (omng_strip_path);

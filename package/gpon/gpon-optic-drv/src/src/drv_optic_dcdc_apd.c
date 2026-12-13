@@ -43,7 +43,7 @@ enum optic_errorcode dcdc_apd_cfg_set ( struct optic_device *p_dev,
 	if (param == NULL)
 		return OPTIC_STATUS_ERR;
 
-	/* #FAITHFUL-750: the oracle NORMALISES rather than copying --
+	/*@ #FAITHFUL-750: the oracle NORMALISES rather than copying --
 	   `beqz $3, 0x125a4` stores literal 1 for any non-zero input and 0 otherwise
 	   (dcdc_apd_cfg_set @0x12594-0x125a4). The measure-loop gate then tests
 	   `== 1`, so a caller passing e.g. 2 must still enable. Reproduce both halves:
@@ -59,7 +59,7 @@ enum optic_errorcode dcdc_apd_cfg_set ( struct optic_device *p_dev,
           r_diff[0] = Rdiv_low
           ext_att = (r_diff[1] + r_diff[0]) / r_diff[0] */
 
- 	/* #FAITHFUL: the oracle calls optic_shift_u32 then optic_div_round_u32, checking each --
+ 	/*@ #FAITHFUL: the oracle calls optic_shift_u32 then optic_div_round_u32, checking each --
 	   we wrote the shift as `<< K` and swallowed the divide's error in a wrapper.
 	   Amount confirmed from the binary, not from the field name: `addiu $5,$zero,0x9` at
 	   oracle 0x125ac == OPTIC_FLOAT2INTSHIFT_EXTATT (9), with `jal optic_shift_u32` at
@@ -112,7 +112,7 @@ enum optic_errorcode dcdc_apd_cfg_get ( struct optic_device *p_dev,
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Drive the DCDC-APD converter, but ONLY on an actual state change.
    #FAITHFUL-PORT 7.5.1 optic_dcdc_apd_set @0x12c98 (168 B).
 
@@ -146,14 +146,14 @@ enum optic_errorcode optic_dcdc_apd_set ( struct optic_control *p_ctrl,
 	enum optic_errorcode ret;
 
 	if ((p_ctrl->dcdc_apd_shadow != 0) && (p_ctrl->dcdc_apd_shadow != 1))
-		return OPTIC_STATUS_POOR;		/* oracle literal -0xfa1 = -4001 */
+		return OPTIC_STATUS_POOR;		/*@ oracle literal -0xfa1 = -4001 */
 
 	if (p_ctrl->dcdc_apd_shadow != (uint32_t) mode)
 		return OPTIC_STATUS_OK;			/* no change requested -> no-op */
 
 	ret = optic_ll_dcdc_apd_set ( mode );
 	if (ret != OPTIC_STATUS_OK) {
-		/* #FAITHFUL-PORT(473 dcdc apd set print) 999zzzzzzzzzzl9993: 7.5.1 @0x12cf4-0x12d0c prints
+		/*@ #FAITHFUL-PORT(473 dcdc apd set print) 999zzzzzzzzzzl9993: 7.5.1 @0x12cf4-0x12d0c prints
 		   $LC6 "%s/optic_ll_dcdc_apd_set()=%d" with .rodata+0x1670 "optic_dcdc_apd_set" (its __func__), level 2. */
 		OPTIC_DEBUG_ERR("%s/optic_ll_dcdc_apd_set()=%d", __func__, ret);
 		return OPTIC_STATUS_ERR;		/* oracle literal -1, NOT the LL rc */
@@ -164,7 +164,7 @@ enum optic_errorcode optic_dcdc_apd_set ( struct optic_control *p_ctrl,
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Report whether the DCDC-APD shadow is CONSISTENT with the hardware.
    #FAITHFUL-PORT 7.5.1 optic_dcdc_apd_get @0x12d58 (72 B).
 
@@ -187,7 +187,7 @@ enum optic_errorcode optic_dcdc_apd_get ( struct optic_control *p_ctrl,
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT 7.5.1 dcdc_apd_enable @0x12dac / dcdc_apd_disable — 8-byte TAIL CALLS into
+/*@ #FAITHFUL-PORT 7.5.1 dcdc_apd_enable @0x12dac / dcdc_apd_disable — 8-byte TAIL CALLS into
    optic_dcdc_apd_set. They stay the FIO_DCDC_APD_ENABLE / _DISABLE table entries; routing
    them through the shadow is what stops a repeat enable re-writing the converter. */
 enum optic_errorcode dcdc_apd_enable ( struct optic_device *p_dev )
@@ -215,7 +215,7 @@ enum optic_errorcode dcdc_apd_status_get ( struct optic_device *p_dev,
 
 	memset ( param, 0, sizeof(struct optic_dcdc_apd_status) );
 
-	/* 🔴 #FAITHFUL-PORT(999zzzzzzzz9): 7.5.1 DISCARDS THIS RETURN CODE, then applies a SHADOW
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzz9): 7.5.1 DISCARDS THIS RETURN CODE, then applies a SHADOW
 	   CONSISTENCY TEST we never ported. Oracle `dcdc_apd_status_get`: @0x12aa8 `jal`, rc discarded @0x12ab0, then
 	   @0x12ab4 `lw $3,0x5d8($17)` / @0x12ab8 `bne` / @0x12ac4 `addiu -0x1`.
 	   ⭐ THIS SITE DE-RISKS THE OTHER: stock ALREADY returns -1 to userland from a status verb
@@ -270,12 +270,12 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 	struct optic_fuses *fuses = &(p_ctrl->config.fuses);
 	struct optic_config *config = &(p_ctrl->config);
 	uint16_t vapd_actual = 0;	/* F3: ramp_step now fills it on the WAIT path too */
-	/* #FAITHFUL-PORT(999zzzzzzzz7 / F6): the strike counter moved into optic_control so
+	/*@ #FAITHFUL-PORT(999zzzzzzzz7 / F6): the strike counter moved into optic_control so
 	   optic_ctrl_reset can clear it, as the oracle's does. See the member's own comment. */
 	uint8_t sat_target = sat;
 	enum optic_errorcode ret;
 
-	/* 999zzzzu (W86 STEP 4) — WE ADAPTED A RAIL THAT WAS NOT ENABLED. The oracle gates this
+	/*@ 999zzzzu (W86 STEP 4) — WE ADAPTED A RAIL THAT WAS NOT ENABLED. The oracle gates this
 	   whole function on `ctrl+0x644 == 1' and returns +4505 otherwise; we had no gate at all, so
 	   with VAPD disabled we still ran the ramp and PROGRAMMED THE CODEWORD into the APD
 	   high-voltage path.
@@ -305,7 +305,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 	   @0x129ac-0x129d0 does. */
 	if (p_ctrl->config.dcdc_apd.enable != 1) {
 		OPTIC_DEBUG_WRN("VAPD not enabled");
-		return OPTIC_STATUS_DCDC_APD_DISABLED;	/* +4505, oracle @0x106ec/@0x10e4c */
+		return OPTIC_STATUS_DCDC_APD_DISABLED;	/*@ +4505, oracle @0x106ec/@0x10e4c */
 	}
 
 	if (p_ctrl->calibrate.vapd_target != vapd_desired) {
@@ -350,7 +350,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 
 	switch(ret) {
 	case OPTIC_STATUS_DCDC_APD_RAMP_WAIT:
-		/* ⭐ #FAITHFUL-PORT(999zzzzzzzzz2 / F3): THIS IS THE ORACLE'S ARM A
+		/*@ ⭐ #FAITHFUL-PORT(999zzzzzzzzz2 / F3): THIS IS THE ORACLE'S ARM A
 		   (@0x12734-0x127e0) AND WE HAD NONE OF IT. On every unsettled 10 ms tick 7.5.1
 		   re-derives the duty-cycle saturation from the voltage the rail is ACTUALLY at,
 		   clamps it into the calibrated window, and reprograms the APD current limit. We
@@ -365,14 +365,14 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 		   clamped value back over its own stack slot (@0x1274c/@0x12764) and the 10-strike
 		   escape below re-reads THAT slot @0x1291c. F4 depends on this. */
 		if (vapd_actual < p_ctrl->config.range.vapd_min)
-			vapd_actual = p_ctrl->config.range.vapd_min;	/* oracle @0x1273c */
+			vapd_actual = p_ctrl->config.range.vapd_min;	/*@ oracle @0x1273c */
 		if (vapd_actual > p_ctrl->config.range.vapd_max)
-			vapd_actual = p_ctrl->config.range.vapd_max;	/* oracle @0x12758 */
+			vapd_actual = p_ctrl->config.range.vapd_max;	/*@ oracle @0x12758 */
 
 		ret = optic_search_apd_saturation ( p_ctrl, vapd_actual,
-						    &sat_target );	/* oracle @0x12770 */
+						    &sat_target );	/*@ oracle @0x12770 */
 		if (ret != OPTIC_STATUS_OK) {
-			/* oracle @0x12798 print, then `j 0x12974` @0x127a0 — which lands PAST the
+			/*@ oracle @0x12798 print, then `j 0x12974` @0x127a0 — which lands PAST the
 			   `optic_timer_start` at 0x12968. A persistent search failure therefore
 			   STOPS the adaptation loop instead of spinning it at 100 Hz, and it does so
 			   BEFORE the strike counter moves (@0x127e8). Both properties are
@@ -383,12 +383,12 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 		}
 
 		if (sat_target < p_ctrl->config.range.sat_min)
-			sat_target = p_ctrl->config.range.sat_min;	/* oracle @0x127b0 */
+			sat_target = p_ctrl->config.range.sat_min;	/*@ oracle @0x127b0 */
 		if (sat_target > p_ctrl->config.range.sat_max)
-			sat_target = p_ctrl->config.range.sat_max;	/* oracle @0x127cc */
+			sat_target = p_ctrl->config.range.sat_max;	/*@ oracle @0x127cc */
 
-		/* rc DISCARDED — the oracle's delay slot @0x127e4 is a `nop`. */
-		(void) optic_ll_dcdc_apd_saturation_set ( sat_target );	/* oracle @0x127e0 */
+		/*@ rc DISCARDED — the oracle's delay slot @0x127e4 is a `nop`. */
+		(void) optic_ll_dcdc_apd_saturation_set ( sat_target );	/*@ oracle @0x127e0 */
 
 		p_ctrl->vapd_regulation_strikes++;
 		/* If the HW loop does not converge, we
@@ -396,7 +396,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 		   Note: the HW loop always runs in background.
 		   We monitor the regulation every 10ms. */
 		if(p_ctrl->vapd_regulation_strikes >= OPTIC_TIMER_DCDCAPD_REG_CYCLE_MAX) {
-			/* #FAITHFUL-999zzzzzzzzzzc7 the oracle emits TWO messages here,
+			/*@ #FAITHFUL-999zzzzzzzzzzc7 the oracle emits TWO messages here,
 			   both at LEVEL 1, not one at level 2:
 			     12800  j 0x12900          strikes >= 10
 			     12804    lui $5,%hi($LC2) DELAY SLOT
@@ -409,7 +409,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 					p_ctrl->vapd_regulation_strikes);
 			OPTIC_DEBUG_WRN("please check VAPD_current_limit");
 			p_ctrl->vapd_regulation_strikes = 0;
-			/* ⭐ #FAITHFUL-PORT(999zzzzzzzzz2 / F4): 7.5.1 DOES NOT JUST GIVE UP HERE —
+			/*@ ⭐ #FAITHFUL-PORT(999zzzzzzzzz2 / F4): 7.5.1 DOES NOT JUST GIVE UP HERE —
 			   @0x1291c-0x12954 it RE-AIMS AND REPROGRAMS. `vapd_actual` is the measured
 			   voltage, already clamped into [vapd_min, vapd_max] by ARM A above. The new
 			   target is placed one ramp step on the OLD target's side of it:
@@ -439,12 +439,12 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 				p_ctrl->calibrate.vapd_target =
 					vapd_actual + (1 << OPTIC_FLOAT2INTSHIFT_VOLTAGE);
 
-			/* rc DISCARDED, as the oracle discards it (@0x12958 loads -0x11fc into $2). */
+			/*@ rc DISCARDED, as the oracle discards it (@0x12958 loads -0x11fc into $2). */
 			(void) optic_ll_dcdc_apd_voltage_set (
-					fuses->offset_dcdc_apd,		/* @0x12944 lb  0x60e */
-					fuses->gain_dcdc_apd,		/* @0x12948 lbu 0x60f */
-					config->dcdc_apd.ext_att,	/* @0x1294c lhu 0x648 */
-					p_ctrl->calibrate.vapd_target );/* @0x12954 lhu 0x5ac, AFTER */
+					fuses->offset_dcdc_apd,		/*@ @0x12944 lb  0x60e */
+					fuses->gain_dcdc_apd,		/*@ @0x12948 lbu 0x60f */
+					config->dcdc_apd.ext_att,	/*@ @0x1294c lhu 0x648 */
+					p_ctrl->calibrate.vapd_target );/*@ @0x12954 lhu 0x5ac, AFTER */
 
 			return OPTIC_STATUS_REGULATION;
 		}
@@ -474,7 +474,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 #endif
 
 			if (ret != OPTIC_STATUS_OK) {
-				/* 999zzzzq apd_search_fail_return — THE MISSING `return'.
+				/*@ 999zzzzq apd_search_fail_return — THE MISSING `return'.
 				   We printed the failure and FELL THROUGH: the
 				   saturation_set below then programmed the APD
 				   current-limit register from `sat_target', which the
@@ -508,7 +508,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 				return ret;
 			}
 
-			/* 🔴 #FAITHFUL-PORT(999zzzzzzzz7 / F1): 7.5.1 CLAMPS THE SEARCHED SATURATION
+			/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzz7 / F1): 7.5.1 CLAMPS THE SEARCHED SATURATION
 			   BEFORE PROGRAMMING IT and we did not. Oracle
 			   `optic_dcdc_apd_voltage_set` ARM B:
 			     128a0  sltu $3,$2,$4   $4 = lbu 0x62e = config.range.sat_min
@@ -524,14 +524,14 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 			   ⛔ MIN FIRST, THEN MAX, which is the oracle's order: with the pair reversed
 			   and sat_min > sat_max the two orders give different answers. */
 			if (sat_target < p_ctrl->config.range.sat_min)
-				sat_target = p_ctrl->config.range.sat_min;	/* oracle @0x128a0 */
+				sat_target = p_ctrl->config.range.sat_min;	/*@ oracle @0x128a0 */
 			if (sat_target > p_ctrl->config.range.sat_max)
-				sat_target = p_ctrl->config.range.sat_max;	/* oracle @0x128bc */
+				sat_target = p_ctrl->config.range.sat_max;	/*@ oracle @0x128bc */
 
 			ret = optic_ll_dcdc_apd_saturation_set ( sat_target );
 		}
 
-		/* 🔴 D8: SATURATION IS PROGRAMMED BEFORE THE VOLTAGE — oracle ARM B
+		/*@ 🔴 D8: SATURATION IS PROGRAMMED BEFORE THE VOLTAGE — oracle ARM B
 		   @0x128d0 (`saturation_set`) then @0x128e4 (`voltage_set`), straight-line.
 		   ⚠ OUTSIDE the `vapd_actual != vapd_desired` guard on purpose: the oracle
 		     programs the voltage UNCONDITIONALLY in this arm.  On the RAMP path the two
@@ -540,12 +540,12 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 		   rc DISCARDED as the oracle discards it — @0x128ec clobbers $2 with
 		   `lhu 0x5ac($16)` before anything can read it. */
 		(void) optic_ll_dcdc_apd_voltage_set (
-				fuses->offset_dcdc_apd,		/* @0x128d8 lb  0x60e, SIGNED */
-				fuses->gain_dcdc_apd,		/* @0x128dc lbu 0x60f */
-				config->dcdc_apd.ext_att,	/* @0x128e0 lhu 0x648 */
-				vapd_actual );			/* @0x128e8 move $7,$17 (delay slot) */
+				fuses->offset_dcdc_apd,		/*@ @0x128d8 lb  0x60e, SIGNED */
+				fuses->gain_dcdc_apd,		/*@ @0x128dc lbu 0x60f */
+				config->dcdc_apd.ext_att,	/*@ @0x128e0 lhu 0x648 */
+				vapd_actual );			/*@ @0x128e8 move $7,$17 (delay slot) */
 
-		/* #FAITHFUL-PORT(473 apd strike reset) — 999zzzzzzzzzzl92, W607 §0x126c0 (1): 7.5.1 clears
+		/*@ #FAITHFUL-PORT(473 apd strike reset) — 999zzzzzzzzzzl92, W607 §0x126c0 (1): 7.5.1 clears
 		   the strike counter HERE (@0x12960, the still-ramping exit), after the search, the
 		   saturation and the voltage write — ours cleared it at the top of this arm, so a failed
 		   search zeroed a count stock keeps. */
@@ -561,7 +561,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 		break;
 
 	case OPTIC_STATUS_DCDC_APD_CHANGE:
-		/* 🔴 #FAITHFUL-PORT(999zzzzzzzz8 / F2): 7.5.1's ARM B SEARCHES ON EVERY TICK,
+		/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzz8 / F2): 7.5.1's ARM B SEARCHES ON EVERY TICK,
 		   INCLUDING THE ONE THAT COMPLETES THE RAMP. `jal optic_search_apd_saturation` is
 		   @0x12860 and the `bne $2,$17` that decides ramp-complete-vs-still-ramping is
 		   @0x128f0 — 144 bytes LATER. So the oracle has NO path that programs a saturation
@@ -580,9 +580,9 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 		     `nt`. Do NOT "improve" it to search on vapd_actual — the leaf does not write
 		     *vapd_actual on this path. */
 		ret = optic_search_apd_saturation ( p_ctrl, vapd_desired,
-						    &sat_target );	/* oracle @0x12860 */
+						    &sat_target );	/*@ oracle @0x12860 */
 		if (ret != OPTIC_STATUS_OK) {
-			/* oracle @0x12888 print, @0x12890 `j` to the epilogue with `move $2,$18` in
+			/*@ oracle @0x12888 print, @0x12890 `j` to the epilogue with `move $2,$18` in
 			   the delay slot: return the search rc and DO NOT arm the timer. */
 			OPTIC_DEBUG_ERR("search_apd_saturation(%d): v=%d s=%d",
 					ret, vapd_desired, sat_target);
@@ -590,20 +590,20 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 		}
 
 		if (sat_target < p_ctrl->config.range.sat_min)
-			sat_target = p_ctrl->config.range.sat_min;	/* oracle @0x128a0 */
+			sat_target = p_ctrl->config.range.sat_min;	/*@ oracle @0x128a0 */
 		if (sat_target > p_ctrl->config.range.sat_max)
-			sat_target = p_ctrl->config.range.sat_max;	/* oracle @0x128bc */
+			sat_target = p_ctrl->config.range.sat_max;	/*@ oracle @0x128bc */
 
 #if (OPTIC_APD_DEBUG == ACTIVE)
 		OPTIC_DEBUG_ERR("sat: %d -> %d", sat, sat_target);
 #endif
-		/* The oracle DISCARDS this rc (`nop` delay slot @0x128d4) and returns a literal 0
+		/*@ The oracle DISCARDS this rc (`nop` delay slot @0x128d4) and returns a literal 0
 		   (@0x128f4 `move $2,$zero`). `optic_ll_dcdc_apd_saturation_set` is `const:0` on
 		   both sides (oracle `move $2,$zero` @0x19e0c), so this is equivalence TODAY — say
 		   it in code rather than relying on the callee staying that way. */
 		(void) optic_ll_dcdc_apd_saturation_set ( sat_target );
 
-		/* 🔴 D8, the same oracle pair as the RAMP arm above (@0x128d0 -> @0x128e4).  Our
+		/*@ 🔴 D8, the same oracle pair as the RAMP arm above (@0x128d0 -> @0x128e4).  Our
 		   RAMP and CHANGE arms are two sub-cases of the oracle's single ARM B — it does the
 		   saturation/voltage pair ONCE and only then runs the shadow test @0x128f0 that
 		   decides ramp-complete vs still-ramping — so both of our sub-cases must carry it.
@@ -618,7 +618,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_set ( struct optic_control *p_ctrl,
 		ret = OPTIC_STATUS_OK;
 		break;
 	default:
-		/* 🔴 #FAITHFUL-PORT(999zzzzzzzz9 / F5): 7.5.1 DISCARDS the leaf's return value at
+		/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzz9 / F5): 7.5.1 DISCARDS the leaf's return value at
 		   BOTH of its call sites — @0x128ec clobbers $2 with `lhu 0x5ac($16)`, and @0x1295c
 		   loads -0x11fc into it in the `j`'s delay slot. Our `default: break` PROPAGATED it,
 		   so the checked-arithmetic codes (-4701/-4703/-4704/-4705/-4707) and an ours-only
@@ -664,7 +664,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_get ( struct optic_control *p_ctrl,
 	enum optic_errorcode ret;
 	enum optic_activation mode;
 
-	/* 🔴 #FAITHFUL-PORT(999zzzzzzzz9): 7.5.1 DISCARDS THIS RETURN CODE, then applies a SHADOW
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzz9): 7.5.1 DISCARDS THIS RETURN CODE, then applies a SHADOW
 	   CONSISTENCY TEST we never ported. Oracle `optic_dcdc_apd_voltage_get`: @0x129dc `jal`, @0x129e4 `lw $2,0x18($sp)` — the rc in
 	   $2 is overwritten by the read-back before anything tests it, and the delay slot @0x129e0
 	   is a `move $19,$6`, not a save. The shadow test then runs at @0x129ec, BEFORE the mode
@@ -677,7 +677,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_get ( struct optic_control *p_ctrl,
 	   ⛔ DO NOT INVERT IT. Reading the shadow as "the current state" turns every healthy
 	   converter into a permanent failure — the hazard our own `dcdc_apd_shadow` comment in
 	   drv_optic_common.h spells out. */
-	/* #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§7): ORACLE optic_dcdc_apd_voltage_get @0x129ac-0x129d0 -- `lw ctrl+0x644`,
+	/*@ #FAITHFUL-999zzzzzzzzzzh1 (W330 O2-§7): ORACLE optic_dcdc_apd_voltage_get @0x129ac-0x129d0 -- `lw ctrl+0x644`,
 	   `bne ..., 1`, level-1 print "VAPD not enabled", return +0x1199 = +4505, BEFORE any hardware
 	   read and without writing either out-parameter. Ours skipped the gate, read the converter,
 	   returned 0 and handed back *vapd = v_ext: cal_dcdc_apd_voltage_get reported a fabricated
@@ -685,7 +685,7 @@ enum optic_errorcode optic_dcdc_apd_voltage_get ( struct optic_control *p_ctrl,
 	   where the oracle aborts on +4505. Same enumerator as the setter (4505 already exists). */
 	if (p_ctrl->config.dcdc_apd.enable != 1) {
 		OPTIC_DEBUG_WRN("VAPD not enabled");
-		return OPTIC_STATUS_DCDC_APD_DISABLED;	/* +4505, oracle @0x129d0 */
+		return OPTIC_STATUS_DCDC_APD_DISABLED;	/*@ +4505, oracle @0x129d0 */
 	}
 
 	(void) optic_ll_dcdc_apd_get ( &mode );			/* rc discarded, as the oracle does */
@@ -727,7 +727,7 @@ enum optic_errorcode optic_dcdc_apd_update ( struct optic_control *p_ctrl )
 	struct optic_calibrate *cal = &(p_ctrl->calibrate);
 	struct optic_table_temperature_corr *tab;
 
-	/* #190 / patch 850 -- the temperature SOURCE depends on the FSM state.
+	/*@ #190 / patch 850 -- the temperature SOURCE depends on the FSM state.
 	   Oracle @0x12bc8:
 	       lw    $3, 0x78c($4)      ; state.current_state
 	       addiu $2, $zero, 0x9     ; OPTIC_STATE_RUN
@@ -755,17 +755,17 @@ enum optic_errorcode optic_dcdc_apd_update ( struct optic_control *p_ctrl )
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	if (temp_index != p_ctrl->apd_temp_index_old) {		/* oracle @0x12c0c */
-		p_ctrl->apd_temp_index_old = temp_index;		/* oracle @0x12c20 */
+	if (temp_index != p_ctrl->apd_temp_index_old) {		/*@ oracle @0x12c0c */
+		p_ctrl->apd_temp_index_old = temp_index;		/*@ oracle @0x12c20 */
 		tab = &(p_ctrl->table_temperature_corr[temp_index]);
 
-		/* #FAITHFUL-999zzzzzzzzzzd5: ours-only literal -- the oracle's
+		/*@ #FAITHFUL-999zzzzzzzzzzd5: ours-only literal -- the oracle's
 		   optic_dcdc_apd_update @0x12bb0 (232 B) references exactly ONE string,
 		   `optic_dcdc_apd_voltage_set(): %d', which we already carry. */
 		if (p_ctrl->config.debug_mode == true)
 			return ret;
 
-		/* #FAITHFUL-PORT(473 apd target store) — 999zzzzzzzzzzl92, W607 §0x12bb0: 7.5.1 range-checks
+		/*@ #FAITHFUL-PORT(473 apd target store) — 999zzzzzzzzzzl92, W607 §0x12bb0: 7.5.1 range-checks
 		   the row's voltage itself (optic_rangecheck_apd_dcdc @0x12c38: level-2 print, -4504,
 		   BEFORE the ramp) and stores it as the target (`sh` @0x12c54) whether or not VAPD is
 		   enabled. Ours reached the ramp's silent range test and stored the target only with
@@ -780,12 +780,12 @@ enum optic_errorcode optic_dcdc_apd_update ( struct optic_control *p_ctrl )
 			return OPTIC_STATUS_DCDC_APD_RANGE;			/* -4504 */
 		}
 
-		/* #FAITHFUL-FIX(999zzzzzzzzzzj9), W405 OR-04: see cal_dcdc_apd_voltage_set. */
+		/*@ #FAITHFUL-FIX(999zzzzzzzzzzj9), W405 OR-04: see cal_dcdc_apd_voltage_set. */
 #ifdef __KERNEL__
 		local_bh_disable ();
 #endif
 		if (cal->vapd_target != tab->vapd.vref) {
-			cal->vapd_target = tab->vapd.vref;			/* oracle @0x12c54 */
+			cal->vapd_target = tab->vapd.vref;			/*@ oracle @0x12c54 */
 			cal->sat_target = tab->vapd.sat;
 		}
 		ret = optic_dcdc_apd_voltage_set ( p_ctrl,

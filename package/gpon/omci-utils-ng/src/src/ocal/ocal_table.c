@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ocal_table.c — the ocal CSV table verbs (laserref / vapd / factor / temptrans): read, write, init, size, the entry
+/*@ ocal_table.c — the ocal CSV table verbs (laserref / vapd / factor / temptrans): read, write, init, size, the entry
  * read / write / delete. The tables are CSV files under /etc/optic/ (the calibration's goi_table_*.csv); every verb
  * works on the file, there is no table kept in memory between verbs.
  *
@@ -82,7 +82,7 @@ static void ot_path(char *p, u32 cap, const char *name) { snprintf(p, cap, "/etc
 
 /* =========================================================================== ocal's own (dense) table layer ===== */
 enum { OT_RSSI = 3, OT_LASER = 6, OT_TCORR = 7, OT_VAPD = 8 };
-#define OT_ROWS 257                         /* the vendor's 256 + the row its range checks admit (#FAITHFUL-FIX) */
+#define OT_ROWS 257                         /*@ the vendor's 256 + the row its range checks admit (#FAITHFUL-FIX) */
 struct ot_row { float a, b; u32 age; u16 v; u8 valid; };
 struct ot_tab { struct ot_row r[OT_ROWS]; u16 lo, hi; };
 /* the write request (the vendor's malloc'd struct: type, name[32], the rows, then A = tmin, B = tmax, C..D = the rows
@@ -95,7 +95,7 @@ static const char *ot_tstr(int type)
 	       type == OT_VAPD ? "VAPD" : 0;
 }
 
-/* @0x405af8: a line of the old file while copying it: a comment ('#' first) is copied (1); a line with no '#' in its
+/*@ @0x405af8: a line of the old file while copying it: a comment ('#' first) is copied (1); a line with no '#' in its
  * first 127 characters is "Read line too long" (-1); before the type line, "Type=" with the table's type is copied and
  * remembered (1), with another type "Table type: <line> expect: <type>" (-1); anything else is data (0). */
 static int ot_hdr(const char *line, FILE *out, const char *tstr, int *seen)
@@ -110,7 +110,7 @@ static int ot_hdr(const char *line, FILE *out, const char *tstr, int *seen)
 	return 1;
 }
 
-/* @0x405eec: the row at T as CSV text into buf: 0 = not set, > 0 = written, -1 = a type it has no format for */
+/*@ @0x405eec: the row at T as CSV text into buf: 0 = not set, > 0 = written, -1 = a type it has no format for */
 static int ot_fmt(int type, const struct ot_tab *t, u16 base, u16 T, char *buf, u32 cap)
 {
 	u16 k = (u16)(T - base);
@@ -136,7 +136,7 @@ static int ot_fmt(int type, const struct ot_tab *t, u16 base, u16 T, char *buf, 
 	}
 }
 
-/* @0x40600c: copy the old file's leading comment / type lines (up to its first data line, which is dropped with the
+/*@ @0x40600c: copy the old file's leading comment / type lines (up to its first data line, which is dropped with the
  * rest), then write the rows from..to that are set. */
 static int ot_copy(FILE *in, FILE *out, const struct ot_tab *t, int type, const char *tstr, u16 from, u16 to, u16 base)
 {
@@ -156,7 +156,7 @@ static int ot_copy(FILE *in, FILE *out, const struct ot_tab *t, int type, const 
 	return 0;
 }
 
-/* @0x406090: one data line into the dense table. A range with a 0 end is refused at the first data line ("Invalid
+/*@ @0x406090: one data line into the dense table. A range with a 0 end is refused at the first data line ("Invalid
  * temperature range"); a line of white space is skipped; a line that does not convert is reported ("Read problem in")
  * and skipped; a temperature outside tmin..tmax ends the read ("Invalid temperature"). RSSI: a factor <= 0.1 or >= 10
  * is stored as 1.0. Returns 0 / -1. */
@@ -195,7 +195,7 @@ static int ot_parse(int type, const char *line, u16 tmin, u16 tmax, struct ot_ta
 	return 0;
 }
 
-/* @0x406260 (ocal_table_read): read /etc/optic/<name> of `type` for tmin..tmax into t. A range of 257 or more
+/*@ @0x406260 (ocal_table_read): read /etc/optic/<name> of `type` for tmin..tmax into t. A range of 257 or more
  * temperatures is "Temperature range is too big"; a missing file "Config table %s not found". lo / hi start at tmax /
  * tmin and follow the rows read. A comment ('#' first) is skipped, the rest of a line after '#' is dropped, a line
  * longer than 127 characters ends the read ("Read line too long", -1). Returns 0 / -1. */
@@ -236,7 +236,7 @@ static int ot_read(int type, const char *name, u16 tmin, u16 tmax, struct ot_tab
 	return r;
 }
 
-/* the LASER_REF write (@0x4066b2..0x40675e): the old file's lines are kept in place — comments and the type line
+/*@ the LASER_REF write (@0x4066b2..0x40675e): the old file's lines are kept in place — comments and the type line
  * copied, a data line below the first row to write (or once every row is written) copied — and at the first data line
  * whose temperature reaches the next row to write, the rows up to that temperature are written first; that line itself
  * is kept only when its temperature lies above the last row to write (else the new rows replace it). The rows left
@@ -274,7 +274,7 @@ static int ot_merge(FILE *in, FILE *out, const struct ot_wr *w, const char *tstr
 	}
 }
 
-/* @0x40649c (ocal_table_write): rewrite /etc/optic/<name> — the old file renamed to temp_<name> and read back, the new
+/*@ @0x40649c (ocal_table_write): rewrite /etc/optic/<name> — the old file renamed to temp_<name> and read back, the new
  * one written, temp_<name> removed. LASER_REF merges the rows C..D into the old rows (ot_merge); the others keep only
  * the old file's leading comment / type lines and write the rows C..D (ot_copy). C < A or B < D is "Invalid
  * temperature C - D [A - B]"; a file that cannot be opened is "Config table %s not found". Returns 0 / -1. */
@@ -308,7 +308,7 @@ static int ot_write(const struct ot_wr *w)
 	return r;
 }
 
-/* the table init (@0x407770 LASER_REF by name, @0x407cc4 VAPD): the file renamed to temp_<name> and copied back up to
+/*@ the table init (@0x407770 LASER_REF by name, @0x407cc4 VAPD): the file renamed to temp_<name> and copied back up to
  * its first data line — the table is emptied, its leading comments and type line kept. A missing file is "Config table
  * /etc/optic/temp_<name> not found" (-1). The type only names what the type line must say. */
 static int ot_init(int type, const char *name, const char *tstr)
@@ -347,7 +347,7 @@ static const char *gt_tstr(int type)
 	return (u32)(type - 1) < 6 ? names[type - 1] : "";
 }
 
-/* @0x40b670: /etc/optic/<name> as a list of rows in file order. A missing file is an EMPTY table, said on stderr
+/*@ @0x40b670: /etc/optic/<name> as a list of rows in file order. A missing file is an EMPTY table, said on stderr
  * ("config table %s not found, using defaults"), and a success. A line whose '#' (or end) comes before its second
  * character is skipped; one longer than 127 characters ends the read ("read line too long"), as does a type line of
  * another type ("table type: %s expect: %s") — both successes with the rows so far. A line of white space is skipped, one
@@ -418,13 +418,13 @@ static int gt_load(int type, const char *name, struct gt_tab *t)
 	return 0;
 }
 static void gt_free(struct gt_tab *t) { free(t->r); t->r = 0; t->n = t->cap = 0; }
-/* @0x40c524: every row at T is no longer written */
+/*@ @0x40c524: every row at T is no longer written */
 static void gt_delete(struct gt_tab *t, u16 T)
 {
 	for (int i = 0; i < t->n; i++)
 		if (t->r[i].T == T) t->r[i].used = false;
 }
-/* @0x40ad28: one row; -1 for a row that is not set or a type it has no format for */
+/*@ @0x40ad28: one row; -1 for a row that is not set or a type it has no format for */
 static int gt_print(FILE *f, int type, const struct gt_row *w)
 {
 	char x[48], y[48];
@@ -447,7 +447,7 @@ static int gt_print(FILE *f, int type, const struct gt_row *w)
 		return -1;
 	}
 }
-/* @0x40c444: the type line, then every row still written, in list order. A file that cannot be opened: -1. */
+/*@ @0x40c444: the type line, then every row still written, in list order. A file that cannot be opened: -1. */
 static int gt_write(const char *name, const struct gt_tab *t)
 {
 	char path[64];
@@ -476,7 +476,7 @@ static int gt_write(const char *name, const struct gt_tab *t)
 #define P_VAPD       "goi_table_vapd_bd.csv"
 
 /* ============================================================================================ the verbs ===== */
-/* laserref_table_size / vapd_table_size (@0x407c84 / @0x4080d8): the goi engine's row count. A failed load leaves the
+/*@ laserref_table_size / vapd_table_size (@0x407c84 / @0x4080d8): the goi engine's row count. A failed load leaves the
  * vendor's size unwritten (stack); ours reports 0 (§G, ocal error-path uninit fields). */
 int h_lts(int fd, const char *a, strbuf *o)
 {
@@ -499,7 +499,7 @@ int h_vts(int fd, const char *a, strbuf *o)
 	return 0;
 }
 
-/* laserref_table_init(type, name) (@0x403f10 -> @0x407770): empty /etc/optic/<name> (ot_init, LASER_REF type line). */
+/*@ laserref_table_init(type, name) (@0x403f10 -> @0x407770): empty /etc/optic/<name> (ot_init, LASER_REF type line). */
 int h_lti(int fd, const char *a, strbuf *o)
 {
 	(void)fd;
@@ -508,14 +508,14 @@ int h_lti(int fd, const char *a, strbuf *o)
 	if (oc_sscanf(a, "%u %127s", &type, name) != 2) { sb_puts(o, U_LTI); return 0; }
 	oc_err(o, ot_init((int)type, name, "LASER_REF")); oc_end(o); return 0;
 }
-/* vapd_table_init (@0x407cc4): the same on goi_table_vapd_bd.csv, type 8, "VAPD". */
+/*@ vapd_table_init (@0x407cc4): the same on goi_table_vapd_bd.csv, type 8, "VAPD". */
 int h_vti(int fd, const char *a, strbuf *o)
 {
 	(void)fd;
 	if (oc_help(a, U_VTI, o)) return 0;
 	oc_err(o, ot_init(OT_VAPD, P_VAPD, "VAPD")); oc_end(o); return 0;
 }
-/* laserref_table_entry_init (@0x4078a4): the init of goi_table_laser_ref_base.csv, then — only if it succeeded — of
+/*@ laserref_table_entry_init (@0x4078a4): the init of goi_table_laser_ref_base.csv, then — only if it succeeded — of
  * goi_table_laser_ref.csv (type 6). */
 int h_ltei(int fd, const char *a, strbuf *o)
 {
@@ -526,7 +526,7 @@ int h_ltei(int fd, const char *a, strbuf *o)
 	oc_err(o, r); oc_end(o); return 0;
 }
 
-/* the entry write (@0x4078dc laserref / @0x407e1c vapd): the range ranges.TableTemp_ExtCorr_Min / _Max ("%hu") from
+/*@ the entry write (@0x4078dc laserref / @0x407e1c vapd): the range ranges.TableTemp_ExtCorr_Min / _Max ("%hu") from
  * the goi config (cfg_value_get, which reports its own failure; the vendor's default-value fallback has no default
  * here, so a failure ends the verb with that code); the table read (laserref: goi_table_laser_ref_base.csv, type 6;
  * vapd: goi_table_vapd_bd.csv, type 8 — a failure is "Laser reference table read FAILED", -1); the new entry at T (T
@@ -593,7 +593,7 @@ int h_vtew(int fd, const char *a, strbuf *o)
 	oc_err(o, ot_entry_write(OT_VAPD, temp, &row)); oc_end(o); return 0;
 }
 
-/* the entry read (@0x407b48 laserref / @0x408020 vapd): row `index` of the goi engine's list (file order). A failed
+/*@ the entry read (@0x407b48 laserref / @0x408020 vapd): row `index` of the goi engine's list (file order). A failed
  * load or an index outside the list leaves the vendor's fields unwritten (its reply shows stale stack); ours reports
  * 0 (§G, ocal error-path uninit fields). */
 int h_lter(int fd, const char *a, strbuf *o)
@@ -624,7 +624,7 @@ int h_vter(int fd, const char *a, strbuf *o)
 	oc_err(o, e); oc_u(o, "temp", w.T); ocf_f(o, "vref", (double)w.a); oc_end(o); return 0;
 }
 
-/* the entry delete (@0x407be0 laserref / @0x408094 vapd): every row at T is dropped and the file rewritten (the goi
+/*@ the entry delete (@0x407be0 laserref / @0x408094 vapd): every row at T is dropped and the file rewritten (the goi
  * engine's write: the type line + the rows left). laserref does it to goi_table_laser_ref.csv AND _base.csv — a failed
  * load is "ocal_laserref_table_entry_delete:3017 Laser Ref table read failed" / ":3022 Laser Ref Base table read failed"
  * (no newline, the vendor's text) — and answers the _base.csv write. 0 / -1. */
@@ -666,7 +666,7 @@ int h_vted(int fd, const char *a, strbuf *o)
 	oc_err(o, r ? -1 : 0); oc_end(o); return 0;
 }
 
-/* the table read verbs (wrappers @0x405224 ltr type 6 / @0x404cb8 vtr 8 / @0x404f70 ttr 7 / @0x40553c ftr, whose type
+/*@ the table read verbs (wrappers @0x405224 ltr type 6 / @0x404cb8 vtr 8 / @0x404f70 ttr 7 / @0x40553c ftr, whose type
  * must be 3): ocal_table_read over tmin..tmax, then "errorcode=%d low_temp=%hu high_temp=%hu nFormat=(…) nData=\"" and
  * the rows from low to high that are set, "(%hu,…)" each, one space between them, then "\"\n". A failed read before the
  * range is set leaves low / high 0. The name is the whole token (lib_cli's %s), of which the path keeps 32 characters. */
@@ -723,7 +723,7 @@ int h_ftr(int fd, const char *a, strbuf *o)
 	ot_read_verb(o, OT_RSSI, "(temp,corr_factor)", name, mn, mx); return 0;
 }
 
-/* the table write verbs (wrappers @0x405090 ltw / @0x404b3c vtw / @0x404df4 ttw / @0x4053a0 ftw): the vendor scans the
+/*@ the table write verbs (wrappers @0x405090 ltw / @0x404b3c vtw / @0x404df4 ttw / @0x4053a0 ftw): the vendor scans the
  * argument with libc sscanf, field by field with "%n": [ftw: "%d" the type, which must be 3] "%32s" the name, four
  * "%hu" — tmin, tmax, the first and the last temperature to write — then one row per temperature, first to last:
  * laserref "%f %f %u %d" (ith, se, age, set), vapd / factor "%f %d" (value, set), temptrans "%hu %d" (corrected

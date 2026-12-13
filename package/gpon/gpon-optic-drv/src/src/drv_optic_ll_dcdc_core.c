@@ -31,13 +31,13 @@
 #endif
 #include "drv_optic_reg_dcdc.h"
 
-/* #FAITHFUL-999zzzzzzz7 / W1393: optic_ll_dcdc_core_set / _get / _voltage_get — the setters of the ours-only SoC core
+/*@ #FAITHFUL-999zzzzzzz7 / W1393: optic_ll_dcdc_core_set / _get / _voltage_get — the setters of the ours-only SoC core
    rail surface, -4000 stubs with no MMIO since 999zzzzzzz7 — are DELETED with that surface (W1393,
    999zzzzzzzzzzzzzzz1; drv_optic_dcdc_core.c). What stays is the ONE core-rail action 7.5.1 performs:
    optic_ll_dcdc_core_restore_hw_values (@0x19eb4), from the kernel reboot notifier, at register offsets disjoint
    from the ones those setters drove. */
 
-/* #FAITHFUL-PORT(optic inline mmio): `noinline` keeps 7.5.1's shape. The oracle keeps this helper OUT OF LINE -- the
+/*@ #FAITHFUL-PORT(optic inline mmio): `noinline` keeps 7.5.1's shape. The oracle keeps this helper OUT OF LINE -- the
    name-stripped static @0x19e50 (0x64 B: lw dcdc_core+0x78, optic_debug_print, optic_udelay(0x3e8), a second read, a tail
    `j optic_debug_print`), called three times from optic_ll_dcdc_core_restore_hw_values by `jal .text` (@0x19ee8, @0x19f00,
    @0x1a024). With the register accessors inlined GCC started inlining this body into all three sites (W462 measured it: the

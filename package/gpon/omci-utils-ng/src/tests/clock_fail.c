@@ -32,7 +32,7 @@ static void t_timer(void *ctx, int id) { (void)ctx; (void)id; }
 int main(int argc, char **argv, char **envp)
 {
 	(void)argc; (void)argv; (void)envp;
-	/* the injection is inside lib/mono/mono.c's clock (TASKS #608 (2) W833: rt_sys.c's clock_gettime wrapper is gone): it must answer
+	/*@ the injection is inside lib/mono/mono.c's clock (TASKS #608 (2) W833: rt_sys.c's clock_gettime wrapper is gone): it must answer
 	 * ENOSYS, latched, while this file's own clock_gettime reads the real one */
 	u64 a = mono_ms(), b = mono_ms();
 	int cr = mono_error();

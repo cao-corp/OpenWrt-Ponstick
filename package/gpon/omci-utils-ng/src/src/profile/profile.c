@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* profile.c — the applet `omng profile`: export, scan, import, list, remove, try (pf.h; W1189 §1.7, §1.8; W1334 §5.6
+/*@ profile.c — the applet `omng profile`: export, scan, import, list, remove, try (pf.h; W1189 §1.7, §1.8; W1334 §5.6
  * "Writers"). MIPS.
  *
  * WHERE EACH INPUT COMES FROM (on the unit; OMNG_PROFILE_ROOT prefixes every path and program below — a test's tree):
@@ -34,7 +34,7 @@
 #include "omng_paths.h"
 #include "omng_status.h"
 #include "omng_ubus.h"
-#include "omng_draft.h"   /* W1230: the draft `try` reads (omcid's profile_resolve reads the same) */
+#include "omng_draft.h"   /* the draft `try` reads (omcid's profile_resolve reads the same) */ /*@ W1230 */
 #include "gpon_keys.h"    /* a custom profile section's name (gk_profile_section) */
 #include "profile_fields.h"   /* a plan row's name, for a person */
 #include "proc/proc.h"
@@ -152,9 +152,9 @@ static int done_err(int rc, const char *code, const char *extra, const char *fmt
 /* ------------------------------------------------------------------------------------------------------------ files */
 /* a whole regular file into a malloc()ed buffer (NUL-terminated, *n bytes), READ TO ITS END and never sized by stat(): the kernel's
  * files state size 0 (procfs makes their text at the read; sysfs states a page) whatever they hold — sized by st_size, /proc/net/
- * fib_trie and if_inet6 read as nothing and this unit's addresses were never searched (W1433 part AU1). NULL when absent,
+ * fib_trie and if_inet6 read as nothing and this unit's addresses were never searched. NULL when absent,
  * unreadable, not a regular file or larger than max; *err (optional) = why: -errno, -EISDIR / -EINVAL for a directory / another
- * kind of file, -EFBIG over max (opened non-blocking: a FIFO in a regular file's place never hangs the read) */
+ * kind of file, -EFBIG over max (opened non-blocking: a FIFO in a regular file's place never hangs the read) */ /*@ W1433 part AU1 */
 static char *slurp(const char *path, u32 max, u32 *n, int *err)
 {
 	size_t lim = (size_t)max + 1u, cap = 0, got = 0;   /* (lim: one byte past max tells "more than max" from "exactly max") */
@@ -364,7 +364,7 @@ static bool gather(struct pf_needles *s, char *why, u32 cap)
 	pf_needle_add(s, "the PLOAM password", PF_V_SECRET, env_get("nPassword"));
 	pf_needle_add(s, "the LOID", PF_V_TEXT, env_get("omci_loid"));
 	pf_needle_add(s, "the LOID password", PF_V_TEXT, env_get("omci_lpwd"));
-	/* (W1334 part P1c: the names FS.com's firmware keeps them under — fscom_ver5-1 etc/init.d/onu.sh; a unit flashed from it
+	/*@ (W1334 part P1c: the names FS.com's firmware keeps them under — fscom_ver5-1 etc/init.d/onu.sh; a unit flashed from it
 	 *  keeps them in its boot loader's settings: the PON logger's CRED_KEYS, W1285) */
 	pf_needle_add(s, "the GPON serial", PF_V_SERIAL, env_get("onu_serial"));
 	pf_needle_add(s, "the PLOAM password", PF_V_SECRET, env_get("onu_ploam"));
@@ -373,7 +373,7 @@ static bool gather(struct pf_needles *s, char *why, u32 cap)
 	pf_needle_add(s, "the factory serial", PF_V_SERIAL, env_get("gSerial"));
 	pf_needle_add(s, "the MAC address", PF_V_MAC, env_get("ethaddr"));
 	pf_needle_add(s, "an address of this unit", PF_V_ADDR, env_get("ipaddr"));
-	/* W1446 ED1 (4), TASKS #871: the unit's own card values (gpon.onu.unit_cell, never in an export of its own) — each item's bytes
+	/*@ W1446 ED1 (4), TASKS #871: the unit's own card values (gpon.onu.unit_cell, never in an export of its own) — each item's bytes
 	 * as the OLT reads them (gpon_keys.h gk_ucell_parse), as the serial is searched; an item the grammar refuses, its text as
 	 * typed. Read whole or the scan refuses (a cut list would leave a value unsearched) */
 	{
@@ -408,7 +408,7 @@ static bool gather(struct pf_needles *s, char *why, u32 cap)
 	if (!source_read(OMNG_STATUS_DIR "/sfp_i2c.json", 256 * 1024, &d, &n, why, cap)) return false;
 	if (d) {
 		struct jv doc = jv_at(d, d + n);
-		/* (the A0h serial is EEPROM BYTES carried as characters — sfp_daemon.c json_esc: a byte outside 0x20-0x7e is the
+		/*@ (the A0h serial is EEPROM BYTES carried as characters — sfp_daemon.c json_esc: a byte outside 0x20-0x7e is the
 		 *  character U+00XX — read back as those bytes by lib/json jv_bytes, so the scan searches the EEPROM's own bytes;
 		 *  the needle is a C text and ends at a NUL byte, as it did. W1334 part M7 (a0)) */
 		static const char *const P[][3] = {
@@ -650,7 +650,7 @@ end:
 	return rc;
 }
 
-/* ------------------------------------------------------------------------------------------------------------ doc (W1446 ED1) */
+/*@ ------------------------------------------------------------------------------------------------------------ doc (W1446 ED1) */
 /* the profile DOCUMENT of NAME, as this unit would resolve it with gpon.onu.persona = NAME (`omcid --profile-export --persona
  * NAME`: nothing started, nothing written), through the allow-list writer an export goes through — the custom-profile editor's
  * document (luci.gpon profile_doc_get). It never leaves the unit through this command: no scan (the export and the import scan) */
@@ -785,7 +785,7 @@ static u32 installed(const char *name, bool *same)
 	return n;
 }
 
-/* THE ONE LOADER on the staged device file: 0 taken · RC_LOADER refused (why) · RC_FAIL it could not judge (why). resolve (the
+/*@ THE ONE LOADER on the staged device file: 0 taken · RC_LOADER refused (why) · RC_FAIL it could not judge (why). resolve (the
  * plan, W1432 §5): `--resolve` — the loader's one-shot also answers `persona` and `owner` with the candidate as the installed
  * document of its name and gpon.onu.persona = it laid over the saved settings; the whole answer is left in *ans (malloc()ed, the
  * caller frees it) */
@@ -920,7 +920,7 @@ static int install(struct imported *x, bool *was, bool replace)
 			*was = true;
 			goto end;
 		}
-		if (!replace) {   /* (W1446 ED1: --replace — the editor's save of the profile it opened — writes over it below) */
+		if (!replace) {   /*@ (W1446 ED1: --replace — the editor's save of the profile it opened — writes over it below) */
 			rc = done_err(RC_LOADER, "refused", NULL, "a different profile named %s is installed already: remove it first "
 				      "(omng profile remove %s)", x->imp.name, x->imp.name);
 			goto end;
@@ -945,7 +945,7 @@ end:
 	return rc;
 }
 
-/* the journal's refusal as this applet's code: the ones an owner acts on as the journal gave them — an experiment open (confirm or
+/*@ the journal's refusal as this applet's code: the ones an owner acts on as the journal gave them — an experiment open (confirm or
  * revert it), the attempt limit, the lock busy (W1334 part O9 (b): the page words each; the Connection assistant passes the same
  * three, src/assist/fixes.uc JOURNAL_CODES) — any other `trial-failed`, the journal's words in `error` either way */
 static const char *journal_code(const char *code)
@@ -1113,7 +1113,7 @@ static int cmd_import(const char *file, bool plan, bool only, bool replace)
 	return rc;
 }
 
-/* ------------------------------------------------------------------------------------------------------------ try (W1230) */
+/* ------------------------------------------------------------------------------------------------------------ try */ /*@ W1230 */
 /* a draft of the identity options (omng_draft.h) tried through the journal; the journal's own --json reply is the answer */
 static int cmd_try(const char *file, bool dry, bool iu)
 {
@@ -1257,7 +1257,7 @@ static int cmd_list(void)
 				while (jit_next(&it, NULL, &x)) {
 					char nm[64];
 					bool lb = false;
-					/* W1334 Part 4: by the FILE — a profile the loader refused (one an earlier firmware made) has no name */
+					/*@ W1334 Part 4: by the FILE — a profile the loader refused (one an earlier firmware made) has no name */
 					if (jv_get_str(x, "file", nm, sizeof nm) && str_eq(nm, e->d_name) && jv_get(x, "loaded", &v) &&
 					    jv_bool(v, &lb)) {
 						loaded = lb;

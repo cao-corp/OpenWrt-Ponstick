@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_ubus.c — omng_ubus.h: the ubus command line from a static applet, and its reply read back (TASKS #647, W870: moved
+/*@ omng_ubus.c — omng_ubus.h: the ubus command line from a static applet, and its reply read back (TASKS #647, W870: moved
  * here from vlan_me.c — run_env, omcid_call, json_member_str — so every static applet shares ONE copy: the monitor, omci_pipe,
  * omci_simulate, the agent). MIPS. */
 #include "omng_ubus.h"
@@ -69,7 +69,7 @@ long omng_json_member_str(const char *doc, const char *key, char *out, u32 cap)
 			char e = *p++;
 			if (!e) break;
 			c = e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e == 'b' ? '\b' : e == 'f' ? '\f' : (u8)e;
-			if (e == 'u') {   /* (the one reading of an escaped character: lib/json jv_esc_utf8, W1334 part M7 (a0)) */
+			if (e == 'u') {   /*@ (the one reading of an escaped character: lib/json jv_esc_utf8, W1334 part M7 (a0)) */
 				char b[4];
 				u32 used = 0, nb = jv_esc_utf8(p, p + strnlen(p, 10), b, &used);
 				if (!nb)

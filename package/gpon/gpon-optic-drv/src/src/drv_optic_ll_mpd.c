@@ -41,7 +41,7 @@
 #define OPTIC_BFD_DATA_DELAY_BURST_CUT_A21 6
 #define OPTIC_BFD_DATA_DELAY_BURST_CUT_OFFSET_A21 2
 
-/* PMA+0x1B8 / PMA+0x1C0 bit 31 — the MPD CALIBRATION enable.
+/*@ PMA+0x1B8 / PMA+0x1C0 bit 31 — the MPD CALIBRATION enable.
    ⚠ THESE TWO DEFINES ARE OURS, NOT THE VENDOR'S.  drv_optic_reg_pma.h names
      every dual-loop field from MATCH_ALL (bit 30) downwards and leaves bit 31
      unnamed, so there is no existing symbol to reuse and the literal 0x80000000
@@ -59,7 +59,7 @@
 #define PMA_P0_DUAL_LOOP_P0_CALIB 0x80000000
 #define PMA_P1_DUAL_LOOP_P1_CALIB 0x80000000
 
-/* #FAITHFUL-PORT(473 mpd exit) — 999zzzzzzzzzzl2: optic_ll_mpd_path_cfg_set (a datapath FLIP/INV
+/*@ #FAITHFUL-PORT(473 mpd exit) — 999zzzzzzzzzzl2: optic_ll_mpd_path_cfg_set (a datapath FLIP/INV
    read-modify-write) is DELETED. 7.5.1 has no such symbol; its only caller here was the 4.5.0 body of
    optic_ll_mpd_exit, and the oracle's optic_ll_mpd_exit touches neither datapath register. */
 /**
@@ -73,7 +73,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 					 loop_mode)
 {
 	enum optic_errorcode ret = OPTIC_STATUS_OK;
-	/* #FAITHFUL-999zzzzzzzzzzc2: a SEPARATE local for the three DAC probes.
+	/*@ #FAITHFUL-999zzzzzzzzzzc2: a SEPARATE local for the three DAC probes.
 	   7.5.1's optic_ll_mpd_init returns 0 UNCONDITIONALLY (`move $2,$zero`
 	   @0x16704 in the epilogue) and so do we -- `ret` is initialised to
 	   OPTIC_STATUS_OK and never assigned. Folding the DAC status into `ret`
@@ -85,7 +85,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 	pma_w32 ( 0, gpon_bfd_slice_pdi_dual_loop_mod_status );
 	pma_w32 ( 0, gpon_bfd_slice_pdi_dual_loop_bias_status );
 
-	/* #FAITHFUL 999zzzj — 7.5.1 HARD-CODES TWO WHOLE DUAL-LOOP PRESETS and
+	/*@ #FAITHFUL 999zzzj — 7.5.1 HARD-CODES TWO WHOLE DUAL-LOOP PRESETS and
 	   selects between them on `old_cal_dualloop_reg`. It does not compose the
 	   word from fields, and it writes the SAME word to both p0 and p1.
 	   optic_ll_mpd_init @0x1656c:
@@ -127,7 +127,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 	pma_w32 ( reg, gpon_bfd_slice_pdi_p0_dual_loop );
 	pma_w32 ( reg, gpon_bfd_slice_pdi_p1_dual_loop );
 
-	/* program default value in BFD.
+	/*@ program default value in BFD.
 	   #FAITHFUL 999zzzj: 0x165a0 `addiu $3,$zero,0x18` / `sw $3,0x1e0($2)` is
 	   UNCONDITIONAL — the oracle has no chip-variant predicate on this path.
 	   Our A21 arm already computed 0 | (6 << 2) == 0x18, so only the dead
@@ -169,7 +169,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 
 	pma_w32 ( reg, gpon_bfd_slice_pdi_loop_regulation_modulation );
 
-	/* #FAITHFUL 999zzzj: the ours-only `comparepattern` (PMA+0x1c4) write is
+	/*@ #FAITHFUL 999zzzj: the ours-only `comparepattern` (PMA+0x1c4) write is
 	   REMOVED. The oracle's optic_ll_mpd_init performs ELEVEN writes and not
 	   one of them touches 0x1c4; a whole-module attributed sweep finds
 	   optic_ll_mpd_exit as its only writer (with PMA+0x184 as the positive
@@ -192,7 +192,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 	             PMA_DAC_CTRL_MODULATION_EN_MASK);
 	pma_w32 ( reg, gpon_bfd_slice_pdi_dac_ctrl );
 
-	/* 991 (#193) — THE OVL THRESHOLD PROGRAMMING MOVED TO optic_mpd_init, which is where
+	/*@ 991 (#193) — THE OVL THRESHOLD PROGRAMMING MOVED TO optic_mpd_init, which is where
 	   the oracle does it (@0xc6d8, via four optic_calc_*2reg conversions then
 	   optic_ll_mpd_thresholds_set). The oracle's own optic_ll_mpd_init @0x1656c is arity 3 and
 	   NEVER touches PMA+0x180/0x184/0x188 — the register-layer spec's cross-site census lists
@@ -200,7 +200,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 	   It also carried the `2^11`-is-XOR defect that made the bias over-current threshold 13x
 	   too low, measured on the r148 clone as PMA+0x180 = 0x00078140 (BIAS_THR 120 vs the 1575
 	   this comment claimed). Do not reintroduce a threshold write at this layer. */
-	/* 🔴 980 — TWO DIVERGENCES FIXED IN PLACE, both found by asking who else
+	/*@ 🔴 980 — TWO DIVERGENCES FIXED IN PLACE, both found by asking who else
 	   writes these registers rather than whether a function was present:
 	     (a) the persistency constant was 0xffff; the oracle writes 0xFFFE
 	         (`ori $3,$zero,0xfffe` @0x16358);
@@ -214,7 +214,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 	   @0xc6d8, one layer UP, and putting it here created a real
 	   OURS-EXTRA-CALLEE row the gate caught. Wiring it correctly is #193. */
 
-	/* #FAITHFUL 999zzzj — THE LAST ours-only threshold write AT THIS LAYER IS
+	/*@ #FAITHFUL 999zzzj — THE LAST ours-only threshold write AT THIS LAYER IS
 	   NOW GONE, which is what patch 991's own note above asked for. The oracle
 	   never writes PMA+0x184 in optic_ll_mpd_init; optic_mpd_init ->
 	   optic_ll_mpd_thresholds_set (drv_optic_mpd.c:311) is the correct and only
@@ -224,7 +224,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 	   thresholds_set runs afterwards and overwrites it, but a real bus event
 	   with a wrong value in the window between them. */
 
-	/* flip datapath P0/P1.
+	/*@ flip datapath P0/P1.
 	   #FAITHFUL 999zzzj: the oracle writes the ABSOLUTE value 1 with no read —
 	   0x165e4 `sw $3,0x1bc($2)` and 0x165ec `sw $3,0x1c8($2)` with $3 = 1 set
 	   at 0x165c0. optic_ll_mpd_path_cfg_set is a read-modify-write, so it
@@ -235,7 +235,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 	   optic_ll_mpd_exit, decoded whole, has no datapath access.) */
 	pma_w32 ( PMA_P0_DATAPATH_P0_FLIP, gpon_bfd_slice_pdi_p0_datapath );
 	pma_w32 ( PMA_P1_DATAPATH_P1_FLIP, gpon_bfd_slice_pdi_p1_datapath );
-	/* #FAITHFUL 999zzzj — THE MISSING INIT STEP. The oracle ends
+	/*@ #FAITHFUL 999zzzj — THE MISSING INIT STEP. The oracle ends
 	   optic_ll_mpd_init with six optic_ll_mpd_dac_set calls, pulsing each of
 	   the three DACs (1,1) then (0,0):
 	     165f0 (0,1,1)  16600 (0,0,0)  checked @16608
@@ -256,7 +256,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 	   ⚠ Our deferred mixed-sign reject (patch 999d, currently disarmed) tests
 	   the PRODUCT with `bltz`; (1,1) gives 1 and (0,0) gives 0, so neither
 	   pair trips it even once it is armed. No interaction. */
-	/* #FAITHFUL-999zzzzzzzzzzc2: SEVERITY, then text. All three of 7.5.1's
+	/*@ #FAITHFUL-999zzzzzzzzzzc2: SEVERITY, then text. All three of 7.5.1's
 	   arms call optic_debug_print at LEVEL 1 (`addiu $4,$zero,0x1` @0x16618,
 	   @0x1665c, @0x1669c), i.e. WRN. optic_debug_print emits only when
 	   `level >= optic_debug_level` and that variable initialises to ERR(2) on
@@ -293,7 +293,7 @@ enum optic_errorcode optic_ll_mpd_init ( const struct optic_config_monitor
 	return ret;
 }
 
-/* #FAITHFUL-PORT(473 mpd exit) — 999zzzzzzzzzzl2: 7.5.1's optic_ll_mpd_exit @0x16710 (212 B), whole.
+/*@ #FAITHFUL-PORT(473 mpd exit) — 999zzzzzzzzzzl2: 7.5.1's optic_ll_mpd_exit @0x16710 (212 B), whole.
    ⛔ STILL UNCALLED, AS IN THE ORACLE (0 non-debug references on either side; drv_optic_common.c's
    BOSA-to-OMU arm explains why its call was removed). Do not wire it into a teardown: the two presets
    are the mutually exclusive arms optic_ll_mpd_init selects between, not a reset sequence.
@@ -303,8 +303,8 @@ enum optic_errorcode optic_ll_mpd_exit ( const uint32_t dualloop_sel )
 {
 	enum optic_errorcode ret, r;
 	const uint32_t reg = (dualloop_sel == 1) ?
-			     OPTIC_MPD_DUAL_LOOP_PRESET_OLDCAL :	/* @0x16730 */
-			     OPTIC_MPD_DUAL_LOOP_PRESET_DEFAULT;	/* @0x1674c */
+			     OPTIC_MPD_DUAL_LOOP_PRESET_OLDCAL :	/*@ @0x16730 */
+			     OPTIC_MPD_DUAL_LOOP_PRESET_DEFAULT;	/*@ @0x1674c */
 
 	pma_w32 ( reg, gpon_bfd_slice_pdi_p0_dual_loop );		/* +0x1b8 */
 	pma_w32 ( reg, gpon_bfd_slice_pdi_p1_dual_loop );		/* +0x1c0 */
@@ -316,7 +316,7 @@ enum optic_errorcode optic_ll_mpd_exit ( const uint32_t dualloop_sel )
 	pma_w32 ( 0, gpon_bfd_slice_pdi_powersave );			/* +0x1d4 */
 	pma_w32 ( 0, gpon_bfd_slice_pdi_dac_ctrl );			/* +0x1e4 */
 
-	/* raw channels 0 / 2 / 3 in the oracle; no early return — the LAST
+	/*@ raw channels 0 / 2 / 3 in the oracle; no early return — the LAST
 	   non-zero status wins (@0x167a0 move, @0x167b4 movn, @0x167c0 movz) */
 	ret = optic_ll_mpd_dac_set ( OPTIC_DAC_TIA_OFFSET, 0, 0 );
 	r = optic_ll_mpd_dac_set ( OPTIC_DAC_P0_LEVEL, 0, 0 );
@@ -374,7 +374,7 @@ enum optic_errorcode optic_ll_mpd_level_get ( const enum optic_search_type type,
 }
 #endif
 
-/* #FAITHFUL-999zzzzzzzzzze7 (W261, task #350) — TWO MORE 4.5.0 BODIES DELETED HERE:
+/*@ #FAITHFUL-999zzzzzzzzzze7 (W261, task #350) — TWO MORE 4.5.0 BODIES DELETED HERE:
    `optic_ll_mpd_level_set' and `optic_ll_mpd_level_find_bfd'. Neither exists in
    port_scoping/oracle_751/ko/mod_optic.ko (`readelf -sW': absent), and after the `calmcf'
    verb went they have zero callers (`re_callees --callers' on
@@ -413,7 +413,7 @@ enum optic_errorcode optic_ll_mpd_loop_set ( const struct optic_config_monitor
 					     loopmode_p1 )
 {
 
-	/* 999zzzzi mpd_loop_set_ctrltype_only — THIS FUNCTION WAS OVERWRITING THE DUAL-LOOP PRESET
+	/*@ 999zzzzi mpd_loop_set_ctrltype_only — THIS FUNCTION WAS OVERWRITING THE DUAL-LOOP PRESET
 	   THAT optic_ll_mpd_init HAD JUST ESTABLISHED, AND IT UNDID PART OF PATCH 999zzzj.
 	   The oracle's optic_ll_mpd_loop_set @0x16994 is 176 bytes and does exactly ONE thing per
 	   channel: update the 2-bit CONTROL_TYPE field of the loop_regulation register. Decoded in
@@ -508,7 +508,7 @@ enum optic_errorcode optic_ll_mpd_cint_set ( const enum optic_current_type
 {
 	uint32_t reg;
 
-	/* #FAITHFUL-PORT(473 cint set) — 999zzzzzzzzzzl93, W609 §0x16a44: 7.5.1 has one layout —
+	/*@ #FAITHFUL-PORT(473 cint set) — 999zzzzzzzzzzl93, W609 §0x16a44: 7.5.1 has one layout —
 	   `(r & 0xc001ffff) | ((intcoeff<<26) & 0x3c000000) | ((saturation<<17) & 0x3fe0000)` on pma+0x1a0
 	   (type 0) / pma+0x1a4 (type 1), @0x16a64-0x16a9c / @0x16aa8-0x16adc — and no chip-version test; the
 	   4.5.0 A1x arm (coefficient at bit 27, 0x7fe0000 saturation) is gone. */
@@ -549,7 +549,7 @@ enum optic_errorcode optic_ll_mpd_cint_set ( const enum optic_current_type
 	      This is not done in this routine - so all calling routines
 	      have to care about!
 */
-/**
+/*@*
 	Pack a (coarse, fine) DAC pair into a level-DAC register code word.
 
 	ORACLE_FAITHFUL — oracle optic_ll_mpd_cf_code @0x16370, 224 B, straight-line,
@@ -641,7 +641,7 @@ enum optic_errorcode optic_ll_mpd_cf_code ( const int16_t coarse,
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    level + cfratio -> DAC code word.  The DIVIDE variant of optic_ll_mpd_cf_code:
    where cf_code is handed a (coarse, fine) pair, this one is handed a single LEVEL
    and derives the pair from it using the coarse/fine ratio.
@@ -734,7 +734,7 @@ static enum optic_errorcode optic_ll_mpd_cfratio_code ( const int16_t level,
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Write one DAC code word, then measure the comparator DUTY CYCLE at that code.
    #FAITHFUL-PORT 7.5.1 anon@0x172d4 (436 B, 0x172d4..0x17484, frame 0x48).
 
@@ -784,7 +784,7 @@ static enum optic_errorcode optic_ll_mpd_duty_measure ( const struct
                                                         const uint32_t code,
                                                         uint8_t *result )
 {
-	uint32_t *code_reg = (uint32_t *) layout->code_reg;   /* #FAITHFUL-FIX(inert volatile) */
+	uint32_t *code_reg = (uint32_t *) layout->code_reg;   /*@ #FAITHFUL-FIX(inert volatile) */
 	uint32_t *stat_reg = (uint32_t *) layout->status_reg; /* see the patch header */
 	uint32_t last, cur, reg;
 	uint32_t p, v;
@@ -792,7 +792,7 @@ static enum optic_errorcode optic_ll_mpd_duty_measure ( const struct
 	uint8_t k, hits, budget;
 	enum optic_errorcode ret;
 
-	/* #FAITHFUL-FIX(calibration yield) — TASKS #421 D7 (user, 2026-09-24); W400 OPT-07, W404 CAL-04 and
+	/*@ #FAITHFUL-FIX(calibration yield) — TASKS #421 D7 (user, 2026-09-24); W400 OPT-07, W404 CAL-04 and
 	   CAL-15, W424 §1.  A scheduling point before every duty measurement.  The oracle's anon@0x172d4 calls only
 	   optic_udelay / optic_mult_u32 / optic_div_round_u32, mod_optic imports no scheduler symbol, and both kernels
 	   are non-preemptive (DEVIATIONS §D), so one OTA calibration (<= 68 level_find + 36 fine sweeps, each step one
@@ -822,22 +822,22 @@ static enum optic_errorcode optic_ll_mpd_duty_measure ( const struct
 	for (i = 0; i < (int32_t) rounds; i++) {
 		hits = 0;
 		for (k = 5; k != 0; k--) {
-			/* #FAITHFUL-PORT(473 duty budget) 999zzzzzzzzzzl9991, R1: 7.5.1 decrements the budget after
+			/*@ #FAITHFUL-PORT(473 duty budget) 999zzzzzzzzzzl9991, R1: 7.5.1 decrements the budget after
 			   EVERY read, the first included, and only then compares (`addiu $16,-1` @0x1737c before
 			   `beq` @0x17384; the zero test `beqz $16` @0x1735c runs only while unchanged) — a sample
 			   accepts a change on reads 1..255 and times out after 255 reads / 254 optic_udelay(1). */
-			reg = reg_r32 ( stat_reg );		/* @0x17344 */
-			budget = 0xff;				/* @0x17348 */
+			reg = reg_r32 ( stat_reg );		/*@ @0x17344 */
+			budget = 0xff;				/*@ @0x17348 */
 			for (;;) {
 				cur = ((reg & layout->change_mask) >>
 				       layout->change_shift) & 0xffff;
-				budget--;			/* @0x1737c */
-				if (cur != last)		/* @0x17384 */
+				budget--;			/*@ @0x1737c */
+				if (cur != last)		/*@ @0x17384 */
 					break;
-				if (budget == 0)		/* @0x1735c, -0x10ce in the delay slot */
+				if (budget == 0)		/*@ @0x1735c, -0x10ce in the delay slot */
 					return OPTIC_STATUS_MPD_COMPTIMEOUT;
-				optic_udelay ( 1 );		/* @0x17364 */
-				reg = reg_r32 ( stat_reg );	/* @0x1736c */
+				optic_udelay ( 1 );		/*@ @0x17364 */
+				reg = reg_r32 ( stat_reg );	/*@ @0x1736c */
 			}
 
 			if ((((reg & layout->comp_mask) >>
@@ -848,7 +848,7 @@ static enum optic_errorcode optic_ll_mpd_duty_measure ( const struct
 		if (hits >= 3)
 			(*result)++;
 
-		last = cur;	/* #FAITHFUL-PORT(473 duty round): `move $17,$3' @0x173d0, once per round */
+		last = cur;	/*@ #FAITHFUL-PORT(473 duty round): `move $17,$3' @0x173d0, once per round */
 	}
 
 	p = optic_mult_u32 ( *result, 0xff, &ret );
@@ -867,7 +867,7 @@ static enum optic_errorcode optic_ll_mpd_duty_measure ( const struct
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    THE FINE-INDEX SWEEP — the engine the MPD coarse/fine-ratio calibration is built on.
    #FAITHFUL-PORT 7.5.1 optic_ll_mpd_level_search_fine @0x17488 (744 B, frame 0x88).
 
@@ -1019,7 +1019,7 @@ enum optic_errorcode optic_ll_mpd_level_search_fine ( const struct
 	return OPTIC_STATUS_MPD_LEVEL_NOT_FOUND;
 }
 
-/**
+/*@*
    Build one of the FOUR 12-word DAC register-layout descriptors.
    #FAITHFUL-PORT the channel/status dispatch at the head of 7.5.1
    optic_ll_mpd_level_find (@0x177c8..0x178d0).
@@ -1092,7 +1092,7 @@ static enum optic_errorcode optic_ll_mpd_layout_build ( const uint32_t ch,
 		layout->invert       = 0;
 		break;
 	default:
-		/* oracle @0x177f0: `j 0x18424` with -0xfa1 in the delay slot, NO print */
+		/*@ oracle @0x177f0: `j 0x18424` with -0xfa1 in the delay slot, NO print */
 		return OPTIC_STATUS_POOR;
 	}
 
@@ -1103,7 +1103,7 @@ static enum optic_errorcode optic_ll_mpd_layout_build ( const uint32_t ch,
 		layout->status_reg =
 			(void *) &pma->gpon_bfd_slice_pdi_comparator_status;
 	else
-		/* oracle @0x183dc: the SAME -4001, from a second site */
+		/*@ oracle @0x183dc: the SAME -4001, from a second site */
 		return OPTIC_STATUS_POOR;
 
 	return OPTIC_STATUS_OK;
@@ -1126,7 +1126,7 @@ static enum optic_errorcode optic_ll_mpd_probe ( const struct optic_ll_mpd_dac_l
 	return optic_ll_mpd_duty_measure ( layout, rounds, code, duty );
 }
 
-/**
+/*@*
    THE MPD THRESHOLD-LEVEL SEARCH — golden-section bisection, then a two-sided walk-out, then one
    fine sweep; all of it three times with a median-of-3.
    #FAITHFUL-PORT 7.5.1 optic_ll_mpd_level_find @0x17770 (3300 B, frame 0x110).
@@ -1314,7 +1314,7 @@ enum optic_errorcode optic_ll_mpd_level_find ( const uint32_t sel,
 
 		while ((span > (int32_t) (2 * step)) && (stagnation < 4)) {
 			/* 🔴 SAFETY DEVIATION (1) — the oracle can spin here forever. */
-			/* #FAITHFUL-999zzzzzzzzzzd5: THE BOUND STAYS, THE VOICE GOES. The spam this
+			/*@ #FAITHFUL-999zzzzzzzzzzd5: THE BOUND STAYS, THE VOICE GOES. The spam this
 			   print existed to surface was ROOT-CAUSED and fixed by 999zzzzzzzzzza4 (the
 			   BRH block never handed off), so in correct operation the cap can no longer
 			   fire -- and a bound that must never fire does not need a voice. Keeping it
@@ -1330,7 +1330,7 @@ enum optic_errorcode optic_ll_mpd_level_find ( const uint32_t sel,
 				                           &duty );
 				if (ret != OPTIC_STATUS_OK)
 					return ret;
-				/* 🔴🔴 #FAITHFUL-PORT(999zzzzzzzzzza4): THE BRH BLOCK NEVER HANDED OFF, AND
+				/*@ 🔴🔴 #FAITHFUL-PORT(999zzzzzzzzzza4): THE BRH BLOCK NEVER HANDED OFF, AND
 				   THAT IS THE `bisection did not converge` SPAM. ROOT-CAUSED, NOT GUESSED.
 				   MEASURED ON HARDWARE (patch 999zzzzzzzzzza3, dac 3, rounds 481..512): every
 				   field FROZEN for 32 consecutive rounds --
@@ -1556,7 +1556,7 @@ enum optic_errorcode optic_ll_mpd_level_find ( const uint32_t sel,
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Measure the coarse/fine ratio on the "P" (power) path.
    #FAITHFUL-PORT 7.5.1 optic_ll_mpd_cfratio_p_find @0x18934 (1964 B, frame 0xc8).
    Spec: port_scoping/OPTIC_LL_MPD_CFRATIO_ORACLE_SPEC_2026-08-11.md §2
@@ -1634,7 +1634,7 @@ enum optic_errorcode optic_ll_mpd_cfratio_p_find ( struct optic_control *p_ctrl,
 	enum optic_errorcode ret;
 
 	if ((dac != OPTIC_LL_LEVEL_FIND_CH_P0) && (dac != OPTIC_LL_LEVEL_FIND_CH_P1)) {
-		/* oracle @0x18a5c: prints, THEN returns -4001 */
+		/*@ oracle @0x18a5c: prints, THEN returns -4001 */
 		OPTIC_DEBUG_ERR("%s: wrong DAC (%d)", __func__, (int) dac);
 		return OPTIC_STATUS_POOR;
 	}
@@ -1643,7 +1643,7 @@ enum optic_errorcode optic_ll_mpd_cfratio_p_find ( struct optic_control *p_ctrl,
 	ret = optic_ll_mpd_layout_build ( dac, sel, &layout );
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
-	/* #FAITHFUL-PORT(473 p_find m10) — 999zzzzzzzzzzl95, W610 §0x18934: 7.5.1 builds p_find's
+	/*@ #FAITHFUL-PORT(473 p_find m10) — 999zzzzzzzzzzl95, W610 §0x18934: 7.5.1 builds p_find's
 	   descriptor itself and stores m10 (sp+0x78) := 1 for DAC 2 (@0x18994) as for DAC 3 (@0x18a0c);
 	   layout_build is level_find's table, where channel 2 has 0 (@0x17800). m10's reader on this
 	   path is level_search_fine's failure print (`p_level=%d`). */
@@ -1835,7 +1835,7 @@ common:
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* ⚠ stored BEFORE the clamp test, unconditionally — delay slot @0x19068. */
+	/*@ ⚠ stored BEFORE the clamp test, unconditionally — delay slot @0x19068. */
 	*p_cfratio = (uint16_t) v;
 
 	if ((uint16_t) v >= 0xfe01) {
@@ -1846,7 +1846,7 @@ common:
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Measure the coarse/fine ratio on the MPD path.
    #FAITHFUL-PORT 7.5.1 optic_ll_mpd_cfratio_mpd_find @0x18454 (656 B, frame 0x48).
    Spec: port_scoping/OPTIC_LL_MPD_CFRATIO_ORACLE_SPEC_2026-08-11.md §3
@@ -1900,7 +1900,7 @@ enum optic_errorcode optic_ll_mpd_cfratio_mpd_find ( struct optic_control *p_ctr
 	int32_t num, den, quot, res;
 	enum optic_errorcode ret;
 
-	/* ctrl+0x77c selects the DEBUG cfratio override over the per-powerlevel table.
+	/*@ ctrl+0x77c selects the DEBUG cfratio override over the per-powerlevel table.
 	   ✅ 999x: ratio_p0 is now the powerlevel-indexed array the oracle has at ctrl+0x51a, so
 	      this reads slot [powerlevel] rather than a scalar standing in for slot [0]. */
 	if (p_ctrl->config.debug_mode == true)
@@ -1950,7 +1950,7 @@ enum optic_errorcode optic_ll_mpd_cfratio_mpd_find ( struct optic_control *p_ctr
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* ⚠ stored BEFORE the clamp test and unconditionally — the oracle's `sh` is in a
+	/*@ ⚠ stored BEFORE the clamp test and unconditionally — the oracle's `sh` is in a
 	   delay slot (@0x1868c).  Do not fold this into the else-branch. */
 	*p_cfratio = (uint16_t) (res & 0xffff);
 
@@ -1962,7 +1962,7 @@ enum optic_errorcode optic_ll_mpd_cfratio_mpd_find ( struct optic_control *p_ctr
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzzzzzzzi1 (W380 C2b): noipa -- see the generator note; the oracle keeps this a real call from all 31 sites. */
+/*@ #FAITHFUL-999zzzzzzzzzzi1 (W380 C2b): noipa -- see the generator note; the oracle keeps this a real call from all 31 sites. */
 __attribute__((noipa))
 enum optic_errorcode optic_ll_mpd_dac_set ( enum optic_dac_type dac,
                                             const int16_t coarse,
@@ -1972,7 +1972,7 @@ enum optic_errorcode optic_ll_mpd_dac_set ( enum optic_dac_type dac,
 	int16_t val_coarse = coarse, val_fine = fine;
 	uint32_t reg;
 
-	/* #FAITHFUL-999zzzzzzzzzzi1 (W380 B2/C2): ONE WRITE PER CALL, NO READ-BACK.  The 4.5.0 "refresh toggle" -- read
+	/*@ #FAITHFUL-999zzzzzzzzzzi1 (W380 B2/C2): ONE WRITE PER CALL, NO READ-BACK.  The 4.5.0 "refresh toggle" -- read
 	   the register and, if it already held the new word, first write it with bit 9 inverted -- IS GONE.
 	   The 2026-09-02 adjudication kept it because the cold-boot latch hazard it names ("DAC is not
 	   triggered if value is already in register ... avoid bootup problem, when analog is floating but
@@ -1988,7 +1988,7 @@ enum optic_errorcode optic_ll_mpd_dac_set ( enum optic_dac_type dac,
 	   ⭐ The lesson that stays: a 4.5.0 bring-up workaround can MOVE in 7.5.1 rather than vanish --
 	     look for it on the init path before calling its removal unfalsifiable. */
 
-	/* 🔴 THE SIGN BITS ARE NOT INDEPENDENT.
+	/*@ 🔴 THE SIGN BITS ARE NOT INDEPENDENT.
 	   #200-adjacent, patch 999d. Both verified against the oracle's
 	   optic_ll_mpd_dac_set @0x16448 and optic_ll_mpd_cf_code @0x16354.
 
@@ -2070,7 +2070,7 @@ enum optic_errorcode optic_ll_mpd_dac_set ( enum optic_dac_type dac,
 	   ⚠ THIS PATCH CHANGES NO RETURN CODE. It only changes the ENCODED WORD, and
 	     only for a pair where one field is 0 and the other is negative. Every
 	     caller that succeeded before still succeeds. */
-	/* 🔴🔴 #FAITHFUL-PORT(999zzzzzzzzzz4). W173 §1.2: THE cf_code MAGNITUDE GATE WAS DROPPED
+	/*@ 🔴🔴 #FAITHFUL-PORT(999zzzzzzzzzz4). W173 §1.2: THE cf_code MAGNITUDE GATE WAS DROPPED
 	   WHEN THE PACKER WAS INLINED, AND THE OMISSION FLIPS THE SIGN OF A LASER DAC CODE WORD.
 	   This function open-codes `optic_ll_mpd_cf_code`'s PACKING half (the cross-field sign rule
 	   below) but not its VALIDATING half. The oracle's @0x16370 checks BOTH magnitudes and
@@ -2095,7 +2095,7 @@ enum optic_errorcode optic_ll_mpd_dac_set ( enum optic_dac_type dac,
 	     returned is the oracle's own -4014 (`OPTIC_STATUS_INVAL`, drv_optic_error.h:85).
 	   ⚠ Placed BEFORE the sign computation and the switch so that, exactly as in the oracle, a
 	     rejected request performs no read-back and no write on any arm. */
-	/* #FAITHFUL-999zzzzzzzzzzg9 (W329 O1-§1): ORACLE optic_ll_mpd_dac_set @0x16450 tests in THIS order --
+	/*@ #FAITHFUL-999zzzzzzzzzzg9 (W329 O1-§1): ORACLE optic_ll_mpd_dac_set @0x16450 tests in THIS order --
 	   (1) the dac id (`beq $4,2` / `sltiu $4,2` / `beq $4,3`, else -0xfa1 @0x1647c);
 	   (2) for the two LEVEL DACs only, `mul $2,$8,$5` + `bltz $2` (@0x16498/0x1649c and
 	       @0x164b0/0x164b4 -> `addiu $2,$zero,-0x10d3` @0x16558 = -4307): a PRODUCT, not a sign
@@ -2108,16 +2108,16 @@ enum optic_errorcode optic_ll_mpd_dac_set ( enum optic_dac_type dac,
 	   unreferenced -- and so programmed a mixed-sign LEVEL word stock never emits. */
 	if (dac != OPTIC_DAC_TIA_OFFSET && dac != OPTIC_DAC_P0_LEVEL &&
 	    dac != OPTIC_DAC_P1_LEVEL)
-		return OPTIC_STATUS_POOR;		/* -4001, oracle @0x1647c */
+		return OPTIC_STATUS_POOR;		/*@ -4001, oracle @0x1647c */
 	if (dac != OPTIC_DAC_TIA_OFFSET &&
 	    ((int32_t)val_coarse * (int32_t)val_fine) < 0)
-		return OPTIC_STATUS_DAC_SIGN_CONFLICT;	/* -4307, oracle @0x16558 */
+		return OPTIC_STATUS_DAC_SIGN_CONFLICT;	/*@ -4307, oracle @0x16558 */
 
 	if (((uint32_t)abs(val_coarse) >= 0x100u) ||
 	    ((uint32_t)abs(val_fine)   >= 0x100u)) {
 		OPTIC_DEBUG_ERR("%s: out of limits! (coarse=%d fine=%d)",
 		                "optic_ll_mpd_cf_code", (int)val_coarse, (int)val_fine);
-		return OPTIC_STATUS_INVAL;	/* -4014, oracle @0x1641c */
+		return OPTIC_STATUS_INVAL;	/*@ -4014, oracle @0x1641c */
 	}
 
 	sign_c = ((val_coarse < 0) || ((val_coarse == 0) && (val_fine < 0)))
@@ -2169,7 +2169,7 @@ enum optic_errorcode optic_ll_mpd_dac_set ( enum optic_dac_type dac,
 	      This is not done in this routine - so all calling routines
 	      have to care about!
 */
-/**
+/*@*
 	Combine a (coarse, fine) DAC pair into a single MPD level.
 
 	ORACLE_FAITHFUL — oracle optic_ll_mpd_cf_to_level @0x18834, 256 B, frame 0x30,
@@ -2253,7 +2253,7 @@ enum optic_errorcode optic_ll_mpd_dac_get ( enum optic_dac_type dac,
 {
 	uint32_t reg;
 
-	/* 999zzzzw — NO NULL GUARD, same reason as optic_ll_gtc_dsdly_get. The oracle's
+	/*@ 999zzzzw — NO NULL GUARD, same reason as optic_ll_gtc_dsdly_get. The oracle's
 	   optic_ll_mpd_dac_get @0x167e4 (312 B) returns only {-4001, 0}: -0xfa1 @0x1681c is
 	   the DEFAULT arm of the dac-type dispatch, and there is no pointer test anywhere in
 	   its 312 bytes. Provably dead on our side too — all five callers pass the address of
@@ -2275,7 +2275,7 @@ enum optic_errorcode optic_ll_mpd_dac_get ( enum optic_dac_type dac,
 	                         PMA_P0LEVEL_LEVELFINE_OFFSET);
 		*off_c = ((reg & PMA_P0LEVEL_LEVELCOARSE_MASK) >>
 	                         PMA_P0LEVEL_LEVELCOARSE_OFFSET);
-		/* #FAITHFUL-999zzzzzzzzzzc5 oracle @0xb870 (`beq $19,$18' on the two
+		/*@ #FAITHFUL-999zzzzzzzzzzc5 oracle @0xb870 (`beq $19,$18' on the two
 		   ext'ed sign bits) — announce a coarse/fine sign DISAGREEMENT.  Level
 		   1, so it is silent at the module's default level of 2.  ⚠ The TIA arm
 		   deliberately has NO such check: @0x16848 jumps straight to the sign
@@ -2291,7 +2291,7 @@ enum optic_errorcode optic_ll_mpd_dac_get ( enum optic_dac_type dac,
 	                         PMA_P1LEVEL_LEVELFINE_OFFSET);
 		*off_c = ((reg & PMA_P1LEVEL_LEVELCOARSE_MASK) >>
 	                         PMA_P1LEVEL_LEVELCOARSE_OFFSET);
-		/* #FAITHFUL-999zzzzzzzzzzc5 oracle @0x168b8, the exact mirror of the P0
+		/*@ #FAITHFUL-999zzzzzzzzzzc5 oracle @0x168b8, the exact mirror of the P0
 		   arm above.  Same level, same shape, its own literal. */
 		if (!!(reg & (1u << (PMA_P1LEVEL_LEVELFINE_OFFSET + 8))) !=
 		    !!(reg & (1u << (PMA_P1LEVEL_LEVELCOARSE_OFFSET + 8))))
@@ -2318,7 +2318,7 @@ enum optic_errorcode optic_ll_mpd_dac_get ( enum optic_dac_type dac,
 	      This is not done in this routine - so all calling routines
 	      have to care about!
 */
-/**
+/*@*
 	Split an MPD level into a (coarse, fine) DAC pair.  The inverse of
 	optic_ll_mpd_cf_to_level.
 
@@ -2508,7 +2508,7 @@ enum optic_errorcode optic_ll_mpd_update_get ( const enum optic_current_type
 		diff = bfd_cnt_new[type] - bfd_cnt[type];
 	} else {
 		/* 10 bit counters! */
-		/* #FAITHFUL-FIX(bfd counter wrap) — W404 CAL-16 (b), user D9 2026-09-24.  Oracle
+		/*@ #FAITHFUL-FIX(bfd counter wrap) — W404 CAL-16 (b), user D9 2026-09-24.  Oracle
 		   @0x16b9c-0x16bb0: `addiu $7,$2,0x3ff` / `subu` = new + (0x3FF - old), one count short of the
 		   modular difference of a 10-bit counter (new + 0x400 - old).  The no-wrap arm is untouched.
 		   ⚠ Runs with the vendor defaults: in a wrap tick the update flag now rises one count earlier.
@@ -2516,7 +2516,7 @@ enum optic_errorcode optic_ll_mpd_update_get ( const enum optic_current_type
 		diff = bfd_cnt_new[type] + (0x400 - bfd_cnt[type]);
 	}
 
-	/* #FAITHFUL-FIX(bfd update at cint 10) — W404 CAL-16 (a), user D9 2026-09-24.  Oracle
+	/*@ #FAITHFUL-FIX(bfd update at cint 10) — W404 CAL-16 (a), user D9 2026-09-24.  Oracle
 	   @0x16bb4-0x16bc0: `sllv 1,int_coeff` / `slt diff`.  diff is a difference of two 10-bit counter reads,
 	   at most 1023, so at int_coeff 10 (accepted by optic_mpd_cint_set, `[0..10]` in goi_defaults) the
 	   threshold 1024 is unobservable, the flag never rises, and optic_mpd_regulation_get takes its 100-tick
@@ -2687,7 +2687,7 @@ enum optic_errorcode optic_ll_mpd_mod_check ( bool *update )
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT(443) W455: optic_ll_mpd_ib_handle and optic_ll_mpd_p0cnt_get are DELETED. Both were the 4.5.0
+/*@ #FAITHFUL-PORT(443) W455: optic_ll_mpd_ib_handle and optic_ll_mpd_p0cnt_get are DELETED. Both were the 4.5.0
    GPONSW-593 low-bias workaround's register helpers (PMA+0x1B8 bit 0 P0_IB_CHECK read/clear/restore, and a
    comparator_status P0 count read); 999zzzzzzzzzzh2 removed their only callers from optic_mpd_regulation_get,
    leaving them with 0 R_MIPS_26 references (r563: only their own .pdr entries), no EXPORT_SYMBOL and no oracle
@@ -2695,7 +2695,7 @@ enum optic_errorcode optic_ll_mpd_mod_check ( bool *update )
    ll_mpd_init/exit/calib/az_delay/min_det/capture_width/rogue_int_set and set/reset_calibration_mode. Gate 2gt
    still asserts optic_mpd_regulation_get calls neither name. */
 
-/* #FAITHFUL-PORT(optic inline mmio): `noinline` keeps 7.5.1's call edges. The oracle's optic_ll_mpd_powersave_set @0x16d14
+/*@ #FAITHFUL-PORT(optic inline mmio): `noinline` keeps 7.5.1's call edges. The oracle's optic_ll_mpd_powersave_set @0x16d14
    (96 B, no calls) is CALLED by `jal` from optic_ll_set_calibration_mode (@0x19120, a0 = 0 in the delay slot), from
    optic_ll_reset_calibration_mode (@0x192bc, a0 = 1) and from optic_powersave_set.  Ours had inlined it into
    reset_calibration_mode already (ko_audit MISSING-CALLEE row) and, once the register accessors were inlined, GCC also
@@ -2746,7 +2746,7 @@ enum optic_errorcode optic_ll_mpd_powersave_get ( enum optic_activation
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
 	Set the TIA gain selector (PMA gain_ctrl bits [2:0]).
 
 	ORACLE_FAITHFUL — oracle optic_ll_mpd_gain_tia_set @0x16dc0, 40 B.
@@ -2770,7 +2770,7 @@ void optic_ll_mpd_gain_tia_set ( const uint32_t tia_gain_selector )
 	               gpon_bfd_slice_pdi_gain_ctrl );
 }
 
-/**
+/*@*
 	Set the BFD calibration current (PMA gain_ctrl bits [4:3]).
 
 	ORACLE_FAITHFUL — oracle optic_ll_mpd_bfd_calibration_set @0x16de8, 44 B.
@@ -2794,7 +2794,7 @@ void optic_ll_mpd_bfd_calibration_set ( const uint32_t calibration_current )
 	               gpon_bfd_slice_pdi_gain_ctrl );
 }
 
-/**
+/*@*
 	Program the three OVL (over-load) threshold registers.
 
 	ORACLE_FAITHFUL — oracle optic_ll_mpd_thresholds_set @0x16330, 64 B.
@@ -2817,7 +2817,7 @@ void optic_ll_mpd_thresholds_set ( const uint16_t bias_thr,
                                    const uint16_t modulation_thr,
                                    const uint32_t sum_thr )
 {
-	/* constant 0xFFFE, not 0xFFFF — `ori $3,$zero,0xfffe` @0x16358 */
+	/*@ constant 0xFFFE, not 0xFFFF — `ori $3,$zero,0xfffe` @0x16358 */
 	pma_w32 ( 0xFFFE, gpon_bfd_slice_pdi_threshold_sum_persistency );
 
 	pma_w32 ( ((bias_thr << PMA_THRESHOLD_CTRL_BIAS_THR_OFFSET) &
@@ -2831,7 +2831,7 @@ void optic_ll_mpd_thresholds_set ( const uint16_t bias_thr,
 	          gpon_bfd_slice_pdi_threshold_sumctrl );
 }
 
-/**
+/*@*
 	Trigger a DAC transfer on the bias (channel 0) or modulation (channel != 0)
 	regulation loop.
 
@@ -2906,7 +2906,7 @@ enum optic_errorcode optic_ll_mpd_az_delay_get (uint8_t *p0_az, uint8_t *p1_az)
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
 	Enter an MPD calibration mode: snapshot five PMA registers into the
 	optic_control shadow, reprogram the dual-loop pair, and TAKE the DAC mutex.
 
@@ -3016,7 +3016,7 @@ enum optic_errorcode optic_ll_set_calibration_mode ( struct optic_control
 			p1_dual_loop |= PMA_P1_DUAL_LOOP_P1_IB_CHECK;
 			*state = mode;
 		} else {
-			/* MUTEX STILL HELD — the caller must call
+			/*@ MUTEX STILL HELD — the caller must call
 			   optic_ll_reset_calibration_mode on this error, exactly
 			   as optic_mpd_ota_calibration @0xb5e0 does. */
 			return OPTIC_STATUS_POOR;
@@ -3026,7 +3026,7 @@ enum optic_errorcode optic_ll_set_calibration_mode ( struct optic_control
 	pma_w32 ( p0_dual_loop, gpon_bfd_slice_pdi_p0_dual_loop );
 	pma_w32 ( p1_dual_loop, gpon_bfd_slice_pdi_p1_dual_loop );
 
-	/* re-READ the out-parameter, as the oracle does @0x19200 */
+	/*@ re-READ the out-parameter, as the oracle does @0x19200 */
 	if (*state == 1)
 		pma_w32_mask ( 0, PMA_P0_DATAPATH_P0_INV,
 		               gpon_bfd_slice_pdi_p0_datapath );
@@ -3057,7 +3057,7 @@ void optic_ll_mpd_rogue_int_set (
 	pma_w32_mask (PMA_P0_DUAL_LOOP_P0_ALARM_MASK, 0,
 		gpon_bfd_slice_pdi_p0_dual_loop);
 
-	/* #FAITHFUL-PORT(473 E32) — 999zzzzzzzzzzl1, W543 §1: the armed arms write 0 into bits 27:21, as
+	/*@ #FAITHFUL-PORT(473 E32) — 999zzzzzzzzzzl1, W543 §1: the armed arms write 0 into bits 27:21, as
 	   7.5.1 does. Oracle: the entry AND @0x170b4-0x170bc (the statement above), then the SAME
 	   `&= 0xF01FFFFF` again on the inter == 1 arm (@0x17124-0x17134) and on the
 	   inter != 1 && intra == 1 arm (@0x1716c-0x17174), each before `pma+0x1d0 &= ~1`; nothing in the
@@ -3098,7 +3098,7 @@ void optic_ll_mpd_rogue_int_set (
 	optic_enable_irq (FALCON_IRQ_PMA_TX);
 }
 
-/**
+/*@*
 	Restore the five PMA registers that optic_ll_set_calibration_mode saved, and
 	RELEASE the DAC mutex that it took.
 

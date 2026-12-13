@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* otop_monitor.c — the FORMATTED `otop -b -g m` monitor calibr. group (TASKS #589, W761 §12.5), OUR musl
+/*@ otop_monitor.c — the FORMATTED `otop -b -g m` monitor calibr. group (TASKS #589, W761 §12.5), OUR musl
  * re-derivation of the vendor otop's monitor fetch (table_get @0x401de8) + formatter (entry_get @0x402064). NO live
  * caller reads it (only the `-b` dump-all path); it is ported for parity so the vendor ELF can be dropped (W761 §12
  * Done-when). It is the LAST remaining otop formatted group. Byte-identity with the shipped uClibc otop (ioctl stream +
@@ -36,7 +36,7 @@
 
 #define MO_BUF 1024u
 
-/* one monitor fetch: request id, destination offset, size; widx < 0 is an _IOR, widx >= 0 is an _IOWR whose input is
+/*@ one monitor fetch: request id, destination offset, size; widx < 0 is an _IOR, widx >= 0 is an _IOWR whose input is
  * BE32(widx) in the first 4 bytes (the loop index). DATA: table_get @0x401de8, stream order. */
 struct mdesc { u32 req; u32 off; u32 size; int widx; };
 static const struct mdesc MON_IOCS[] = {
@@ -73,13 +73,13 @@ static const struct mdesc MON_IOCS[] = {
 	{ 0x4004d041u, 548,   4, -1 },   /* gain correct P0/P1 ch3 (u16 @548/550)                                   */
 };
 
-/* the tia-gain soft-float table @0x406cc4 (16 x f32, 4-bit nibble index). DATA: exact bit patterns (1.1f=0x3f8ccccd...). */
+/*@ the tia-gain soft-float table @0x406cc4 (16 x f32, 4-bit nibble index). DATA: exact bit patterns (1.1f=0x3f8ccccd...). */
 static const float TIA_FLOAT[16] = {
 	1.1f, 2.7f, 3.8f, 5.7f, 2.7f, 6.8f, 9.4f, 14.0f,
 	3.8f, 9.4f, 13.0f, 19.4f, 5.7f, 14.0f, 19.4f, 29.0f,
 };
 
-/* the MPD-reference-current string table @0x406cb0 (5 entries). DATA: captured from the ELF. */
+/*@ the MPD-reference-current string table @0x406cb0 (5 entries). DATA: captured from the ELF. */
 static const char *const MPDREF[5] = { "inval", "inval", "100uA", " 1mA ", "inval" };
 static const char *mpdref(unsigned v) { return (v < 5) ? MPDREF[v] : "inval"; }
 
@@ -135,7 +135,7 @@ int otop_fmt_monitor(const struct top_ctx *c, int outfd)
 		double g1 = (double)TIA_FLOAT[(word >> ((s1 * 4) & 31)) & 0xF];
 		double g2 = (double)TIA_FLOAT[(word >> ((s2 * 4) & 31)) & 0xF];
 #ifdef OTOP_MONITOR_MUTANT_TIA
-		g0 *= 2.0;   /* MUTANT (W761 §11.5 M5-style): a tia-gain float wrong by 2x — the float-aware
+		g0 *= 2.0;   /*@ MUTANT (W761 §11.5 M5-style): a tia-gain float wrong by 2x — the float-aware
 			      * comparison MUST catch it (proves the %2.1f tolerance is not a rubber-stamp). */
 #endif
 		if (s3 == 255) {

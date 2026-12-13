@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_misc.c — the misc group's tests (TASKS #375): ME 47's children 48/49/50/79, 158, 290, 298, 301, 302-305,
+/*@ omcid_test_misc.c — the misc group's tests (TASKS #375): ME 47's children 48/49/50/79, 158, 290, 298, 301, 302-305,
  * 349, 65530 (port_scoping/omcid_build/SPEC_misc_classes.md). Each test builds its own ctx + MIB; the driver is the
  * shared capture shim (omcid_test.c cap_issue: records every ioctl's REQUEST bytes, keeps GPE table rows when cap.fake)
  * wrapped by misc_issue below, which also answers the ioctls only this group issues (MAC filter ADD/DELETE replies, the
@@ -8,8 +8,8 @@
 #include "omcid_test.h"
 #include "omcid_oltreq.h"
 #include "omcid_misc.h"
-#include "omcid_table.h"   /* W878: the shared copy store (omci_tbl_copy_reset / omci_tbl_clock_set) */
-#include "crc32/crc32.h"   /* W878: an extended request's MIC */
+#include "omcid_table.h"   /* the shared copy store (omci_tbl_copy_reset / omci_tbl_clock_set) */ /*@ W878 */
+#include "crc32/crc32.h"   /* an extended request's MIC */ /*@ W878 */
 #include "str/str.h"
 #include <string.h>
 
@@ -243,7 +243,7 @@ static void t_misc_79(void)
 	       "egress mask: bit 1 (IPv4 MC) + bit 8 (NetBEUI) set, the other 8 cleared");
 	expect(rowget(&cap, OMCID_GPE_TBL_BRIDGE_PORT, 0, 1, 26, 0x7u) == 5, "the 6 bits above the mask kept (dscp ptr 5)");
 
-	/* every attribute -> its bit (@0x48d840) */
+	/*@ every attribute -> its bit (@0x48d840) */
 	set_be16(c, 0xffc0);
 	for (u32 i = 0; i < 10; i++)
 		c[2 + i] = 1;
@@ -290,7 +290,7 @@ static void t_misc_79(void)
 	cap.n = cap.total = 0;
 	expect(xfer(&ctx, &mib, 0x916, OMCI_ACT_SET, 79, 0x0101, c, 3, rsp, &r) == 0 && r.content[0] == OMCI_MR_PARAM_ERR &&
 	       cap.total == 0, "79 Set on an unmapped port -> 3 (failed update), no ioctl");
-	/* Get answers the stored attributes — the two FAILED Sets of attr 1 (0x915, 0x916) stored nothing: stock2's
+	/*@ Get answers the stored attributes — the two FAILED Sets of attr 1 (0x915, 0x916) stored nothing: stock2's
 	 * me_data_write stores the image only after a successful update (DATA: the update's error returns @0x40b0ec, before the
 	 * memcpy @0x40b10c; 2026-10-14, the command pipe's harness found a refused write left behind), so attr 1 is still 1 */
 	expect(get(&ctx, &mib, 79, 0x0101, 0xffc0, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK && r.content[3] == 1 &&
@@ -373,7 +373,7 @@ static void t_misc_49(void)
 	shim.del_echo = true;
 	/* errors: invalid filter byte, a delete of a missing index, a forward/filter-only byte (no add bit) on a missing index */
 	mf_entry(c, 9, 0xC0, 0);
-	/* every me_update error answers 3 + the WHOLE Set mask as the execution mask (TASKS #630, stock2's Set core
+	/*@ every me_update error answers 3 + the WHOLE Set mask as the execution mask (TASKS #630, stock2's Set core
 	 * @0x42a032-0x42a03e); until #630 these answered 1 + exec 0 */
 	expect(xfer(&ctx, &mib, 0x925, OMCI_ACT_SET, 49, 0x0101, c, 10, rsp, &r) == 0 && r.content[0] == OMCI_MR_PARAM_ERR &&
 	       get_be16(r.content + 1) == 0 && get_be16(r.content + 3) == 0x8000,
@@ -503,13 +503,13 @@ static void t_misc_290(void)
 	       r.content[0] == OMCI_MR_PROC_ERR && !mib_me_find(&mib, 290, 0x0101) && cap.total == 0,
 	       "290 Create with no UNI mapped -> PROC_ERR, no instance, no ioctl");
 	expect(omci_map_explicit(&ctx, OMCI_MAP_PPTPETHUNI, 0x0101, 2) == 0, "test: UNI 0x0101 -> LAN 2");
-	/* the OLT's Create leaves attr 2 (action register: write-only, not set-by-create) at 0, which default_me_validate refuses
+	/*@ the OLT's Create leaves attr 2 (action register: write-only, not set-by-create) at 0, which default_me_validate refuses
 	 * inside the init's me_data_write (ENUM {1,2,3}) -> 1 (DATA: the difffuzz replay of stock2, 2026-10-14) */
 	cap.n = cap.total = 0;
 	expect(xfer(&ctx, &mib, 0x941, OMCI_ACT_CREATE, 290, 0x0101, NULL, 0, rsp, &r) == 0 && r.content[0] == OMCI_MR_PROC_ERR &&
 	       !mib_me_find(&mib, 290, 0x0101) && cap.total == 0, "290 OLT Create (attr 2 = 0) -> 1, no instance, no ioctl");
 	{
-		int err = 0;   /* the template path: no init data -> attr 2 = 3 (init @0x4279e6), then the update */
+		int err = 0;   /*@ the template path: no init data -> attr 2 = 3 (init @0x4279e6), then the update */
 		expect(mib_me_create_ex(&ctx, &mib, 290, 0x0101, OMCID_MECREATE_ACTIVE, NULL, &err) != NULL && err == 0,
 		       "290 Create -> result 0");
 	}
@@ -603,12 +603,12 @@ static void t_misc_301(void)
 
 	mib_init(&mib);
 	cap_ctx(&ctx, &mib, &cap);
-	/* an OLT Create keeps attrs 3/4 (not set-by-create) at 0, which default_me_validate refuses inside the init's
+	/*@ an OLT Create keeps attrs 3/4 (not set-by-create) at 0, which default_me_validate refuses inside the init's
 	 * me_data_write (ENUM {1,2,3} / {1..4}) -> -7 -> 1 (DATA: the difffuzz replay of stock2, 2026-10-14: Create 301 -> 1) */
 	expect(xfer(&ctx, &mib, 0x960, OMCI_ACT_CREATE, 301, 1, NULL, 0, rsp, &r) == 0 && r.content[0] == OMCI_MR_PROC_ERR &&
 	       !mib_me_find(&mib, 301, 1), "301 OLT Create (attrs 3/4 = 0) -> 1, no ME");
 	{
-		int err = 0;   /* the template path: no init data -> the 1 defaults for attrs 3/4 (init @0x412924) */
+		int err = 0;   /*@ the template path: no init data -> the 1 defaults for attrs 3/4 (init @0x412924) */
 		expect(mib_me_create_ex(&ctx, &mib, 301, 1, OMCID_MECREATE_ACTIVE, NULL, &err) != NULL && err == 0 &&
 		       mib_me_find(&mib, 301, 1)->data[2] == 1 && mib_me_find(&mib, 301, 1)->data[3] == 1,
 		       "301 made without init data: attrs 3/4 = 1");
@@ -718,7 +718,7 @@ static void t_misc_302(void)
 	       get(&ctx, &mib, 305, 1, 0x4000, rsp, &r) == 0 && get_be32(r.content + 3) == 0 &&
 	       get_next(&ctx, &mib, 305, 1, 0x4000, 0, rsp, &r) == 0 && r.content[0] == OMCI_MR_PARAM_ERR,
 	       "305 attr 2 table: empty, Get-Next -> PARAM_ERR");
-	/* 349: an OLT Create leaves attr 6 (not set-by-create; limits 1..3) at 0 -> default_me_validate in the init's
+	/*@ 349: an OLT Create leaves attr 6 (not set-by-create; limits 1..3) at 0 -> default_me_validate in the init's
 	 * me_data_write -> 1 (DATA: the difffuzz replay of stock2, 2026-10-14: Create 349 -> 1); the ME made by the template path */
 	expect(xfer(&ctx, &mib, 0x974, OMCI_ACT_CREATE, 349, 1, NULL, 0, rsp, &r) == 0 && r.content[0] == OMCI_MR_PROC_ERR &&
 	       !mib_me_find(&mib, 349, 1), "349 OLT Create (attr 6 = 0) -> 1, no ME");
@@ -734,7 +734,7 @@ static void t_misc_302(void)
 }
 
 /* ======================================================================= 158 remote debug: no exec ========== */
-/* TASKS #622 (D35): the record's hooks, as recorders — every ME 158 Set must log one line and publish the document */
+/* the record's hooks, as recorders — every ME 158 Set must log one line and publish the document */ /*@ TASKS #622 (D35) */
 static struct { u32 nlog, npub; int prio; char last[256]; char doc[OMCID_OLTREQ_DOC]; u32 doclen; } RD;
 static void rd_log(void *u, int prio, const char *line) { (void)u; RD.prio = prio; RD.nlog++; strlcpy(RD.last, line, sizeof RD.last); }
 static void rd_pub(void *u, const char *doc, u32 len)
@@ -778,7 +778,7 @@ static void t_misc_158(void)
 	       "attr 1 command format readable");
 	expect(get(&ctx, &mib, 158, 0, 0x4000, rsp, &r) == 0 && r.content[0] == OMCI_MR_ATTR_FAILED,
 	       "attr 2 (Command) is write-only");
-	/* D35: the Set above was LOGGED — one syslog line naming the command, one ring entry, the document published */
+	/* the Set above was LOGGED — one syslog line naming the command, one ring entry, the document published */ /*@ D35 */
 	{
 		struct omcid_oltreq_counts cn;
 		const struct omcid_oltreq_ent *e = omcid_oltreq_recent(0);
@@ -831,8 +831,8 @@ static void t_misc_158(void)
 	omcid_oltreq_reset();
 }
 
-/* ====================================================================== the remote-control writes (#600) ============ */
-/* TASKS #632 N2.3: the record omci_ngd kept as ngd.json olt_remote (re-hosts ngd_test's t_rc): omcid_oltreq_rc records the
+/* ====================================================================== the remote-control writes ============ */ /*@ #600 */
+/*@ TASKS #632 N2.3: the record omci_ngd kept as ngd.json olt_remote (re-hosts ngd_test's t_rc): omcid_oltreq_rc records the
  * OLT's Create / Delete / Set on ME 245 / 65437 in olt_requests.json remote_control, whatever the rules say */
 static u64 rc_clock;
 static bool rc_mono(void *u, u64 *s) { (void)u; *s = rc_clock; return true; }
@@ -958,7 +958,7 @@ static void t_misc_65530(void)
 	       "the probe's omci_lpwd read fails (-1) -> Create PROC_ERR, no instance");
 	env_rc_lpwd = 0;
 	{
-		/* D37 (W804): a configured LOID / password replaces the env read (the probe included: a configured name is read) */
+		/* a configured LOID / password replaces the env read (the probe included: a configured name is read) */ /*@ D37 (W804) */
 		static struct omcid_ident id;
 		memset(&id, 0, sizeof id);
 		id.on = true;
@@ -983,8 +983,8 @@ static void t_misc_65530(void)
 		env_rc_loid = env_rc_lpwd = 0;
 	}
 	{
-		/* TASKS #656: an OLT write of attr 4 is the OLT's LOID verdict — recorded in olt_requests.json logical_id_check and said once
-		 * per change; the init's copy (origin not OLT) and the CLI's are not the OLT's */
+		/* an OLT write of attr 4 is the OLT's LOID verdict — recorded in olt_requests.json logical_id_check and said once
+		 * per change; the init's copy (origin not OLT) and the CLI's are not the OLT's */ /*@ TASKS #656 */
 		struct omcid_oltreq_hooks oh;
 		omcid_oltreq_reset();
 		memset(&RD, 0, sizeof RD);
@@ -1018,7 +1018,7 @@ static void t_misc_65530(void)
 		       strstr(RD.doc, "\"status\":1,\"meaning\":\"accepted\",\"n\":2,\"first_s\":500,\"last_s\":520") != NULL,
 		       "loid verdict 1: a change is said and counted, accepted asks nothing");
 		expect(RD.prio == OMCID_LOG_NOTICE, "loid verdict 1: a notice, not a warning");
-		/* W992: every value through the OLT's own Set — the line, its level and the document */
+		/* every value through the OLT's own Set — the line, its level and the document */ /*@ W992 */
 		rc_clock = 530;
 		c[2] = 3;
 		expect(xfer(&ctx, &mib, 0x9a6, OMCI_ACT_SET, 65530, 0, c, 3, rsp, &r) == 0 && RD.nlog == 3 && RD.prio == OMCID_LOG_WARNING &&
@@ -1038,7 +1038,7 @@ static void t_misc_65530(void)
 		       strstr(RD.doc, "\"status\":0,\"meaning\":\"not checked yet\",\"n\":5,") != NULL,
 		       "loid verdict 0: the OLT's reset of its verdict is said, a notice, nothing asked");
 		c[2] = 9;
-		/* (the class refuses it with 3; the default policy answers the OLT done and HOLDS the value, never applied —
+		/*@ (the class refuses it with 3; the default policy answers the OLT done and HOLDS the value, never applied —
 		 * TASKS #689, omcid_accept.c) */
 		expect(xfer(&ctx, &mib, 0x9a9, OMCI_ACT_SET, 65530, 0, c, 3, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
 		       RD.nlog == 5 && omcid_misc_credentials_status() == 0 &&
@@ -1053,7 +1053,7 @@ static void t_misc_65530(void)
 		xfer(&ctx, &mib, 0x9ab, OMCI_ACT_DELETE, 65530, 0, NULL, 0, rsp, &r);
 		expect(xfer(&ctx, &mib, 0x9ac, OMCI_ACT_CREATE, 65530, 0, NULL, 0, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
 		       RD.nlog == 5 && strstr(RD.doc, "\"n\":5,") != NULL, "loid verdict: an OLT Create records no verdict");
-		/* a MIB build clears the status byte (stock2's ctx+0x1551 is not the document's): the OLT's same verdict again is
+		/*@ a MIB build clears the status byte (stock2's ctx+0x1551 is not the document's): the OLT's same verdict again is
 		 * counted, not said again */
 		set_be16(c, 0x1000); c[2] = 2;
 		expect(xfer(&ctx, &mib, 0x9b1, OMCI_ACT_SET, 65530, 0, c, 3, rsp, &r) == 0 && RD.nlog == 6 &&
@@ -1097,7 +1097,7 @@ OMCID_UTEST(t_misc_158);
 OMCID_UTEST(t_misc_rc);
 OMCID_UTEST(t_misc_65530);
 
-/* W874: ME 49 / 301 tables past their shared static pools — stock2 mallocs each ME 49 row (16 B @0x41afa0) and ME 301 row (40 B
+/*@ W874: ME 49 / 301 tables past their shared static pools — stock2 mallocs each ME 49 row (16 B @0x41afa0) and ME 301 row (40 B
  * @0x412770) with no count limit (301: its own 256 rows per instance, `sltiu a3,256` @0x412754). Checks named "w874 misc". */
 static void t_w874_misc(void)
 {
@@ -1144,7 +1144,7 @@ static void t_w874_misc(void)
 }
 OMCID_UTEST(t_w874_misc);
 
-/* W878 (TASKS #652): the misc group's table copies ride the ONE store of the table framework (omcid_table.c) — stock2's 5 slots
+/*@ W878 (TASKS #652): the misc group's table copies ride the ONE store of the table framework (omcid_table.c) — stock2's 5 slots
  * shared by every table class (me_tbl_copy_empty_get 0x409b94: the keyed slot, else the first invalid, else the FIRST valid one
  * evicted), each expiring 60 s after its last use (`li a2,60000` @0x4298e0 / @0x429a16), a failed copy's slot left valid with
  * no timeout of its own (@0x4298a4-0x4298bc), and nothing but empty_get / find touching the store (a Delete leaves it). Until
@@ -1276,7 +1276,7 @@ static void t_w878_copies(void)
 	expect(w878_get(&ctx, &mib, W_G, &s) == 0 && w878_next(&ctx, &mib, W_B, 165, d, 15) == OMCI_MR_OK && d[13] == 0x02 && d[14] == 0x57,
 	       "w878 copies: a seventh (305 attr 3) evicts slot 0 again; B's last chunk (row 599) is intact past 4,096 B");
 	expect(w878_next(&ctx, &mib, W_B, 166, NULL, 0) == OMCI_MR_PARAM_ERR, "w878 copies: past B's end -> 3");
-	/* the extended Get / Get-Next of a misc table: length 11 / 3 + the copy (the framework's layout, stock2 @0x42a6a6) */
+	/*@ the extended Get / Get-Next of a misc table: length 11 / 3 + the copy (the framework's layout, stock2 @0x42a6a6) */
 	set_be16(c, 0x8000);
 	expect(w878_xfer_ext(&ctx, &mib, 0xe10, OMCI_ACT_GET, 49, 0x0101, c, 2, rsp, &r) == 0 && r.content_len == 11 &&
 	       r.content[0] == OMCI_MR_OK && get_be16(r.content + 1) == 0x8000 && get_be16(r.content + 9) == 16,
@@ -1300,14 +1300,14 @@ static void t_w878_copies(void)
 	       "w878 copies: ME 281's copy, untouched, expired 60 s after its Get -> 3");
 	w878_now += 60000;
 	expect(w878_next(&ctx, &mib, W_B, 0, NULL, 0) == OMCI_MR_PARAM_ERR, "w878 copies: B expired 60 s after its last Get-Next");
-	/* an expired copy keeps its key (@0x429ac2-0x429aca): a new Get of C takes C's own slot 1, not the first invalid slot 0 —
+	/*@ an expired copy keeps its key (@0x429ac2-0x429aca): a new Get of C takes C's own slot 1, not the first invalid slot 0 —
 	 * so four new copies fill slots 0, 2, 3, 4 and a fifth evicts slot 0, not C */
 	ok = w878_get(&ctx, &mib, W_C, NULL) == 0 && w878_get(&ctx, &mib, W_A, NULL) == 0 && w878_get(&ctx, &mib, W_D, NULL) == 0 &&
 	     w878_get(&ctx, &mib, W_E, NULL) == 0 && w878_get(&ctx, &mib, W_F, NULL) == 0 && w878_get(&ctx, &mib, W_G, NULL) == 0;
 	expect(ok && w878_next(&ctx, &mib, W_C, 0, NULL, 0) == OMCI_MR_OK && w878_next(&ctx, &mib, W_A, 0, NULL, 0) == OMCI_MR_PARAM_ERR,
 	       "w878 copies: an expired copy's key is reused by its next Get (C kept; A, in slot 0, evicted)");
 
-	/* ---- a failed copy evicts a slot, stays valid and has no timeout (@0x4298a4: no remove, no add on that arm): after the
+	/*@ ---- a failed copy evicts a slot, stays valid and has no timeout (@0x4298a4: no remove, no add on that arm): after the
 	 * others expired it is the one valid slot, so the next copies take the expired slots and a later one evicts IT */
 	omci_tbl_copy_reset();
 	w878_now = 1000;
@@ -1325,7 +1325,7 @@ static void t_w878_copies(void)
 	       "w878 copies: the failed copy stayed valid (no timeout), so D evicted it and A then evicted D");
 	omci_tbl_clock_set(NULL);
 
-	/* ---- a Delete leaves the copy: stock2's store is touched by empty_get / find only (W878 §1) */
+	/* ---- a Delete leaves the copy: stock2's store is touched by empty_get / find only */ /*@ W878 §1 */
 	omci_tbl_copy_reset();
 	expect(w878_get(&ctx, &mib, W_D, &s) == 0 && s == 87, "w878 copies: D copied (3 rows)");
 	{

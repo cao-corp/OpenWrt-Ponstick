@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_api_qos.c — the QoS group's omci_api layer (PURE tier, host + mips) — TASKS #375.
+/*@ omcid_api_qos.c — the QoS group's omci_api layer (PURE tier, host + mips) — TASKS #375.
  *
  * Same seam as groups 1-2: every driver access is one ioctl through omci_api_issue -> ctx->dev_issue (daemon: dev_ctl on
  * /dev/onu0; test: the capture shim). D6: every body below was re-derived from STOCK2's shipped omcid (md5 5a40144b,
@@ -10,7 +10,7 @@
  * The api-context offsets stock2 keeps this state at are named next to each field in omcid.h (struct omci_qos_state).
  */
 #include "omcid_qos.h"
-#include "omcid_equip.h"   /* omcid_onu_g_traff_mgmt_latched: the option the module runs (W1164) */
+#include "omcid_equip.h"   /* omcid_onu_g_traff_mgmt_latched: the option the module runs */ /*@ W1164 */
 #include "base/base.h"
 #include <string.h>
 
@@ -67,7 +67,7 @@ int omci_qos_map_index_get(struct omci_ctx *ctx, enum omci_qos_map t, u32 id, u3
 	return OMCI_API_SUCCESS;
 }
 
-/* OMCID-FIX(driver shapers kept) (W1151): stock2 hands out pq_tbs indices 0..0xff lowest-free first (its mapper row for type
+/*@ OMCID-FIX(driver shapers kept) (W1151): stock2 hands out pq_tbs indices 0..0xff lowest-free first (its mapper row for type
  * 48, VA 0x4a2f7c: index range 0..0xff) and knows nothing of the driver's own shapers 64-66 (omcid_qos.h). A template with
  * 64 upstream priority queues (every stock2 template; + the DS scheduler 67's shaper first) needs 65 shapers, so the 65th
  * queue got index 64 — and FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE checks nothing but the range (7.5.1 @0x27694): it re-linked
@@ -133,20 +133,20 @@ u32 omcid_omcc_mask(const struct omci_ctx *ctx)
 	return ctx && ctx->omcc_mask ? ctx->omcc_mask : 128u;   /* 0 = not wired: stock2's launch default -o 160 */
 }
 
-/* DATA (stock2 @0x4086a0): (omci ctx+4416 & mask) != 0. */
+/*@ DATA (stock2 @0x4086a0): (omci ctx+4416 & mask) != 0. */
 bool omcid_omcc_isset(const struct omci_ctx *ctx, u32 attr_omcc_mask)
 {
 	return (omcid_omcc_mask(ctx) & attr_omcc_mask) != 0;
 }
 
-/* DATA (stock2 omci_iop_mask_isset @0x408cec: `and s1,v0; sltiu s1,1; xor 1`): (iop_mask & option) != 0 — the option is
+/*@ DATA (stock2 omci_iop_mask_isset @0x408cec: `and s1,v0; sltiu s1,1; xor 1`): (iop_mask & option) != 0 — the option is
  * a MASK (MrLenin DIVERGENCES §11a: 4.5.0 shifted 1 << option). */
 bool omcid_iop_isset(const struct omci_ctx *ctx, u32 mask)
 {
 	return ctx && (ctx->iop_mask & mask) != 0;
 }
 
-/* stock2 caches ONU-G attr 4 twice (omci ctx+2028 written by ONU-G me_update @0x420724 after omci_api_onu_g_update @0x43e494
+/*@ stock2 caches ONU-G attr 4 twice (omci ctx+2028 written by ONU-G me_update @0x420724 after omci_api_onu_g_update @0x43e494
  * stored it at api ctx+5168); both are the ONU-G instance's attr 4, read-only in its record — the template's value. Ours: the
  * option the module runs, latched by the ONU-G init from the template (OMCID-FIX(tm mode own), omcid_me_equip.c) — what the OLT
  * reads or writes as attribute 4 never moves it (W1164); 0 while the MIB has no ONU-G. ONU-G's hooks are the equipment group's */
@@ -162,7 +162,7 @@ static struct omci_qos_td *td_at(struct omci_ctx *ctx, u32 idx)
 	return ctx && idx < OMCID_QOS_TD_MAX ? &ctx->api.qos.td[idx] : NULL;
 }
 
-/* CONFIRMED (stock2 @0x441e30; 4.5.0 l.153-163): a copy of the TD record; idx >= 64 -> -1. */
+/*@ CONFIRMED (stock2 @0x441e30; 4.5.0 l.153-163): a copy of the TD record; idx >= 64 -> -1. */
 int omci_api_traffic_descriptor_get(struct omci_ctx *ctx, u32 td_idx, struct omci_qos_td *out)
 {
 	struct omci_qos_td *t = td_at(ctx, td_idx);
@@ -172,7 +172,7 @@ int omci_api_traffic_descriptor_get(struct omci_ctx *ctx, u32 td_idx, struct omc
 	return OMCI_API_SUCCESS;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x441e58): the meter index is first DETACHED from every valid TD that lists it (enable 0,
+/*@ CORRECTED vs 4.5.0 (stock2 @0x441e58): the meter index is first DETACHED from every valid TD that lists it (enable 0,
  * index 0xff — `sb s0,5337` / `sb -1,5336` @0x441e8c-94), then the first free slot of this TD takes it (enable 1). No
  * free slot -> -1; td_idx >= 64 -> -1. 4.5.0 l.165-187 skipped the global detach. */
 int omci_api_traffic_descriptor_meter_attach(struct omci_ctx *ctx, u32 td_idx, u8 meter_idx)
@@ -190,7 +190,7 @@ int omci_api_traffic_descriptor_meter_attach(struct omci_ctx *ctx, u32 td_idx, u
 	return OMCI_API_ERROR;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x441eec — 7.5.1 takes no td index): in every valid TD, the first enabled slot holding this
+/*@ CORRECTED vs 4.5.0 (stock2 @0x441eec — 7.5.1 takes no td index): in every valid TD, the first enabled slot holding this
  * index is cleared (enable 0, index 0xff). Always 0. (4.5.0 l.189-211 searched one TD and always returned -1.) */
 int omci_api_traffic_descriptor_meter_detach(struct omci_ctx *ctx, u8 meter_idx)
 {
@@ -210,7 +210,7 @@ int omci_api_traffic_descriptor_meter_detach(struct omci_ctx *ctx, u8 meter_idx)
 	return OMCI_API_SUCCESS;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x441f40): the same shape on the shaper slots (+88): global detach of this shaper index,
+/*@ CORRECTED vs 4.5.0 (stock2 @0x441f40): the same shape on the shaper slots (+88): global detach of this shaper index,
  * then the first free slot of this TD. */
 int omci_api_traffic_descriptor_shaper_attach(struct omci_ctx *ctx, u32 td_idx, u8 shaper_idx)
 {
@@ -237,7 +237,7 @@ int omci_api_traffic_descriptor_shaper_attach(struct omci_ctx *ctx, u32 td_idx, 
 	return OMCI_API_ERROR;
 }
 
-/* CONFIRMED (stock2 @0x441fd4; 4.5.0 l.252-272): every shaper slot's enable cleared; returns -1 ALWAYS (the loop runs to
+/*@ CONFIRMED (stock2 @0x441fd4; 4.5.0 l.252-272): every shaper slot's enable cleared; returns -1 ALWAYS (the loop runs to
  * the end and falls into `li v0,1; neg` @0x441ff6 — 4.5.0's `i == MAX` test is always true). Kept: every caller ignores
  * it (gemport_shaper_delete returns it, and its callers drop that). */
 int omci_api_traffic_descriptor_shaper_detach(struct omci_ctx *ctx, u32 td_idx)
@@ -249,7 +249,7 @@ int omci_api_traffic_descriptor_shaper_detach(struct omci_ctx *ctx, u32 td_idx)
 	return OMCI_API_ERROR;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x441ffc): ONE TD's rates program the shaper — {index, enable 1, mode = meter_type, cir,
+/*@ CORRECTED vs 4.5.0 (stock2 @0x441ffc): ONE TD's rates program the shaper — {index, enable 1, mode = meter_type, cir,
  * pir, cbs, pbs} -> FIO_GPE_TOKEN_BUCKET_SHAPER_CFG_SET (28 B). td_idx >= 64 -> -1. 4.5.0's omci_api_shaper_update(index)
  * took the MAX of every TD attached to the shaper and its mode from td[0] (`td->meter_type`). */
 int omci_api_shaper_set(struct omci_ctx *ctx, u32 td_idx, u32 shaper_idx)
@@ -269,7 +269,7 @@ int omci_api_shaper_set(struct omci_ctx *ctx, u32 td_idx, u32 shaper_idx)
 	return omci_api_issue(ctx, OMCID_IOC_GPE_TBS_CFG_SET, &s, sizeof s);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x4423ac): each ENABLED shaper slot of the TD gets {index, enable 0, mode 0, cir = pir =
+/*@ CORRECTED vs 4.5.0 (stock2 @0x4423ac): each ENABLED shaper slot of the TD gets {index, enable 0, mode 0, cir = pir =
  * 312500000, cbs = pbs = 16000000} (pool 0x442400/0x442404; 4.5.0 used the ONU_GPE_TBS_*_DEF constants). The ioctl
  * results are ignored; returns 0. */
 int omci_api_shaper_clean(struct omci_ctx *ctx, u32 td_idx)
@@ -290,7 +290,7 @@ int omci_api_shaper_clean(struct omci_ctx *ctx, u32 td_idx)
 	return OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED (stock2 @0x445a68; 4.5.0 l.1186-1201): FIO_GPE_METER_CREATE; *meter_idx = the driver's index EVEN on failure
+/*@ CONFIRMED (stock2 @0x445a68; 4.5.0 l.1186-1201): FIO_GPE_METER_CREATE; *meter_idx = the driver's index EVEN on failure
  * (as stock); the ioctl's result is returned. */
 int omci_api_meter_create(struct omci_ctx *ctx, u32 *meter_idx)
 {
@@ -300,14 +300,14 @@ int omci_api_meter_create(struct omci_ctx *ctx, u32 *meter_idx)
 	return rc;
 }
 
-/* CONFIRMED (stock2 @0x445ad8): FIO_GPE_METER_DELETE {index} (4 B). */
+/*@ CONFIRMED (stock2 @0x445ad8): FIO_GPE_METER_DELETE {index} (4 B). */
 int omci_api_meter_delete(struct omci_ctx *ctx, u8 meter_idx)
 {
 	u32 m = meter_idx;
 	return omci_api_issue(ctx, OMCID_IOC_GPE_METER_DELETE, &m, sizeof m);
 }
 
-/* CONFIRMED (stock2 @0x445bf0; 4.5.0 l.1220-1250): gpe_meter_cfg {index, cir, pir, cbs, pbs, color_aware = color_mode,
+/*@ CONFIRMED (stock2 @0x445bf0; 4.5.0 l.1220-1250): gpe_meter_cfg {index, cir, pir, cbs, pbs, color_aware = color_mode,
  * mode = meter_type} -> FIO_GPE_METER_CFG_SET (28 B). The ingress/egress colour markings never reach a meter. */
 int omci_api_meter_set(struct omci_ctx *ctx, u16 meter_idx, const struct omci_qos_td *td)
 {
@@ -323,7 +323,7 @@ int omci_api_meter_set(struct omci_ctx *ctx, u16 meter_idx, const struct omci_qo
 	return omci_api_issue(ctx, OMCID_IOC_GPE_METER_CFG_SET, &m, sizeof m);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_traffic_descriptor_update @0x44209c, string 0x48f994). D6 arg order (me_id, cir,
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_traffic_descriptor_update @0x44209c, string 0x48f994). D6 arg order (me_id, cir,
  * pir, cbs, pbs, color_mode, ingress_cm, egress_cm, meter_type) CONFIRMED vs ME 280 me_update @0x424254. 7.5.1 adds a
  * range check BEFORE anything else (pbs, then cbs > 0xfffff; pir, then cir > 312500000 -> "Para error" + -1, @0x44211a-
  * 0x4421ae); then the TD map (index_get, a miss id_maps in 0..32; any other error -1), idx >= 64 -> -1; the record
@@ -365,7 +365,7 @@ int omci_api_traffic_descriptor_update(struct omci_ctx *ctx, u16 me_id, u32 cir,
 	return OMCI_API_SUCCESS;
 }
 
-/* CONFIRMED vs 4.5.0 l.120-150 (stock2 @0x44240e): TD map miss -> -1; shaper_clean; every shaper and meter slot disabled,
+/*@ CONFIRMED vs 4.5.0 l.120-150 (stock2 @0x44240e): TD map miss -> -1; shaper_clean; every shaper and meter slot disabled,
  * valid 0; index_remove (failure: stock2 error_notify(47, ...) @0x4424e8 — the notification is not modelled — and -1).
  * The meters a deleted TD fed stay programmed and mapped to their owners, as stock. */
 int omci_api_traffic_descriptor_destroy(struct omci_ctx *ctx, u16 me_id)
@@ -392,7 +392,7 @@ int omci_api_traffic_descriptor_destroy(struct omci_ctx *ctx, u16 me_id)
 }
 
 /* ==================================================================================== traffic scheduler ===== */
-/* CORRECTED vs 4.5.0 (stock2 omci_api_traffic_scheduler_create @0x442510, string 0x48fb54). D6 (me_id, tcont_ptr,
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_traffic_scheduler_create @0x442510, string 0x48fb54). D6 (me_id, tcont_ptr,
  * sched_ptr, policy, priority_weight) CONFIRMED vs ME 278 me_update @0x424514 (data 0-1, 2-3, 4, 5).
  * gpe_sched_create {index = me_id & 0xff, scheduler_id = me_id, policy, priority_weight}; a parent scheduler pointer
  * (1..0xfffe) -> connected = ptr & 0xff; else a T-CONT pointer (1..0xfffe) -> connected = 93 + (tcont & 0xff), and the
@@ -459,7 +459,7 @@ sched_delete:
 	return rc;
 }
 
-/* CONFIRMED (stock2 @0x442850; 4.5.0 l.170-200): FIO_GPE_SCHEDULER_CFG_GET {index = me_id & 0xff} (its failure
+/*@ CONFIRMED (stock2 @0x442850; 4.5.0 l.170-200): FIO_GPE_SCHEDULER_CFG_GET {index = me_id & 0xff} (its failure
  * returned), weight = priority_weight, FIO_GPE_SCHEDULER_CFG_SET. tcont/sched/policy are only logged. */
 int omci_api_traffic_scheduler_update(struct omci_ctx *ctx, u16 me_id, u16 tcont_ptr, u16 sched_ptr, u8 policy,
 				      u8 priority_weight)
@@ -476,7 +476,7 @@ int omci_api_traffic_scheduler_update(struct omci_ctx *ctx, u16 me_id, u16 tcont
 	return omci_api_issue(ctx, OMCID_IOC_GPE_SCHED_CFG_SET, &c, sizeof c);
 }
 
-/* CONFIRMED (stock2 @0x4427a4; 4.5.0 l.134-168): scheduler (me_id & 0x7f) == 67 with a mapped shaper (key 128) ->
+/*@ CONFIRMED (stock2 @0x4427a4; 4.5.0 l.134-168): scheduler (me_id & 0x7f) == 67 with a mapped shaper (key 128) ->
  * FIO_GPE_TOKEN_BUCKET_SHAPER_DELETE {tbs, 0x218} (result ignored; the mapping is NOT removed — harmless: ME 278 has no
  * Delete action, it goes only at MIB-Reset, which empties the maps); then FIO_GPE_SCHEDULER_DELETE {me_id & 0xff}. */
 int omci_api_traffic_scheduler_destroy(struct omci_ctx *ctx, u16 me_id)
@@ -494,7 +494,7 @@ int omci_api_traffic_scheduler_destroy(struct omci_ctx *ctx, u16 me_id)
 }
 
 /* ======================================================================================= priority queue ===== */
-/* CORRECTED vs 4.5.0 (stock2 @0x43fe92): lan >= 4 -> -3; cm > 7 -> -1 ("Unsupported color marking mode"); dir 1 (US)
+/*@ CORRECTED vs 4.5.0 (stock2 @0x43fe92): lan >= 4 -> -3; cm > 7 -> -1 ("Unsupported color marking mode"); dir 1 (US)
  * -> api ctx+15040+lan, dir 2 (DS) -> +15044+lan; any other dir -> -3. (4.5.0 kept a file-static array.) Group 2's
  * colour_marking_get (omcid_api_bridge.c, stock2 @0x43ff0c) reads the same two arrays. */
 int omci_api_priority_queue_drop_precedence_color_marking_set(struct omci_ctx *ctx, u8 dir, u8 lan, u8 cm)
@@ -512,7 +512,7 @@ int omci_api_priority_queue_drop_precedence_color_marking_set(struct omci_ctx *c
 	return OMCI_API_SUCCESS;
 }
 
-/* DATA (stock2 uni2lan @0x433390): a UNI ME id's low byte 0 -> -1, else lport = (u8)(id - 1). */
+/*@ DATA (stock2 uni2lan @0x433390): a UNI ME id's low byte 0 -> -1, else lport = (u8)(id - 1). */
 int omci_api_uni2lan(struct omci_ctx *ctx, u16 uni_me_id, u8 *lport)
 {
 	(void)ctx;
@@ -522,7 +522,7 @@ int omci_api_uni2lan(struct omci_ctx *ctx, u16 uni_me_id, u8 *lport)
 	return OMCI_API_SUCCESS;
 }
 
-/* DATA (stock2 @0x4333b0): lport < the port map's count -> map[lport]; else "lport %d >= defined lports %d" and -3. */
+/*@ DATA (stock2 @0x4333b0): lport < the port map's count -> map[lport]; else "lport %d >= defined lports %d" and -3. */
 int omci_api_lport2port(struct omci_ctx *ctx, u8 lport, u8 *pport)
 {
 	if (!ctx || lport >= ctx->portmap.cnt_lport || lport >= sizeof ctx->portmap.map)
@@ -531,7 +531,7 @@ int omci_api_lport2port(struct omci_ctx *ctx, u8 lport, u8 *pport)
 	return OMCI_API_SUCCESS;
 }
 
-/* DATA (stock2 omci_api_priority_scale_get @0x43ff34; not in 4.5.0): the ONU2-G priority-queue scale factor if non-zero
+/*@ DATA (stock2 omci_api_priority_scale_get @0x43ff34; not in 4.5.0): the ONU2-G priority-queue scale factor if non-zero
  * (api ctx+15048, written by omci_api_onu2_g_update @0x43e808); else FIO_GPE_CFG_GET's gem_blk_len, 48 if that is 0; a
  * failed CFG_GET sets 1 and returns the error. Ours: while the MIB holds ONU2-G, the scale the module RUNS — never its
  * attribute 14, which is what the OLT reads (OMCID-FIX(pq scale own), omcid_me_equip.c; the value ONU2-G's update hands the
@@ -556,7 +556,7 @@ int omci_api_priority_scale_get(struct omci_ctx *ctx, u32 *scale)
 	return OMCI_API_SUCCESS;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_priority_queue_update @0x4400f0, string 0x48efec). D6: 7.5.1 has NO
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_priority_queue_update @0x4400f0, string 0x48efec). D6: 7.5.1 has NO
  * alloc_queue_size argument — (me_id, discard_reset, discard_thr, weight, bp_oper, bp_time, bp_occur, bp_clear, green_min,
  * green_max, yellow_min, yellow_max, prob_green, prob_yellow, avg_coef, dpcm), CONFIRMED vs ME 277 me_update @0x422b26.
  * scale_get (result ignored, scale 1 on failure); FIO_GPE_EGRESS_QUEUE_CFG_GET {me_id & 0xff} (its failure returned);
@@ -590,7 +590,7 @@ int omci_api_priority_queue_update(struct omci_ctx *ctx, u16 me_id, const struct
 	return omci_api_issue(ctx, OMCID_IOC_GPE_EQUEUE_CFG_SET, &c, sizeof c);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_priority_queue_create @0x440308, string 0x48f02c). D6: (me_id, related_port,
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_priority_queue_create @0x440308, string 0x48f02c). D6: (me_id, related_port,
  * sched_ptr, then update's 15) — no alloc_queue_size (CONFIRMED vs ME 277 me_update @0x422a5e). upstream = me_id bit
  * 15; qid = me_id & 0xff; leaf = related_port & 7; sbid = sched_ptr & 0x7f, or 93 + T-CONT id for an upstream queue with
  * no scheduler; scheduler_input = sbid * 8 + leaf; egress port = T-CONT id & 0xff (US) or 67 - physical port of the UNI
@@ -639,7 +639,7 @@ int omci_api_priority_queue_create(struct omci_ctx *ctx, u16 me_id, u32 related_
 	}
 }
 
-/* CONFIRMED (stock2 @0x43ffb8; 4.5.0 l.219-261): FIO_GPE_EGRESS_QUEUE_GET {qid = me_id & 0xff} (failure returned); a
+/*@ CONFIRMED (stock2 @0x43ffb8; 4.5.0 l.219-261): FIO_GPE_EGRESS_QUEUE_GET {qid = me_id & 0xff} (failure returned); a
  * mapped shaper (pq_tbs, key me_id) -> FIO_GPE_TOKEN_BUCKET_SHAPER_DELETE {tbs, the queue's scheduler_input} (result
  * ignored, mapping kept — the queues go only at MIB-Reset); FIO_GPE_EGRESS_QUEUE_DELETE {qid}. */
 int omci_api_priority_queue_destroy(struct omci_ctx *ctx, u16 me_id)
@@ -662,7 +662,7 @@ int omci_api_priority_queue_destroy(struct omci_ctx *ctx, u16 me_id)
 	return omci_api_issue(ctx, OMCID_IOC_GPE_EQUEUE_DELETE, &i, sizeof i);
 }
 
-/* DATA (stock2 @0x440654, the get handler of ME 277 attrs 2 AND 3 — attribute record word n-0x24 = 0x422d01 for both,
+/*@ DATA (stock2 @0x440654, the get handler of ME 277 attrs 2 AND 3 — attribute record word n-0x24 = 0x422d01 for both,
  * wrapper alloc_queue_size_get @0x422d00; not in 4.5.0, whose getters were `#if 0`): scale_get (its failure returned);
  * FIO_GPE_EGRESS_QUEUE_CFG_GET {me_id & 0xff} (failure returned); the largest of green_max / green_min / yellow_max /
  * yellow_min, * 512 / scale, 0xffff when that reaches 0x10000. */
@@ -691,7 +691,7 @@ int omci_api_priority_queue_alloc_size_get(struct omci_ctx *ctx, u16 me_id, u16 
 }
 
 /* ========================================================================= T-CONT (group 1 deferred) ======= */
-/* CORRECTED vs 4.5.0 (stock2 omci_api_tcont_set @0x441b9c; strings "FIO_GPE_TCONT_GET failed", "map failed %d -> %d"):
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_tcont_set @0x441b9c; strings "FIO_GPE_TCONT_GET failed", "map failed %d -> %d"):
  * a mapped T-CONT -> FIO_GPE_TCONT_GET of its index (failure returned); an unmapped one walks the 32 driver T-CONTs with
  * FIO_GPE_TCONT_GET (a failure ends the walk): the one already carrying this Alloc-ID is explicitly mapped (map failure
  * returned), else the first with Alloc-ID 0xff is remembered and mapped after the walk, with pre_egress_port 127.
@@ -735,7 +735,7 @@ int omci_api_tcont_set(struct omci_ctx *ctx, u16 me_id, u16 alloc_id)
 			if (first_free == 0xffu) {
 				if (rc != 0)
 					return rc;
-				return OMCI_API_ERROR;   /* OMCID-FIX(tcont no free slot): see above */
+				return OMCI_API_ERROR;   /*@ OMCID-FIX(tcont no free slot): see above */
 			}
 			rc = omci_qos_map_explicit(ctx, QOS_MAP_TCONT, me_id, first_free);
 			if (rc != 0)
@@ -757,7 +757,7 @@ int omci_api_tcont_set(struct omci_ctx *ctx, u16 me_id, u16 alloc_id)
 	return omci_api_issue(ctx, OMCID_IOC_GPE_TCONT_SET, &t, sizeof t);
 }
 
-/* CONFIRMED (stock2 omci_api_tcont_delete @0x441da4; 4.5.0 l.110-137): unmapped -> 0 (another map error returned);
+/*@ CONFIRMED (stock2 omci_api_tcont_delete @0x441da4; 4.5.0 l.110-137): unmapped -> 0 (another map error returned);
  * FIO_GPE_TCONT_DELETE {index} (result ignored); id_remove (failure: stock2 error_notify(262, ...) and the error). */
 int omci_api_tcont_delete(struct omci_ctx *ctx, u16 me_id)
 {
@@ -777,7 +777,7 @@ int omci_api_tcont_delete(struct omci_ctx *ctx, u16 me_id)
 }
 
 /* ======================================================================= GEM-port table legs (group 1) ====== */
-/* CONFIRMED (stock2 omci_api_gem_port_us_add @0x445650; 4.5.0 l.968-993): a fresh US_GEM_PORT row (COP 33): valid 1 (sb 0x80
+/*@ CONFIRMED (stock2 omci_api_gem_port_us_add @0x445650; 4.5.0 l.968-993): a fresh US_GEM_PORT row (COP 33): valid 1 (sb 0x80
  * @0x4456a2), egress_queue_index (sb @0x4456aa), queue_marking_mode 1 (sh 0x40 @0x4456b0); written, never read. */
 int omci_api_gem_port_us_add(struct omci_ctx *ctx, u16 gpix, u8 egress_queue_index)
 {
@@ -791,7 +791,7 @@ int omci_api_gem_port_us_add(struct omci_ctx *ctx, u16 gpix, u8 egress_queue_ind
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_US_GEM_PORT, &e);
 }
 
-/* CONFIRMED (stock2 @0x4456d0): the US_GEM_PORT row written all-zero. */
+/*@ CONFIRMED (stock2 @0x4456d0): the US_GEM_PORT row written all-zero. */
 int omci_api_gem_port_us_delete(struct omci_ctx *ctx, u16 gpix)
 {
 	struct gpe_table_entry e;
@@ -801,7 +801,7 @@ int omci_api_gem_port_us_delete(struct omci_ctx *ctx, u16 gpix)
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_US_GEM_PORT, &e);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 @0x445810): the DS_GEM_PORT row written ALL-ZERO (data words 0-3 = 0 @0x44584c-52) — 4.5.0
+/*@ CORRECTED vs 4.5.0 (stock2 @0x445810): the DS_GEM_PORT row written ALL-ZERO (data words 0-3 = 0 @0x44584c-52) — 4.5.0
  * l.1045-1061 set the four fid_mask_* bits. */
 int omci_api_gem_port_ds_delete(struct omci_ctx *ctx, u16 gpix)
 {
@@ -812,7 +812,7 @@ int omci_api_gem_port_ds_delete(struct omci_ctx *ctx, u16 gpix)
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_DS_GEM_PORT, &e);
 }
 
-/* CONFIRMED (stock2 @0x445944; 4.5.0 l.1118-1137): read DS_GEM_PORT, ingress_color_marking (word 2 bits 26-28), write;
+/*@ CONFIRMED (stock2 @0x445944; 4.5.0 l.1118-1137): read DS_GEM_PORT, ingress_color_marking (word 2 bits 26-28), write;
  * a failed read -> -1. */
 int omci_api_gem_port_ds_ingress_color_marking_set(struct omci_ctx *ctx, u16 gpix, u8 marking)
 {
@@ -823,7 +823,7 @@ int omci_api_gem_port_ds_ingress_color_marking_set(struct omci_ctx *ctx, u16 gpi
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_DS_GEM_PORT, &e);
 }
 
-/* CONFIRMED (stock2 @0x44599c; 4.5.0 l.1140-1162): read DS_GEM_PORT, queue_selection_mode = enable & 1 (word 3 bit 21),
+/*@ CONFIRMED (stock2 @0x44599c; 4.5.0 l.1140-1162): read DS_GEM_PORT, queue_selection_mode = enable & 1 (word 3 bit 21),
  * egress_queue_offset = prio & 7 (word 3 bits 3-5), write. */
 int omci_api_gem_port_ds_prio_selection_modify(struct omci_ctx *ctx, u16 gpix, u8 enable, u16 prio)
 {
@@ -835,7 +835,7 @@ int omci_api_gem_port_ds_prio_selection_modify(struct omci_ctx *ctx, u16 gpix, u
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_DS_GEM_PORT, &e);
 }
 
-/* DATA (stock2 ani_exception_setup @0x4332a0; 4.5.0 omci_api_common.c's helper of the same shape): dir must be 1..3 (else
+/*@ DATA (stock2 ani_exception_setup @0x4332a0; 4.5.0 omci_api_common.c's helper of the same shape): dir must be 1..3 (else
  * -1); FIO_GPE_EXCEPTION_PROFILE_CFG_GET {profile}; ingress = (ingress | ing_set) & ~ing_clr, egress likewise;
  * EXCEPTION_PROFILE_CFG_SET; FIO_GPE_ANI_EXCEPTION_CFG_GET {gpix}; dir 1 sets the US profile, 2 the DS one, 3 both;
  * ANI_EXCEPTION_CFG_SET. Each failure is returned. */
@@ -870,7 +870,7 @@ int omci_api_ani_exception_setup(struct omci_ctx *ctx, u8 gpix, u32 dir, u8 prof
 	return omci_api_issue(ctx, OMCID_IOC_GPE_ANI_EXC_CFG_SET, &a, sizeof a);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_gemport_meter_delete @0x445cb4 — 7.5.1 has a DIRECTION and no td pointer): dir 2
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_gemport_meter_delete @0x445cb4 — 7.5.1 has a DIRECTION and no td pointer): dir 2
  * (DS) clears ds_gem_meter_id + ds_gem_meter_enable in the DS_GEM_PORT row, dir 1 (US) us_gem_meter_id +
  * us_gem_meter_enable in the US_GEM_PORT row (a failed read -> -1; the write's result ignored); any other dir -> -1. Then
  * the direction's meter map (DS 20 / US 21): a miss is returned; else meter_detach, meter_delete, id_remove, 0. */
@@ -906,7 +906,7 @@ int omci_api_gemport_meter_delete(struct omci_ctx *ctx, u32 dir, u16 gpix, u16 m
 	return OMCI_API_SUCCESS;
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_gemport_meter_add @0x445d78 — 7.5.1 adds the direction; 4.5.0 was DS-only): dir must
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_gemport_meter_add @0x445d78 — 7.5.1 adds the direction; 4.5.0 was DS-only): dir must
  * be 1/2 (else -1). TD map miss -> gemport_meter_delete(dir) and the miss returned. TD record copied. The direction's
  * meter map: a miss creates a meter (failure returned) and maps it (failure -1), another error -1. meter_attach on EVERY
  * call (failure returned — 4.5.0 attached only on create). Then the row — DS: ds_gem_meter_id = meter & 0x1ff,
@@ -959,7 +959,7 @@ int omci_api_gemport_meter_add(struct omci_ctx *ctx, u32 dir, u16 gpix, u16 me_i
 	return omci_api_meter_set(ctx, (u16)meter, &td);
 }
 
-/* CORRECTED vs 4.5.0 (stock2 omci_api_gem_port_shaper_add @0x445c74): the queue's shaper (pq_tbs) and the TD map, each miss
+/*@ CORRECTED vs 4.5.0 (stock2 omci_api_gem_port_shaper_add @0x445c74): the queue's shaper (pq_tbs) and the TD map, each miss
  * returned; shaper_attach (failure returned); then shaper_set(td, shaper) — the per-TD 7.5.1 form, not 4.5.0's MAX
  * over every attached TD. gpix is not used. */
 int omci_api_gem_port_shaper_add(struct omci_ctx *ctx, u16 gpix, u16 queue_ptr, u16 td_ptr)
@@ -979,7 +979,7 @@ int omci_api_gem_port_shaper_add(struct omci_ctx *ctx, u16 gpix, u16 queue_ptr, 
 	return omci_api_shaper_set(ctx, td_idx, shaper);
 }
 
-/* CONFIRMED (stock2 omci_api_gemport_shaper_delete @0x445f30; 4.5.0 l.1338-1357): TD map miss returned; shaper_clean
+/*@ CONFIRMED (stock2 omci_api_gemport_shaper_delete @0x445f30; 4.5.0 l.1338-1357): TD map miss returned; shaper_clean
  * (failure returned); shaper_detach (whose -1 is returned — see that function). */
 int omci_api_gemport_shaper_delete(struct omci_ctx *ctx, u16 gpix, u16 td_ptr)
 {
@@ -995,7 +995,7 @@ int omci_api_gemport_shaper_delete(struct omci_ctx *ctx, u16 gpix, u16 td_ptr)
 	return omci_api_traffic_descriptor_shaper_detach(ctx, td_idx);
 }
 
-/* DATA (stock2 @0x43b92c; not in 4.5.0): FIO_GPE_SCE_CONSTANTS_GET (176 B; failure returned), ani_pcp_en = enable,
+/*@ DATA (stock2 @0x43b92c; not in 4.5.0): FIO_GPE_SCE_CONSTANTS_GET (176 B; failure returned), ani_pcp_en = enable,
  * FIO_GPE_SCE_CONSTANTS_SET. */
 int omci_api_ani_pcp_set(struct omci_ctx *ctx, u8 enable)
 {
@@ -1010,7 +1010,7 @@ int omci_api_ani_pcp_set(struct omci_ctx *ctx, u8 enable)
 }
 
 /* ======================================================= MAC bridge port meters (group 2's deferred arm) ===== */
-/* DATA (stock2 omci_api_bridge_port_meter_add @0x445fc0, the arm after a TD-map hit; 4.5.0 l.1359-1430 without its
+/*@ DATA (stock2 omci_api_bridge_port_meter_add @0x445fc0, the arm after a TD-map hit; 4.5.0 l.1359-1430 without its
  * uni2lan / hw_version <= 0xA12 firmware-policer branch, which 7.5.1 dropped): td_get; the port's ingress (type 13) or
  * egress (type 14) meter map: a miss creates a meter (failure returned) and maps it (failure -1), another error -1;
  * meter_attach (failure returned). *meter_idx receives the meter for the caller's bridge-port row write (enable 1) and

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid unit test — THE THREE HUAWEI MODELS OVER THE SHIPPED LIBRARY (the landing L5 (b), its re-landing: W1435 §6 condition 2).
+/*@ omcid unit test — THE THREE HUAWEI MODELS OVER THE SHIPPED LIBRARY (the landing L5 (b), its re-landing: W1435 §6 condition 2).
  *
  * A Huawei OLT that reads the vendor id HWTC reads ME 373 attribute 1 and ME 350 attribute 7 BEFORE its MIB reset, and resets the
  * MIB again while either is refused 4 or answered 0 with mask 0 (W942: two recorded lines). Those reads come before the point a
@@ -149,7 +149,7 @@ static void hw_case(const struct hw_model *t)
 	mode = hmode(m, "HWTC");
 	snprintf(what, sizeof what, "huawei models: %s by name, a Huawei OLT kept — the mode in force is `huawei`", t->dev);
 	expect(str_eq(mode, "huawei"), what);
-	/* W942's two reads, and the OLT's Create of its PM class */
+	/*@ W942's two reads, and the OLT's Create of its PM class */
 	g7 = hget(350, 0, 0x0200, &a7);
 	g1 = hget(373, 0, 0x8000, &a1);
 	cr = hreq(OMCI_ACT_CREATE, 351, 0x0101, c351, sizeof c351);
@@ -219,7 +219,7 @@ static void hw_case(const struct hw_model *t)
 		if (rc != OMCI_MR_INSTANCE_EXISTS || rn != OMCI_MR_NOT_SUPPORTED || rh != OMCI_MR_PROC_ERR)
 			SAY("  huawei models: %s: Create 350 %u, Test 350 %u, Test 134 #1 %u\n", t->dev, rc, rn, rh);
 	}
-	/* READ, NOT JUDGED (the reader's): the other row-stated ids the module does not hold — 370 #0x0101, 65427 #350, 65398 #0 —
+	/*@ READ, NOT JUDGED (the reader's): the other row-stated ids the module does not hold — 370 #0x0101, 65427 #350, 65398 #0 —
 	 * and #0 of 370 / 65427 (no row states it) */
 	g370 = hget(370, 0x0101, 0x8000, &gx);
 	g65427 = hget(65427, 350, 0x8000, &gx);

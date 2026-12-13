@@ -37,7 +37,7 @@ enum onu_errorcode lan_cfg_set(struct onu_device *p_dev,
 
 enum onu_errorcode lan_cfg_get(struct onu_device *p_dev, struct lan_cfg *param);
 
-/* #FAITHFUL-999zzzzv7: mdio_dev_addr / invtx / invrx are the 7.5.1 wire fields (+0x08, +0x2c, +0x30) the 4.5.0 struct lacks;
+/*@ #FAITHFUL-999zzzzv7: mdio_dev_addr / invtx / invrx are the 7.5.1 wire fields (+0x08, +0x2c, +0x30) the 4.5.0 struct lacks;
    the oracle validates, stores and compares them with the rest of the 52-byte wire (W374 D2/D3). */
 enum onu_errorcode lan_port_cfg_set(struct onu_device *p_dev,
 				    const struct lan_port_cfg *param,
@@ -48,7 +48,7 @@ enum onu_errorcode lan_port_cfg_get(struct onu_device *p_dev,
 				    const struct lan_port_index *in,
 				    struct lan_port_cfg *out);
 
-/* #FAITHFUL-500: 52-byte 7.5.1 WIRE marshal wrappers for the magic-7 nr 3/4
+/*@ #FAITHFUL-500: 52-byte 7.5.1 WIRE marshal wrappers for the magic-7 nr 3/4
    ioctls (omcid path). CLI/internal callers keep the 4.5.0-ordered struct. */
 enum onu_errorcode lan_port_cfg_set_751(struct onu_device *p_dev,
 					const struct lan_port_cfg_751 *param);
@@ -57,7 +57,7 @@ enum onu_errorcode lan_port_cfg_get_751(struct onu_device *p_dev,
 					const struct lan_port_index *in,
 					struct lan_port_cfg_751 *out);
 
-/* #FAITHFUL-999zzzzu2: the 16-B 7.5.1 wire marshal pair for the magic-7 nr 1/2 ioctls (TASKS #407). */
+/*@ #FAITHFUL-999zzzzu2: the 16-B 7.5.1 wire marshal pair for the magic-7 nr 1/2 ioctls (TASKS #407). */
 enum onu_errorcode lan_cfg_set_751(struct onu_device *p_dev,
 				   const struct lan_cfg_751 *in);
 enum onu_errorcode lan_cfg_get_751(struct onu_device *p_dev, struct lan_cfg_751 *out);
@@ -254,31 +254,31 @@ enum onu_errorcode mmd_data_write(struct onu_device *p_dev,
 /** MMD LED3 configuration register address, (low part)*/
 #define MMD_LED3_LOW					(0x01E9)
 
-/** MMD Wake-On-LAN control register address*/
+/*@* MMD Wake-On-LAN control register address*/
 #define MMD_ADDR_WOLCTRL				(0x077B)
-/** MMD Wake-On-LAN Address Byte 0 register address*/
+/*@* MMD Wake-On-LAN Address Byte 0 register address*/
 #define MMD_ADDR_WOLAD0					(0x077D)
-/** MMD Wake-On-LAN Address Byte 1 register address*/
+/*@* MMD Wake-On-LAN Address Byte 1 register address*/
 #define MMD_ADDR_WOLAD1					(0x077E)
-/** MMD Wake-On-LAN Address Byte 2 register address*/
+/*@* MMD Wake-On-LAN Address Byte 2 register address*/
 #define MMD_ADDR_WOLAD2					(0x077F)
-/** MMD Wake-On-LAN Address Byte 3 register address*/
+/*@* MMD Wake-On-LAN Address Byte 3 register address*/
 #define MMD_ADDR_WOLAD3					(0x0780)
-/** MMD Wake-On-LAN Address Byte 4 register address*/
+/*@* MMD Wake-On-LAN Address Byte 4 register address*/
 #define MMD_ADDR_WOLAD4					(0x0781)
-/** MMD Wake-On-LAN Address Byte 5 register address*/
+/*@* MMD Wake-On-LAN Address Byte 5 register address*/
 #define MMD_ADDR_WOLAD5					(0x0782)
-/** MMD Wake-On-LAN SecureON Password Byte 0 register address*/
+/*@* MMD Wake-On-LAN SecureON Password Byte 0 register address*/
 #define MMD_WOLPW0					(0x0783)
-/** MMD Wake-On-LAN SecureON Password Byte 1 register address*/
+/*@* MMD Wake-On-LAN SecureON Password Byte 1 register address*/
 #define MMD_WOLPW1					(0x0784)
-/** MMD Wake-On-LAN SecureON Password Byte 2 register address*/
+/*@* MMD Wake-On-LAN SecureON Password Byte 2 register address*/
 #define MMD_WOLPW2					(0x0785)
-/** MMD Wake-On-LAN SecureON Password Byte 3 register address*/
+/*@* MMD Wake-On-LAN SecureON Password Byte 3 register address*/
 #define MMD_WOLPW3					(0x0786)
-/** MMD Wake-On-LAN SecureON Password Byte 4 register address*/
+/*@* MMD Wake-On-LAN SecureON Password Byte 4 register address*/
 #define MMD_WOLPW4					(0x0787)
-/** MMD Wake-On-LAN SecureON Password Byte 5 register address*/
+/*@* MMD Wake-On-LAN SecureON Password Byte 5 register address*/
 #define MMD_WOLPW5					(0x0788)
 
 /** MMD Device selection to access WOL registers*/
@@ -332,7 +332,7 @@ enum onu_errorcode mmd_data_write(struct onu_device *p_dev,
 #define MMD_LEDX_LOW_BLINKS_LINK100X			(6 << 4)
 #define MMD_LEDX_LOW_BLINKS_LINK10XX			(7 << 4)
 
-/** MMD Wake-On-LAN control register bits*/
+/*@* MMD Wake-On-LAN control register bits*/
 #define MMD_WOLCTRL_EN					(1 << 0)
 #define MMD_WOLCTRL_SPWD_EN				(1 << 2)
 
@@ -425,7 +425,7 @@ enum onu_errorcode lan_port_capability_cfg_get(struct onu_device *p_dev,
 
 /*! @} */
 
-/* #FAITHFUL-DEVIATION(host lane counters) — DEVIATIONS §B B56, W1338 (TASKS #784): the host lane's state and since-load counters, as
+/*@ #FAITHFUL-DEVIATION(host lane counters) — DEVIATIONS §B B56, W1338 (TASKS #784): the host lane's state and since-load counters, as
    /proc/driver/onu/host_lane shows them (drv_onu_linux.c onu_host_lane_dump). Memory only: lan_host_lane_get reads no
    register — `an` is the AN enable bit as the driver last WROTE it, `in_sync` the last poll's own reading. */
 enum { LAN_HOST_LANE_NONE, LAN_HOST_LANE_SERDES, LAN_HOST_LANE_SGMII, LAN_HOST_LANE_FIXED };
@@ -438,7 +438,7 @@ struct lan_host_lane {
 	int8_t in_sync;		/* the last poll's sync reading: -1 no poll yet, 0 out of sync, 1 in sync */
 	uint8_t decision;	/* LAN_HOST_LANE_DEC_*: the SERDES poll's AN decision (NONE on another callback) */
 	uint32_t polls, sync_losses, rekicks, rate_switches, bringups, an_pages, an_fallbacks, sgmii_swaps;
-	/* #FAITHFUL-DEVIATION(host lane sync confirm) — B62, W1437 part SG; (host lane rx errors) — B63 */
+	/*@ #FAITHFUL-DEVIATION(host lane sync confirm) — B62, W1437 part SG; (host lane rx errors) — B63 */
 	int8_t link;		/* the lane port's committed link: -1 no lane, 0 down, 1 up */
 	uint8_t look;		/* 0 none, 1 confirming a loss (the link still up), 2 down after a confirmed loss (watched) */
 	uint8_t loss_down_open;	/* 1 = a confirmed loss whose sync is not back yet */
@@ -448,14 +448,14 @@ struct lan_host_lane {
 	uint16_t loss_gone_ms[LAN_HOST_LANE_GONE_N];	/* look k's time after the reading, ms ([0] = 0: the second read) */
 	uint32_t loss_down[3];	/* confirmed losses (link taken down) by how long sync stayed away: <= 1 s, <= 10 s, longer */
 	uint32_t rx_code_errors, rx_code_errors_full;	/* 8b/10b receive errors summed; polls that found the counter full */
-	/* #FAITHFUL-DEVIATION(host lane fallback resume) — B65, W1438 part LR */
+	/*@ #FAITHFUL-DEVIATION(host lane fallback resume) — B65, W1438 part LR */
 	uint32_t fallback_resumes;	/* links given back at once after a loss on the session's fallback (no page in it) */
-	/* #FAITHFUL-DEVIATION(host lane counters) — B56, W1438 part LR2: the link session's first AN page */
-	uint8_t an_first_try;	/* 0 none in this session; 1..5 the SERDES try that read it (or that a look pre-empted) */
+	/*@ #FAITHFUL-DEVIATION(host lane counters) — B56, W1438 part LR2: the link session's first AN page */
+	uint8_t an_first_try;	/*@ 0 none in this session; 1..5 the SERDES try that read it (or that a look pre-empted) */
 	uint8_t an_first_look;	/* 1 = a B62 look read it, 20 ms or less after it saw the sync, before try an_first_try */
 };
 void lan_host_lane_get(const struct onu_control *ctrl, struct lan_host_lane *out);
-/* #FAITHFUL-DEVIATION(host lane sync confirm) — B62: the LAN poll timer's looks (drv_onu_lan.c) */
+/*@ #FAITHFUL-DEVIATION(host lane sync confirm) — B62: the LAN poll timer's looks (drv_onu_lan.c) */
 #define LAN_POLL_REGULAR (-1)
 #define LAN_POLL_NONE (-2)
 int lan_poll_look_port(struct onu_control *ctrl);

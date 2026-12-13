@@ -109,7 +109,7 @@ static void test_pure(void)
 	CHECK(co_cut_atoi("12 no delimiter", '=', 3) == 12, "cut: a line without the delimiter is printed whole");
 	CHECK(co_cut_atoi("errorcode=-1 ", '=', 3) == 0, "cut: missing field");
 	CHECK(co_cut_atoi("", '=', 3) == 0, "cut empty");
-	/* TASKS #666 / #672 (W975): the OMCC coherence check — the ONE list omcid reads too */
+	/*@ TASKS #666 / #672 (W975): the OMCC coherence check — the ONE list omcid reads too */
 	{
 		char w[160];
 		static const char *const ok[] = { "", " ", "128", "129", "134", "150", "160", " 164 ", "176", "180" };
@@ -134,7 +134,7 @@ static void test_pure(void)
 	CHECK(mtd_name_of(mtd_sbx, sizeof mtd_sbx - 1, 1, b, sizeof b) && str_eq(b, "uboot_env"), "mtd name");
 	CHECK(!mtd_name_of(mtd_sbx, sizeof mtd_sbx - 1, 7, b, sizeof b), "mtd name absent");
 
-	/* W812: the LOS line's state from its sysfs attributes (kernel 6.18 gpiolib-sysfs.c: "out\n"/"in\n", "%zd\n", "%d\n") */
+	/* the LOS line's state from its sysfs attributes (kernel 6.18 gpiolib-sysfs.c: "out\n"/"in\n", "%zd\n", "%d\n") */ /*@ W812 */
 	CHECK(co_gpio_driven_low("out\n", "0\n", "0\n"), "gpio out 0 = low");
 	CHECK(co_gpio_driven_low("out", "0", NULL), "gpio out 0, no newline, no active_low = low");
 	CHECK(co_gpio_driven_low("out\n", "0\n", ""), "gpio active_low unread = 0");
@@ -151,12 +151,12 @@ static void test_pure(void)
 	CHECK(!co_gpio_driven_low("out\n", "0\n", "2\n"), "gpio active_low 2");
 	CHECK(!co_gpio_driven_low("lo\n", "0\n", NULL), "gpio 'lo' is no direction");
 
-	/* (W1218: the `uci show` text parser these lines tested had no user — config_onu reads UCI through lib/ucf, whose
+	/*@ (W1218: the `uci show` text parser these lines tested had no user — config_onu reads UCI through lib/ucf, whose
 	 * quoting, lists and absent options tests/lib_test.c and uci_cache_co.c test) */
-	/* (TASKS #620: the omcid start record and its line format retired with config_onu's omcid restart — omcid compares
+	/*@ (TASKS #620: the omcid start record and its line format retired with config_onu's omcid restart — omcid compares
 	 * with what it APPLIED itself, omcid_reload.c) */
 
-	/* TASKS #418: the LCT address in the env's form (co_lct_ip4 / co_lct_addr) */
+	/* the LCT address in the env's form (co_lct_ip4 / co_lct_addr) */ /*@ TASKS #418 */
 	{
 		static const struct { const char *ip, *nm, *addr, *mask; bool ok; } la[] = {
 			{ "192.168.1.5", "255.255.255.0", "192.168.1.5", "255.255.255.0", true },     /* LuCI's plain form */
@@ -191,7 +191,7 @@ static void test_pure(void)
 		CHECK(!co_lct_ip4("1.2.3.4", 7, 255, ad, 7), "lct_ip4 never cut to cap");
 	}
 
-	/* W861: THE LCT GATEWAY RULE (co_lct_gw) — a usable host of one of the LCT's subnets, or no gateway */
+	/* THE LCT GATEWAY RULE (co_lct_gw) — a usable host of one of the LCT's subnets, or no gateway */ /*@ W861 */
 	{
 		static const struct { const char *ip, *nm, *gw; int want; const char *out; } gv[] = {
 			{ "192.168.1.10", "255.255.255.0", "192.168.2.0", CO_GW_OUTSIDE, "" },        /* stock's env default */
@@ -236,13 +236,13 @@ static void test_pure(void)
 		      strstr(co_lct_gw_why(CO_GW_OUTSIDE), "outside"), "lct_gw reasons");
 	}
 
-	bool dl;                                       /* r626 D4: omng_env.h's rule with config_onu's policy */
+	bool dl;                                       /*@ r626 D4: omng_env.h's rule with config_onu's policy */
 	CHECK(omng_exe_is("/usr/sbin/omng", OMNG_PROGRAM_PATH, false, &dl), "installed exe");
 	/* the old per-tool path: on the unit it is a symlink, so /proc/self/exe never reads it — a file there is a COPY */
 	CHECK(!omng_exe_is("/opt/lantiq/bin/config_onu", OMNG_PROGRAM_PATH, false, &dl) && !omng_exe_is("/tmp/omng", OMNG_PROGRAM_PATH, false, &dl) &&
 	      !omng_exe_is("/usr/sbin/omng.new", OMNG_PROGRAM_PATH, false, &dl) && !omng_exe_is("", OMNG_PROGRAM_PATH, false, &dl) && !omng_exe_is("/cfg/ng/omng", OMNG_PROGRAM_PATH, false, &dl),
 	      "not the installed exe");
-	/* W487 F2: a suffix match accepted an install-tree copy anywhere; exact path only */
+	/*@ W487 F2: a suffix match accepted an install-tree copy anywhere; exact path only */
 	CHECK(!omng_exe_is("/tmp/pkg/usr/sbin/omng", OMNG_PROGRAM_PATH, false, &dl) && !omng_exe_is("/overlay/upper/usr/sbin/omng", OMNG_PROGRAM_PATH, false, &dl) &&
 	      !omng_exe_is("/rom/usr/sbin/omng", OMNG_PROGRAM_PATH, false, &dl) && !omng_exe_is("/usr/sbin/omng (deleted)", OMNG_PROGRAM_PATH, false, &dl) &&
 	      !omng_exe_is("//usr/sbin/omng", OMNG_PROGRAM_PATH, false, &dl), "installed exe: exact path, no suffix match (W487 F2)");
@@ -431,8 +431,8 @@ static void test_real(int argc, char **argv)
 
 #include "../common/omng_ident.h"
 #include "../sfp_i2c/sfp_img.h"
-/* D17: the identity text grammar config_onu, omci_ngd and LuCI share, and the stored-EEPROM field
- * read config_onu's "is it already presented" test relies on (sfp_i2c's own codec). Synthetic values only. */
+/* the identity text grammar config_onu, omci_ngd and LuCI share, and the stored-EEPROM field
+ * read config_onu's "is it already presented" test relies on (sfp_i2c's own codec). Synthetic values only. */ /*@ D17 */
 static void test_ident(void)
 {
 	u8 b[24], img[SFP_IMG], back[SFP_IMG];
@@ -609,7 +609,7 @@ static void test_ploam(const char *dir)
 	CHECK(co_ploam_error(CO_PW_E_HEX_LEN)[0] && co_ploam_error(12345)[0], "co_ploam_error names every code");
 }
 
-/* TASKS #583 (W740): the stall capture's parsers (co_stall.c) */
+/* the stall capture's parsers (co_stall.c) */ /*@ TASKS #583 (W740) */
 #include "co_stall.h"
 static void test_stall(void)
 {
@@ -669,8 +669,8 @@ static void test_stall(void)
 	CHECK(cs_scan(&sb, w, 6, m, 2, 1, "") == 1, "scan: the cap holds");
 }
 
-/* ============================================================================ TASKS #465 Phase 2 (W762): the boot's values */
-/* REFERENCE MODELS of the driver's parsers (written from the 7.5.1 decode, independently of co_pure.c):
+/*@ ============================================================================ TASKS #465 Phase 2 (W762): the boot's values */
+/*@ REFERENCE MODELS of the driver's parsers (written from the 7.5.1 decode, independently of co_pure.c):
  *   kstrtoul_like: the kernel's simple_strtoul (lib/kstrtox.c _parse_integer_fixup_radix + _parse_integer) behind onu_strtoul's
  *     "0x" sniff — base 0: "0x"/"0X" + hex digit -> 16 (prefix skipped), a leading '0' -> 8, else 10; base 16 skips a "0x" too;
  *     digits until the first one invalid for the base; no sign, no blank skipped.
@@ -774,15 +774,15 @@ static void test_boot_values(void)
 		CHECK(co_pw_boot_bytes(pw_bad[i], pa) == -1, "boot password refused: [%u]", i);
 	/* the reference itself on the PAIRS form: ONE token, a decimal number — the boot gets no password (the scan stops at 13) */
 	CHECK(gtccs_pw_ref("30303030303030303030", pb) == -1, "reference: the PAIRS form never reaches 22 conversions");
-	/* (the seven ploam options' one-word rule, co_gtccs_words_ok, went with W1023: config_onu's keys_test pins the validator
+	/*@ (the seven ploam options' one-word rule, co_gtccs_words_ok, went with W1023: config_onu's keys_test pins the validator
 	 *  the boot hands each through, and cb_box_test ploam_bad the boot itself) */
 }
 
-/* W922 (TASKS #657 D2 step 1): the CONFIGURED serial / password the boot registers (co_sn_config / co_pw_config) are EXACTLY what
+/* the CONFIGURED serial / password the boot registers (co_sn_config / co_pw_config) are EXACTLY what
  * the pre-W922 chain registered for the same configuration when every write worked: config_onu init's `sfp_i2c -i8 -s <the
  * normalised text>` (sfp_sn_bytes into A2[233..240]) and the onu step's `sfp_i2c -g` (get_gpon_sn: "%c%c%c%c%02X%02X%02X%02X" when
  * the bytes differ from the default A2 and the first four are printable); the password: the 10 bytes `-i11` stores, mirrored by
- * `-g` as "0x%02x" x 10. A configured value whose text is not one the driver can take is UNUSABLE (the next source is used). */
+ * `-g` as "0x%02x" x 10. A configured value whose text is not one the driver can take is UNUSABLE (the next source is used). */ /*@ W922 (TASKS #657 D2 step 1) */
 static void old_chain_sn(const char *cfg, char *out, size_t cap)
 {
 	char sn[64];
@@ -851,9 +851,9 @@ static void test_boot_config_values(void)
 }
 
 
-/* Daniil's tester report, 2026-10-17: the MAC rule (src/common/omng_mac.h), falcon_mac_get's derivation, the lct0
+/*@ Daniil's tester report, 2026-10-17: the MAC rule (src/common/omng_mac.h), falcon_mac_get's derivation, the lct0
  * resolver and its log line */
-/* 2026-10-23: an unexport is done when written, or when the kernel says the line was not exported (EINVAL) */
+/*@ 2026-10-23: an unexport is done when written, or when the kernel says the line was not exported (EINVAL) */
 static void test_unexport(void)
 {
 	CHECK(co_unexport_done(4, 4), "unexport: written");
@@ -887,7 +887,7 @@ static void test_mac(void)
 	CHECK(str_eq(b, "ac:9a:96:0f:02:00"), "mac fmt lower");
 	omng_mac_fmt(m, b, true);
 	CHECK(str_eq(b, "AC:9A:96:0F:02:00"), "mac fmt upper");
-	/* falcon_mac_get's awk, MEASURED on the image's busybox awk under qemu (2026-10-17): offset 2 on octet 5 1f -> 21, fe -> fc,
+	/*@ falcon_mac_get's awk, MEASURED on the image's busybox awk under qemu (2026-10-17): offset 2 on octet 5 1f -> 21, fe -> fc,
 	 * ff -> fd, 09 -> 0b, 0a -> 0c; 00:00:00:00:00:00 -> 00:00:00:00:02:00 */
 	{
 		static const struct { u8 in, out; } d[] = { { 0x1f, 0x21 }, { 0xfe, 0xfc }, { 0xff, 0xfd }, { 0x09, 0x0b }, { 0x0a, 0x0c },
@@ -955,7 +955,7 @@ static void test_mac(void)
 		      (u32)(2 * ARRAY_LEN(in) * ARRAY_LEN(in) * ARRAY_LEN(in)));
 	}
 	/* the command line */
-	/* omng_cmdline_get (src/common, W908 F-K: the ONE model; boot/test/cb_vectors.py holds it to the real awk) */
+	/*@ omng_cmdline_get (src/common, W908 F-K: the ONE model; boot/test/cb_vectors.py holds it to the real awk) */
 	CHECK(omng_cmdline_get("root=x ethaddr=02:11:22:33:44:55 machtype=SFP\n", "ethaddr", b, sizeof b) &&
 	      str_eq(b, "02:11:22:33:44:55"), "cmdline ethaddr");
 	CHECK(omng_cmdline_get("ethaddr=02:11:22:33:44:55\n", "ethaddr", b, sizeof b) && str_eq(b, "02:11:22:33:44:55"),
@@ -1077,7 +1077,7 @@ static void test_mac_home(void)
 	CHECK(m.pl[1].dropped == CO_MH_DROP_SAME && co_mac_home_note(&m.pl[1], "Host", MH_H, line, sizeof line) &&
 	      str_eq(line, "Host MAC: its setting is the device section network.host_dev (named after its port); "
 		     "network.host.macaddr, a copy of the same address, removed."), "mac home G2: %s", line);
-	/* G3 — THE TESTER'S SHAPE, both interfaces: the homes and the copies differ. The device sections were in force (netifd;
+	/*@ G3 — THE TESTER'S SHAPE, both interfaces: the homes and the copies differ. The device sections were in force (netifd;
 	 * ME 134 reported host's) — they stay; lct's pick unchanged; host's pick is the device section's (the IP-host filter, which
 	 * read the copy on r682, now admits it: N3.md §2 S4) */
 	mh_run("G3 tester differ", MH_GEN(MH_A, MH_IFMAC(MH_B), MH_H, MH_IFMAC(MH_I)), &p, &a, &m);
@@ -1134,7 +1134,7 @@ static void test_mac_home(void)
 	      str_eq(mh_get(&p, "lct", "mtu"), "1400") && str_eq(m.after[0], MH_B) && str_eq(m.after[1], MH_I) &&
 	      m.src_after[0] == OMNG_MAC_SRC_IFACE && m.src_after[1] == OMNG_MAC_SRC_IFACE,
 	      "mac home G7: no device section -> nothing changed, the interfaces' MACs read (netifd's rule)");
-	/* G8 — a device section with 15 more options (the reader's D1: 18 ops dropped the rest of the plan) + a copy: ONE rename,
+	/*@ G8 — a device section with 15 more options (the reader's D1: 18 ops dropped the rest of the plan) + a copy: ONE rename,
 	 * every option kept in order */
 	mh_run("G8 many options", MH_LO "config device\n\toption name 'lct0'\n\toption mtu '1500'\n\toption mtu6 '1500'\n"
 	       "\toption txqueuelen '1000'\n\toption ipv6 '1'\n\toption promisc '0'\n\toption rpfilter 'loose'\n"
@@ -1148,7 +1148,7 @@ static void test_mac_home(void)
 	      "\tlist ipv6_addr 'x'\n\toption macaddr '" MH_A "'\n") && !strstr(mh_export(&p), "config device\n") &&
 	      str_eq(mh_get(&p, "lct", "macaddr"), "-") && co_mac_home_changes(&m.pl[0]) == 2 && str_eq(m.after[0], MH_A),
 	      "mac home G8: every option and list kept in order through the rename, the copy removed: %s", mh_export(&p));
-	/* G9 — two sections name each netdev (netifd applies the LAST): the earlier ones deleted, the last renamed, the picks
+	/*@ G9 — two sections name each netdev (netifd applies the LAST): the earlier ones deleted, the last renamed, the picks
 	 * (netifd's) unchanged */
 	mh_run("G9 two sections each", MH_LO MH_DEVSEC("lct0", "02:00:00:00:00:11") MH_DEVSEC("host", "02:00:00:00:00:12") MH_LCT
 	       "\n" MH_HOST "\n" MH_DEVSEC("lct0", MH_A) MH_DEVSEC("host", MH_H), &p, &a, &m);

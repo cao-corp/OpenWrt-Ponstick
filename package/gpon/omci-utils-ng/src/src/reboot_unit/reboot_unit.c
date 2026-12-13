@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* reboot_unit.c — the applet `omng reboot_unit` (TASKS #543, W637): reboot the unit the one way every omci-utils-ng program
+/* reboot_unit.c — the applet `omng reboot_unit`: reboot the unit the one way every omci-utils-ng program
  * does (src/common/omng_reboot.h: sync, stop procd's watchdog feeding, clean `reboot`, sysrq-b 20 s later), for callers that
  * are not C — luci.gpon's `reboot` method, and a person at the shell.
  *
- *   omng reboot_unit --why TEXT [--delay SECONDS] [--who NAME]
+ * omng reboot_unit --why TEXT [--delay SECONDS] [--who NAME]
  *
  * The reset runs in a detached process; this command returns at once: rc 0 = started, 1 = could not start it (fork), 2 = usage.
  * --why is MANDATORY (it is the logged reason, and it keeps a bare `omng reboot_unit` from rebooting anything). It does not
  * write the U-Boot env `rebootcause`: a caller with a vendor cause code (the monitor's 1/2/4) writes it first.
  * TEST BUILD (-DOMNG_REBOOT_TEST_HOOKS, build/mips/reboot_unit_test, never shipped): also --tick-ms N (the length of a second)
- * and $OMNG_REBOOT_LOG (the syslog socket); the programs and the trigger come from $OMNG_REBOOT_BIN / $OMNG_REBOOT_SYSRQ. */
+ * and $OMNG_REBOOT_LOG (the syslog socket); the programs and the trigger come from $OMNG_REBOOT_BIN / $OMNG_REBOOT_SYSRQ. */ /*@ TASKS #543, W637 */
 #include "base/base.h"
 #include "str/str.h"
 #include "parse/parse.h"
@@ -33,7 +33,7 @@ static int usage(void)
 	return 2;
 }
 
-/* W855: a usage error names what was wrong */
+/*@ W855: a usage error names what was wrong */
 static int bad(const char *what, const char *arg)
 {
 	dprintf(2, "reboot_unit: %s '%s'\n", what, arg);
@@ -53,7 +53,7 @@ int main(int argc, char **argv, char **envp)
 #ifdef OMNG_REBOOT_TEST_HOOKS
 		else if (str_eq(a, "--tick-ms") && v && parse_u32_full(v, 10, &tick) == 0 && tick >= 1 && tick <= 1000) {}
 #endif
-		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }   /* W855: never a reboot */
+		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }   /* never a reboot */ /*@ W855 */
 		else if (str_eq(a, "--delay") && v) return bad("--delay takes seconds, not", v);
 		else if (v && (str_eq(a, "--why") || str_eq(a, "--who"))) return bad("this option needs a text:", a);
 		else return bad(a[0] == '-' ? (v ? "unknown option" : "unknown option (or it needs a value)") : "unexpected argument",

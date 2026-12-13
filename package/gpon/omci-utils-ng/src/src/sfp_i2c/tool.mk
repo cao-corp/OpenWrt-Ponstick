@@ -46,8 +46,8 @@ SFP_DIR     := src/sfp_i2c
 # the sfp_i2c applet's files, each named ONCE (W917, #658 F-R): its PURE part, its SYS part and its device I/O (the
 # sandbox swaps sfp_io_rt.c for sfp_io_fake.c); the applet = all three, which omng links (src/omng/tool.mk, read after every
 # tool.mk); SFP_PURE / SFP_SYS add the modules it shares (sfp_img.c, omng_status.c, omng_env.c: OMNG_SHARED there)
-SFP_APPLET_PURE := $(addprefix $(SFP_DIR)/,sfp_thr.c sfp_rd.c sfp_getopt.c)
-SFP_APPLET_SYS  := $(addprefix $(SFP_DIR)/,sfp_i2c.c sfp_dev.c sfp_env.c)
+SFP_APPLET_PURE := $(addprefix $(SFP_DIR)/,sfp_thr.c sfp_rd.c sfp_getopt.c sfp_chip.c)
+SFP_APPLET_SYS  := $(addprefix $(SFP_DIR)/,sfp_i2c.c sfp_dev.c sfp_env.c sfp_chipw.c)
 SFP_IO          := $(SFP_DIR)/sfp_io_rt.c
 # TASKS #663 (W938): the applet's files are OMNG_SHARED in omng — omci_ngd, an omng applet again, links the EEPROM monitor
 # (sfp_daemon.c), which calls sfp_i2c.c's helpers, and a sealed applet keeps none of its symbols — so they are compiled ONCE for
@@ -111,12 +111,12 @@ $(BM)/sfp_i2c.sbx.plan: $(BM)/sfp_i2c.sbx
 # (TASKS #617: test/sf_host_test.c — sfp_sf.c's soft-float against the x86 SSE unit — left with sfp_sf.c; the operations it
 #  covered are now libgcc's, compared with stock2's libgcc_s by test-sfp_i2c-fp. The host fp_cli left too: a glibc/x86 build
 #  of the float code tests the host's libraries, not the musl/libgcc ones omng ships — fp_cli is MIPS only.)
-$(BH)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c lib/crc32/crc32.c | $(BH)
-	$(HOSTCC) $(HOST_TEST_FL) -I$(SFP_DIR) -o $@ $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c \
+$(BH)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(SFP_DIR)/sfp_chip.c lib/crc32/crc32.c | $(BH)
+	$(HOSTCC) $(HOST_TEST_FL) -I$(SFP_DIR) -o $@ $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(SFP_DIR)/sfp_chip.c \
 	      lib/crc32/crc32.c -lm
-$(BM)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(BM)/libng.a
+$(BM)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(SFP_DIR)/sfp_chip.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(SFP_DIR) $(LDSTATIC) -o $@ $(SFP_DIR)/test/img_test.c \
-	      $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(BM)/libng.a -lm
+	      $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(SFP_DIR)/sfp_chip.c $(BM)/libng.a -lm
 # fp_cli: OUR side of the float differential — the same compiler, flags, musl and libgcc as omng; links sfp_i2c's own
 # formatters (sfp_thr.c sfp_fmt_dbm) and the integer ones -t prints through (sfp_img.c)
 $(BM)/fp_cli: $(SFP_DIR)/test/fp_cli.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(BM)/libng.a
@@ -307,10 +307,15 @@ test-sfp_i2c-a2keep-mutate: $(BM)/config_onu $(BM)/config_onu.sbx $(BM)/sfp_i2c.
 # serial fallback never takes a user-set serial. No stock counterpart: each scenario states its own property (<work>/av)
 # + TASKS #623 (SFP-BR-LANE): A0h byte 12 follows the host lane in the EEPROM only — the br_* groups (every env sgmii_mode x every
 # sfp_eeprom.default.a0_br_nominal value: byte 12, CC_BASE, the env byte-identical; the saves keep the stored byte 12; SIGHUP; status)
-test-sfp_i2c-a0v: $(BM)/sfp_i2c.sbx
-	python3 $(SFP_DIR)/test/a0v_test.py --bin $(abspath $(BM))/sfp_i2c.sbx \
+# + TASKS #893 b: the fields written into the board's OWN chip (sfp_chipw.c) on sfp_io_fake.c's file-backed chip — the cw_* groups
+# (the target, the journal and its roll-forward after a power cut at every page, each driver refusal / failure, --chip-test; the
+# C stripper build/host/omng_strip is run on the status document)
+# both targets run the same scenarios, so both build and name the same inputs: the sandbox binary AND the C stripper cw_all_six
+# runs on the status document (the mutate target's control lacked it: cw_all_six failed there and the whole table was BROKEN)
+test-sfp_i2c-a0v: $(BM)/sfp_i2c.sbx $(BH)/omng_strip
+	python3 $(SFP_DIR)/test/a0v_test.py --bin $(abspath $(BM))/sfp_i2c.sbx --strip $(abspath $(BH))/omng_strip \
 	        --work $(SFP_SBXW) --sandbox $(TOP)/port_scoping/omci_utils/sandbox_w472
-test-sfp_i2c-a0v-mutate: $(BM)/sfp_i2c.sbx
+test-sfp_i2c-a0v-mutate: $(BM)/sfp_i2c.sbx $(BH)/omng_strip
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/sfp_i2c_a0v_mut -- python3 $(SFP_DIR)/test/a0v_test.py --bin $(abspath $(BM))/sfp_i2c.sbx \
-	        --work $(SFP_SBXW) --sandbox $(TOP)/port_scoping/omci_utils/sandbox_w472 \
+	        --strip $(abspath $(BH))/omng_strip --work $(SFP_SBXW) --sandbox $(TOP)/port_scoping/omci_utils/sandbox_w472 \
 	        --mutate --make-dir $(CURDIR) --mut-dir $(abspath $(SCRATCH))/sfp_i2c_a0v_mut

@@ -16,7 +16,7 @@
 #include "drv_optic_dcdc_core_interface.h"
 #include "drv_optic_dcdc_ddr_interface.h"
 #include "drv_optic_ldo_interface.h"
-/* #FAITHFUL-999zzzzzzzzzzf0: struct optic_pin_config, the payload of the opticpcs/opticpcg
+/*@ #FAITHFUL-999zzzzzzzzzzf0: struct optic_pin_config, the payload of the opticpcs/opticpcg
    verbs, is declared here and nowhere else this file already reaches. */
 #include "drv_optic_event_interface.h"
 
@@ -109,7 +109,7 @@ static int cli_optic_debuglevel_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = optic_debuglevel_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d level=%u " OPTIC_CRLF, (int)fct_ret, param.level);
 }
@@ -139,7 +139,7 @@ static int cli_optic_version_get(
 		"Output Parameter" OPTIC_CRLF
 		"- enum optic_errorcode errorcode" OPTIC_CRLF
 		"- char version[80]" OPTIC_CRLF
-		/* #FAITHFUL-999zzzzzzzzzzf7: the oracle declares the second 80-byte half too. */
+		/*@ #FAITHFUL-999zzzzzzzzzzf7: the oracle declares the second 80-byte half too. */
 		"- char device_type[80]" OPTIC_CRLF
 		OPTIC_CRLF;
 #else
@@ -150,9 +150,9 @@ static int cli_optic_version_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = optic_version_get(p_dev, &param);
-	/* #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x51ac "errorcode=%d version=\"%s\" device_type=\"%s\" %s".
+	/*@ #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x51ac "errorcode=%d version=\"%s\" device_type=\"%s\" %s".
 	   struct optic_versionstring already carries chip[80] at +0x50 (999m/#195 restored it because the
 	   ioctl declares size_out = 160); only the reply never published it, so stock userland read an
 	   empty device_type. */
@@ -176,7 +176,7 @@ static int cli_optic_register_set(
 	struct optic_reg_set param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x5ca8 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x5ca8 */
 	static const char usage[] =
 		"Long Form: optic_register_set" OPTIC_CRLF
 		"Short Form: opticrs" OPTIC_CRLF
@@ -223,7 +223,7 @@ static int cli_optic_register_get(
 	struct optic_reg_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x5d54 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x5d54 */
 	static const char usage[] =
 		"Long Form: optic_register_get" OPTIC_CRLF
 		"Short Form: opticrg" OPTIC_CRLF
@@ -249,9 +249,9 @@ static int cli_optic_register_get(
 	if (ret != 2) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&param_out, 0, sizeof(param_out));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param_out, 0, sizeof(param_out));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = optic_register_get(p_dev, &param_in, &param_out);
-	/* #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x517c "errorcode=%d form=%u value=%u %s" -- DECIMAL, not hex. */
+	/*@ #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x517c "errorcode=%d form=%u value=%u %s" -- DECIMAL, not hex. */
 	return sprintf(p_out, "errorcode=%d form=%u value=%u " OPTIC_CRLF, (int)fct_ret, param_out.form, param_out.value);
 }
 
@@ -452,7 +452,7 @@ static int cli_goi_cfg_set(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 15 conversions, widths matched to the 7.5.1 wire struct (patch 820, #186).
+	/*@ 15 conversions, widths matched to the 7.5.1 wire struct (patch 820, #186).
 	   ⚠ rogue_onu_threshold_p0/p1 are SIGNED (%d) -- stock's own values are -24. */
 	ret = optic_cli_sscanf(p_cmd, "%u %u %u %u %hu %u %u %u %hu %hu %hu %hu %u %d %d", &param.temp_monitor_interval, &param.temp_monitor_thres_mpd_corr, &param.laser_age_store_cycle, &param.laser_age, &param.tx_enable_delay, &param.polarity_rx, &param.polarity_bias, &param.polarity_mod, &param.temp_alarm_yellow_set, &param.temp_alarm_yellow_clear, &param.temp_alarm_red_set, &param.temp_alarm_red_clear, &param.tx_level_check_interval, &param.rogue_onu_threshold_p0, &param.rogue_onu_threshold_p1);
 	if (ret != 15) {
@@ -509,9 +509,9 @@ static int cli_goi_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = goi_cfg_get(p_dev, &param);
-	/* Format lifted VERBATIM from the oracle's own literal @strings:2260 (patch 820, #186).
+	/*@ Format lifted VERBATIM from the oracle's own literal @strings:2260 (patch 820, #186).
 	   The oracle passes OPTIC_CRLF as a trailing "%s" argument; we concatenate it, which is
 	   this tree's convention everywhere else and produces identical output. */
 	return sprintf(p_out, "errorcode=%d temp_monitor_interval=%u temp_monitor_thres_mpd_corr=%u laser_age_store_cycle=%u laser_age=%u tx_enable_delay=%hu polarity_rx=%u polarity_bias=%u polarity_mod=%u temp_alarm_yellow_set=%hu temp_alarm_yellow_clear=%hu temp_alarm_red_set=%hu temp_alarm_red_clear=%hu tx_level_check_interval=%u rogue_onu_threshold_p0=%d rogue_onu_threshold_p1=%d " OPTIC_CRLF, (int)fct_ret, param.temp_monitor_interval, param.temp_monitor_thres_mpd_corr, param.laser_age_store_cycle, param.laser_age, param.tx_enable_delay, param.polarity_rx, param.polarity_bias, param.polarity_mod, param.temp_alarm_yellow_set, param.temp_alarm_yellow_clear, param.temp_alarm_red_set, param.temp_alarm_red_clear, param.tx_level_check_interval, param.rogue_onu_threshold_p0, param.rogue_onu_threshold_p1);
@@ -633,7 +633,7 @@ static int cli_goi_range_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = goi_range_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d tabletemp_extcorr_min=%hu tabletemp_extcorr_max=%hu tabletemp_extnom_min=%hu tabletemp_extnom_max=%hu tabletemp_intcorr_min=%hu tabletemp_intcorr_max=%hu tabletemp_intnom_min=%hu tabletemp_intnom_max=%hu ibias_max=%hu imod_max=%hu iavg_max=%hu ibiasimod_max=%hu cint_max=\"%u %u\" vapd_min=%hu vapd_max=%hu sat_min=%u sat_max=%u oc_imod_thr=%hu oc_ibias_thr=%hu oc_ibias_imod_thr=%hu power_report_min=%hu " OPTIC_CRLF, (int)fct_ret, param.tabletemp_extcorr_min, param.tabletemp_extcorr_max, param.tabletemp_extnom_min, param.tabletemp_extnom_max, param.tabletemp_intcorr_min, param.tabletemp_intcorr_max, param.tabletemp_intnom_min, param.tabletemp_intnom_max, param.ibias_max, param.imod_max, param.iavg_max, param.ibiasimod_max, param.intcoeff_max[0], param.intcoeff_max[1], param.vapd_min, param.vapd_max, param.sat_min, param.sat_max, param.oc_imod_thr, param.oc_ibias_thr, param.oc_ibias_imod_thr, param.power_report_min);
 }
@@ -660,7 +660,7 @@ static int cli_goi_status_get(
 		"Short Form: goisg" OPTIC_CRLF
 		OPTIC_CRLF
 		"Output Parameter" OPTIC_CRLF
-		/* #FAITHFUL-999zzzzzzzzzzd6 */
+		/*@ #FAITHFUL-999zzzzzzzzzzd6 */
 		"- enum optic_errorcode errorcode" OPTIC_CRLF
 		"- uint8_t goi_ready" OPTIC_CRLF
 		"- uint8_t mode" OPTIC_CRLF
@@ -676,7 +676,7 @@ static int cli_goi_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = goi_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d goi_ready=%u mode=%u rx_enable=%u tx_enable=%u loss_of_signal=%u " OPTIC_CRLF, (int)fct_ret, param.goi_ready, param.mode, param.rx_enable, param.tx_enable, param.loss_of_signal);
 }
@@ -717,7 +717,7 @@ static int cli_goi_ext_status_get(
 		"- uint32_t tx_enable" OPTIC_CRLF
 		"- uint16_t bias_current" OPTIC_CRLF
 		"- uint16_t modulation_current" OPTIC_CRLF
-		/* #FAITHFUL-PORT(446) W455: the oracle's goi_ext_status_get usage[] text, byte-exact (voltage
+		/*@ #FAITHFUL-PORT(446) W455: the oracle's goi_ext_status_get usage[] text, byte-exact (voltage
 		   group first, meas_voltage_ddmi, no sign line) -- it matches the payload since 999zzzh. */
 		"- uint16_t meas_voltage_1490_rssi" OPTIC_CRLF
 		"- uint16_t meas_current_1490_rssi" OPTIC_CRLF
@@ -741,9 +741,9 @@ static int cli_goi_ext_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = goi_ext_status_get(p_dev, &param);
-	/* #FAITHFUL-999zzzh: the printer is rebuilt alongside the struct, in the SAME patch, because
+	/*@ #FAITHFUL-999zzzh: the printer is rebuilt alongside the struct, in the SAME patch, because
 	   #207 records that NO gate compares a printer's conversion list against its payload — and 999o
 	   already shipped a setter writing uninitialised stack through exactly that hole.
 	   ⭐ THE CONVERSION COUNT IS A CHECK, NOT A COINCIDENCE: this format carries 46 scalar
@@ -781,7 +781,7 @@ static int cli_goi_video_cfg_set(
 		"Short Form: goivcs" OPTIC_CRLF
 		OPTIC_CRLF
 		"Input Parameter" OPTIC_CRLF
-		/* #FAITHFUL-999zzzzzzzzzzf7: uint32_t on both sides -- oracle usage[] line and struct optic_video. */
+		/*@ #FAITHFUL-999zzzzzzzzzzf7: uint32_t on both sides -- oracle usage[] line and struct optic_video. */
 		"- uint32_t video_word" OPTIC_CRLF
 		"- uint32_t video_range_low" OPTIC_CRLF
 		OPTIC_CRLF
@@ -827,7 +827,7 @@ static int cli_goi_video_cfg_get(
 		OPTIC_CRLF
 		"Output Parameter" OPTIC_CRLF
 		"- enum optic_errorcode errorcode" OPTIC_CRLF
-		/* #FAITHFUL-999zzzzzzzzzzf7: uint32_t on both sides -- oracle usage[] line and struct optic_video. */
+		/*@ #FAITHFUL-999zzzzzzzzzzf7: uint32_t on both sides -- oracle usage[] line and struct optic_video. */
 		"- uint32_t video_word" OPTIC_CRLF
 		"- uint32_t video_range_low" OPTIC_CRLF
 		OPTIC_CRLF;
@@ -839,9 +839,9 @@ static int cli_goi_video_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = goi_video_cfg_get(p_dev, &param);
-	/* #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x4b28 "errorcode=%d video_word=%u video_range_low=%u %s". struct optic_video
+	/*@ #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x4b28 "errorcode=%d video_word=%u video_range_low=%u %s". struct optic_video
 	   declares video_word as uint32_t, so our %hu TRUNCATED it to 16 bits -- and our own usage[] line
 	   said uint16_t, which is where the wrong conversion came from. */
 	return sprintf(p_out, "errorcode=%d video_word=%u video_range_low=%u " OPTIC_CRLF, (int)fct_ret, param.video_word, param.video_range_low);
@@ -950,7 +950,7 @@ static int cli_goi_video_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = goi_video_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d video_enable=%u " OPTIC_CRLF, (int)fct_ret, param.video_enable);
 }
@@ -1001,7 +1001,7 @@ static int cli_goi_mm_interval_cfg_set(
 
 #endif /* defined(INCLUDE_DEBUG_SUPPORT) */
 
-/** Handle command
+/*@* Handle command
 
    \param[in] p_dev     OPTIC device pointer
    \param[in] p_cmd     Input commands
@@ -1049,7 +1049,7 @@ static int cli_goi_ranges_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = goi_ranges_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d ibias_max=%hu imod_max=%hu ibias_min=%hu imod_min=%hu " OPTIC_CRLF, (int)fct_ret, param.ibias_max, param.imod_max, param.ibias_min, param.imod_min);
 }
@@ -1132,7 +1132,7 @@ static int cli_fcsi_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param
 	   even when fcsi_cfg_get rejects before writing it; stock formats kernel stack there. */
 	memset(&param, 0, sizeof(param));
 	fct_ret = fcsi_cfg_get(p_dev, &param);
@@ -1145,7 +1145,7 @@ static int cli_fcsi_cfg_get(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/** #FAITHFUL-999zzzzzzzzzzf2 -- 7.5.1 CLI verb `fcsitgs`, oracle handler @0x20b54 (200 B).
+/*@* #FAITHFUL-999zzzzzzzzzzf2 -- 7.5.1 CLI verb `fcsitgs`, oracle handler @0x20b54 (200 B).
    One 16-bit input.  The `%hu` specifier and the `== 1` conversion check are the oracle's own
    emission (`addiu $3,$zero,0x1` then `beq $2,$3`); `gvs` is uint16_t, so %hu
    (optic_cli_sscanf mode 16) is the matching store width -- gate 6y checks exactly this.
@@ -1266,7 +1266,7 @@ static int cli_dcdc_apd_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = dcdc_apd_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d enable=%u r_diff=\"%u %u\" v_ext=%u " OPTIC_CRLF, (int)fct_ret, param.enable, param.r_diff[0], param.r_diff[1], param.v_ext);
 }
@@ -1378,12 +1378,12 @@ static int cli_dcdc_apd_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = dcdc_apd_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d enable=%u target_voltage=%hu voltage=%hd regulation_error=%hd saturation=%u " OPTIC_CRLF, (int)fct_ret, param.enable, param.target_voltage, param.voltage, param.regulation_error, param.saturation);
 }
 
-/* #FAITHFUL-FIX(dcdc CLI orphans): the nine cli_dcdc_core_* / cli_cal_dcdc_{core,ddr}_*
+/*@ #FAITHFUL-FIX(dcdc CLI orphans): the nine cli_dcdc_core_* / cli_cal_dcdc_{core,ddr}_*
    wrappers stood here. They were the last remnants of the SoC core/DDR rail surface that
    999zzzzzz2 and 999zzzzzzz7 neutralised: BOTH ioctl tables are ORACLE-EMPTY (0 entries vs
    our 5 each) and every handler had zero callers, so these wrappers were unreachable and
@@ -1406,7 +1406,7 @@ static int cli_ldo_enable(
 	int ret = 0;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x757c */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x757c */
 	static const char usage[] =
 		"Long Form: ldo_enable" OPTIC_CRLF
 		"Short Form: ldoe" OPTIC_CRLF
@@ -1421,7 +1421,7 @@ static int cli_ldo_enable(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(473 ldo cli reply) 999zzzzzzzzzzl998: 7.5.1's wrapper @0x1bcc4 calls ldo_enable @0x1bcec, `move $2,$zero` @0x1bcf4
+	/*@ #FAITHFUL-PORT(473 ldo cli reply) 999zzzzzzzzzzl998: 7.5.1's wrapper @0x1bcc4 calls ldo_enable @0x1bcec, `move $2,$zero` @0x1bcf4
 	   — the rc is discarded, p_out is not written, the reply is EMPTY (usage[]: "Output Parameter / None"). */
 	(void) ldo_enable(p_dev);
 	return 0;
@@ -1442,7 +1442,7 @@ static int cli_ldo_disable(
 	int ret = 0;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x75bc */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x75bc */
 	static const char usage[] =
 		"Long Form: ldo_disable" OPTIC_CRLF
 		"Short Form: ldod" OPTIC_CRLF
@@ -1457,7 +1457,7 @@ static int cli_ldo_disable(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-PORT(473 ldo cli reply) 999zzzzzzzzzzl998: 7.5.1's wrapper @0x1bc80 calls ldo_disable @0x1bca8, `move $2,$zero` @0x1bcb0
+	/*@ #FAITHFUL-PORT(473 ldo cli reply) 999zzzzzzzzzzl998: 7.5.1's wrapper @0x1bc80 calls ldo_disable @0x1bca8, `move $2,$zero` @0x1bcb0
 	   — the rc is discarded, p_out is not written, the reply is EMPTY (usage[]: "Output Parameter / None"). */
 	(void) ldo_disable(p_dev);
 	return 0;
@@ -1496,7 +1496,7 @@ static int cli_ldo_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = ldo_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d enable=%u " OPTIC_CRLF, (int)fct_ret, param.enable);
 }
@@ -1565,7 +1565,7 @@ static int cli_mm_cfg_set(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 19 conversions, widths matched to the 7.5.1 wire struct (patch 830, #186).
+	/*@ 19 conversions, widths matched to the 7.5.1 wire struct (patch 830, #186).
 	   ⚠ rssi_1490_parabolic_ref is SIGNED (%hd); RSSI_autolevel is a 32-bit %u, not %bu. */
 	ret = optic_cli_sscanf(p_cmd, "%hu %hu %u %u %hu %hu %u %u %hu %hu %hu %hd %hu %u %u %u %u %hu %hu",
 			&param.tscal_ref, &param.pn_r, &param.rssi_1490_mode, &param.pn_iref,
@@ -1643,9 +1643,9 @@ static int cli_mm_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mm_cfg_get(p_dev, &param);
-	/* Format lifted VERBATIM from the oracle's own literal @strings:2246 (patch 830, #186).
+	/*@ Format lifted VERBATIM from the oracle's own literal @strings:2246 (patch 830, #186).
 	   ⚠ The pre-830 version printed the two 32-bit thresholds with %hu and RSSI_autolevel
 	   with %hhu -- so even where the stored value was right, `optic mmcg` truncated it on the
 	   way out. Both halves of a getter have to agree with the wire, not just the struct. */
@@ -1685,7 +1685,7 @@ static int cli_mm_die_temperature_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mm_die_temperature_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d temperature=%hu " OPTIC_CRLF, (int)fct_ret, param.temperature);
 }
@@ -1723,7 +1723,7 @@ static int cli_mm_laser_temperature_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mm_laser_temperature_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d temperature=%hu " OPTIC_CRLF, (int)fct_ret, param.temperature);
 }
@@ -1734,7 +1734,7 @@ static int cli_mm_laser_temperature_get(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/** #FAITHFUL-999zzzzzzzzzzf2 -- 7.5.1 CLI verb `mmlts`, oracle handler @0x203ec (200 B).
+/*@* #FAITHFUL-999zzzzzzzzzzf2 -- 7.5.1 CLI verb `mmlts`, oracle handler @0x203ec (200 B).
    One 16-bit input.  The `%hu` specifier and the `== 1` conversion check are the oracle's own
    emission (`addiu $3,$zero,0x1` then `beq $2,$3`); `temperature` is uint16_t, so %hu
    (optic_cli_sscanf mode 16) is the matching store width -- gate 6y checks exactly this.
@@ -1808,7 +1808,7 @@ static int cli_mm_1490_optical_voltage_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mm_1490_optical_voltage_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d voltage_fine_val=%u " OPTIC_CRLF, (int)fct_ret, param.voltage_fine_val);
 }
@@ -1836,7 +1836,7 @@ static int cli_mm_1490_optical_current_get(
 		OPTIC_CRLF
 		"Output Parameter" OPTIC_CRLF
 		"- enum optic_errorcode errorcode" OPTIC_CRLF
-		"- uint16_t current_fine_val" OPTIC_CRLF	/* #FAITHFUL-PORT(446): no sign line, as the oracle */
+		"- uint16_t current_fine_val" OPTIC_CRLF	/*@ #FAITHFUL-PORT(446): no sign line, as the oracle */
 		OPTIC_CRLF;
 #else
 #undef usage
@@ -1846,9 +1846,9 @@ static int cli_mm_1490_optical_current_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mm_1490_optical_current_get(p_dev, &param);
-	/* #FAITHFUL-999zzzg: `is_positive` is gone from the payload, so it goes from the printer too.
+	/*@ #FAITHFUL-999zzzg: `is_positive` is gone from the payload, so it goes from the printer too.
 	   ⚠ THIS EXACT LINE OCCURS TWICE — in cli_mm_1490_optical_current_get and in
 	   cli_cal_current_offset_get — and BOTH need the identical change, so the generator uses
 	   count=2. That is the opposite of the trap 999zzzf hit, where two textually identical printers
@@ -1880,7 +1880,7 @@ static int cli_mm_1490_optical_power_get(
 		OPTIC_CRLF
 		"Output Parameter" OPTIC_CRLF
 		"- enum optic_errorcode errorcode" OPTIC_CRLF
-		/* #FAITHFUL-999zzzzzzzzzzf7: the oracle`s only power_val help line reads uint32_t. */
+		/*@ #FAITHFUL-999zzzzzzzzzzf7: the oracle`s only power_val help line reads uint32_t. */
 		"- uint32_t power_val" OPTIC_CRLF
 		OPTIC_CRLF;
 #else
@@ -1891,9 +1891,9 @@ static int cli_mm_1490_optical_power_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mm_1490_optical_power_get(p_dev, &param);
-	/* #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x400c "errorcode=%d power_val=%u %s", and it is the ONLY power_val reply
+	/*@ #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x400c "errorcode=%d power_val=%u %s", and it is the ONLY power_val reply
 	   literal in the oracle -- bosa_tx_power_get already uses it here. struct optic_power.power_val is
 	   uint32_t since 999m/#195, so %hu was truncating a 32-bit power to 16 bits. */
 	return sprintf(p_out, "errorcode=%d power_val=%u " OPTIC_CRLF, (int)fct_ret, param.power_val);
@@ -1932,7 +1932,7 @@ static int cli_mm_1550_optical_voltage_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mm_1550_optical_voltage_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d voltage_fine_val=%u " OPTIC_CRLF, (int)fct_ret, param.voltage_fine_val);
 }
@@ -1970,7 +1970,7 @@ static int cli_mm_1550_electrical_voltage_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mm_1550_electrical_voltage_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d voltage_fine_val=%u " OPTIC_CRLF, (int)fct_ret, param.voltage_fine_val);
 }
@@ -2008,7 +2008,7 @@ static int cli_mm_ddmi_electrical_voltage_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mm_ddmi_electrical_voltage_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d voltage_fine_val=%u " OPTIC_CRLF, (int)fct_ret, param.voltage_fine_val);
 }
@@ -2122,7 +2122,7 @@ static int cli_mpd_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mpd_cfg_get(p_dev, &param);
 	/* Output format taken VERBATIM from the 7.5.1 oracle's .rodata. Verified
 	   against a working stock unit:
@@ -2170,7 +2170,7 @@ static int cli_mpd_trace_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = mpd_trace_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d trace_pattern_p0=%hu trace_pattern_p1=%hu correlator_trace_p0=%hu correlator_trace_p1=%hu " OPTIC_CRLF, (int)fct_ret, param.trace_pattern_p0, param.trace_pattern_p1, param.correlator_trace_p0, param.correlator_trace_p1);
 }
@@ -2181,7 +2181,7 @@ static int cli_mpd_trace_get(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/** #FAITHFUL-999zzzzzzzzzzf2 -- 7.5.1 CLI verb `mpdps`, oracle handler @0x1fd28 (200 B).
+/*@* #FAITHFUL-999zzzzzzzzzzf2 -- 7.5.1 CLI verb `mpdps`, oracle handler @0x1fd28 (200 B).
    One 16-bit input.  The `%hu` specifier and the `== 1` conversion check are the oracle's own
    emission (`addiu $3,$zero,0x1` then `beq $2,$3`); `comp_reads` is uint16_t, so %hu
    (optic_cli_sscanf mode 16) is the matching store width -- gate 6y checks exactly this.
@@ -2298,7 +2298,7 @@ static int cli_bert_disable(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/** #FAITHFUL-999zzzzzzzzzzf1 -- 7.5.1 CLI verb `bertewc`, oracle handler @0x1fbcc (116 B).
+/*@* #FAITHFUL-999zzzzzzzzzzf1 -- 7.5.1 CLI verb `bertewc`, oracle handler @0x1fbcc (116 B).
    No input, no payload: help check, call, reply.  The oracle tail-calls the ioctl-layer
    function (`j`, not `jal`), which is a codegen detail with no behavioural difference.
 
@@ -2336,7 +2336,7 @@ static int cli_bert_enable_wo_calib(
 	return sprintf(p_out, "errorcode=%d " OPTIC_CRLF, (int)fct_ret);
 }
 
-/** #FAITHFUL-999zzzzzzzzzzf1 -- 7.5.1 CLI verb `bertdwc`, oracle handler @0x1fb58 (116 B).
+/*@* #FAITHFUL-999zzzzzzzzzzf1 -- 7.5.1 CLI verb `bertdwc`, oracle handler @0x1fb58 (116 B).
    No input, no payload: help check, call, reply.  The oracle tail-calls the ioctl-layer
    function (`j`, not `jal`), which is a codegen detail with no behavioural difference.
 
@@ -2438,7 +2438,7 @@ static int cli_bert_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bert_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d bert_enable=%u word_cnt=%u error_cnt=%u " OPTIC_CRLF, (int)fct_ret, param.bert_enable, param.word_cnt, param.error_cnt);
 }
@@ -2460,7 +2460,7 @@ static int cli_bert_mode_set(
 	struct optic_bert_mode param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x8b0c */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x8b0c */
 	static const char usage[] =
 		"Long Form: bert_mode_set" OPTIC_CRLF
 		"Short Form: bertms" OPTIC_CRLF
@@ -2504,7 +2504,7 @@ static int cli_bert_mode_set(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/** #FAITHFUL-999zzzzzzzzzzf1 -- 7.5.1 CLI verb `bertmg`, oracle handler @0x1f924 (116 B),
+/*@* #FAITHFUL-999zzzzzzzzzzf1 -- 7.5.1 CLI verb `bertmg`, oracle handler @0x1f924 (116 B),
    registered @0x2247c as ("bertmg", "bert_mode_get").  A GETTER with no pre-clear: the oracle
    passes the bare stack slot (`addiu $5,$sp,0x18` @0x1f95c) and reads it back for the reply
    (`lw $7,0x18($sp)` @0x1f964).  The usage[] block enumerates the eleven optic_bert_modi
@@ -2553,7 +2553,7 @@ static int cli_bert_mode_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bert_mode_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d mode=%u " OPTIC_CRLF,
 		       (int)fct_ret, (unsigned int)param.mode);
@@ -2678,7 +2678,7 @@ static int cli_bosa_rx_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_rx_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d dead_zone_elimination=%u lol_threshold_set=%u lol_threshold_clear=%u los_threshold_set=%hu los_threshold_clear=%hu rx_overload_threshold=%u power_threshold_high=%u power_threshold_low=%u " OPTIC_CRLF, (int)fct_ret, param.dead_zone_elimination, param.lol_threshold_set, param.lol_threshold_clear, param.los_threshold_set, param.los_threshold_clear, param.rx_overload_threshold, param.power_threshold_high, param.power_threshold_low);
 }
@@ -2700,7 +2700,7 @@ static int cli_bosa_tx_cfg_set(
 	struct optic_bosa_tx_config param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x918c */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x918c */
 	static const char usage[] =
 		"Long Form: bosa_tx_cfg_set" OPTIC_CRLF
 		"Short Form: bosatcs" OPTIC_CRLF
@@ -2754,7 +2754,7 @@ static int cli_bosa_tx_cfg_get(
 	struct optic_bosa_tx_config param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x932c */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x932c */
 	static const char usage[] =
 		"Long Form: bosa_tx_cfg_get" OPTIC_CRLF
 		"Short Form: bosatcg" OPTIC_CRLF
@@ -2781,9 +2781,9 @@ static int cli_bosa_tx_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x4344 prints p0/p1 with %hd -- they are int16_t[3] in struct
+	/*@ #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x4344 prints p0/p1 with %hd -- they are int16_t[3] in struct
 	   optic_bosa_tx_config, so our %hu published a negative coefficient as ~65500. */
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_tx_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d loop_mode=%u cint_init=\"%u %u\" updatethreshold=\"%u %u\" learnthreshold=\"%u %u\" stablethreshold=\"%u %u\" pi_control=%u resetthreshold=\"%u %u\" p0=\"%hd %hd %hd\" p1=\"%hd %hd %hd\" current_threshold_high=%hu current_threshold_low=%hu " OPTIC_CRLF, (int)fct_ret, param.loop_mode, param.intcoeff_init[0], param.intcoeff_init[1], param.updatethreshold[0], param.updatethreshold[1], param.learnthreshold[0], param.learnthreshold[1], param.stablethreshold[0], param.stablethreshold[1], param.pi_control, param.resetthreshold[0], param.resetthreshold[1], param.p0[0], param.p0[1], param.p0[2], param.p1[0], param.p1[1], param.p1[2], param.current_threshold_high, param.current_threshold_low);
 }
@@ -2945,7 +2945,7 @@ static int cli_bosa_powerlevel_set(
 	struct optic_bosa_powerlevel param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x9648 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x9648 */
 	static const char usage[] =
 		"Long Form: bosa_powerlevel_set" OPTIC_CRLF
 		"Short Form: bosaps" OPTIC_CRLF
@@ -2992,7 +2992,7 @@ static int cli_bosa_powerlevel_get(
 	struct optic_bosa_powerlevel param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x9734 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0x9734 */
 	static const char usage[] =
 		"Long Form: bosa_powerlevel_get" OPTIC_CRLF
 		"Short Form: bosapg" OPTIC_CRLF
@@ -3012,7 +3012,7 @@ static int cli_bosa_powerlevel_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_powerlevel_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d powerlevel=%u " OPTIC_CRLF, (int)fct_ret, param.powerlevel);
 }
@@ -3093,7 +3093,7 @@ static int cli_bosa_loopmode_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_loopmode_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d loop_mode=%u " OPTIC_CRLF, (int)fct_ret, param.loop_mode);
 }
@@ -3125,7 +3125,7 @@ static int cli_bosa_rx_status_get(
 		"- uint32_t meas_power_1490_rssi" OPTIC_CRLF
 		"- uint16_t meas_voltage_1490_rssi" OPTIC_CRLF
 		"- uint16_t meas_current_1490_rssi" OPTIC_CRLF
-		/* #FAITHFUL-999zzzzzzzzzzf9 (W285 follow-up, gate 2ce two-binary): the ORACLE's bosarsg usage[] (mod_optic .rodata,
+		/*@ #FAITHFUL-999zzzzzzzzzzf9 (W285 follow-up, gate 2ce two-binary): the ORACLE's bosarsg usage[] (mod_optic .rodata,
 		   read via strings) lists NO `is_positive' line and DOES list the two thresholds after loss_of_lock — the same
 		   two fields its reply format (and ours since 999zzzzzzzzzzf7) prints. 4.5.0 leftover line removed, two lines added. */
 		"- uint16_t meas_voltage_1550_rf" OPTIC_CRLF
@@ -3143,9 +3143,9 @@ static int cli_bosa_rx_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_rx_status_get(p_dev, &param);
-	/* #FAITHFUL-999zzzf: three changes, every one forced by the struct rebuild and every one of the
+	/*@ #FAITHFUL-999zzzf: three changes, every one forced by the struct rebuild and every one of the
 	   kind #207 says NO gate checks -- a printer conversion against its payload width:
 	     meas_power_1490_rssi     %hu -> %u   (the member is uint32_t now)
 	     is_positive              REMOVED     (the member is gone; the oracle never had it)
@@ -3188,7 +3188,7 @@ static int cli_bosa_tx_status_get(
 		"- uint32_t tx_enable" OPTIC_CRLF
 		"- uint16_t bias_current" OPTIC_CRLF
 		"- uint16_t modulation_current" OPTIC_CRLF
-		/* #FAITHFUL-999zzzzzzzzzzf7: three oracle usage[] lines for the three fields the
+		/*@ #FAITHFUL-999zzzzzzzzzzf7: three oracle usage[] lines for the three fields the
 		   reply below now publishes. */
 		"- uint32_t power" OPTIC_CRLF
 		"- uint16_t laser_threshold" OPTIC_CRLF
@@ -3204,9 +3204,9 @@ static int cli_bosa_tx_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_tx_status_get(p_dev, &param);
-	/* #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x416c "errorcode=%d tx_enable=%u bias_current=%hu modulation_current=%hu
+	/*@ #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x416c "errorcode=%d tx_enable=%u bias_current=%hu modulation_current=%hu
 	   power=%u laser_threshold=%hu slope_efficiency=%hu power_threshold_high=%u power_threshold_low=%u %s".
 	   All three missing fields are already members of struct optic_bosa_tx_status; only the reply
 	   omitted them. */
@@ -3259,7 +3259,7 @@ static int cli_bosa_alarm_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_alarm_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d loss_of_signal=%u loss_of_lock=%u rx_overload=%u bias_overload=%u modulation_overload=%u laser_overload=%u rogue_ont_p0=%u rogue_ont_p1=%u rogue_onu_p0=%u rogue_onu_p1=%u rx_threshold_high=%u rx_threshold_low=%u tx_threshold_high=%u tx_threshold_low=%u " OPTIC_CRLF, (int)fct_ret, param.loss_of_signal, param.loss_of_lock, param.rx_overload, param.bias_overload, param.modulation_overload, param.laser_overload, param.rogue_ont_p0, param.rogue_ont_p1, param.rogue_onu_p0, param.rogue_onu_p1, param.rx_threshold_high, param.rx_threshold_low, param.tx_threshold_high, param.tx_threshold_low);
 }
@@ -3305,7 +3305,7 @@ static int cli_bosa_alarm_status_clear(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/* #FAITHFUL-999zzzzzzzzzzf5: exported so optic_cli_misc_register can register `bosaicg', which is where
+/*@ #FAITHFUL-999zzzzzzzzzzf5: exported so optic_cli_misc_register can register `bosaicg', which is where
    7.5.1 registers it -- see the deletion further down in this file. */
 int cli_bosa_int_coeff_get(
 	struct optic_device *p_dev,
@@ -3334,7 +3334,7 @@ int cli_bosa_int_coeff_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_int_coeff_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d intcoeff=\"%u %u\" " OPTIC_CRLF, (int)fct_ret, param.intcoeff[0], param.intcoeff[1]);
 }
@@ -3363,7 +3363,7 @@ static int cli_bosa_stable_get(
 		"Output Parameter" OPTIC_CRLF
 		"- enum optic_errorcode errorcode" OPTIC_CRLF
 		"- uint32_t stable[2]" OPTIC_CRLF
-		/* #FAITHFUL-999zzzzzzzzzzf7: oracle usage[] line, matching the err_cnt in the reply below. */
+		/*@ #FAITHFUL-999zzzzzzzzzzf7: oracle usage[] line, matching the err_cnt in the reply below. */
 		"- uint32_t err_cnt[2]" OPTIC_CRLF
 		OPTIC_CRLF;
 #else
@@ -3374,9 +3374,9 @@ static int cli_bosa_stable_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_stable_get(p_dev, &param);
-	/* #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x402c "errorcode=%d stable=\"%u %u\" err_cnt=\"%u %u\" %s". err_cnt[2] is
+	/*@ #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x402c "errorcode=%d stable=\"%u %u\" err_cnt=\"%u %u\" %s". err_cnt[2] is
 	   already a member of struct optic_stable (the wire size was right); the reply never published it.
 	   ⚠ RESIDUAL, stated: the PRODUCER half is still open -- optic_mpd_stable_get does not yet do the
 	   oracle`s read-modify-write of ctrl+0x5a0/+0x5a4, so this field reads 0 until that lands. The
@@ -3390,7 +3390,7 @@ static int cli_bosa_stable_get(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/** #FAITHFUL-999zzzzzzzzzzf0 -- 7.5.1 CLI verb `bosatpg`, oracle handler @0x1ecdc (116 B),
+/*@* #FAITHFUL-999zzzzzzzzzzf0 -- 7.5.1 CLI verb `bosatpg`, oracle handler @0x1ecdc (116 B),
    registered @0x22690 as ("bosatpg", "bosa_tx_power_get").  The ioctl-layer function takes a
    bare `uint32_t *`, not a struct: the oracle passes `addiu $5,$sp,0x18` @0x1ed14 and reads the
    same slot back for the reply (`lw $7,0x18($sp)` @0x1ed1c).  No pre-clear.
@@ -3427,7 +3427,7 @@ static int cli_bosa_tx_power_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&power_val, 0, sizeof(power_val));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&power_val, 0, sizeof(power_val));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = bosa_tx_power_get(p_dev, &power_val);
 	return sprintf(p_out, "errorcode=%d power_val=%u " OPTIC_CRLF,
 		       (int)fct_ret, power_val);
@@ -3600,7 +3600,7 @@ static int cli_cal_debug_status_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_debug_status_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d debug_enable=%u " OPTIC_CRLF, (int)fct_ret, param.debug_enable);
 }
@@ -3638,7 +3638,7 @@ static int cli_cal_laser_age_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_laser_age_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d seconds=%u " OPTIC_CRLF, (int)fct_ret, param.seconds);
 }
@@ -3660,7 +3660,7 @@ static int cli_cal_ibiasimod_table_set(
 	struct optic_ibiasimod_set param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa264 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa264 */
 	static const char usage[] =
 		"Long Form: cal_ibiasimod_table_set" OPTIC_CRLF
 		"Short Form: calits" OPTIC_CRLF
@@ -3711,7 +3711,7 @@ static int cli_cal_ibiasimod_table_get(
 	struct optic_ibiasimod_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa38c */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa38c */
 	static const char usage[] =
 		"Long Form: cal_ibiasimod_table_get" OPTIC_CRLF
 		"Short Form: calitg" OPTIC_CRLF
@@ -3751,7 +3751,7 @@ static int cli_cal_ibiasimod_table_get(
 	if (ret != 2) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_ibiasimod_table_get rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_ibiasimod_table_get(p_dev, &param_in, &param_out);
@@ -3821,7 +3821,7 @@ static int cli_cal_laserref_table_get(
 	struct optic_laserref_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa6b4 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa6b4 */
 	static const char usage[] =
 		"Long Form: cal_laserref_table_get" OPTIC_CRLF
 		"Short Form: calltg" OPTIC_CRLF
@@ -3858,7 +3858,7 @@ static int cli_cal_laserref_table_get(
 	if (ret != 1) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_laserref_table_get rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_laserref_table_get(p_dev, &param_in, &param_out);
@@ -3882,7 +3882,7 @@ static int cli_cal_vapd_table_set(
 	struct optic_vapd_set param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa8c4 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa8c4 */
 	static const char usage[] =
 		"Long Form: cal_vapd_table_set" OPTIC_CRLF
 		"Short Form: calvts" OPTIC_CRLF
@@ -3929,7 +3929,7 @@ static int cli_cal_vapd_table_get(
 	struct optic_vapd_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa970 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xa970 */
 	static const char usage[] =
 		"Long Form: cal_vapd_table_get" OPTIC_CRLF
 		"Short Form: calvtg" OPTIC_CRLF
@@ -3965,11 +3965,11 @@ static int cli_cal_vapd_table_get(
 	if (ret != 1) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_vapd_table_get rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_vapd_table_get(p_dev, &param_in, &param_out);
-	/* #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x3f1c names this reply field vapd, not vref (the struct member keeps its name). */
+	/*@ #FAITHFUL-999zzzzzzzzzzf7: oracle .rodata.str1.4+0x3f1c names this reply field vapd, not vref (the struct member keeps its name). */
 	return sprintf(p_out, "errorcode=%d vapd=%hu sat=%u quality=%u " OPTIC_CRLF, (int)fct_ret, param_out.vref, param_out.sat, param_out.quality);
 }
 
@@ -4036,7 +4036,7 @@ static int cli_cal_corr_table_get(
 	struct optic_corr_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xac30 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xac30 */
 	static const char usage[] =
 		"Long Form: cal_corr_table_get" OPTIC_CRLF
 		"Short Form: calctg" OPTIC_CRLF
@@ -4072,7 +4072,7 @@ static int cli_cal_corr_table_get(
 	if (ret != 2) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&param_out, 0, sizeof(param_out));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param_out, 0, sizeof(param_out));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_corr_table_get(p_dev, &param_in, &param_out);
 	return sprintf(p_out, "errorcode=%d corr_factor=%hu quality=%u " OPTIC_CRLF, (int)fct_ret, param_out.corr_factor, param_out.quality);
 }
@@ -4139,7 +4139,7 @@ static int cli_cal_tcorrext_table_get(
 	struct optic_tcorrext_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xaeec */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xaeec */
 	static const char usage[] =
 		"Long Form: cal_tcorrext_table_get" OPTIC_CRLF
 		"Short Form: calttg" OPTIC_CRLF
@@ -4174,7 +4174,7 @@ static int cli_cal_tcorrext_table_get(
 	if (ret != 1) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_tcorrext_table_get rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_tcorrext_table_get(p_dev, &param_in, &param_out);
@@ -4257,7 +4257,7 @@ static int cli_cal_init_bias_current_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_init_bias_current_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d bias_current=%hu " OPTIC_CRLF, (int)fct_ret, param.bias_current);
 }
@@ -4338,7 +4338,7 @@ static int cli_cal_init_mod_current_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_init_mod_current_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d modulation_current=%hu " OPTIC_CRLF, (int)fct_ret, param.modulation_current);
 }
@@ -4376,7 +4376,7 @@ static int cli_cal_actual_bias_current_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_actual_bias_current_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d bias_current=%hu " OPTIC_CRLF, (int)fct_ret, param.bias_current);
 }
@@ -4414,7 +4414,7 @@ static int cli_cal_actual_mod_current_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_actual_mod_current_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d modulation_current=%hu " OPTIC_CRLF, (int)fct_ret, param.modulation_current);
 }
@@ -4436,7 +4436,7 @@ static int cli_cal_mpd_gain_set(
 	struct optic_gain_set param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xb448 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xb448 */
 	static const char usage[] =
 		"Long Form: cal_mpd_gain_set" OPTIC_CRLF
 		"Short Form: calmgs" OPTIC_CRLF
@@ -4485,7 +4485,7 @@ static int cli_cal_mpd_gain_get(
 	struct optic_gain_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xb544 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xb544 */
 	static const char usage[] =
 		"Long Form: cal_mpd_gain_get" OPTIC_CRLF
 		"Short Form: calmgg" OPTIC_CRLF
@@ -4513,7 +4513,7 @@ static int cli_cal_mpd_gain_get(
 	if (ret != 1) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_mpd_gain_get rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_mpd_gain_get(p_dev, &param_in, &param_out);
@@ -4596,7 +4596,7 @@ static int cli_cal_mpd_dbg_gain_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_mpd_dbg_gain_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d tia_gain_selector=%u " OPTIC_CRLF, (int)fct_ret, param.tia_gain_selector);
 }
@@ -4618,7 +4618,7 @@ static int cli_cal_mpd_cal_current_set(
 	struct optic_cal_set param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xb77c */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xb77c */
 	static const char usage[] =
 		"Long Form: cal_mpd_cal_current_set" OPTIC_CRLF
 		"Short Form: calmccs" OPTIC_CRLF
@@ -4667,7 +4667,7 @@ static int cli_cal_mpd_cal_current_get(
 	struct optic_cal_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xb878 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xb878 */
 	static const char usage[] =
 		"Long Form: cal_mpd_cal_current_get" OPTIC_CRLF
 		"Short Form: calmccg" OPTIC_CRLF
@@ -4695,7 +4695,7 @@ static int cli_cal_mpd_cal_current_get(
 	if (ret != 1) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_mpd_cal_current_get rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_mpd_cal_current_get(p_dev, &param_in, &param_out);
@@ -4778,7 +4778,7 @@ static int cli_cal_mpd_dbg_cal_current_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_mpd_dbg_cal_current_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d cal_current=%u " OPTIC_CRLF, (int)fct_ret, param.cal_current);
 }
@@ -4800,7 +4800,7 @@ static int cli_cal_mpd_ref_codeword_set(
 	struct optic_refcw_set param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xbab4 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xbab4 */
 	static const char usage[] =
 		"Long Form: cal_mpd_ref_codeword_set" OPTIC_CRLF
 		"Short Form: calmrcs" OPTIC_CRLF
@@ -4852,7 +4852,7 @@ static int cli_cal_mpd_ref_codeword_get(
 	struct optic_refcw_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xbbf4 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xbbf4 */
 	static const char usage[] =
 		"Long Form: cal_mpd_ref_codeword_get" OPTIC_CRLF
 		"Short Form: calmrcg" OPTIC_CRLF
@@ -4883,7 +4883,7 @@ static int cli_cal_mpd_ref_codeword_get(
 	if (ret != 1) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_mpd_ref_codeword_get rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_mpd_ref_codeword_get(p_dev, &param_in, &param_out);
@@ -4972,7 +4972,7 @@ static int cli_cal_mpd_dbg_ref_codeword_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_mpd_dbg_ref_codeword_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d dcal_ref_p0=%d dcal_ref_p1=%d dref_p0=%d dref_p1=%d " OPTIC_CRLF, (int)fct_ret, param.dcal_ref_p0, param.dcal_ref_p1, param.dref_p0, param.dref_p1);
 }
@@ -4994,7 +4994,7 @@ static int cli_cal_mpd_offset_set(
 	struct optic_tia_offset_set param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xbee8 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xbee8 */
 	static const char usage[] =
 		"Long Form: cal_mpd_offset_set" OPTIC_CRLF
 		"Short Form: calmos" OPTIC_CRLF
@@ -5054,7 +5054,7 @@ static int cli_cal_mpd_offset_get(
 	struct optic_tia_offset_get_out param_out;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xc080 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xc080 */
 	static const char usage[] =
 		"Long Form: cal_mpd_offset_get" OPTIC_CRLF
 		"Short Form: calmog" OPTIC_CRLF
@@ -5086,7 +5086,7 @@ static int cli_cal_mpd_offset_get(
 	if (ret != 1) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_mpd_offset_get rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_mpd_offset_get(p_dev, &param_in, &param_out);
@@ -5111,7 +5111,7 @@ static int cli_cal_mpd_dbg_offset_set(
 	struct optic_dbg_tia_offset param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xc218 */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xc218 */
 	static const char usage[] =
 		"Long Form: cal_mpd_dbg_offset_set" OPTIC_CRLF
 		"Short Form: calmdos" OPTIC_CRLF
@@ -5163,7 +5163,7 @@ static int cli_cal_mpd_dbg_offset_get(
 	struct optic_dbg_tia_offset param;
 
 #ifndef OPTIC_DEBUG_DISABLE
-	/* #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xc34c */
+	/*@ #FAITHFUL-PORT(473 help text) 999zzzzzzzzzzl996, W612: byte-identical to 7.5.1 .rodata+0xc34c */
 	static const char usage[] =
 		"Long Form: cal_mpd_dbg_offset_get" OPTIC_CRLF
 		"Short Form: calmdog" OPTIC_CRLF
@@ -5185,7 +5185,7 @@ static int cli_cal_mpd_dbg_offset_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_mpd_dbg_offset_get(p_dev, &param);
 	/* 999q — print all SIX fields; see the sibling getter. */
 	return sprintf(p_out, "errorcode=%d mpd_offset_coarse=%hd mpd_offset_fine=%hd delta_offset_p0_coarse=%hd delta_offset_p0_fine=%hd delta_offset_p1_coarse=%hd delta_offset_p1_fine=%hd " OPTIC_CRLF, (int)fct_ret, param.mpd_offset_coarse, param.mpd_offset_fine, param.delta_offset_p0_coarse, param.delta_offset_p0_fine, param.delta_offset_p1_coarse, param.delta_offset_p1_fine);
@@ -5314,7 +5314,7 @@ static int cli_cal_mpd_level_get(
 	if (ret != 1) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&param_out, 0, sizeof(param_out));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param_out, 0, sizeof(param_out));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_mpd_level_get(p_dev, &param_in, &param_out);
 	/* Format is now BYTE-IDENTICAL to the oracle's $LC23:
 	     "errorcode=%d gain_correction=%hu mpd_target=%d mpd_actual=%d variation=%hd %s"
@@ -5373,7 +5373,7 @@ static int cli_cal_mpd_level_find(
 	if (ret != 3) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_mpd_level_find rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_mpd_level_find(p_dev, &param_in, &param_out);
@@ -5421,7 +5421,7 @@ static int cli_cal_cfratio_set(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 4, and this is the riskiest of the four because the failure is
+	/*@ 🔴 #207 — N = 4, and this is the riskiest of the four because the failure is
 	   SILENT.  The payload went 2 fields -> 4; leaving the old "%hu %hu" / ret != 2 in
 	   place would still COMPILE and still pass its own count check, and then `pl` and
 	   coarse_fine_ratio_mpd come from UNINITIALISED STACK — with `pl` used immediately
@@ -5480,7 +5480,7 @@ static int cli_cal_cfratio_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 1, and BOTH the scan and the count check are NEW here.  The old
+	/*@ 🔴 #207 — N = 1, and BOTH the scan and the count check are NEW here.  The old
 	   wrapper had neither, which was consistent only while size_in == 0.  Adding `pl`
 	   to the payload without both would leave it as uninitialised stack feeding an
 	   array index.  Oracle $LC7 = "%u", count at `addiu $3,$zero,0x1` @0x1cef4. */
@@ -5491,7 +5491,7 @@ static int cli_cal_cfratio_get(
 	/* ⚠ Two DISTINCT stack buffers here, so this wrapper does NOT exercise the ioctl
 	   path's param_in/param_out aliasing.  A sane answer from `optic calcg 1` is not
 	   evidence that the handler's latch-before-memset order is correct. */
-	memset(&param_out, 0, sizeof(param_out));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param_out, 0, sizeof(param_out));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_cfratio_get(p_dev, &param_in, &param_out);
 	return sprintf(p_out, "errorcode=%d coarse_fine_ratio_mpd=%hu coarse_fine_ratio_p0=%hu coarse_fine_ratio_p1=%hu " OPTIC_CRLF, (int)fct_ret, param_out.coarse_fine_ratio_mpd, param_out.coarse_fine_ratio_p0, param_out.coarse_fine_ratio_p1);
 }
@@ -5533,7 +5533,7 @@ static int cli_cal_dbg_cfratio_set(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 3.  Oracle $LC26 = "%hu %hu %hu", count asserted at
+	/*@ 🔴 #207 — N = 3.  Oracle $LC26 = "%hu %hu %hu", count asserted at
 	   `addiu $3,$zero,0x3` @0x1ce2c.  All three fields are filled by the scan, so
 	   there is no uninitialised-stack path in this one. */
 	ret = optic_cli_sscanf(p_cmd, "%hu %hu %hu", &param.coarse_fine_ratio_mpd,
@@ -5581,16 +5581,16 @@ static int cli_cal_dbg_cfratio_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 0 (no scan at all, size_in == 0), so there is deliberately NO
+	/*@ 🔴 #207 — N = 0 (no scan at all, size_in == 0), so there is deliberately NO
 	   `if (ret != N)` here; 3 sprintf conversions = the 3 struct fields in wire order.
 	   ⚠ `param` is passed UNINITIALISED and the handler's memset is what defines it —
 	     the same shape as the wrapper this replaces. */
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_dbg_cfratio_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d coarse_fine_ratio_mpd=%hu coarse_fine_ratio_p0=%hu coarse_fine_ratio_p1=%hu " OPTIC_CRLF, (int)fct_ret, param.coarse_fine_ratio_mpd, param.coarse_fine_ratio_p0, param.coarse_fine_ratio_p1);
 }
 
-/* #FAITHFUL-999zzzzzzzzzze7 (W261, task #350): the `cli_cal_mpd_cfratio_find' handler DELETED together with its
+/*@ #FAITHFUL-999zzzzzzzzzze7 (W261, task #350): the `cli_cal_mpd_cfratio_find' handler DELETED together with its
    usage[] text ("Long Form: cal_mpd_cfratio_find" / "Short Form: calmcf"). Those two literals
    occur ZERO times in port_scoping/oracle_751/ko/mod_optic.ko. */
 
@@ -5670,7 +5670,7 @@ static int cli_cal_mpd_powersave_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_mpd_powersave_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d powersave=%u " OPTIC_CRLF, (int)fct_ret, param.powersave);
 }
@@ -5751,7 +5751,7 @@ static int cli_cal_dcdc_apd_voltage_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_dcdc_apd_voltage_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d voltage_val=%hu " OPTIC_CRLF, (int)fct_ret, param.voltage_val);
 }
@@ -5805,7 +5805,7 @@ static int cli_cal_fusing_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_fusing_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d format=%u vcal_mm20=%u vcal_mm100=%u vcal_mm400=%u rcal_mm=%u temp_mm=%u tbgp=%u vbgp=%u irefbgp=%u gain_dac_drive=%u gain_dac_bias=%u offset_dcdc_ddr=%u gain_dcdc_ddr=%u offset_dcdc_core=%d gain_dcdc_core=%u offset_dcdc_apd=%d gain_dcdc_apd=%u " OPTIC_CRLF, (int)fct_ret, param.format, param.vcal_mm20, param.vcal_mm100, param.vcal_mm400, param.rcal_mm, param.temp_mm, param.tbgp, param.vbgp, param.irefbgp, param.gain_dac_drive, param.gain_dac_bias, param.offset_dcdc_ddr, param.gain_dcdc_ddr, param.offset_dcdc_core, param.gain_dcdc_core, param.offset_dcdc_apd, param.gain_dcdc_apd);
 }
@@ -5833,7 +5833,7 @@ static int cli_cal_current_offset_get(
 		OPTIC_CRLF
 		"Output Parameter" OPTIC_CRLF
 		"- enum optic_errorcode errorcode" OPTIC_CRLF
-		"- uint16_t current_fine_val" OPTIC_CRLF	/* #FAITHFUL-PORT(446): no sign line, as the oracle */
+		"- uint16_t current_fine_val" OPTIC_CRLF	/*@ #FAITHFUL-PORT(446): no sign line, as the oracle */
 		OPTIC_CRLF;
 #else
 #undef usage
@@ -5843,9 +5843,9 @@ static int cli_cal_current_offset_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_current_offset_get(p_dev, &param);
-	/* #FAITHFUL-999zzzg: `is_positive` is gone from the payload, so it goes from the printer too.
+	/*@ #FAITHFUL-999zzzg: `is_positive` is gone from the payload, so it goes from the printer too.
 	   ⚠ THIS EXACT LINE OCCURS TWICE — in cli_mm_1490_optical_current_get and in
 	   cli_cal_current_offset_get — and BOTH need the identical change, so the generator uses
 	   count=2. That is the opposite of the trap 999zzzf hit, where two textually identical printers
@@ -5930,7 +5930,7 @@ static int cli_cal_rx_offset_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_rx_offset_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d rx_offset=%hu " OPTIC_CRLF, (int)fct_ret, param.rx_offset);
 }
@@ -5970,7 +5970,7 @@ static int cli_cal_rx_offset_find(
 	return sprintf(p_out, "errorcode=%d " OPTIC_CRLF, (int)fct_ret);
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────────
+/*@ ─────────────────────────────────────────────────────────────────────────────────
    999zb / #209 — CLI wrappers for the ten cal verbs 999y/999z landed WITHOUT them.
    Every Long Form, Short Form and parameter line is the ORACLE'S OWN TEXT, read from
    its usage[] strings rather than reconstructed.
@@ -6023,7 +6023,7 @@ static int cli_cal_mpd_trimming_set(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 5: the format below, this literal, and struct optic_mpd_trimming's
+	/*@ 🔴 #207 — N = 5: the format below, this literal, and struct optic_mpd_trimming's
 	   field list are the SAME three numbers and must stay equal. */
 	ret = optic_cli_sscanf(p_cmd, "%u %u %u %u %u", &param.p0_gain_cal, &param.p1_gain_cal, &param.tia_offset_cal, &param.p1_delta_offset, &param.p0_mpdxt_cal);
 	if (ret != 5) {
@@ -6039,7 +6039,7 @@ static int cli_cal_mpd_trimming_set(
    \param[in] p_cmd     Input commands
    \param[in] p_out     Output FD
 */
-/** #FAITHFUL-999zzzzzzzzzzf0 -- 7.5.1 CLI verb `opticpcs`, oracle handler @0x1c2a8 (204 B),
+/*@* #FAITHFUL-999zzzzzzzzzzf0 -- 7.5.1 CLI verb `opticpcs`, oracle handler @0x1c2a8 (204 B),
    registered by optic_cli_autogen_register @0x22d04 as ("opticpcs", "optic_pin_cfg_set").
    Format `%u %u` and the `== 2` conversion check are the oracle's own (`addiu $3,$zero,0x2`
    @0x1c304 then `beq $2,$3`); both members are uint32_t so %u (mode 32) is the matching width.
@@ -6087,7 +6087,7 @@ static int cli_optic_pin_cfg_set(
 	return sprintf(p_out, "errorcode=%d " OPTIC_CRLF, (int)fct_ret);
 }
 
-/** #FAITHFUL-999zzzzzzzzzzf0 -- 7.5.1 CLI verb `opticpcg`, oracle handler @0x1c22c (124 B),
+/*@* #FAITHFUL-999zzzzzzzzzzf0 -- 7.5.1 CLI verb `opticpcg`, oracle handler @0x1c22c (124 B),
    registered @0x22d20 as ("opticpcg", "optic_pin_cfg_get").  A GETTER: no optic_cli_sscanf and
    NO local pre-clear -- the oracle passes the bare stack slot (`addiu $5,$sp,0x18` @0x1c264)
    because optic_pin_cfg_get itself memsets the payload to 0xFF.  Reply field order is
@@ -6126,7 +6126,7 @@ static int cli_optic_pin_cfg_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = optic_pin_cfg_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d tx_disable_pin=%u tx_fault_pin=%u " OPTIC_CRLF,
 		       (int)fct_ret, param.tx_disable_pin, param.tx_fault_pin);
@@ -6163,7 +6163,7 @@ static int cli_cal_mpd_trimming_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_mpd_trimming_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d p0_gain_cal=%u p1_gain_cal=%u tia_offset_cal=%u p1_delta_offset=%u p0_mpdxt_cal=%u " OPTIC_CRLF, (int)fct_ret, param.p0_gain_cal, param.p1_gain_cal, param.tia_offset_cal, param.p1_delta_offset, param.p0_mpdxt_cal);
 }
@@ -6203,7 +6203,7 @@ static int cli_cal_laser_age_set(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 1: the format below, this literal, and struct optic_timestamp's
+	/*@ 🔴 #207 — N = 1: the format below, this literal, and struct optic_timestamp's
 	   field list are the SAME three numbers and must stay equal. */
 	ret = optic_cli_sscanf(p_cmd, "%u", &param.seconds);
 	if (ret != 1) {
@@ -6254,13 +6254,13 @@ static int cli_cal_target_level_find(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 4: the format below, this literal, and struct optic_target_level_find_in's
+	/*@ 🔴 #207 — N = 4: the format below, this literal, and struct optic_target_level_find_in's
 	   field list are the SAME three numbers and must stay equal. */
 	ret = optic_cli_sscanf(p_cmd, "%hu %hu %hu %hu", &param_in.bias_current, &param_in.mod_current, &param_in.bias_target, &param_in.mod_target);
 	if (ret != 4) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	/* #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
+	/*@ #FAITHFUL-DEVIATION(optic cli out zero), W405 OR-12: the reply below prints param_out
 	   even when cal_target_level_find rejects before writing it; stock formats kernel stack there. */
 	memset(&param_out, 0, sizeof(param_out));
 	fct_ret = cal_target_level_find(p_dev, &param_in, &param_out);
@@ -6307,7 +6307,7 @@ static int cli_cal_gain_correction_set(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 3: the format below, this literal, and struct optic_gain_correction_set's
+	/*@ 🔴 #207 — N = 3: the format below, this literal, and struct optic_gain_correction_set's
 	   field list are the SAME three numbers and must stay equal. */
 	ret = optic_cli_sscanf(p_cmd, "%u %hu %hu", &param.pl, &param.corrfactor_p0, &param.corrfactor_p1);
 	if (ret != 3) {
@@ -6358,13 +6358,13 @@ static int cli_cal_gain_correction_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 1: the format below, this literal, and struct optic_gain_correction_get_in's
+	/*@ 🔴 #207 — N = 1: the format below, this literal, and struct optic_gain_correction_get_in's
 	   field list are the SAME three numbers and must stay equal. */
 	ret = optic_cli_sscanf(p_cmd, "%u", &param_in.pl);
 	if (ret != 1) {
 		return optic_cli_check_help("-h", usage, bufsize_max, p_out);
 	}
-	memset(&param_out, 0, sizeof(param_out));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param_out, 0, sizeof(param_out));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_gain_correction_get(p_dev, &param_in, &param_out);
 	return sprintf(p_out, "errorcode=%d corrfactor_p0=%hu corrfactor_p1=%hu " OPTIC_CRLF, (int)fct_ret, param_out.corrfactor_p0, param_out.corrfactor_p1);
 }
@@ -6405,7 +6405,7 @@ static int cli_cal_dbg_gain_correction_set(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 2: the format below, this literal, and struct optic_gain_correction_dbg's
+	/*@ 🔴 #207 — N = 2: the format below, this literal, and struct optic_gain_correction_dbg's
 	   field list are the SAME three numbers and must stay equal. */
 	ret = optic_cli_sscanf(p_cmd, "%hu %hu", &param.corrfactor_p0, &param.corrfactor_p1);
 	if (ret != 2) {
@@ -6449,7 +6449,7 @@ static int cli_cal_dbg_gain_correction_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_dbg_gain_correction_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d corrfactor_p0=%hu corrfactor_p1=%hu " OPTIC_CRLF, (int)fct_ret, param.corrfactor_p0, param.corrfactor_p1);
 }
@@ -6489,7 +6489,7 @@ static int cli_cal_dbg_mpdxt_set(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	/* 🔴 #207 — N = 1: the format below, this literal, and struct optic_dbg_mpdxt's
+	/*@ 🔴 #207 — N = 1: the format below, this literal, and struct optic_dbg_mpdxt's
 	   field list are the SAME three numbers and must stay equal. */
 	ret = optic_cli_sscanf(p_cmd, "%hd", &param.mpd_xt);
 	if (ret != 1) {
@@ -6532,7 +6532,7 @@ static int cli_cal_dbg_mpdxt_get(
 	if ((ret = optic_cli_check_help(p_cmd, usage, bufsize_max, p_out)) >= 0) {
 		return ret;
 	}
-	memset(&param, 0, sizeof(param));	/* #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
+	memset(&param, 0, sizeof(param));	/*@ #FAITHFUL-DEVIATION(optic cli out zero) — DEVIATIONS A49, W623 */
 	fct_ret = cal_dbg_mpdxt_get(p_dev, &param);
 	return sprintf(p_out, "errorcode=%d mpd_xt=%hd " OPTIC_CRLF, (int)fct_ret, param.mpd_xt);
 }
@@ -6620,7 +6620,7 @@ optic_cli_command_add("bertsg", "bert_status_get", cli_bert_status_get);
 optic_cli_command_add("bertms", "bert_mode_set", cli_bert_mode_set);
 optic_cli_command_add("bertmg", "bert_mode_get", cli_bert_mode_get);
 optic_cli_command_add("bertcr", "bert_counter_reset", cli_bert_counter_reset);
-/* #FAITHFUL-999zzzzzzzzzzf4: the eight `omu*' CLI verbs were OURS-ONLY -- 7.5.1 registers
+/*@ #FAITHFUL-999zzzzzzzzzzf4: the eight `omu*' CLI verbs were OURS-ONLY -- 7.5.1 registers
    none of them (its 151 registrations, read from the relocations of optic_cli_autogen_register
    @0x21e5c and optic_cli_misc_register @0x23a2c, contain no omu verb).  The eight ioctl-layer
    functions STAY: the oracle has all eight (omu_cfg_set @0xe800 ... omu_tx_status_get @0xe910)
@@ -6642,7 +6642,7 @@ optic_cli_command_add("bosarsg", "bosa_rx_status_get", cli_bosa_rx_status_get);
 optic_cli_command_add("bosatsg", "bosa_tx_status_get", cli_bosa_tx_status_get);
 optic_cli_command_add("bosaasg", "bosa_alarm_status_get", cli_bosa_alarm_status_get);
 optic_cli_command_add("bosaasc", "bosa_alarm_status_clear", cli_bosa_alarm_status_clear);
-/* #FAITHFUL-999zzzzzzzzzzf5 (W270, task #362): `bosaicg' MOVED OUT of the autogen list.  7.5.1 registers it
+/*@ #FAITHFUL-999zzzzzzzzzzf5 (W270, task #362): `bosaicg' MOVED OUT of the autogen list.  7.5.1 registers it
    from optic_cli_misc_register @0x23af0 -- registration SEVEN of nine, between `bertcg'
    and `calmr1490g' ($LC28 = "bosaicg", $LC29 = "bosa_int_coeff_get").  With it gone this
    function makes 142 optic_cli_command_add calls, which is the oracle's count for
@@ -6656,7 +6656,7 @@ optic_cli_command_add("calme", "cal_mm_enable", cli_cal_mm_enable);
 optic_cli_command_add("calmd", "cal_mm_disable", cli_cal_mm_disable);
 optic_cli_command_add("caldsg", "cal_debug_status_get", cli_cal_debug_status_get);
 optic_cli_command_add("callag", "cal_laser_age_get", cli_cal_laser_age_get);
-/* #FAITHFUL-999zzzzzzzzzzg0 (W294, task #364): 7.5.1 registers `callas' HERE -- registration 82 of
+/*@ #FAITHFUL-999zzzzzzzzzzg0 (W294, task #364): 7.5.1 registers `callas' HERE -- registration 82 of
    optic_cli_autogen_register @0x21e5c, between `callag' ($LC252) and `calits' ($LC256);
    its own short name is $LC254 = .rodata.str1.4+0x5a98.  We had it at 126, inside the
    999y/999z tail group.  Move-only: same verb, same long name, same handler. */
@@ -6698,7 +6698,7 @@ optic_cli_command_add("calcs", "cal_cfratio_set", cli_cal_cfratio_set);
 optic_cli_command_add("calcg", "cal_cfratio_get", cli_cal_cfratio_get);
 optic_cli_command_add("caldcs", "cal_dbg_cfratio_set", cli_cal_dbg_cfratio_set);
 optic_cli_command_add("caldcg", "cal_dbg_cfratio_get", cli_cal_dbg_cfratio_get);
-/* #FAITHFUL-999zzzzzzzzzzg0 (W294, task #364): calmls/calmlg/calmlf and then the whole
+/*@ #FAITHFUL-999zzzzzzzzzzg0 (W294, task #364): calmls/calmlg/calmlf and then the whole
    calmps..calrof block are registered HERE by 7.5.1 -- registrations 120-131 of
    optic_cli_autogen_register @0x21e5c, i.e. calmls(120) calmlg(121) calmlf(122)
    calmps(123) calmpg(124) caldavs(125) caldavg(126) calfg(127) calcog(128) calros(129)
@@ -6709,7 +6709,7 @@ optic_cli_command_add("caldcg", "cal_dbg_cfratio_get", cli_cal_dbg_cfratio_get);
 optic_cli_command_add("calmls", "cal_mpd_level_set", cli_cal_mpd_level_set);
 optic_cli_command_add("calmlg", "cal_mpd_level_get", cli_cal_mpd_level_get);
 optic_cli_command_add("calmlf", "cal_mpd_level_find", cli_cal_mpd_level_find);
-/* #FAITHFUL-999zzzzzzzzzze7 (W261, task #350): THE OURS-ONLY VERB `calmcf' IS REMOVED, same measurement and same
+/*@ #FAITHFUL-999zzzzzzzzzze7 (W261, task #350): THE OURS-ONLY VERB `calmcf' IS REMOVED, same measurement and same
    asymmetry as the four dcdc verbs below. Two independent probes, both negative:
      (1) the literal "calmcf" does not occur anywhere in the oracle module — `grep -abo` over
          the raw bytes, 0 hits, and likewise "cal_mpd_cfratio_find";
@@ -6725,7 +6725,7 @@ optic_cli_command_add("calmlf", "cal_mpd_level_find", cli_cal_mpd_level_find);
    same twelve call sites as the oracle's. */
 optic_cli_command_add("calmps", "cal_mpd_powersave_set", cli_cal_mpd_powersave_set);
 optic_cli_command_add("calmpg", "cal_mpd_powersave_get", cli_cal_mpd_powersave_get);
-/* #FAITHFUL-999zzzzzzzzzzf4: the nine `cal*' verbs below were OURS-ONLY and are 4.5.0
+/*@ #FAITHFUL-999zzzzzzzzzzf4: the nine `cal*' verbs below were OURS-ONLY and are 4.5.0
    leftovers -- readelf -sW over port_scoping/oracle_751/ko/mod_optic.ko finds NO symbol named
    cal_fcsi_predriver_{set,get}, cal_laser_delay_{set,get}, cal_mm_dark_corr_{set,get,find} or
    cal_tscalref_{set,get}.  Same ruling as 999zzzzzzzzzze7 (`calmcf'): an ours-only CLI surface
@@ -6752,7 +6752,7 @@ optic_cli_command_add("calcog", "cal_current_offset_get", cli_cal_current_offset
 optic_cli_command_add("calros", "cal_rx_offset_set", cli_cal_rx_offset_set);
 optic_cli_command_add("calrog", "cal_rx_offset_get", cli_cal_rx_offset_get);
 optic_cli_command_add("calrof", "cal_rx_offset_find", cli_cal_rx_offset_find);
-/* 999zb — the verbs 999y/999z added handlers for. Short forms are the oracle's.
+/*@ 999zb — the verbs 999y/999z added handlers for. Short forms are the oracle's.
    #FAITHFUL-999zzzzzzzzzzg0 (W294, task #364): that group was TEN and is now NINE contiguous
    lines below (calmts calmtg opticpcs opticpcg caltlf calgcs calgcg caldgcs caldgcg).
    The tenth, `callas', moved UP to 7.5.1's own registration 82 -- see the marker beside

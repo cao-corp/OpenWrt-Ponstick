@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* onu_cli.c — the vendor `onu` program, OUR musl re-derivation of opt/lantiq/bin/onu (TASKS #589 complete 2026-10-13, W761
+/*@ onu_cli.c — the vendor `onu` program, OUR musl re-derivation of opt/lantiq/bin/onu (TASKS #589 complete 2026-10-13, W761
  * §8/§12.4; DEVIATIONS §G "The `onu` CLI front end REPLACED by an omng applet; its `-d` (onud) mode DROPPED").
  *
  * WHAT IT DOES: every CLI verb (ploamsg, onurg, lanpsg, gpe_vlan_mode_set, …) is ONE userland path — argv joined, each word + " ",
@@ -42,7 +42,7 @@
 
 static int g_help, g_version, g_daemon, g_console, g_silence, g_timestamp, g_ioctldump;
 static const char *g_logfile;
-static char g_logbuf[255];               /* DATA: vendor logbuf @0x42c1b0, the <255 guard bounds it to 254+NUL */
+static char g_logbuf[255];               /*@ DATA: vendor logbuf @0x42c1b0, the <255 guard bounds it to 254+NUL */
 
 static char cmdbuf[GPON_ONU_IO_BUF_SIZE];  /* 10600; holds the joined command AND, in place, the reply */
 
@@ -75,7 +75,7 @@ static int onu_version(void)
 {
 	int fd = onu_open();
 	if (fd < 0) {
-		/* vendor onu_version 0x4010c0: open -> slti -> btnez 0x40112d -> fputs(0x4140e8, stderr) only — no "oops" line
+		/*@ vendor onu_version 0x4010c0: open -> slti -> btnez 0x40112d -> fputs(0x4140e8, stderr) only — no "oops" line
 		 * (W833, DATA mips16_dis.py; until then ours printed one here) */
 		dprintf(2, "ERROR: can't open device /dev/onu0.\n");
 		return -1;
@@ -117,7 +117,7 @@ static void onu_usage(const char *a0)
 	dprintf(1, " --ioctl-dump   (-i)\t- dump ioctl as CLI command\n");
 }
 
-/* onu -d / --daemon (the "onud" event-FIFO logger). NOT ported, and the usage grep found NO caller: nothing in
+/*@ onu -d / --daemon (the "onud" event-FIFO logger). NOT ported, and the usage grep found NO caller: nothing in
  * unpacked/stock2/, package/, openwrt-build/openwrt/package/gpon/ or omci-utils-ng/ ever runs `onu -d`/`--daemon`
  * (the only `onud*` tokens are the CLI VERBS `onu onudls`/`onu onudea`, which go through the plain CLI path above,
  * and pon_watch/`--daemon` is a different program). The vendor onud is a standalone diagnostic that WRITES test
@@ -132,7 +132,7 @@ static int onu_daemon(void)
 	return -1;
 }
 
-/* The SCE table dumps (`onu <xml_table|json_table|xml_wrapper|json_wrapper> <table> <index>`). PORTED the
+/*@ The SCE table dumps (`onu <xml_table|json_table|xml_wrapper|json_wrapper> <table> <index>`). PORTED the
  * BETTER way (user directive 2026-10-12, REVERSES W790 §3 keep-dropped): a schema-driven generator in
  * src/onu_cli/onu_sce.c replaces the vendor's ~95 per-table formatters. BOTH the xml_table/json_table modes (all
  * 48 SCE tables) AND the xml_wrapper/json_wrapper modes (6 config tables via the GPE *_GET/_CFG_GET ioctls — a
@@ -171,7 +171,7 @@ static bool is_table_format(const char *s)
 	       streq(s, "xml_wrapper") || streq(s, "json_wrapper");
 }
 
-/* The leading-option gate (vendor main: getopt_long(…, "hvdf:csti", longopts) runs only when argv[1][0]=='-').
+/*@ The leading-option gate (vendor main: getopt_long(…, "hvdf:csti", longopts) runs only when argv[1][0]=='-').
  * Returns 0, or -1 when getopt would have reported an error and returned '?' (caller exits 255) — the uClibc
  * messages and rc are matched (qemu-confirmed: -z, --badopt, -f/--log-file with no argument).
  *   -f/--log-file takes an argument (short attached `-fFILE`, short separate `-f FILE`, long `--log-file FILE`
@@ -244,7 +244,7 @@ int main(int argc, char **argv, char **envp)
 {
 	(void)envp;                                    /* applet.h prototype is 3-arg; onu uses only argc/argv */
 	if (parse_options(argc, argv) < 0)
-		return 2;                              /* W855: a usage error (the message above names the option); the vendor: 255 */
+		return 2;                              /* a usage error (the message above names the option); the vendor: 255 */ /*@ W855 */
 
 	if (g_help) { onu_usage(argv[0]); return 0; }
 	if (g_version) return onu_version();
@@ -252,11 +252,11 @@ int main(int argc, char **argv, char **envp)
 
 	int fd = onu_open();
 	if (fd < 0) {
-		/* vendor main 0x400c8c-0x400cb2 (the path a verb takes; DATA W833: mips16_dis.py + the JUMP_SLOTs + a qemu exec trace):
+		/*@ vendor main 0x400c8c-0x400cb2 (the path a verb takes; DATA W833: mips16_dis.py + the JUMP_SLOTs + a qemu exec trace):
 		 * printf (STDOUT) "oops fd %d (errno=%d)\n" with open's -1 and *__errno_location(), then fputs(0x4140e8, stderr).
 		 * Until W833 ours printed both on stderr with -errno as the fd. ⚠ The vendor then close()s the -1 and EXITS 0 (s1 = 0
 		 * at 0x400be6, returned at 0x400e7a); ours exits 255 as it did before W833 — an open failure is not success. */
-		/* W855: one plain line on stderr (the vendor's "oops fd -1 (errno=2)" on stdout was a debug print) */
+		/* one plain line on stderr (the vendor's "oops fd -1 (errno=2)" on stdout was a debug print) */ /*@ W855 */
 		dprintf(2, "onu: cannot open /dev/onu0: %s (is the GPON driver loaded?)\n", strerror(errno));
 		return -1;
 	}

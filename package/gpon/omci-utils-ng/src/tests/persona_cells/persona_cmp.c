@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* persona_cmp.c — THE COMPARISON behind persona.cells[].same (gpon_keys.h gk_compare: W1334 §5.6 C3), run on the rows of the
+/*@ persona_cmp.c — THE COMPARISON behind persona.cells[].same (gpon_keys.h gk_compare: W1334 §5.6 C3), run on the rows of the
  * fixture documents beside it (tests/persona_cells/, persona_fixtures.py): a fixture's `same` is what the one pure function
  * answers for the fixture's own values, never typed. A TEST program: built for the host only, installed
  * nowhere.

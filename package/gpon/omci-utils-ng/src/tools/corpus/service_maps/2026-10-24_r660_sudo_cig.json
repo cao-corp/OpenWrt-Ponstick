@@ -1,9 +1,9 @@
 {
  "about": "omcid's Service Map (var/run/omci-ng/service_map.json) at the session's end, without compiled_ms / mib_gen: the corpus gate's axis service_map",
  "pinned_from": {
-  "commit": "aabe8a9a4",
-  "run": "/home/pedro/ma5671a_scratch_keep/agents/REL/master_runs/tmp/cg/run",
-  "why": "W1451 QQ3 (TASKS #822): every map gains delivery.outer and local.tvlan[].router_outer (null on these sessions) \u2014 the owner's outer tag described; nothing programmed moves"
+  "commit": "90a1e7ede",
+  "run": "/home/pedro/ma5671a_scratch_keep/agents/L_W895/s/cg3/run",
+  "why": "TASKS #897 (W895 step 2): the internet only as the line's one unnamed service, a router form listed only where its frames reach the service; the members earlier changes added (td_unit, pir_kbps, pbit_gap) taken in"
  },
  "service_map": {
   "conflicts": [],
@@ -262,6 +262,7 @@
     "igmp": null,
     "ip_host": null,
     "mc": false,
+    "pbit_gap": null,
     "plan": {
      "any": false,
      "olt": [
@@ -288,7 +289,7 @@
      ]
     },
     "purpose": "internet",
-    "purpose_src": "olt_rule",
+    "purpose_src": "only_service",
     "reason": null,
     "role": "unicast",
     "router": {
@@ -399,6 +400,7 @@
     },
     "ip_host": null,
     "mc": true,
+    "pbit_gap": null,
     "plan": {
      "any": true,
      "olt": [
@@ -492,6 +494,7 @@
     "igmp": null,
     "ip_host": null,
     "mc": false,
+    "pbit_gap": null,
     "plan": {
      "any": false,
      "olt": [
@@ -533,6 +536,16 @@
    }
   ],
   "tconts": [],
+  "td_unit": {
+   "by": "line",
+   "largest": 0,
+   "olt_vendor": "ALCL",
+   "omcc": 160,
+   "onu_vendor": "ALCL",
+   "text": "the OLT (ALCL) is not Huawei's (the standard's unit)",
+   "unit": "bytes",
+   "why": "other_olt"
+  },
   "tool": "service_map",
   "unknown": [],
   "untagged": {

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sfp_rd.c — see sfp_rd.h (TASKS #546 PHASE 2, W652). PURE: no rt_* call, so the host unit test links it alone. */
+/*@ sfp_rd.c — see sfp_rd.h (TASKS #546 PHASE 2, W652). PURE: no rt_* call, so the host unit test links it alone. */
 #include "sfp_rd.h"
 #include "base/base.h"
 #include <string.h>
@@ -113,7 +113,7 @@ int sfp_census_parse(const char *txt, struct sfp_census *out)
 		const char *v;
 		if (key_is(l, "host_census", &v)) {
 			r.ran = word_is(v, "ran");
-			r.nodrive = word_is(v, "not") && word_is(v + 4, "measured");   /* W1307 F-C1 */
+			r.nodrive = word_is(v, "not") && word_is(v + 4, "measured");   /*@ W1307 F-C1 */
 			any = true;
 		}
 		else if (key_is(l, "host_a0", &v)) { r.v[0] = census_word(v); any = true; }
@@ -182,8 +182,8 @@ int sfp_vpe1_parse(const char *txt, struct sfp_vpe1 *out)
 			else if (!word_is(v, "no")) return -1;
 			got |= 8;
 		} else if (key_is(l, "count_hz", &v)) { if (!dec_u32(v, &r.count_hz)) return -1; got |= 16; }
-		else if (key_is(l, "wp_refused", &v)) { if (!dec_u32(v, &r.wp_refused)) return -1; r.have_wp = true; }   /* #624 */
-		else if (key_is(l, "aways", &v)) { if (!dec_u32(v, &r.aways)) return -1; away_got |= 1; }   /* W1307 R-5 */
+		else if (key_is(l, "wp_refused", &v)) { if (!dec_u32(v, &r.wp_refused)) return -1; r.have_wp = true; }   /*@ #624 */
+		else if (key_is(l, "aways", &v)) { if (!dec_u32(v, &r.aways)) return -1; away_got |= 1; }   /*@ W1307 R-5 */
 		else if (key_is(l, "away_peak", &v)) { if (!dec_u32(v, &r.away_peak)) return -1; away_got |= 2; }
 		else if (key_is(l, "margin_min", &v)) {
 			u32 m;
@@ -241,7 +241,7 @@ u32 sfp_vpe1_fmt(char *out, u32 cap, const struct sfp_vpe1_track *t)
 	put(&w, ", \"txn\": "); put_u(&w, t->cur.txn);
 	put(&w, ", \"consistent\": "); put(&w, t->cur.consistent ? "true" : "false");
 	put(&w, ", \"count_hz\": "); put_u(&w, t->cur.count_hz);
-	/* W1307 R-5: the own-clock rule's calibration (null from an engine older than header v3; margin_min null = none yet) */
+	/*@ W1307 R-5: the own-clock rule's calibration (null from an engine older than header v3; margin_min null = none yet) */
 	put(&w, ", \"aways\": "); if (t->cur.have_away) put_u(&w, t->cur.aways); else put(&w, "null");
 	put(&w, ", \"away_peak\": "); if (t->cur.have_away) put_u(&w, t->cur.away_peak); else put(&w, "null");
 	put(&w, ", \"margin_min\": ");

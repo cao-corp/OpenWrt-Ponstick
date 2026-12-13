@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ocal_pipe — drop-in for stock2's /opt/lantiq/bin/ocal_pipe: one request to ocal's lib_cli pipe
+/*@ ocal_pipe — drop-in for stock2's /opt/lantiq/bin/ocal_pipe: one request to ocal's lib_cli pipe
  * /tmp/pipe/ocal_<n>_{cmd,ack} (ocal serves pipes 0, 1 and 2). Usage (unchanged): ocal_pipe [0|1|2] <command> [args...]
  * Env: OCAL_PIPE_TIMEOUT_MS (default 3000), OCAL_PIPE_TOTAL_MS (default 30000). Stock's 3 s PER CHUNK is gone: once
  * the first byte came, a reply is read to EOF within the total budget, so a gap inside it is not reported as a

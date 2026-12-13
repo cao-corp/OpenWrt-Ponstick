@@ -105,7 +105,7 @@ EXTERN_C_BEGIN
    state to go from POPUP state to Ranging state (O4) or commanding specific
    ONU to go directly to Operation state (O5). */
 #define PLOAM_DN_POPUP                    0x0c
-/** Swift_POPUP. ⚠ ADDED by patch 999 — this constant did not exist in our tree at all,
+/*@* Swift_POPUP. ⚠ ADDED by patch 999 — this constant did not exist in our tree at all,
     which is why fsm_o6 silently dropped the message. Oracle: `addiu $3,$zero,0x16`
     @0x6a490 feeding `bne $2,$3,0x6a4fc` @0x6a494 in fsm_o6. */
 #define PLOAM_DN_SWIFT_POPUP              0x16
@@ -341,7 +341,7 @@ struct ploam_dn_rng_time {
 
 /** Deactivate_ONU-ID message.
    \see 9.2.3.5 */
-/** Ranging_Adjustment message (PLOAM downstream id 0x17).
+/*@* Ranging_Adjustment message (PLOAM downstream id 0x17).
 
     #FAITHFUL-PORT (patch 999m, #153): byte-for-byte the layout the oracle's O5 handler
     @0x69500 reads. It is the SAME 12-byte shape as struct ploam_dn_rng_time above, and the
@@ -349,19 +349,19 @@ struct ploam_dn_rng_time {
     selector there, a direction flag here), and reusing `ranging_time.eqd_path` for a sign
     bit is exactly the kind of name that makes a later reader "fix" the wrong thing. */
 struct ploam_dn_rng_adj {
-	/**
+	/*@*
 	Directed message to one ONU. 0xFF is the broadcast form, which is NOT acked
 	(oracle @0x69524 `beq $3,$2` jumps past ploam_ack_send when equal). */
 	uint8_t onu_id;
 	/**
 	Must be 0x17 "Ranging_Adjustment" */
 	uint8_t msg_id;
-	/**
+	/*@*
 	Direction flag. BIT 1 SET means SUBTRACT the adjustment, clear means ADD
 	(oracle @0x69564 `lbu $2,0x2($16)` + `andi $2,$2,0x2`). Every other bit is
 	untouched by the oracle. */
 	uint8_t direction;
-	/**
+	/*@*
 	Adjustment magnitude, big-endian (oracle @0x69534-@0x6955C shifts
 	delay[0]<<24 | delay[1]<<16 | delay[2]<<8 | delay[3]). */
 	uint8_t delay[4];
@@ -767,7 +767,7 @@ struct ploam_dn_pon_id {
 	uint16_t olt_tx_power;
 };
 
-/* ─────────────────────────────────────────────────────────────────────────
+/*@ ─────────────────────────────────────────────────────────────────────────
    #FAITHFUL-PORT (#152, patch 991): geometry of the downstream PLOAM message
    ring that 7.5.1 keeps at ploam_context+0x3A.
 
@@ -783,7 +783,7 @@ struct ploam_dn_pon_id {
    modulo the oracle actually performs. */
 #define PLOAM_DS_RING_SIZE                  128
 #define PLOAM_DS_RING_MASK                  (PLOAM_DS_RING_SIZE - 1)
-/* #FAITHFUL-999zzzzs6 (W318): THE RING'S ALIGNMENT IS PART OF ITS GEOMETRY.
+/*@ #FAITHFUL-999zzzzs6 (W318): THE RING'S ALIGNMENT IS PART OF ITS GEOMETRY.
    ploam_fsm hands each slot to the handlers as a `union ploam_dn_msg *`
    (drv_onu_ploam.c, the one cast), and that union's alignment is 4 because it
    carries `uint32_t data[3]`. So the compiler is entitled to reach a message

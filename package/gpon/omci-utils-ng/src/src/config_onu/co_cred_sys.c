@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_cred_sys.c — TASKS #572 (W747): the credential-change check's reads and writes (SYS, MIPS only; the comparison is
+/*@ co_cred_sys.c — TASKS #572 (W747): the credential-change check's reads and writes (SYS, MIPS only; the comparison is
  * co_cred.c). Run ONCE per boot, at omcid's first start (omcid.sh S33 runs `config_onu cred_check` — after the boot's onu step
  * registered the credentials and `config_onu init` wrote their env anchors; `omcid_record` carried it until TASKS #620 retired the
  * start record). Reads: gpon.onu.nSerial / ploam_password (+ _fmt) (W922,
@@ -32,13 +32,13 @@
 #define CRED_MARK   CRED_RUN "/cred_change.boot"
 #define CRED_VERSION "omci-utils-ng config_onu cred_change 1"
 
-/* this boot's values as the boot's consumers read them (W747 §2). Pointers into the env snapshot / the static buffers. */
+/* this boot's values as the boot's consumers read them. Pointers into the env snapshot / the static buffers. */ /*@ W747 §2 */
 static u8 g_wire[8], g_pw[CO_PLOAM_LEN];
 static char g_cfgpw[256], g_sncfg[CO_V], g_sn[CO_SN_TEXT_LEN], g_pwfmt[64], g_pwwords[CO_PW_WORDS_LEN], g_stored[24];
 
-/* W922: the serial the stored EEPROM images hold, as `sfp_i2c -g` prints it (sfp_img.h sfp_a2_serial / sfp_a0_serial — the
+/* the serial the stored EEPROM images hold, as `sfp_i2c -g` prints it (sfp_img.h sfp_a2_serial / sfp_a0_serial — the
  * same rule, the same inputs: env sfp_a2_info, else env sfp_a0_low_128 with the IO4 record and sfp_eeprom's a0_vendor_sn).
- * false = -g would print nothing (no image, an undecodable one, a byte >= 0x80 in the A2 serial) */
+ * false = -g would print nothing (no image, an undecodable one, a byte >= 0x80 in the A2 serial) */ /*@ W922 */
 static bool stored_serial(char *out, size_t cap)
 {
 	static u8 img[SFP_IMG], orig[96];
@@ -65,7 +65,7 @@ static bool stored_serial(char *out, size_t cap)
 	(void)sfp_a0_serial(img, have ? orig : NULL, set, out);
 	return true;
 }
-static char g_cfgraw[CO_V], g_loid[2][OMNG_LOID_MAX + 1];   /* W876: the configured LOID pair, omcid's reading (omng_loid.h) */
+static char g_cfgraw[CO_V], g_loid[2][OMNG_LOID_MAX + 1];   /* the configured LOID pair, omcid's reading (omng_loid.h) */ /*@ W876 */
 
 static void ploam_input(struct co_cred_in *in, const char *v, s8 src)
 {
@@ -88,9 +88,9 @@ static void cred_inputs(struct co_cred_in *in)
 {
 	memset(in, 0, sizeof *in);
 	in->vendor_default = -1;
-	/* W922: the boot's chain (boot/cb_steps.c ploam_config): the configured serial when the driver can take it, else the env
+	/* the boot's chain (boot/cb_steps.c ploam_config): the configured serial when the driver can take it, else the env
 	 * anchor when it can, else the serial the stored EEPROM image holds (what the boot's `sfp_i2c -g` prints — sfp_img.h's ONE
-	 * rule, read here in process), else the env's text as it is (a value the driver cannot take: digested as text) */
+	 * rule, read here in process), else the env's text as it is (a value the driver cannot take: digested as text) */ /*@ W922 */
 	if (co_uci_get("gpon.onu.nSerial", g_sncfg, sizeof g_sncfg) != 0) g_sncfg[0] = 0;
 	const char *s = NULL, *e = co_env_peek("nSerial");
 	u8 sw[8];
@@ -113,7 +113,7 @@ static void cred_inputs(struct co_cred_in *in)
 	u8 b[CO_PLOAM_LEN];
 	if (co_uci_get_raw("gpon.onu.ploam_password", g_cfgpw, sizeof g_cfgpw) != 0) g_cfgpw[0] = 0;
 	if (co_uci_get("gpon.onu.ploam_password_fmt", g_pwfmt, sizeof g_pwfmt) != 0) g_pwfmt[0] = 0;
-	int cfg = co_pw_config(g_pwfmt, g_cfgpw, g_pwwords, sizeof g_pwwords, b);   /* W922: the configured one first */
+	int cfg = co_pw_config(g_pwfmt, g_cfgpw, g_pwwords, sizeof g_pwwords, b);   /* the configured one first */ /*@ W922 */
 	explicit_bzero(b, sizeof b);
 	explicit_bzero(g_cfgpw, sizeof g_cfgpw);
 	if (cfg == CO_ID_SET) {
@@ -121,13 +121,13 @@ static void cred_inputs(struct co_cred_in *in)
 	} else if (p && p[0]) {
 		ploam_input(in, p, CC_SRC_ENV);
 	} else {
-		/* W922 step 4: the boot's last fallback, the vendor default (onu.sh's `config_get nPassword ploam nPassword` of the
+		/*@ W922 step 4: the boot's last fallback, the vendor default (onu.sh's `config_get nPassword ploam nPassword` of the
 		 * shipped value until the option was retired) — a boot always registers one */
 		strlcpy(g_cfgpw, CO_PW_VENDOR_DEFAULT_WORDS, sizeof g_cfgpw);
 		ploam_input(in, g_cfgpw, CC_SRC_DEFAULT);
 	}
 	for (int i = 0; i < 2; i++) {
-		/* W876: the LOID pair as omcid registers with it (DECISIONS D37): the configured option first, through the ONE copy
+		/*@ W876: the LOID pair as omcid registers with it (DECISIONS D37): the configured option first, through the ONE copy
 		 * of omcid's rule (src/common/omng_loid.h) — with a PLOAM password configured too, `sfp_i2c -g` emptied the env pair
 		 * at every boot until W922, so the env alone said "LOID not set" and never saw a change; an absent / blank / refused option is
 		 * the env, as before (no record changes for a unit without a configured LOID) */
@@ -143,8 +143,8 @@ static void cred_inputs(struct co_cred_in *in)
 		}
 		const char *v = co_env_peek(OMNG_LOID_ENVNAME(i));
 		if (v && v[0]) {
-			/* W752: omcid copies at most 24 (LOID) / 12 (LOID password) bytes of the env value into ME 65530 / ONU-G — digest
-			 * exactly what the OLT can receive (sfp_i2c -g never writes longer values, so no existing record changes) */
+			/* omcid copies at most 24 (LOID) / 12 (LOID password) bytes of the env value into ME 65530 / ONU-G — digest
+			 * exactly what the OLT can receive (sfp_i2c -g never writes longer values, so no existing record changes) */ /*@ W752 */
 			u32 len = (u32)strlen(v), cap = i ? 12u : 24u;
 			in->v[CC_LOID + i] = (const u8 *)v;
 			in->n[CC_LOID + i] = len < cap ? len : cap;

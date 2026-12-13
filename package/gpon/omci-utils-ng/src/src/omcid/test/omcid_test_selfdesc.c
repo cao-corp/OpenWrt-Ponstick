@@ -53,7 +53,7 @@ static void t_selfdesc_287(void)
 
 OMCID_UTEST(t_selfdesc_287);
 
-/* ================================================================== ME 288 Managed entity / ME 289 Attribute (#375 §0 item 7) */
+/*@ ================================================================== ME 288 Managed entity / ME 289 Attribute (#375 §0 item 7) */
 static u32 rsz(const struct omci_msg *r) { return (u32)r->content[3] << 24 | (u32)r->content[4] << 16 | (u32)r->content[5] << 8 | r->content[6]; }
 
 static void sd_env(struct omci_ctx *ctx, struct mib *m, struct cap *cap)
@@ -119,10 +119,10 @@ static void t_selfdesc_288(void)
 	expect(sz == 3 && t[0] == 2 && t[1] == 6 && t[2] == 12, "288/11 AVCs table: the AVC attributes 2, 6, 12 (prop bit 0x8)");
 	sz = sd_table(&ctx, &m, 288, 11, 0x1000, t, sizeof t);
 	expect(sz == 1 && t[0] == 0, "288/11 alarms table {0}");
-	/* the one-attribute class: OMCID-FIX(selfdesc attr table one) */
+	/*@ the one-attribute class: OMCID-FIX(selfdesc attr table one) */
 	sz = sd_table(&ctx, &m, 288, 272, 0x4000, t, sizeof t);
 	expect(sz == 2 && get_be16(t) == 272, "288/272 attributes table: its one attribute (stock2: empty — OMCID-FIX)");
-	/* 287 / 288 / 289 themselves: no record lookup -> empty attribute table (@0x41b96a) */
+	/*@ 287 / 288 / 289 themselves: no record lookup -> empty attribute table (@0x41b96a) */
 	set_be16(c, 0x4000);
 	expect(xfer(&ctx, &m, 3, OMCI_ACT_GET, 288, 289, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK && rsz(&r) == 0,
 	       "288/289 attributes table: empty (no record lookup for the self-description classes)");

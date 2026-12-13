@@ -10,7 +10,7 @@
 #include <unistd.h>
 #include <dirent.h>
 
-/* the sysfs number of SoC pin `pin` under <root>/sys/class/gpio ("" on the unit): >= 0, or -1 (a falcon bank is listed
+/*@ the sysfs number of SoC pin `pin` under <root>/sys/class/gpio ("" on the unit): >= 0, or -1 (a falcon bank is listed
  * but none holds the pin, the pin's bank chip cannot be read, or a path does not fit). No falcon bank listed: `pin` itself.
  * (A path that does not fit used to be cut short and read as "no directory" = the pin itself — found by gpio_test's long
  * fixture roots; on the unit the root is "" and every path is short.) */

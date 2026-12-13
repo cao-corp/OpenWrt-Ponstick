@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* si.h — `omng slot_inspect`: what is on a flash slot (TASKS #498 phase 4, DESIGN_LIVE_PAGES_498.md §7 + §17.1).
+/*@ si.h — `omng slot_inspect`: what is on a flash slot (TASKS #498 phase 4, DESIGN_LIVE_PAGES_498.md §7 + §17.1).
  *
  * Reads ONE slot through a caller-supplied pread (on the unit: the slot's mtd CHAR device, opened O_RDONLY — never a
  * write, never the mounted rootfs) and reports: the legacy uImage header + the kernel's full data CRC, the root file
@@ -25,7 +25,7 @@
 #define SI_VERSION "omci-utils-ng slot_inspect 1.0"
 
 /* memory (the caller's, e.g. one anonymous mapping; untouched pages cost nothing) */
-#define SI_IN_CAP    (1u << 20)                    /* one compressed squashfs block / EROFS pcluster / CRC chunk: EROFS's own
+#define SI_IN_CAP    (1u << 20)                    /*@ one compressed squashfs block / EROFS pcluster / CRC chunk: EROFS's own
                                                      maximum pcluster (the kernel's Z_EROFS_PCLUSTER_MAX_SIZE); the falcon
                                                      rootfs uses 512 KiB since r629 (TASKS #578), 256 KiB r605-r628 */
 #define SI_OUT_CAP   (256u << 10)                  /* one decompressed squashfs block (block_size <= this) */
@@ -62,7 +62,7 @@ long si_dev_pread(void *ctx, void *buf, u32 n, u64 off);
 struct si_mem {
 	u8 *in, *out, *xz, *meta, *arena;
 	char *json;
-	/* OPTIONAL (W840 slot_verify, which reads EVERY file): the last LZMA pcluster decoded whole, so the small files packed
+	/*@ OPTIONAL (W840 slot_verify, which reads EVERY file): the last LZMA pcluster decoded whole, so the small files packed
 	 * into one pcluster (EROFS fragments) cost one decode instead of one each — measured on r658 without it: 405 MB read for
 	 * a 4.8 MB root file system, past slot_verify's 120 s deadline under qemu. NULL (slot_inspect) = streaming only. */
 	u8 *cache;
@@ -153,7 +153,7 @@ struct si_fsops {
 	int (*stat)(void *fs, u64 ino, u32 *mode, u64 *size);
 	/* stream the content (a symlink's target for a symlink) of [off, off+len) to sink; 0, 1 (sink stopped) or < 0 */
 	int (*read)(void *fs, u64 ino, u64 off, u64 len, si_sink sink, void *sctx);
-	/* every entry of a directory except "." and ".." (W840 slot_verify: the whole tree is read). cb returns 0 to go on, 1 to
+	/*@ every entry of a directory except "." and ".." (W840 slot_verify: the whole tree is read). cb returns 0 to go on, 1 to
 	 * stop (readdir then returns 1), < 0 = an error it returns; -ENOENT when dir is not a directory */
 	int (*readdir)(void *fs, u64 dir, si_dirent_cb cb, void *ctx);
 };

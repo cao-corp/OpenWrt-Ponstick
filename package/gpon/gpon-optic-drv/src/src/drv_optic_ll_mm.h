@@ -50,7 +50,7 @@ EXTERN_C_BEGIN
 #define OPTIC_CHANNEL_MEASURE_VOLTAGE_PN         6
 #define OPTIC_CHANNEL_MEASURE_POWER_RSSI_1550    7
 #define OPTIC_CHANNEL_MEASURE_POWER_RF_1550      8
-/* ⭐ 19, NOT 9, AND THIS IS A LIVE DIVERGENCE BEING CLOSED -- verified in the oracle's own
+/*@ ⭐ 19, NOT 9, AND THIS IS A LIVE DIVERGENCE BEING CLOSED -- verified in the oracle's own
    optic_mm_init: `addiu $2,$zero,0x13' @0x95d8 then `sb $2,0x145($18)' @0x95dc, and 0x145 is
    channel[19] (channel[] base = meas+0x0a = ctrl+0x132, and 7.5.1 numbers RSSI_1490 as 19).
    Positive controls in the same store block: channel[15] = 6 (VOLTAGE_PN) and channel[18] = 7
@@ -62,10 +62,10 @@ EXTERN_C_BEGIN
    mode term still present, 19 is only reached outside RSSI mode where it yields the same
    0..9, so D alone is safe; H alone would average ten channels over one channel's M_SET. */
 #define OPTIC_CHANNEL_MEASURE_POWER_RSSI_1490   19
-/* oracle channel[16] = 9: `addiu $2,$zero,0x9' @0x95e8 / `sb $2,0x142($18)' @0x95ec.
+/*@ oracle channel[16] = 9: `addiu $2,$zero,0x9' @0x95e8 / `sb $2,0x142($18)' @0x95ec.
    A single-channel read on channel 9, unlike RSSI_1490's ten-channel sweep above. */
 #define OPTIC_CHANNEL_MEASURE_VOLTAGE_DDMI       9
-/* oracle 0x968c seed for calibrate.measurement.ddmi_settle (see drv_optic_common.h). */
+/*@ oracle 0x968c seed for calibrate.measurement.ddmi_settle (see drv_optic_common.h). */
 #define OPTIC_MM_DDMI_SETTLE_INIT              150
 
 

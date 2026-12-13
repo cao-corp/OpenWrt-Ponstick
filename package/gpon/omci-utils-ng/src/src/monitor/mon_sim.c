@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mon_sim.c — TEST-ONLY fake GPON driver for `monitor_sim` (never shipped).
+/*@ mon_sim.c — TEST-ONLY fake GPON driver for `monitor_sim` (never shipped).
  *
  * Linked with -Wl,--wrap=ioctl: every ioctl() call in the SAME objects the shipped `monitor` is built from
  * (monitor.o, mon_core.o, libng.a's gpon.o/uenv.o) lands here first. GPON requests are answered from the
@@ -30,7 +30,7 @@
 #include <unistd.h>
 #include <time.h>
 #include "mon_core.h"
-#include "../../tests/wrap_musl.h"            /* the fakes below wrap musl's functions (TASKS #608 (2), W833) */
+#include "../../tests/wrap_musl.h"            /*@ the fakes below wrap musl's functions (TASKS #608 (2), W833) */
 
 void mon_sim_hook(u32 *tick_ms);
 
@@ -162,11 +162,11 @@ static int fake_ioctl(int fd, u32 req, void *arg)
 	}
 }
 
-/* D1 (r626, W715 P1): monitor.c decides whether to write monitor.json from the document's INPUTS. In this build it also
+/* monitor.c decides whether to write monitor.json from the document's INPUTS. In this build it also
  * renders every tick and calls the hook below with that decision; the hook takes the decision the pre-r626 monitor took
  * from the TEXT (the body minus the tick = "live", minus the tick and the raw RX power / TX bias+mod words = "core";
  * core changed -> write, live changed -> write at most every 5 s; force -> write) and logs every tick where the two
- * differ to ioctl.log as "STATUS_VERIFY MISMATCH ..." (check.py fails on one, and requires "status_verify on"). */
+ * differ to ioctl.log as "STATUS_VERIFY MISMATCH..." (check.py fails on one, and requires "status_verify on"). */ /*@ D1 (r626, W715 P1) */
 bool mon_sim_status_verify(void);
 void mon_sim_status_check(const char *body, u32 len, const u32 *span, u32 nspan, u32 now, bool force, bool decided,
 			  int result);

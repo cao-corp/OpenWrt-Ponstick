@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_pure.c — PURE helpers: no syscalls; compiled for MIPS and for the x86_64 host tests (ASan/UBSan). omci_ngd's own: the
+/*@ ngd_pure.c — PURE helpers: no syscalls; compiled for MIPS and for the x86_64 host tests (ASan/UBSan). omci_ngd's own: the
  * omcid events, instance tracking, the state text, Wake's gpon text parse. OUR omcid links the rest: the OMCI counters' document
  * (ngd_tally_*, ngd_omci_json / _parse, ngd_ring_read: omci_stats.json). (TASKS #672: the
  * compatibility engine's loop and ngd_olt_override are deleted, with the engine, the recipe executor and the policy stage;
@@ -40,7 +40,7 @@ bool ngd_uci_val(const char *content, size_t len, const char *key, u8 *out, size
 	end = memchr(p, '\'', clen - (size_t)(p - content));
 	if (!end) return false;
 	vlen = (size_t)(end - p);
-	/* Wake: while (p + i < end && j < max) { if (p[i] == '\\' && p[i+1] == '0') ... }. p[vlen] is the closing
+	/*@ Wake: while (p + i < end && j < max) { if (p[i] == '\\' && p[i+1] == '0') ... }. p[vlen] is the closing
 	 * quote, never '0', so "i + 1 < vlen" is the same test without reading past the value. */
 	while (i < vlen && j < max) {
 		if (p[i] == '\\' && i + 1 < vlen && p[i + 1] == '0') {
@@ -91,7 +91,7 @@ u32 ngd_attr_text(const u8 *b, u32 n, char *out)
 }
 
 /* ============================================================================================ error ring */
-/* (TASKS #658 F7, W907: omcid's own thread reads the struct its own hook writes — plain loads; seq = 2n+2 still tells a slot of
+/*@ (TASKS #658 F7, W907: omcid's own thread reads the struct its own hook writes — plain loads; seq = 2n+2 still tells a slot of
  *  another lap, or one never written — a restored ring's — from record n) */
 u32 ngd_ring_read(const struct omio_stats *pg, struct ngd_err out[OMIO_ERR_SLOTS])
 {
@@ -221,7 +221,7 @@ u32 ngd_omcid_event(struct ngd_state *s, const struct ngd_ub_ev *ev, u32 now_s)
 	}
 }
 
-/* TASKS #632 N2.3: fired, last_seq, spawns, spawn_fail, bad, write_fail and fallback are gone with the datagrams and the recipe
+/*@ TASKS #632 N2.3: fired, last_seq, spawns, spawn_fail, bad, write_fail and fallback are gone with the datagrams and the recipe
  * orchestration (omcid's recipe triggers keep theirs: omcid.json recipe_cycle); a file an older daemon wrote still parses (its
  * other keys are ignored) */
 static const struct { const char *k; size_t off; } state_keys[] = {
@@ -338,7 +338,7 @@ u32 ngd_state_parse(struct ngd_state *s, const char *buf, size_t len)
 	return taken;
 }
 
-/* ============================================================================================ the refusal tally (#592; ngd.h) */
+/*@ ============================================================================================ the refusal tally (#592; ngd.h) */
 void ngd_tally_init(struct ngd_tally *t)
 {
 	memset(t, 0, sizeof *t);
@@ -379,7 +379,7 @@ static void tally_add(struct ngd_tally *t, u32 cls, u32 inst, u32 action, u32 re
 	t->gen++;
 }
 
-/* a MIB reset: the ending cycle's writes go, the reads stay (the instance's), in place, order kept (TASKS #658 F3: the
+/*@ a MIB reset: the ending cycle's writes go, the reads stay (the instance's), in place, order kept (TASKS #658 F3: the
  * generic filter's other use, the instance reset, is gone with ngd_tally_instance) */
 static void forget_writes(struct ngd_tally *t)
 {
@@ -543,7 +543,7 @@ static void attr(strbuf *sb, const char *k, const u8 *b, u32 n)
 /* omio.h's list (the slot order of the page); omio.c's lookup table is not linked into the daemon */
 static const u16 me_list[OMIO_ME_NAMED] = { OMIO_ME_LIST };
 
-/* the `omci_stats` object (STATUS_SCHEMA §27, TASKS #632 N2.7): omcid's counters — pg = a snapshot (clock_s not published),
+/*@ the `omci_stats` object (STATUS_SCHEMA §27, TASKS #632 N2.7): omcid's counters — pg = a snapshot (clock_s not published),
  * errs = its error ring newest first (ngd_ring_read), tally = the refusal tally (#592; NULL: `refused` null). OUR omcid's
  * omci_stats.json (src/omcid/omcid_sys_stats.c) and ngd_omci_parse's proof render through it (W1224: ngd.json's neutral
  * `omci` and the constants `page.present` / `post_fail` are removed) */
@@ -590,13 +590,13 @@ void ngd_omci_json(strbuf *sb, const struct omio_stats *pg, const struct ngd_err
 		jkey_u(sb, "clock_s", e->clock_s, true);
 		sb_putc(sb, '}');
 	}
-	/* TASKS #592 (W768): the session's refusal tally */
+	/* the session's refusal tally */ /*@ TASKS #592 (W768) */
 	sb_puts(sb, "],\"refused\":");
 	ngd_tally_json(sb, tally);
 	sb_putc(sb, '}');
 }
 
-/* TASKS #632 W832: omci_stats.json's `omci_stats` section read BACK into counters (ngd.h ngd_omci_parse has the contract). The
+/*@ TASKS #632 W832: omci_stats.json's `omci_stats` section read BACK into counters (ngd.h ngd_omci_parse has the contract). The
  * numbers are taken in the renderer's order — outside strings, the direction words as 0 / 1 — up to the `refused` key; then the
  * counters are rendered again and must give the section's own bytes up to `"refused":` (a document this renderer did not write,
  * or one it would write differently, is refused whole: a counter is never guessed) */
@@ -702,7 +702,7 @@ void ngd_json_body(strbuf *sb, const struct ngd_json_in *in)
 	char hex[9], asc[5];
 
 	omng_env_open(sb, "omci_ngd", NGD_VERSION, in->pid);
-	/* what this daemon knows of omcid (TASKS #632 N2.7: from its events; ngd.h struct ngd_state). W1224 (user, 2026-11-11):
+	/*@ what this daemon knows of omcid (TASKS #632 N2.7: from its events; ngd.h struct ngd_state). W1224 (user, 2026-11-11):
 	 * the members it wrote as constants are removed — the recipe cycle's and the datagrams' mirrors, olt.override_*, cfg, the
 	 * OMCI counters (omcid's omci_stats.json), olt_remote (omcid's olt_requests.json) and the deleted engine */
 	sb_puts(sb, ",\"omci_ngd\":{\"state\":{");
@@ -727,14 +727,14 @@ void ngd_json_body(strbuf *sb, const struct ngd_json_in *in)
 	attr(sb, "vendor_id", s->have_olt ? s->olt : NULL, OMIO_OLT_VENDOR_LEN);
 	attr(sb, "equipment_id", s->have_equip ? s->olt_equip : NULL, OMIO_OLT_EQUIP_LEN);
 	attr(sb, "olt_version", s->have_version ? s->olt_version : NULL, OMIO_OLT_VERSION_LEN);
-	/* the OMCI recording (TASKS #486 P1) */
+	/*@ the OMCI recording (TASKS #486 P1) */
 	sb_puts(sb, "},\"trace\":{\"present\":");
 	omng_json_bool(sb, in->trace_present != 0);
 	jkey_u(sb, "records", in->trace_records, true);
 	sb_puts(sb, ",\"enabled\":");
 	omng_json_bool(sb, in->trace_enabled != 0);
 	sb_putc(sb, '}');
-	/* TASKS #632 N2.7 (W828): the ubus connection to omcid's events (ngd_ubus.h): counters only */
+	/*@ TASKS #632 N2.7 (W828): the ubus connection to omcid's events (ngd_ubus.h): counters only */
 	{
 		static const char *const evn[NGD_UB_EVENTS] = { "mib_reset", "olt_identity" };
 		static const struct ngd_ub_view none;

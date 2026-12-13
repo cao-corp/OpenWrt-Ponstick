@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_reload.h — a Save & Apply reaches OUR omcid as an IN-PROCESS reload; what the OLT must re-read is applied by ONE
+/*@ omcid_reload.h — a Save & Apply reaches OUR omcid as an IN-PROCESS reload; what the OLT must re-read is applied by ONE
  * in-process re-registration (TASKS #620; DECISIONS D34, user 2026-10-15: "In-process, at once"; DESIGN_NATIVE_CONFIG §3.1,
  * §4.1, §5 Step 2). PURE tier (host + mips): every driver call through omci_api_issue_fd, every other effect through a hook.
  *
@@ -63,7 +63,7 @@
 #include "omcid_config.h"
 #include "base/base.h"
 
-#define OMCID_REREG_GAP_MS 200u     /* config_onu's (D30): the OLT misses the ONU's bursts (LOSi takes < 1 ms) */
+#define OMCID_REREG_GAP_MS 200u     /* config_onu's: the OLT misses the ONU's bursts (LOSi takes < 1 ms) */ /*@ D30 */
 #define OMCID_RL_MAX       24u
 #define OMCID_RL_LIVE_MAX  OMCID_DOC_RL_MAX   /* (the status document keeps as many: omcid_config.h) */
 #define OMCID_RL_REF_MAX   OMCID_DOC_RL_MAX
@@ -75,7 +75,7 @@ struct omcid_rl_plan {
 	u32 nlive;                             /* LIVE keys that changed (applied by the daemon) */
 	const char *live[OMCID_RL_LIVE_MAX];
 	u32 nref;                              /* refused: the key and why (the running value kept) */
-	struct { const char *key; char why[128]; } ref[OMCID_RL_REF_MAX];   /* (128: TASKS #707's OMCC refusal names 130) */
+	struct { const char *key; char why[128]; } ref[OMCID_RL_REF_MAX];   /*@ (128: TASKS #707's OMCC refusal names 130) */
 	int  dbg_level;                        /* -1 = unchanged, else the level to apply (0..4) */
 	bool log_reopen;                       /* the log target changed: reopen it */
 	bool swdl;                             /* olt_fw_download's mode changed (applied inside the re-registration) */
@@ -89,7 +89,7 @@ void omcid_rl_refuse(struct omcid_rl_plan *p, const char *key, const char *why);
 /* the reasons as "a, b, c" (or "-" when none) */
 void omcid_rl_reasons(const struct omcid_rl_plan *p, char *out, u32 cap);
 
-/* ----------------------------------------------------------------------------------------------- credentials
+/*@ ----------------------------------------------------------------------------------------------- credentials
  * The next boot's GPON serial and PLOAM password, as the boot's onu step hands them to the driver (W762 §2, IMPL_CONFIG_ONU
  * §11.9; W922, TASKS #657 D2 step 1 — the boot's rule, co_pure.h co_sn_config / co_pw_config): the serial = the CONFIGURED
  * gpon.onu.nSerial when the driver can take it, else env nSerial (the anchor); the password = the configured
@@ -138,7 +138,7 @@ struct omcid_rr_res {
 	u8   dg;                                /* step 3's Dying_Gasp: enum omng_line_dg — OFF (a re-registration sends none) */
 	int  build_rc;                          /* ops->build's */
 	int  start_rc;                          /* omci_api_start's */
-	u32  dropped;                           /* step 4: frames the core queue still held (`pe 0`) dropped (#634) */
+	u32  dropped;                           /* step 4: frames the core queue still held (`pe 0`) dropped */ /*@ #634 */
 	u32  took_ms;
 };
 void omcid_rereg_run(struct omci_ctx *ctx, struct omcid_cred *cred, const struct omcid_rr_ops *ops, struct omcid_rr_res *r);

@@ -1,19 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_uni.c — the UNI / VEIP / IP-host group's unit tests (TASKS #375). Each test builds its own ctx + MIB.
+/* omcid_test_uni.c — the UNI / VEIP / IP-host group's unit tests. Each test builds its own ctx + MIB.
  *
  * The driver: cap_issue (omcid_test.c) records every ioctl and keeps the GPE table rows (cap.fake); uni_issue (below) wraps
  * it and answers the LAN-port ioctls from a fake LAN-port state (lanfake), the GPE config and the portmap. The host: a
  * recorder installed with omcid_uni_host_set — every UCI store / revert and ifup is logged as one line per libuci call, UCI reads and
  * interface/proc reads answer from fixtures. The expected ioctl ORDER of a PPTP Ethernet UNI creation is stock2's own,
- * from the omcid_exec_diff harness (WHARNESS1 final_pptp ioctl.log #28-#47, the GTC read #39 of another thread excluded). */
+ * from the omcid_exec_diff harness (WHARNESS1 final_pptp ioctl.log #28-#47, the GTC read #39 of another thread excluded). */ /*@ TASKS #375 */
 #include "omcid_test.h"
 #include "omcid_qos.h"
 #include "omcid_uni.h"
 #include "omcid_equip.h"
 #include "omcid_alarm.h"   /* the ARC timer (omcid_alarm_tick / _next_deadline) */
-#include "omcid_cli.h"     /* omcid_ifevent (W866: the ifup listener vs an ip_hosts instance) */
+#include "omcid_cli.h"     /*@ omcid_ifevent (W866: the ifup listener vs an ip_hosts instance) */
 #include "omcid_reload.h"  /* omcid_rereg_teardown (r684 part IH2: the re-registration's teardown of ME 134) */
-#include "../../config_onu/boot/cb_pure.h"   /* cb_lanpcs_host: the boot's LAN port 0 words (W1441 LP, t_uni_boot_lane) */
+#include "../../config_onu/boot/cb_pure.h"   /*@ cb_lanpcs_host: the boot's LAN port 0 words (W1441 LP, t_uni_boot_lane) */
 #include "base/base.h"
 #include "str/str.h"
 #include <string.h>
@@ -30,8 +30,8 @@ struct lanfake {
 	struct lan_port_802_1x_auth_cfg auth;
 	u32 fail_cmd;     /* this ioctl answers fail_rc (0 = none) */
 	int fail_rc;
-	/* W1441 LP (t_uni_boot_lane), counted on every ioctl: what mod_onu does with it, by the driver's own rules */
-	u32 reprog;       /* CFG_SETs whose record differs from the stored one outside max_frame_size: lan_port_cfg_set's
+	/*@ W1441 LP (t_uni_boot_lane), counted on every ioctl: what mod_onu does with it, by the driver's own rules */
+	u32 reprog;       /*@ CFG_SETs whose record differs from the stored one outside max_frame_size: lan_port_cfg_set's
 			   * memcmp (7.5.1 @0x44df0, drv_onu_lan.c) fails -> the interface set-up runs, which DISABLES the port */
 	u32 lan_init;     /* FIO_LAN_INIT (magic 7 nr 0) / FIO_LAN_CFG_SET (nr 1): the LAN block re-initialised */
 	u32 enables, disables;   /* FIO_LAN_PORT_ENABLE / _DISABLE */
@@ -97,7 +97,7 @@ struct hostrec {
 };
 static struct hostrec g_hr;
 
-/* the host's netifd requests (OMCID-FIX(ip host via netifd), TASKS #675), one recorded line each: `dynamic <name> k=v k=[a,b]…`
+/*@ the host's netifd requests (OMCID-FIX(ip host via netifd), TASKS #675), one recorded line each: `dynamic <name> k=v k=[a,b]…`
  * in the order the options were handed over (= add_dynamic's message), `remove <name>` */
 static void rec(const char *fmt, ...) ATTR_PRINTF(1, 2);
 static void rec(const char *fmt, ...)
@@ -240,7 +240,7 @@ static struct cap g_cap;
 /* the MIB template's way to make an ONU-created ME — the daemon's only one (mib_me_create_ex: the class's template-path init
  * with the image, THEN linked; a failed init runs the shutdown and frees it): len bytes of data, the rest zero (NULL = no
  * image); hidden = the template's '?' row. Answers in omci_result terms: OK, INSTANCE_EXISTS, UNKNOWN_ME, else PROC_ERR.
- * W906 (W901 F5): the tests used the test-only omcid_uni_create until then, which linked the ME first and ran its init after. */
+ * the tests used the test-only omcid_uni_create until then, which linked the ME first and ran its init after. */ /*@ W906 (W901 F5) */
 static enum omci_result tmpl_create(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst, const u8 *data, u32 len,
 				    bool hidden, struct me **out)
 {
@@ -452,7 +452,7 @@ static void t_uni_pptp_set(void)
 	v[0] = 3;
 	expect(set11(&ctx, &mib, 6, 0x1000, v, 1, &r) == OMCI_MR_OK && g_lf.loop[0].phy_egress_loop_en == 1 &&
 	       g_lf.loop[0].mac_swap_en == 1 && g_lf.loop[0].phy_ingress_loop_en == 0, "11 loopback 3 -> phy egress + MAC swap");
-	/* auto-detect 0x03 on LAN 0 (the host lane): stored and answered, capability 1000 full only, and NO lane change —
+	/*@ auto-detect 0x03 on LAN 0 (the host lane): stored and answered, capability 1000 full only, and NO lane change —
 	 * OMCID-FIX(host lane own); stock2 forced TBI-MAC 1G (mode 14, speed 4, autoneg 0) and a 2.5G router lost its link */
 	{
 		struct lan_port_cfg_751 before;
@@ -484,7 +484,7 @@ static void t_uni_pptp_set(void)
 	expect(set11(&ctx, &mib, 10, 0x0100, v, 2, &r) == OMCI_MR_OK && g_lf.cfg[0].max_frame_size == 1536 &&
 	       g_lf.gpe.pdu_size_max_eth == 1536, "11 max frame 1536 -> CFG + GPE");
 	{
-		/* W1451 QQ3 (OMCID-FIX(owner outer tag size)): the owner's outer tag placed -> the port's limit is the OLT's + 4 (a
+		/*@ W1451 QQ3 (OMCID-FIX(owner outer tag size)): the owner's outer tag placed -> the port's limit is the OLT's + 4 (a
 		 * CFG_SET whose record differs in max_frame_size alone: mod_onu skips the port set-up), the GPE's and the stored /
 		 * answered value unchanged; a Set while it is placed keeps the + 4; removed -> the OLT's value again */
 		u32 rp = g_lf.reprog;
@@ -526,7 +526,7 @@ static void t_uni_pptp_set(void)
 }
 OMCID_UTEST(t_uni_pptp_set);
 
-/* OMCID-FIX(host lane own): on the host lane omcid programs the template-0x00 lane (TBI auto-detect 2.5G) under EVERY value of
+/*@ OMCID-FIX(host lane own): on the host lane omcid programs the template-0x00 lane (TBI auto-detect 2.5G) under EVERY value of
  * attribute 3 — here 0x04, which has no lane arm, on lan.sh's auto lane (mux 4 15, duplex / flow / speed 0, autoneg 3; speed AUTO
  * alone would be a 1G lane mod_onu never hunts — the boot's lane for sgmii_mode auto until W1441 LP, now THE host lane) */
 static void t_uni_host_lane_default(void)
@@ -547,7 +547,7 @@ static void t_uni_host_lane_default(void)
 }
 OMCID_UTEST(t_uni_host_lane_default);
 
-/* W1441 LP (TASKS #868): THE BOOT'S LANE AND OMCID'S ARE ONE. The bring-up's `lanpcs` for LAN port 0 (cb_lanpcs_host — the very
+/*@ W1441 LP (TASKS #868): THE BOOT'S LANE AND OMCID'S ARE ONE. The bring-up's `lanpcs` for LAN port 0 (cb_lanpcs_host — the very
  * function the lan step calls, its words parsed as mod_onu's CLI scans them: 15 tokens in wire order, drv_onu_cli.c
  * cli_lan_port_cfg_set) is the stored record, then `lanpe 0` (the enable stores uni_port_en = 1: 7.5.1 `sw en, P+0x28` @0x48b88,
  * drv_onu_lan.c lan_port_en). omcid's ME 11 create must then send a CFG_SET equal to that record outside max_frame_size (which
@@ -678,7 +678,7 @@ static void t_uni_pptp_get_destroy(void)
 	g_cap.n = 0;
 	expect(mib_me_delete_ex(&ctx, &mib, me->class_id, me->instance) == OMCI_MR_OK && !mib_me_find(&mib, 11, 0x0101), "11 destroy -> removed");
 	{
-		/* OMCID-FIX(host link kept), W1023 + W1035 (W1042 F1): 0x0101 is LAN 0 = the host link's port — neither stock2's
+		/*@ OMCID-FIX(host link kept), W1023 + W1035 (W1042 F1): 0x0101 is LAN 0 = the host link's port — neither stock2's
 		 * valid RMW of its GPE LAN-port row (harness #1034-#1035: the row invalid, lct0's rx frozen) nor its CFG_GET + CFG_SET
 		 * uni_port_en 0 (#1036-#1037) is made, so no teardown takes the router's link or the LCT down */
 		expect(g_cap.n == 0 && g_lf.cfg[0].uni_port_en == 1 && g_lf.st[0].uni_port_en == 1,
@@ -926,7 +926,7 @@ static void t_uni_iphost(void)
 	       memcmp(me->data + 97, "this-uci-host-name-is-muc", 25) == 0 &&
 	       memcmp(me->data + 7, "a-client-id-of-thirty-cha", 25) == 0,
 	       "134 init: UCI ipaddr/netmask read; a long host_name bounded to 25 (OMCID-FIX(ip host init strcpy))");
-	/* OMCID-FIX(ip host init no stage) + OMCID-FIX(ip host via netifd): the init hands netifd nothing and writes no UCI */
+	/*@ OMCID-FIX(ip host init no stage) + OMCID-FIX(ip host via netifd): the init hands netifd nothing and writes no UCI */
 	expect(g_hr.n == 0, "134 init: nothing handed to netifd, no UCI write (the init is not the OLT's)");
 	expect(g_cap.n == 0, "134: no GPON ioctl at all");
 	/* DHCP: one dynamic interface on @host */
@@ -936,7 +936,7 @@ static void t_uni_iphost(void)
 	expect(cmd_is(0, "dynamic omci_host device=@host proto=dhcp clientid=00612d636c69656e742d69642d6f662d7468697274792d636861") && g_hr.n == 1,
 	       "134 DHCP: netifd's dynamic interface omci_host, proto dhcp + the ONT id as clientid (00 + its bytes as hex, "
 	       "OMCID-FIX(ip host dhcp client id)); no UCI, no ifup");
-	/* the ONT identifier with a quote, 25 characters with no NUL: all 25 handed, no more (OMCID-FIX(ip host strlen)) */
+	/*@ the ONT identifier with a quote, 25 characters with no NUL: all 25 handed, no more (OMCID-FIX(ip host strlen)) */
 	g_hr.n = 0;
 	memcpy(v, "ab'cdefghijklmnopqrstuvwxy", 25);
 	expect(set134(&ctx, &mib, 0, 0x2000, v, 25, &r) == OMCI_MR_OK &&
@@ -973,7 +973,7 @@ static void t_uni_iphost(void)
 	/* IP options with a bit outside 0x0f -> PARAM_ERR (INFERENCE on the BF rule) */
 	v[0] = 0x10;
 	expect(set134(&ctx, &mib, 0, 0x8000, v, 1, &r) == OMCI_MR_PARAM_ERR, "134 IP options 0x10 -> PARAM_ERR");
-	/* a mask whose attributes need more than the 30 content bytes (1 + 25 + 4 + 4 = 34): stock2 answers 1 (its unpack
+	/*@ a mask whose attributes need more than the 30 content bytes (1 + 25 + 4 + 4 = 34): stock2 answers 1 (its unpack
 	 * @0x40a9d4 -> -2 -> result 1, measured in cli_xdiff), nothing handed over */
 	{
 		u8 big[30];
@@ -1027,7 +1027,7 @@ static void t_uni_iphost(void)
 	expect(mib_me_delete_ex(&ctx, &mib, me->class_id, me->instance) == OMCI_MR_OK && cmd_is(0, "remove omci_host") && g_hr.n == 1,
 	       "134 destroy: the dynamic interface removed, nothing reverted");
 	expect(omcid_iphost_me(&mib) == NULL, "134 destroy: no IP host left, none bound");
-	/* OMCID-FIX(one ip host): beside THE IP host (instance 0 again), instance 1 (stock2: network.lan) and instance 2 have no
+	/*@ OMCID-FIX(one ip host): beside THE IP host (instance 0 again), instance 1 (stock2: network.lan) and instance 2 have no
 	 * interface (OMCID-FIX(ip host via netifd), (ip host ifname assert)) */
 	me = NULL;
 	expect(tmpl_create(&ctx, &mib, 134, 0, NULL, 0, false, &me) == OMCI_MR_OK && me && omcid_iphost_me(&mib) == me,
@@ -1052,7 +1052,7 @@ static void t_uni_iphost(void)
 }
 OMCID_UTEST(t_uni_iphost);
 
-/* r684 part IH1 (TASKS #825), OMCID-FIX(one ip host): a MIB that shows the OLT IP host 1 alone — the PTIN-family models' (the
+/*@ r684 part IH1 (TASKS #825), OMCID-FIX(one ip host): a MIB that shows the OLT IP host 1 alone — the PTIN-family models' (the
  * operator's gateway uploads one IP host, instance 1, with its own MAC) — binds IP host 1 to the host interface: its init reads
  * network.host, its MAC is the netdev's at a Get AND in the MIB upload, the OLT's DHCP / static Set is handed to netifd, the
  * host's ifup hands it over again and an ifup of omci_host refreshes it. THE RULE ranks a shown instance before a hidden one and
@@ -1274,8 +1274,8 @@ static void t_uni_iphost_move(void)
 }
 OMCID_UTEST(t_uni_iphost_move);
 
-/* TASKS #674 / #675: a boot and a MIB reset leave the UCI store alone and netifd without the OLT's interface; an OLT Set
- * reaches netifd and never the UCI store; the reset takes it away */
+/* a boot and a MIB reset leave the UCI store alone and netifd without the OLT's interface; an OLT Set
+ * reaches netifd and never the UCI store; the reset takes it away */ /*@ TASKS #674 / #675 */
 static void t_uni_iphost_boot(void)
 {
 	struct mib mib;
@@ -1302,7 +1302,7 @@ static void t_uni_iphost_boot(void)
 }
 OMCID_UTEST(t_uni_iphost_boot);
 
-/* W866 (TASKS #633 MT1, OMCID-FIX(ip hosts option)): an instance gpon.onu.ip_hosts added (create flag NO_IF) is bound to NO
+/*@ W866 (TASKS #633 MT1, OMCID-FIX(ip hosts option)): an instance gpon.onu.ip_hosts added (create flag NO_IF) is bound to NO
  * interface: its init reads no UCI, a Set stores the value and hands netifd nothing, a Get reads no interface, its shutdown
  * removes nothing, and no ifup reaches it. Instance 0 WITH the flag is the case the flag decides (instance 1 has no interface
  * in ours either way since TASKS #675). */
@@ -1359,7 +1359,7 @@ static void t_uni_ip6host(void)
 	expect(me && (me->flags & OMCID_ME_F_HIDDEN), "347 hidden without feature 0x300 (stock2 @0x418a0c)");
 	expect(me->data[48] == 0x20 && me->data[49] == 0x01 && me->data[63] == 5 && me->data[80] == 0x20 &&
 	       me->data[95] == 0x88 && me->data[111] == 0x44, "347 init: ip6addr entry 0, dns entries 0 and 1");
-	/* OMCID-FIX(ip host init no stage) + (ip host via netifd): the init hands netifd nothing (options bit 0 clear) */
+	/*@ OMCID-FIX(ip host init no stage) + (ip host via netifd): the init hands netifd nothing (options bit 0 clear) */
 	expect(g_hr.n == 0, "347 init: nothing handed to netifd, no UCI write");
 	/* DHCPv6 + enable: netifd's dynamic interface omci_host6, proto dhcpv6 */
 	g_hr.n = 0;
@@ -1382,7 +1382,7 @@ static void t_uni_ip6host(void)
 	       cmd_is(0, "dynamic omci_host6 device=@host proto=static ip6addr=[2001:db8::5] ip6prefix=[2001:db8:1::/64] "
 		      "dns=[2001:4860:4860::8888,2001:4860:4860::8844]"),
 	       "347 static + on-link prefix -> ip6prefix <prefix>/<length> (OMCID-FIX(ipv6 prefixlen int)), both DNS");
-	/* DNS: a secondary equal to the primary is one list item (the list setter's memcmp, @0x428c82) */
+	/*@ DNS: a secondary equal to the primary is one list item (the list setter's memcmp, @0x428c82) */
 	g_hr.n = 0;
 	{
 		static const u8 a[16] = { 0x20, 0x01, 0x0d, 0xb8, [15] = 0x53 };
@@ -1420,8 +1420,8 @@ static void t_uni_ip6host(void)
 	expect(me->data[1] == 0xe8 && me->data[32] == 0xfe && me->data[47] == 0x0b && me->data[168] == 0 &&
 	       me->data[169] == 3 && me->data[171] == 1 && me->data[172] == 0xe8 && me->data[177] == 0x0b,
 	       "347 Get: MAC, link-local, DUID-LL 00 03 00 01 + MAC");
-	/* TASKS #736 (OMCID-FIX(ipv6 host relay options)): G.988's attribute 15, Relay agent options (2 bytes, R/W) — stored and
-	 * read back, nothing handed to netifd (the FGW6 uploads it; stock2's class ends at 14) */
+	/* G.988's attribute 15, Relay agent options (2 bytes, R/W) — stored and
+	 * read back, nothing handed to netifd (the FGW6 uploads it; stock2's class ends at 14) */ /*@ TASKS #736 (OMCID-FIX(ipv6 host relay options)) */
 	g_hr.n = 0;
 	set_be16(c, 0x0002);
 	c[2] = 0x12; c[3] = 0x34;
@@ -1506,7 +1506,7 @@ static void t_uni_seams(void)
 	}
 	expect(omcid_uni_map_explicit(OMCID_UNI_MAP_LCT, 0x0101, 0) == OMCI_API_SUCCESS &&
 	       omcid_uni_map_explicit(OMCID_UNI_MAP_LCT, 0x0101, 1) == OMCI_API_ERROR, "private map: id already mapped -> error");
-	/* the LCT port: _disabled only sets word-5 bit 27, the port stays up (stock2 @0x43f1e8) */
+	/*@ the LCT port: _disabled only sets word-5 bit 27, the port stays up (stock2 @0x43f1e8) */
 	{
 		u8 d[17];
 		pptp_tmpl(d);
@@ -1525,7 +1525,7 @@ static void t_uni_seams(void)
 }
 OMCID_UTEST(t_uni_seams);
 
-/* PPTP Ethernet UNI ARC wiring (stock2 update tail `li v0,24; and` @0x421d34 -> ME ARC := new, arc_interval_set
+/*@ PPTP Ethernet UNI ARC wiring (stock2 update tail `li v0,24; and` @0x421d34 -> ME ARC := new, arc_interval_set
  * @0x421d4a): ARC 1 + interval 3 -> a 3-minute ARC timer; ARC 0 -> none */
 static void t_uni_pptp_arc(void)
 {

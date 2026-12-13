@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ocal_sscanf.c — lib_cli's cli_sscanf and cmd_check_help, re-implemented byte-for-byte (gate 6y specifiers).
+/*@ ocal_sscanf.c — lib_cli's cli_sscanf and cmd_check_help, re-implemented byte-for-byte (gate 6y specifiers).
  *
  * DATA (re-derived from external_repos/maxlinear_lib_cli/src/lib_cli_core.c cli_sscanf @l.1274 and cmd_check_help
  * @l.609 — REFERENCE ONLY, re-expressed, not linked). Semantics reproduced:

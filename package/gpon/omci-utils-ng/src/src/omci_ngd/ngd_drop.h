@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_drop.h — THE DROP RECORDER of omci_ngd: one frozen record per exit from O5 (and per drop of the host link), kept apart
+/*@ ngd_drop.h — THE DROP RECORDER of omci_ngd: one frozen record per exit from O5 (and per drop of the host link), kept apart
  * from every ring (TASKS #701, W1097, 2026-11-04).
  *
  * WHY. Two investigations of the live unit's 2026-11-03 drops (W1093 over ssh, W1094 through the agent API) found the evidence
@@ -67,7 +67,7 @@
 #endif
 /* the lists of one record (entries; what does not fit is counted in lost.*) */
 #define NGD_DROP_TL_N 24u
-#define NGD_DROP_PL_N 96u              /* the 2026-11-03 13:28 event: ~75 PLOAM entries in 22 s (W1094: 48 held + 27 lost) */
+#define NGD_DROP_PL_N 96u              /*@ the 2026-11-03 13:28 event: ~75 PLOAM entries in 22 s (W1094: 48 held + 27 lost) */
 #define NGD_DROP_AL_N 24u
 #define NGD_DROP_LK_N 24u
 #define NGD_DROP_OS_N 8u

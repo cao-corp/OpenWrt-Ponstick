@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fm_jffs2_ours.c — TEST ONLY: fm_core.c's JFFS2 settings image of a file, with the file's own stat (mode and times) as `mtd -j`
+/*@ fm_jffs2_ours.c — TEST ONLY: fm_core.c's JFFS2 settings image of a file, with the file's own stat (mode and times) as `mtd -j`
  * takes them (W950 test-flash_map-jffs2).
  *   fm_jffs2_ours <archive> <out> */
 #include "fm.h"

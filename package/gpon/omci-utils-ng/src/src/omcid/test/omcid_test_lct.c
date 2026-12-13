@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_lct.c — ME 83 PPTP LCT UNI (omcid_me_lct.c): the create / update / destroy driver streams, the Set path, the
+/*@ omcid_test_lct.c — ME 83 PPTP LCT UNI (omcid_me_lct.c): the create / update / destroy driver streams, the Set path, the
  * init's visibility rules and the OMCID-FIX(lct related 290 optional). Each test builds its own ctx + MIB on a small driver
  * model: GETs answer fixed non-zero words (so a SET built from the request instead of the reply is caught), METER_CREATE
  * answers meter 9, one request id can be made to fail. Expected values: omcid_me_lct.c's stock2 citations (DATA). */
@@ -144,7 +144,7 @@ static void t_lct_set_delete(void)
 	r.fail_cmd = 0;
 	r.n = 0;
 	expect(mib_me_delete_ex(&ctx, &m, 83, 0x0101) == OMCI_MR_OK && !mib_me_find(&m, 83, 0x0101), "lct Delete");
-	/* OMCID-FIX(lct punt kept), W1035: stock2's 7 calls end with the locked update (EXC_PROFILE GET / SET clearing
+	/*@ OMCID-FIX(lct punt kept), W1035: stock2's 7 calls end with the locked update (EXC_PROFILE GET / SET clearing
 	 * 0x10488000, LAN_EXCEPTION GET / SET): ours stops after the meter — the management punt stays */
 	expect(r.n == 3 && ev_is(&r, 0, OMCID_IOC_GPE_LAN_EXC_CFG_GET, 16) &&
 	       ev_is(&r, 1, OMCID_IOC_GPE_LAN_EXC_CFG_SET, 16) && r.ev[1].w[2] == 9 && r.ev[1].w[3] == 0 &&
@@ -165,7 +165,7 @@ static void t_lct_set_delete(void)
 	       "lct punt kept: the rebuild makes its meter and sets the bits as stock2's start does");
 }
 
-/* OMCID-FIX(lct punt kept) through the whole MIB: a teardown of everything (mib_destroy_ex: a stop, a MIB reset, a
+/*@ OMCID-FIX(lct punt kept) through the whole MIB: a teardown of everything (mib_destroy_ex: a stop, a MIB reset, a
  * re-registration) leaves the exception profile's management bits set — measured on a driver model that keeps profile 1 */
 static u32 g_prof1;
 static int lct_keep_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
@@ -203,7 +203,7 @@ static void t_lct_punt_kept(void)
 	       "lct punt kept mutant: an admin LOCK still clears them (stock2's lock arm)");
 }
 
-/* the init's visibility rules: two visible PPTPs -> this port's PPTP + UNI-G + 802.1X package hidden (the 290 is
+/*@ the init's visibility rules: two visible PPTPs -> this port's PPTP + UNI-G + 802.1X package hidden (the 290 is
  * optional: OMCID-FIX(lct related 290 optional)), un-hidden by the shutdown; a hidden PPTP needs a VEIP of the instance;
  * a template image byte 1 starts locked; a driver failure in create leaves no ME and empty maps */
 static void t_lct_init_rules(void)

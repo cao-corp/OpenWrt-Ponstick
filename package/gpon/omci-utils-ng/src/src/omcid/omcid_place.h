@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_place.h — the PLACEMENT COMPILER of TASKS #672 (port_scoping/a4_specs/W970_672_core_build_plan.md §1.1, rules R1-R7):
+/*@ omcid_place.h — the PLACEMENT COMPILER of TASKS #672 (port_scoping/a4_specs/W970_672_core_build_plan.md §1.1, rules R1-R7):
  * (the OLT's MIB, the router point P, the local intent) -> the overlay (omcid_overlay.h) + the Service Map's model (rendered by
  * omcid_svc.c). PURE tier (host + mips). Part 1's own: Parts 2 / 3 reach it only through omcid_svc.h.
  *
@@ -99,6 +99,21 @@
  *      is then delivery.choice `stacked`, by owner, delivery.outer S, its stacked[] led by {router_outer S, olt_outer null,
  *      inner V, tpid 0x8100}. While such a row is placed the router port's frame size limit is the OLT's + 4 (omcid_api_uni.c
  *      OMCID-FIX(owner outer tag size));
+ *      THE ROUTER'S VLAN INSIDE THE OPERATOR'S (W1451 R5, TASKS #822 option 1 / #889 (b); OMCID-FIX(owner nested tag)): a tvlan
+ *      pair "R:S.R" is the owner's statement that the router's VLAN R goes to the operator INSIDE operator VLAN S — the
+ *      operator expects [S, R] and the router can send only [R]. ONE row, G.988 9.3.13's "one tag R -> add one tag S, priority
+ *      copied, TPID 0x8100" (stock2's rule 21: its upstream action, the router's tag kept as the inner), placed and programmed
+ *      first like every owner's row; its downstream action "two tags, outer S, inner R -> remove the outer" (rule 64's
+ *      upstream shape, omcid_me_vlan.c) instead of rule 21's inverse, which removes S over ANY inner tag. S is an owned VID
+ *      (the row's treated VID, ev_owner_rows): every other downstream rule keyed on an outer S is left out (W1187), so [S, x]
+ *      with x != R meets the double-tag defaults and a single-tagged S the single-tag defaults. The router's [S, R] (a router
+ *      that tags twice itself) goes up as the OLT's double-tag rows send it, and comes back as R: one form downstream. R8
+ *      lays no identity row for R (owner_nested_router: it would share the row's filter) and none for S (rows_take reads the
+ *      row's treated S). In force when the walk takes the router's R to [S, R] and the OLT's [S, R] to R (nested_delivers);
+ *      `carried` is judged on S. A service of S alone is then delivery.choice `nested`, by owner, router.vid R, delivery.outer
+ *      null, its stacked[] led by {router_outer null, olt_outer S, inner R, tpid 0x8100}. The frame size limits stay: the extra
+ *      tag exists only on the fibre side (upstream it is added after the LAN port's MAXSIZE, and the GEM side's upstream
+ *      payload limit is 4095; downstream the fibre carries the same [S, R] the router's own QinQ draws);
  *   R8 THE EXIT RULE — EVERY SERVICE VLAN OF THE ROUTER'S BRIDGE LEAVES AT THE ROUTER'S PORT (W1334 part V2; the user
  *      2026-11-25: "We want to deliver all services by default ... as the OLT provisions them (... we only have one lan port so it
  *      may not be possible ... when this happens we provision them the best way we can, giving the user the choice to alter
@@ -194,7 +209,7 @@
 struct omci_ctx;
 struct mib;
 
-/* R6 is realised (W966, 2026-10-29: F1 / F2 CONFIRMED on the spare, case A delivers). 0 = the Service Map reports R6's binding
+/*@ R6 is realised (W966, 2026-10-29: F1 / F2 CONFIRMED on the spare, case A delivers). 0 = the Service Map reports R6's binding
  * and nothing is placed (W970 D7's fallback) */
 #ifndef OMCID_PLACE_R6_REALISE
 #define OMCID_PLACE_R6_REALISE 1
@@ -210,7 +225,7 @@ bool omcid_place_lan_owner(struct omci_ctx *ctx, u16 bp_inst);
 /* bp_uni_core, after the LAN owner wrote the LAN port's own row: which bridge port holds the LAN now (the compile re-runs the
  * update of the port it names when another one holds it) */
 void omcid_place_lan_bound(struct omci_ctx *ctx, u16 bp_inst);
-/* msg_handle, an OLT Create / Set of an ME 171 naming its association (attributes 1 / 7), before the handler runs: a LOCAL ME 171
+/*@ msg_handle, an OLT Create / Set of an ME 171 naming its association (attributes 1 / 7), before the handler runs: a LOCAL ME 171
  * of the overlay that holds the ext-VLAN slot of the LAN the request names gives it up first (it is deleted; the next compile
  * decides again) — the OLT's own VLAN operation is never refused for the slot one of ours holds (W1030 F6's class) */
 void omcid_place_olt_ev(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 inst, const u8 *content, u32 len);
@@ -218,37 +233,42 @@ void omcid_place_olt_ev(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 in
  * runs: the LOCAL TP-6 port a service profile pointer gave that ME 281 (omcid_place.c place_mc_attach) is deleted first — the
  * OLT's port wins and the GEM port is never bridged twice; the next compile names none */
 void omcid_place_olt_bp(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 inst, const u8 *content, u32 len);
-/* TASKS #740 (W1160), R7's TV arm, applied inside msc_update (omcid_me_mcast.c) as R1 is inside bp_uni_core: the IGMP / multicast
+/*@ TASKS #740 (W1160), R7's TV arm, applied inside msc_update (omcid_me_mcast.c) as R1 is inside bp_uni_core: the IGMP / multicast
  * tag controls the last compile of THIS MIB named for ME 310 `sub` (the owner's gpon.onu.mc_vlan in force) into the four
  * outputs -> true; false = none named (the profile's own controls stand, the outputs untouched) */
 bool omcid_place_mc_tags(const struct mib *mib, u16 sub, u8 *us_ctrl, u16 *us_tci, u8 *ds_ctrl, u16 *ds_tci);
-/* TASKS #730 (2) (W1160), R7's ME 78 arm, applied inside vtocd_update (omcid_me_vlan.c OMCID-FIX(me78 merge)): the owner's rows
+/*@ TASKS #730 (2) (W1160), R7's ME 78 arm, applied inside vtocd_update (omcid_me_vlan.c OMCID-FIX(me78 merge)): the owner's rows
  * (G.988 9.3.13, at most max) the last compile of THIS MIB merged into ME 78 `inst`'s own table, the LAN port it binds, and
  * (W1437) the operator VLANs the owner turned off (tvlan x:V, at most OMCID_INTENT_TR_MAX into drop[]) -> true + *n / *lan /
  * *ndrop; false = none (the ME 78's operation alone) */
 bool omcid_place_me78_rows(const struct mib *mib, u16 inst, u8 (*rows)[16], u32 max, u32 *n, u32 *lan, u16 *drop, u32 *ndrop);
-/* TASKS #717 (W1187), R7's delivery rule, applied inside the ME 171 program (omcid_me_vlan.c OMCID-FIX(owner delivery first)):
+/*@ TASKS #717 (W1187), R7's delivery rule, applied inside the ME 171 program (omcid_me_vlan.c OMCID-FIX(owner delivery first)):
  * the owner's rows (uvlan / tvlan, G.988 9.3.13) the last compile of THIS MIB placed on ME 171 `inst` — the program puts them
  * first both ways and drops every other downstream rule keyed on a VID they own. The number of rows (at most max); 0 = none */
 u32  omcid_place_owner_rows(const struct mib *mib, u16 inst, u8 (*rows)[16], u32 max);
-/* W1437, R7's "do not deliver" (omcid_me_vlan.c OMCID-FIX(owner turns a service off)): the operator VLANs the owner turned off
+/*@ W1437, R7's "do not deliver" (omcid_me_vlan.c OMCID-FIX(owner turns a service off)): the operator VLANs the owner turned off
  * (tvlan x:V) that the last compile of THIS MIB cuts on ME 171 `inst` — the program puts their drop rules first both ways. The
  * number (at most max); 0 = none */
 u32  omcid_place_owner_drops(const struct mib *mib, u16 inst, u16 *vids, u32 max);
-/* W1451 QQ3, R7's outer tag (OMCID-FIX(owner outer tag)): is `row` the row of an owner's tvlan "S.V:V" the last compile placed
+/*@ W1451 QQ3, R7's outer tag (OMCID-FIX(owner outer tag)): is `row` the row of an owner's tvlan "S.V:V" the last compile placed
  * (P's ME 171 or the ME 78 merge) — true + *outer S / *inner V (either may be NULL). Its upstream action is stock2's (rule 64:
  * the outer tag removed); its downstream one is the push of S over V (omcid_me_vlan.c), which rule 64's inverse lacks */
 bool omcid_place_outer_row(const u8 *row, u16 *outer, u16 *inner);
-/* R4 / TASKS #665: an association to VEIP `ptr` the MIB lacks — the VEIP it binds to (true + *veip) when the MIB has exactly
+/* is `row` the row of an owner's tvlan "R:S.R" (the router's VLAN R carried inside operator VLAN S) the last compile placed (P's
+ * ME 171 or the ME 78 merge) — true + *outer S / *inner R (either may be NULL). Its upstream action is the vendor table's (S
+ * added over the router's tag); its downstream one, S removed from [S, R], is omcid_me_vlan.c's */
+/*@ W1451 R5, R7 (OMCID-FIX(owner nested tag)) */
+bool omcid_place_nested_row(const u8 *row, u16 *outer, u16 *inner);
+/*@ R4 / TASKS #665: an association to VEIP `ptr` the MIB lacks — the VEIP it binds to (true + *veip) when the MIB has exactly
  * one VEIP and no other ME 171 than `self` is bound to it by its own pointer; false = keep stock2's answer */
 bool omcid_place_veip_fallback(struct mib *mib, u16 self, u16 ptr, u16 *veip);
 
-/* OMCID-FIX(mapper forward pointer) (omcid_me_bridge.c): re-run the update of every 802.1p mapper whose interworking TP
+/*@ OMCID-FIX(mapper forward pointer) (omcid_me_bridge.c): re-run the update of every 802.1p mapper whose interworking TP
  * pointers did not all resolve when it was written and now do (G.988: a pointer may name an ME created later). The number of
  * mappers refreshed. The compile calls it first. */
 u32  omcid_bridge_pmapper_resolve(struct omci_ctx *ctx, struct mib *mib);
 
-/* ---- the Service Map's model (omcid_svc.c renders it, W970 §2.2) ---- */
+/*@ ---- the Service Map's model (omcid_svc.c renders it, W970 §2.2) ---- */
 #define OMCID_PL_SVC_MAX  24u
 #define OMCID_PL_VIDS     8u
 #define OMCID_PL_CONF_MAX 8u
@@ -258,25 +278,25 @@ enum { OMCID_PL_BY_OLT, OMCID_PL_BY_OWNER, OMCID_PL_BY_MODULE };
 #define OMCID_PL_TC_MAX   16u
 #define OMCID_PL_VID_UNTAGGED (-1)    /* router_vid / olt_vid: untagged */
 #define OMCID_PL_VID_NULL     (-2)    /* not established */
-#define OMCID_PL_VID_ANY      (-3)    /* W995: every VID (a multicast flow with no VID list; an IGMP join as the router sent it) */
+#define OMCID_PL_VID_ANY      (-3)    /* every VID (a multicast flow with no VID list; an IGMP join as the router sent it) */ /*@ W995 */
 struct omcid_pl_vid { s32 router_vid, olt_vid; s8 pcp;    /* pcp -1 = null (the priority is copied or not set) */
-		      s8 rpcp;                           /* W1090: the router-side priority the row filters on (-1 = any) */
-		      u8 ety; };                         /* W998 (G10): the row's Ethertype filter (G.988 9.3.13 code; 0 = none) */
-/* W1451 QQ2: a TWO-TAG form of a service at the router point — the walk of P's programmed sets (first match) takes a router
+		      s8 rpcp;                           /* the router-side priority the row filters on (-1 = any) */ /*@ W1090 */
+		      u8 ety; };                         /* the row's Ethertype filter (G.988 9.3.13 code; 0 = none) */ /*@ W998 (G10) */
+/*@ W1451 QQ2: a TWO-TAG form of a service at the router point — the walk of P's programmed sets (first match) takes a router
  * frame in it to two tags whose outer is the service's VLAN, its innermost tag kept, and the OLT's frame back to it. Read off
  * the rows' own shapes (a row that adds an outer tag over the router's, or swaps the outer of a double-tagged frame), walked
  * both ways; a form the walk cannot follow both ways is not listed */
 #define OMCID_PL_STK_MAX 4u
 struct omcid_pl_stk {
 	s32 router_outer;                 /* the router's outer tag's VID; OMCID_PL_VID_NULL = none: the router's own tag rides inside */
-	s32 olt_outer;                    /* the outer VID the OLT receives (and sends); OMCID_PL_VID_NULL = none: the OWNER's outer
+	s32 olt_outer;                    /*@ the outer VID the OLT receives (and sends); OMCID_PL_VID_NULL = none: the OWNER's outer
 					   * tag (W1451 QQ3, tvlan S.V:V — router_outer S, inner V, tpid 0x8100), taken off before the OLT */
 	s32 inner;                        /* the inner tag, kept both ways: a VID, or OMCID_PL_VID_ANY (a VID no other row names) */
 	s32 tpid;                         /* the TPID the outer tag reaches the OLT with: 0x8100, the table's output TPID (ME 171
 					   * attr 4), -1 = copied from the router's own frame (not known) */
 };
-/* W979: what the OLT provisioned for one GEM port of a service (its CTP, ME 268, and what its pointers name), read at the compile.
- * A pointer that names no ME reads as absent (has_* false) */
+/* what the OLT provisioned for one GEM port of a service (its CTP, ME 268, and what its pointers name), read at the compile.
+ * A pointer that names no ME reads as absent (has_* false) */ /*@ W979 */
 struct omcid_pl_rate { u32 cir, pir; };            /* ME 280 attrs 1 / 2, bytes per second (G.988 9.2.12) */
 #define OMCID_PL_GEMS 8u
 struct omcid_pl_gem {
@@ -290,11 +310,11 @@ struct omcid_pl_gem {
 	u8  q_weight, q_policy;           /* ME 277 attr 8; the policy serving it: its scheduler's (ME 278 attr 3), else its
 					   * T-CONT's (ME 262 attr 3) — 1 strict priority, 2 weighted round robin, else unknown */
 	struct omcid_pl_rate up, down;    /* ME 268 attr 5 / attr 9 -> ME 280 */
-	s32 tcont_olt, queue_olt;         /* W1440 S4c (D12, BOTH IDS): the OLT's id of the T-CONT / queue where the model's QoS
+	s32 tcont_olt, queue_olt;         /*@ W1440 S4c (D12, BOTH IDS): the OLT's id of the T-CONT / queue where the model's QoS
 					   * presentation binds it to the module's (omcid_present_olt_id), -1 = the same id (not bound) */
 };
-/* W995 (G1): the multicast subscriber of the router's bridge port and its profile, as omcid's own handlers realise them
- * (msc_update, omcid_me_mcast.c; G.988 9.3.27 / 9.3.28) */
+/* the multicast subscriber of the router's bridge port and its profile, as omcid's own handlers realise them
+ * (msc_update, omcid_me_mcast.c; G.988 9.3.27 / 9.3.28) */ /*@ W995 (G1) */
 struct omcid_pl_igmp {
 	bool has_sub, has_prof;
 	u16 sub;                          /* ME 310 instance (= the router's bridge port, G.988 9.3.28) */
@@ -304,7 +324,7 @@ struct omcid_pl_igmp {
 					   * realised: a G-010G-R's ALU 4.0 rule over them (omcid_alu.h) */
 	u16 us_tci, ds_tci;
 	bool zte;                         /* a ZTE ME 65282 of the profile's id sets the downstream tags */
-	u8  alu;                          /* W1462 A1: OMCID_ALU_* — the tag operations that rule decided (0 = the profile's) */
+	u8  alu;                          /*@ W1462 A1: OMCID_ALU_* — the tag operations that rule decided (0 = the profile's) */
 	u16 alu_us, alu_ds;               /* ... the 65297 / 65305 instance that decided each */
 	u32 groups;                       /* the dynamic access control list's rows (309 attr 7 / 65531 attr 7) */
 };
@@ -312,22 +332,22 @@ struct omcid_pl_svc {
 	u16 me47, bridge, tp_cls, tp_inst;
 	u8  port_num, ngem, nus, nds;
 	bool mc;
-	bool unbridged;                   /* W995 (G1): a multicast GEM IW TP no bridge port names (id mc:0x<281 inst>); W1439 FHB: a
+	bool unbridged;                   /*@ W995 (G1): a multicast GEM IW TP no bridge port names (id mc:0x<281 inst>); W1439 FHB: a
 					   * unicast GEM IW TP no bridge port names or one stored (tp:0x<266 inst>), a stored CTP no TP
 					   * names (ctp:0x<268 inst>) */
-	bool absent_uni;                  /* W995 (G3): its bridge serves only UNIs (PPTP / VEIP) this module does not have */
-	bool video;                       /* W1090 (TASKS #700): an RF video UNI (PPTP video UNI, ME 82 tp_inst) the OLT set up — the
-					   * module has no RF output (id video:0x<inst>, no bridge, no ANI side) */
+	bool absent_uni;                  /* its bridge serves only UNIs (PPTP / VEIP) this module does not have */ /*@ W995 (G3) */
+	bool video;                       /* an RF video UNI (PPTP video UNI, ME 82 tp_inst) the OLT set up — the
+					   * module has no RF output (id video:0x<inst>, no bridge, no ANI side) */ /*@ W1090 (TASKS #700) */
 	struct omcid_pl_igmp igmp;        /* multicast only */
 	struct omcid_pl_gem gem[OMCID_PL_GEMS];   /* sorted by GEM port id */
 	struct omcid_pl_vid us[OMCID_PL_VIDS], ds[OMCID_PL_VIDS];
 	u8  nstk;
-	struct omcid_pl_stk stk[OMCID_PL_STK_MAX];   /* W1451 QQ2: its two-tag forms (`stacked`) */
+	struct omcid_pl_stk stk[OMCID_PL_STK_MAX];   /*@ W1451 QQ2: its two-tag forms (`stacked`) */
 	const char *role;                 /* unicast | multicast | broadcast | rf (video) */
 	const char *delivered;            /* yes | no | unknown */
 	char why[144];
 	u16 rules;                        /* bit n-1 = Rn (R1-R8: R9 places no row) */
-	/* TASKS #700 (W1090): the three columns of the Connection page, codes for the page to translate */
+	/* the three columns of the Connection page, codes for the page to translate */ /*@ TASKS #700 (W1090) */
 	struct {
 		bool has_point, point_present;   /* the UNI-side point of its bridge (the router point's in P's bridge) */
 		u16 point_cls, point_inst;
@@ -338,18 +358,18 @@ struct omcid_pl_svc {
 		struct { s32 router_vid, olt_vid; } olt[OMCID_PL_VIDS];   /* the pairs the OLT's own rows at P give it */
 	} plan;
 	const char *decision;             /* passed | translated | routed | stored_only | owner_override | not_delivered */
-	const char *reason;               /* not delivered: OMCID_PL_REASON_* texts (CODES-style, see STATUS_SCHEMA.md §39); NULL */
+	const char *reason;               /*@ not delivered: OMCID_PL_REASON_* texts (CODES-style, see STATUS_SCHEMA.md §39); NULL */
 	const char *purpose;              /* internet | tv | voice | management | unknown */
 	const char *purpose_src;          /* how it was decided (NULL with unknown) */
 	s32 r_vid;                        /* the router side: OMCID_PL_VID_UNTAGGED, a VID, OMCID_PL_VID_ANY, NULL when not delivered */
 	s8  r_pcp;                        /* the priority the router must send (a row keys on it), -1 none */
-	bool stored;                      /* TASKS #689: the OLT's Create of its bridge port was stored, not realised */
-	/* TASKS #717 (W1123): how the service reaches the router and who chose it — `delivery` in the document: the operator VID a
+	bool stored;                      /* the OLT's Create of its bridge port was stored, not realised */ /*@ TASKS #689 */
+	/* how the service reaches the router and who chose it — `delivery` in the document: the operator VID a
 	 * choice of the owner's keys on (its only VID, no other unicast service of its bridge taking it; NULL = none: not choosable),
-	 * the delivery in force (tagged / untagged / vlan / stacked / any / none) and whose rule made it (engine / owner) */
+	 * the delivery in force (tagged / untagged / vlan / stacked / nested / any / none) and whose rule made it (engine / owner) */ /*@ TASKS #717 (W1123) */
 	s32 d_olt_vid;
 	const char *d_choice, *d_by;
-	u16 d_outer;                      /* W1451 QQ3: choice `stacked` by the owner: the outer VID the router's frames carry over
+	u16 d_outer;                      /*@ W1451 QQ3: choice `stacked` by the owner: the outer VID the router's frames carry over
 					   * d_olt_vid (`delivery.outer`); 0 = none (the OLT's own stacking: its VID is the outer) */
 	/* ... and the IP host the OLT ends one of its VLANs at (the `ip_host` member; has false = none) */
 	struct {
@@ -363,7 +383,7 @@ struct omcid_pl_svc {
 		bool has_mac;
 		u8 mac[6];                        /* the IP host's MAC as the OLT last read it (ME 134 attr 2) — personal */
 	} host;
-	/* TASKS #878 item 1 (W1460 part H1): the 802.1p mapper's p-bit gap — a service on a mapper (ME 130) whose router frames, in
+	/*@ TASKS #878 item 1 (W1460 part H1): the 802.1p mapper's p-bit gap — a service on a mapper (ME 130) whose router frames, in
 	 * the form the map gives the router (router.vid; router.pcp, else the router's default 0), leave the router point's VLAN
 	 * handling (the walk of its programmed sets: the OLT's rows, the owner's uvlan / tvlan) with a p-bit whose mapper slot names
 	 * no GEM port with an upstream direction. The GPE has no GEM port for them: the slot is written as GPIX 0xff (the null ITP,
@@ -381,8 +401,8 @@ struct omcid_pl_svc {
 		s32 router_vid;                   /* the router form judged (a VID, OMCID_PL_VID_UNTAGGED) */
 	} gap;
 };
-#define OMCID_PL_REASON_PBIT_GAP "pbit_gap"   /* not delivered: the gap above (STATUS_SCHEMA §39 services[].reason) */
-/* W1090, W1131: how the router's untagged frames are handled (untagged.source) — reported, never chosen by the module */
+#define OMCID_PL_REASON_PBIT_GAP "pbit_gap"   /*@ not delivered: the gap above (STATUS_SCHEMA §39 services[].reason) */
+/* how the router's untagged frames are handled (untagged.source) — reported, never chosen by the module */ /*@ W1090, W1131 */
 #define OMCID_PL_UT_NONE   0u   /* the router's port is on no bridge of the OLT's yet */
 #define OMCID_PL_UT_OLT    1u   /* as the OLT set up the router's port: its ME 171 / ME 78 rule, its filters, or no VLAN
 				 * operation at all (unchanged) — whether or not a service takes them */
@@ -394,7 +414,7 @@ struct omcid_pl_untag {
 	s8  pcp;                          /* the priority added (-1 none / not known) */
 	char why[160];
 };
-/* TASKS #696: how the router point was chosen (router_point.source) */
+/* how the router point was chosen (router_point.source) */ /*@ TASKS #696 */
 #define OMCID_PL_SRC_PLAN   1u   /* the OLT's own port whose bridge carries its services is on this point (R1) */
 #define OMCID_PL_SRC_ROUTED 2u   /* the OLT put its services on another point (one the module lacks, or another LAN): they are
 				  * realised at this point (R2 / R5) */
@@ -402,8 +422,8 @@ struct omcid_pl_untag {
 				  * without services, R3, or no LAN yet) */
 #define OMCID_PL_PLAN_MAX   8u   /* the plan's points the map lists */
 struct omcid_pl_plan { u16 port, bridge, cls, inst; bool present; u8 services; };
-/* TASKS #732 (W1147): where a local setting (uvlan / tvlan pair / mgmt_vlan) stands, as a code (struct omcid_pl_local.reason).
- * Not in force: */
+/* where a local setting (uvlan / tvlan pair / mgmt_vlan) stands, as a code (struct omcid_pl_local.reason).
+ * Not in force: */ /*@ TASKS #732 (W1147) */
 #define OMCID_PL_R_OLT_ME78        "olt_me78"         /* the OLT sets the router port's VLAN handling with ME 78; its rule stands */
 #define OMCID_PL_R_LAN_SLOT_HELD   "lan_slot_held"    /* the router port's VLAN handling slot is taken by another ME of the OLT's */
 #define OMCID_PL_R_NO_LOCAL_ID     "no_local_id"      /* no free instance for the module's own rule / management port */
@@ -411,21 +431,21 @@ struct omcid_pl_plan { u16 port, bridge, cls, inst; bool present; u8 services; }
 #define OMCID_PL_R_NO_ROUTER_POINT "no_router_point"  /* the MIB file in use has no Ethernet UNI or VEIP for the router */
 #define OMCID_PL_R_WRITE_FAILED    "write_failed"     /* the module could not write its rule (or create its management port) */
 #define OMCID_PL_R_PAIR_REPLACED   "pair_replaced"    /* a later pair with the same router VLAN and priority is the one used */
-#define OMCID_PL_R_NOT_RECEIVED    "not_received"     /* W1187: written, but the walk of the programmed sets (first match) says the
+#define OMCID_PL_R_NOT_RECEIVED    "not_received"     /* written, but the walk of the programmed sets (first match) says the
 							* router does not receive its operator VLAN in this form, or its frames in
-							* this form do not reach that VLAN (another local setting for it comes first) */
+							* this form do not reach that VLAN (another local setting for it comes first) */ /*@ W1187 */
 #define OMCID_PL_R_FILTER_REFUSES  "filter_refuses"   /* a service carries it, but the router's own bridge port's VLAN filter does
 							* not admit it and cannot take it (R7's admission: why names it) */
 #define OMCID_PL_R_OLT_MGMT_PORT   "olt_mgmt_port"    /* the OLT sets up the module's own management port itself */
 #define OMCID_PL_R_NO_IP_HOST      "no_ip_host"       /* the MIB file in use has no IP host of the module (THE IP host, omcid_me_uni.c) to end the VLAN on */
-/* TASKS #740 (W1160): the owner's TV delivery (local.tv.reason). Not in force: */
+/* the owner's TV delivery (local.tv.reason). Not in force: */ /*@ TASKS #740 (W1160) */
 #define OMCID_PL_R_NO_TV           "no_tv"            /* the OLT set up no TV (multicast) service that reaches the router's port */
-#define OMCID_PL_R_PROFILE_NO_SUBSCRIBER "profile_no_subscriber" /* TASKS #841: a multicast profile of the OLT's, no subscriber
-						       * (ME 310) for the router's port */
-#define OMCID_PL_R_NO_PORT_VLAN_SET "no_port_vlan_set" /* TASKS #841: no subscriber, and the router's port has no VLAN handling of
-						       * its own: the TV's tag would reach every frame */
-#define OMCID_PL_R_JOINS_DROPPED   "joins_dropped"    /* TASKS #841: the router's channel requests on the chosen VLAN would not reach
-						       * the operator (the router port's rules drop them, or no service takes them) */
+#define OMCID_PL_R_PROFILE_NO_SUBSCRIBER "profile_no_subscriber" /* a multicast profile of the OLT's, no subscriber
+						       * (ME 310) for the router's port */ /*@ TASKS #841 */
+#define OMCID_PL_R_NO_PORT_VLAN_SET "no_port_vlan_set" /* no subscriber, and the router's port has no VLAN handling of
+						       * its own: the TV's tag would reach every frame */ /*@ TASKS #841 */
+#define OMCID_PL_R_JOINS_DROPPED   "joins_dropped"    /* the router's channel requests on the chosen VLAN would not reach
+						       * the operator (the router port's rules drop them, or no service takes them) */ /*@ TASKS #841 */
 #define OMCID_PL_R_ZTE_TAGS        "zte_tags"         /* the OLT's ZTE ME 65282 sets the TV's downstream tags itself */
 #define OMCID_PL_R_JOIN_VLAN_UNKNOWN "join_vlan_unknown" /* the module cannot tell which VLAN the OLT expects the joins on,
 						       * or where the router port's rules send them */
@@ -451,43 +471,43 @@ struct omcid_pl_map {
 	u32 nsvc;
 	struct omcid_pl_svc svc[OMCID_PL_SVC_MAX];
 	struct omcid_intent intent;
-	bool untag_placed, mgmt_placed;   /* W1010: IN FORCE after the realisation (the handler's row / port), not only decided */
+	bool untag_placed, mgmt_placed;   /* IN FORCE after the realisation (the handler's row / port), not only decided */ /*@ W1010 */
 	u16 tr_placed;                    /* bit i = tvlan entry i in force */
-	s8  mgmt_delivered;               /* -1 null (no mgmt_vlan, or not placed: conflicts[] says why), 0 placed but no ANI
+	s8  mgmt_delivered;               /*@ -1 null (no mgmt_vlan, or not placed: conflicts[] says why), 0 placed but no ANI
 					   * port of the router point's bridge carries the VID, 1 placed and carried (W995 G8) */
-	/* W1010: where each local setting stands, in plain words (the Service Map's local.untag.why / tvlan[].why / mgmt_why) and,
+	/*@ W1010: where each local setting stands, in plain words (the Service Map's local.untag.why / tvlan[].why / mgmt_why) and,
 	 * for a PVID / translation in force, whether a service of the OLT carries the VID it sends (local.*.carried: -1 not judged —
 	 * not in force —, 0 no, 1 yes, 2 unknown). TASKS #732 (W1147): `reason` = the same state as a CODE (a static string, NULL
 	 * while why is empty) — the Service Map's local.untag.reason / tvlan[].reason / mgmt_reason, which a page translates; why
 	 * stays the plain English sentence for reports and agents. The codes: OMCID_PL_R_* below (STATUS_SCHEMA.md §39 `local`) */
 	struct omcid_pl_local { char why[160]; s8 carried; const char *reason; } untag_st, tr_st[OMCID_INTENT_TR_MAX], mgmt_st;
-	struct omcid_pl_untag ut;         /* W1090, W1131: the router's untagged frames (the OLT's / the owner's rule: R9 reports) */
-	const char *dbl;                  /* W1451 QQ2: the router's DOUBLE-tagged frames of VLANs no row names, upstream, as the walk
+	struct omcid_pl_untag ut;         /* the router's untagged frames (the OLT's / the owner's rule: R9 reports) */ /*@ W1090, W1131 */
+	const char *dbl;                  /*@ W1451 QQ2: the router's DOUBLE-tagged frames of VLANs no row names, upstream, as the walk
 					   * of P's sets leaves them — "dropped" · "passed" (both tags unchanged) · "other" (any other
 					   * outcome, a third tag included); NULL = no state to walk (no router point / bridge, R5's
 					   * routed point, a ME 78 whose own operation is not walked) */
-	/* TASKS #740 (W1160): the owner's TV delivery (gpon.onu.mc_vlan, local.tv) — tv_st its state (carried: never judged);
+	/* the owner's TV delivery (gpon.onu.mc_vlan, local.tv) — tv_st its state (carried: never judged);
 	 * tv_placed = IN FORCE (the subscriber's update programmed the controls below); tv_sub the ME 310; the controls realised
 	 * (G.988 9.3.27: us_ctrl attr 5 — OMCID_MC_US_STRIP ours —, us_tci attr 4, ds_ctrl / ds_tci attr 16); tv_join the VID the
-	 * joins leave the module on (OMCID_PL_VID_UNTAGGED / a VID / OMCID_PL_VID_NULL not established) */
+	 * joins leave the module on (OMCID_PL_VID_UNTAGGED / a VID / OMCID_PL_VID_NULL not established) */ /*@ TASKS #740 (W1160) */
 	struct omcid_pl_local tv_st;
-	/* TASKS #841: the router's port has NO subscriber (tv_nosub; its LAN tv_lan): a choice is the LAN port's multicast egress set
+	/* the router's port has NO subscriber (tv_nosub; its LAN tv_lan): a choice is the LAN port's multicast egress set
 	 * alone, keyed by the router's bridge port (tv_sub), the joins crossing as its plain rules send them; tv_s the VID the TV
-	 * comes with when the OLT names one (OMCID_PL_VID_UNTAGGED / a VID / OMCID_PL_VID_NULL) */
+	 * comes with when the OLT names one (OMCID_PL_VID_UNTAGGED / a VID / OMCID_PL_VID_NULL) */ /*@ TASKS #841 */
 	bool tv_nosub;
 	u8 tv_lan;
 	s32 tv_s;
-	/* ... and the DRY evaluation of the same checks, a choice set or not (tv.json `choosable`, TASKS #740 follow-up): tv_can_ok =
+	/*@ ... and the DRY evaluation of the same checks, a choice set or not (tv.json `choosable`, TASKS #740 follow-up): tv_can_ok =
 	 * a choice could be put in force at the router's port (tv_can.reason NULL), else tv_can.reason / why say what refuses it;
 	 * tv_now = what the router gets now as the OLT set it (OMCID_PL_VID_UNTAGGED / a VID; OMCID_PL_VID_NULL not known) */
 	struct omcid_pl_local tv_can;
 	bool tv_can_ok;
 	s32 tv_now;
 	bool tv_placed, tv_want;
-	/* W1437: gpon.onu.mc_vlan "x" — the TV not delivered: tv_off = IN FORCE (the multicast core passes none of the router's joins
+	/* gpon.onu.mc_vlan "x" — the TV not delivered: tv_off = IN FORCE (the multicast core passes none of the router's joins
 	 * on and holds none of its groups, omcid_mcc.h omci_mcc_tv_block_set, on LAN tv_off_lan); tv_can_off = the dry verdict for
 	 * it (tv.json choosable.off: a TV service reaches the router's port and its LAN port is known — the tag checks above do not
-	 * apply, nothing of the TV's tags is changed) */
+	 * apply, nothing of the TV's tags is changed) */ /*@ W1437 */
 	bool tv_off, tv_off_want, tv_can_off;
 	u8 tv_off_lan;
 	u16 tv_sub;
@@ -495,15 +515,15 @@ struct omcid_pl_map {
 	u16 tv_us_tci, tv_ds_tci;
 	s32 tv_join;
 	u32 nconf;
-	/* TASKS #787 (W1338, W1399): `src` = whose intent the entry could not place, set by conflict() from the rule —
+	/* `src` = whose intent the entry could not place, set by conflict() from the rule —
 	 * OMCID_PL_BY_OWNER for R7 (the owner's uvlan / tvlan / mgmt_vlan, the local intent); OMCID_PL_BY_MODULE for R8 (the module's
 	 * own pass of the OLT's VLANs to the router, decision Q13) and for no rule (0: the module's own limits — the bridge ports past
 	 * PL_PORTS, a refused write that names no entry); OMCID_PL_BY_OLT for R1-R6 (the OLT's provisioning, realised at the router
-	 * point) */
+	 * point) */ /*@ TASKS #787 (W1338, W1399) */
 	struct { u8 rule, src; char text[128]; } conf[OMCID_PL_CONF_MAX];
 	u32 nunk;
 	struct { u16 cls, inst; char field[24]; u32 raw; } unk[OMCID_PL_UNK_MAX];
-	/* W979: the T-CONTs with an Alloc-ID that no service's GEM port uses, with the GEM ports (outside every service) on them */
+	/* the T-CONTs with an Alloc-ID that no service's GEM port uses, with the GEM ports (outside every service) on them */ /*@ W979 */
 	u32 ntc;
 	struct { u16 inst, alloc; u8 ngem; u16 gems[OMCID_PL_GEMS]; } tc[OMCID_PL_TC_MAX];
 };

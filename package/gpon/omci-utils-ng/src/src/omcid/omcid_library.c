@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_library.c — THE PERSONA LIBRARY's one loader (TASKS #694 / #695, W1091; library format 4: W1334 §5.5; format 3: TASKS #734, W1189 §1.2; the
+/*@ omcid_library.c — THE PERSONA LIBRARY's one loader (TASKS #694 / #695, W1091; library format 4: W1334 §5.5; format 3: TASKS #734, W1189 §1.2; the
  * format and the rules: omcid_library.h). PURE tier: the files come through the caller's reader and lister.
  * OMCID-FIX(persona): stock2 has no persona and no library. */
 #include "omcid.h"
 #include "omcid_library.h"
 #include "omcid_persona.h"
-#include "omcid_profile.h"          /* W1334 part O4b: which fact kinds a family states (a model's `leaves`) */
+#include "omcid_profile.h"          /* which fact kinds a family states (a model's `leaves`) */ /*@ W1334 part O4b */
 #include "omcid_table.h"
 #include "omcid_asked.h"            /* THE action words: the ledger's (omcid_asked_action_name) */
 #include "omcid_config.h"           /* OMCID_ME6_*: the modes a device's cp_hw_ver_sync names */
-#include "omcid_pm.h"               /* W1297: a PM class's handlers and its attributes' source words */
-#include "omcid_oltreq.h"           /* W1462 FV2: the pretence record's path and parser (omcid_library_planned) */
+#include "omcid_pm.h"               /* a PM class's handlers and its attributes' source words */ /*@ W1297 */
+#include "omcid_oltreq.h"           /*@ W1462 FV2: the pretence record's path and parser (omcid_library_planned) */
 #include "../common/omng_prof_rows.h"
 #include "../common/gpon_keys.h"
 #include "../common/omng_ident.h"
@@ -72,14 +72,14 @@ struct src {
 	bool ok;                        /* it loaded */
 	char error[OMCID_LIB_WHY_MAX];  /* why not: one reason, whole */
 	bool cached, mark;
-	u32  pins;                      /* W1303: holders of an entry of its own array (omcid_library_hold) */
-	const struct omcid_fid_ask *fasks;   /* W1446 FL: the shipped text's `fidelity_asks` (nfasks) */
+	u32  pins;                      /* holders of an entry of its own array (omcid_library_hold) */ /*@ W1303 */
+	const struct omcid_fid_ask *fasks;   /*@ W1446 FL: the shipped text's `fidelity_asks` (nfasks) */
 	u32  nfasks;
-	struct oem_tab *tabs;           /* W1299: the shipped text's OEM table index (top-level `oem_tables`: id, sha256, label — W1303:
+	struct oem_tab *tabs;           /*@ W1299: the shipped text's OEM table index (top-level `oem_tables`: id, sha256, label — W1303:
 					 * the tables themselves are their own files, read for the persona in force: omcid_library_attach) */
 	u32  ntabs;
-	/* W1334 part O6b: a local profile's file (its directory + x_<name>.json; "" = a text handed over, never read from a
-	 * directory) and the SHA-256 of its text — its rows document is read from it again for the persona in force (rows_text) */
+	/* a local profile's file (its directory + x_<name>.json; "" = a text handed over, never read from a
+	 * directory) and the SHA-256 of its text — its rows document is read from it again for the persona in force (rows_text) */ /*@ W1334 part O6b */
 	char path[OMCID_LIB_PATH_MAX + OMCID_LIB_NAME_MAX + sizeof ".json"];
 	u8   text_sha[SHA256_LEN];
 };
@@ -94,8 +94,8 @@ struct lib_full {
 	struct omcid_persona *arr;      /* pub.p when a local device is in it (the entries' structs copied: devices, local
 					 * devices, stacks), else NULL: pub.p is the shipped text's own array */
 	bool mark;
-	u32  pins;                      /* W1303: holders of an entry of its own array (arr) */
-	/* W1303: where its OEM table documents are read from (omcid_library_attach): the shipped file's directory + oem_tables/;
+	u32  pins;                      /* holders of an entry of its own array (arr) */ /*@ W1303 */
+	/*@ W1303: where its OEM table documents are read from (omcid_library_attach): the shipped file's directory + oem_tables/;
 	 * W1334 §5.3 3b: its models' compiled rows, + mib_rows/ */
 	omcid_lib_read_fn rd;
 	void *user;
@@ -112,7 +112,7 @@ static void src_free(struct src *S)
 }
 
 /* ------------------------------------------------------------------------------------------------ the context */
-/* W1299: one OEM table of the library — the stock ONT's class set and class entries from its OEM's own tables, named by id and
+/*@ W1299: one OEM table of the library — the stock ONT's class set and class entries from its OEM's own tables, named by id and
  * the sha256 of the OEM binary they were read from. In the index (struct src.tabs) only id, label, sha; W1303: p (the class set
  * and entries) is filled in a table document read for the persona in force (struct tab_doc) */
 struct oem_tab {
@@ -121,7 +121,7 @@ struct oem_tab {
 	struct omcid_persona p;         /* its known / nknown, classes / nclasses, gets / ngets */
 };
 
-/* THE LOADER'S REASONS ARE NEVER CUT (W1334 part M17; the bounds: omcid_library.h). WHY_FITS(form, word, args, cap): the form's
+/*@ THE LOADER'S REASONS ARE NEVER CUT (W1334 part M17; the bounds: omcid_library.h). WHY_FITS(form, word, args, cap): the form's
  * fixed text (sizeof the format: its conversions counted as text) and its longest word argument (sizeof one, or 0) within
  * OMCID_LIB_WHY_WORDS, and those with its label / id / path arguments at their bounds (args) within the buffer (cap) — beside
  * every snprintf that formats one of those into a fixed buffer */
@@ -138,19 +138,19 @@ _Static_assert(sizeof OMCID_LIB_SHIPPED - 1u <= OMCID_LIB_PATH_MAX && sizeof OMC
 
 struct pctx {
 	struct arena *A;
-	const struct oem_tab *tabs;     /* W1299: the tables a device may name (the shipped text's) */
+	const struct oem_tab *tabs;     /* the tables a device may name (the shipped text's) */ /*@ W1299 */
 	u32 ntabs;
-	char err[WHERE_MAX + 2u + FAIL_MAX];   /* "<where>: <message>", whole (W1334 part M17) */
+	char err[WHERE_MAX + 2u + FAIL_MAX];   /* "<where>: <message>", whole */ /*@ W1334 part M17 */
 	char where[WHERE_MAX];          /* "device fgw6", "family huawei" */
 	const char *tmpl_dir;           /* where a shipped device's `mib` file is read from */
 	omcid_lib_read_fn rd;
 	void *user;
 	const struct src *ship;         /* a profile document (one device): the shipped entries it is checked against */
-	const struct omcid_mode *modes; /* W1344: the modes a class entry / a value refusal of the entry being parsed may name */
+	const struct omcid_mode *modes; /* the modes a class entry / a value refusal of the entry being parsed may name */ /*@ W1344 */
 	u8 nmodes;
-	bool table;                     /* W1334 C2: the classes being parsed are an OEM table document's (tab_body): its entries,
+	bool table;                     /*@ W1334 C2: the classes being parsed are an OEM table document's (tab_body): its entries,
 					 * and theirs alone, carry the table's `actions` word */
-	const struct omcid_fid_ask *fasks;   /* W1446 FL: the shipped text's asks table (a device's `fidelity.asks` names them) */
+	const struct omcid_fid_ask *fasks;   /*@ W1446 FL: the shipped text's asks table (a device's `fidelity.asks` names them) */
 	u32 nfasks;
 };
 
@@ -186,7 +186,7 @@ static char *lstrn(struct pctx *c, const char *s, u32 n)
 /* ---------------------------------------------------------------------------- the JSON helpers */
 static bool key_text(struct jv k, char *out, u32 cap) { return jv_str(k, out, cap); }
 
-/* MEMBER VIEWS (W1438 PRF, TASKS #857). member() walks an object from its first member, finding the end of every member before
+/*@ MEMBER VIEWS (W1438 PRF, TASKS #857). member() walks an object from its first member, finding the end of every member before
  * the one it wants by scanning the text; a function that asks one object for many members paid that walk per member (a model's
  * ~30 lookups, a class's, the library's own four) — most of a start's instructions once the models' ids were read once. A VIEW is
  * an object's member spans, found in ONE walk (the same jit walk member() makes) and HELD by the function that parses the object
@@ -285,7 +285,7 @@ static bool keys_ok(struct pctx *c, struct jv obj, const char *const *allowed, c
 	return true;
 }
 
-/* THE TEXT RULE (W1334 part M7 (a), W1419 P1 (ii)): a text a person reads — every text vstr reads, and the two read beside it
+/*@ THE TEXT RULE (W1334 part M7 (a), W1419 P1 (ii)): a text a person reads — every text vstr reads, and the two read beside it
  * (a table's label, a rows document's values_not_decoded) — is well-formed UTF-8 with no control character (U+0000-U+001F,
  * U+007F, U+0080-U+009F): the status documents spend at most three bytes a byte on it (omng_status.c). WELL-FORMED BY THE
  * READER: every document the loader reads passes jv_strict first (UTF-8, no lone surrogate escape — the four reads of
@@ -304,7 +304,7 @@ static bool text_rule(const char *s)
 }
 
 #ifdef OMCID_LIB_TEXT_REPORT
-/* THE TEXTS CHECK's report — the test build alone (omcid_library.h; omcid/tool.mk OMCID_TEST_INC; W1334 part O6b (8)) */
+/*@ THE TEXTS CHECK's report — the test build alone (omcid_library.h; omcid/tool.mk OMCID_TEST_INC; W1334 part O6b (8)) */
 struct omcid_lib_text omcid_lib_texts[OMCID_LIB_TEXTS_N];
 u32 omcid_lib_ntexts;
 bool omcid_lib_texts_over;
@@ -351,7 +351,7 @@ static bool vstr(struct pctx *c, struct jv v, u32 maxlen, const char *what, cons
 	char t[256];
 	if (maxlen >= sizeof t)
 		maxlen = sizeof t - 1u;
-	/* (jv_str takes a text of at most cap - 1 bytes and refuses a longer one: cap = maxlen + 1 never writes past t — with
+	/*@ (jv_str takes a text of at most cap - 1 bytes and refuses a longer one: cap = maxlen + 1 never writes past t — with
 	 * maxlen + 2 a 256-byte text wrote its terminator one byte past t, W1334 part O6b) */
 	if (!jv_is(v, '"') || !jv_str(v, t, maxlen + 1u))
 		return fail(c, "%s must be a text of at most %u characters", what, (unsigned)maxlen);
@@ -466,8 +466,8 @@ static bool opt_value(struct pctx *c, struct jv o, const char *key, const char *
 		return fail(c, "%s \"%s\" is not a value of the option %s (%s)", key, t, opt + 9, form);
 	}
 	{
-		/* W1334 part O5c: a word option is kept in the row's own spelling (THE validator reads the port type and the VEIP layout in
-		 * any case), so every reader of the model compares words, never cases */
+		/* a word option is kept in the row's own spelling (THE validator reads the port type and the VEIP layout in
+		 * any case), so every reader of the model compares words, never cases */ /*@ W1334 part O5c */
 		char w[16];
 		if (gk_enum_word(opt, t, w, sizeof w))   /* profile-mutant:lib_word_kept */
 			strlcpy(t, w, sizeof t);
@@ -477,7 +477,7 @@ static bool opt_value(struct pctx *c, struct jv o, const char *key, const char *
 	return true;
 }
 
-/* a model member that is a SETTING row of PROFILE_FIELDS with no option (W1334 §5.6 part O2: ident_pad — the owner types a
+/*@ a model member that is a SETTING row of PROFILE_FIELDS with no option (W1334 §5.6 part O2: ident_pad — the owner types a
  * value's own padding): a text in the row's form (gk_form_check, THE validator by form) into *out (NULL = absent) */
 static bool row_value(struct pctx *c, struct jv o, const char *key, const char **out)
 {
@@ -524,7 +524,7 @@ static bool fact_obj(struct pctx *c, struct jv obj, const char *fact, struct jv 
 }
 
 /* ---------------------------------------------------------------------------- the action words and the policy vocabulary */
-/* THE ACTION WORDS are the ledger's (omcid_asked_action_name): the message types a fact may name (refusals, ext_lengths) —
+/*@ THE ACTION WORDS are the ledger's (omcid_asked_action_name): the message types a fact may name (refusals, ext_lengths) —
  * the OLT's requests with an answer of a fixed header (TASKS #745: the upload-next / alarm-next answers are laid out by
  * their handlers, never named) */
 static const u8 FACT_ACTS[] = { OMCI_ACT_CREATE, OMCI_ACT_DELETE, OMCI_ACT_SET, OMCI_ACT_GET, OMCI_ACT_GET_NEXT,
@@ -549,7 +549,7 @@ static bool act_of(struct pctx *c, struct jv v, const char *what, u8 *id)
 	return fail(c, "%s \"%s\" is not one of its words", what, t);
 }
 
-/* W1334 §5.5 THE POLICY VOCABULARY is ../common/profile_fields.h PROFILE_POLICY (§5.5.2 F1: its one home): a slot s is row s
+/*@ W1334 §5.5 THE POLICY VOCABULARY is ../common/profile_fields.h PROFILE_POLICY (§5.5.2 F1: its one home): a slot s is row s
  * (OMCID_POL_* = PP_*), its words that row's in order (word 0 the module's own); behaviour i is row PP_BEH0 + i, its bit 1 << i
  * (OMCID_PQ_*); `unsupported` is row PP_UNSUPPORTED (its words' order is the table's, OMCID_UNSUP_* the C order: UNSUP_OF) */
 static const u8 UNSUP_OF[] = { OMCID_UNSUP_DEFAULT, OMCID_UNSUP_REFUSE, OMCID_UNSUP_SUCCESS };   /* the row's word i -> OMCID_UNSUP_* */
@@ -614,7 +614,7 @@ bool omcid_library_policy_item(const struct omcid_policy *pol, u32 i, char *out,
 	return true;
 }
 
-/* a family's `answers` words (OMCID_ANS_*, in that order): shown, never a rule (W1334 §5.5 S1) */
+/*@ a family's `answers` words (OMCID_ANS_*, in that order): shown, never a rule (W1334 §5.5 S1) */
 static const char *const ANS_WORDS[] = { "strict", "promiscuous", NULL };
 
 const char *omcid_library_answers_word(u32 ans) { return ans < ARRAY_LEN(ANS_WORDS) - 1u ? ANS_WORDS[ans] : NULL; }
@@ -631,7 +631,7 @@ const char *omcid_library_evfrom_word(u32 i, u32 *bit)
 	return EVFROM_WORDS[i];
 }
 
-/* a POLICY {slot: word, behaviours: [words]} (W1334 §5.5: its vocabulary; a slot unstated = word 0, the module's own) */
+/*@ a POLICY {slot: word, behaviours: [words]} (W1334 §5.5: its vocabulary; a slot unstated = word 0, the module's own) */
 static bool policy_of(struct pctx *c, struct jv v, struct omcid_policy *pol)
 {
 	struct jit it;
@@ -667,7 +667,7 @@ static bool policy_of(struct pctx *c, struct jv v, struct omcid_policy *pol)
 		for (s = 0; s < OMCID_POL__N && !str_eq(key, PROFILE_POLICY[s].name); s++)
 			;
 		if (s == OMCID_POL__N) {
-			char names[128] = "";   /* (the slots named from the vocabulary: W1334 C2 added one) */
+			char names[128] = "";   /*@ (the slots named from the vocabulary: W1334 C2 added one) */
 			for (u32 i = 0; i < OMCID_POL__N; i++)
 				snprintf(names + strlen(names), sizeof names - strlen(names), "%s, ", PROFILE_POLICY[i].name);
 			return fail(c, "policy: \"%s\" is not a slot (%sbehaviours)", key, names);
@@ -680,7 +680,7 @@ static bool policy_of(struct pctx *c, struct jv v, struct omcid_policy *pol)
 }
 
 /* ---------------------------------------------------------------------------- the classes */
-/* the OLT access words: read-only, writable, writable + set by create, and (W1297) read-only + set by create — CIG's OLT access
+/*@ the OLT access words: read-only, writable, writable + set by create, and (W1297) read-only + set by create — CIG's OLT access
  * 5 (libmib: read | set-by-create, no write: ME 136's port id, ME 803's); W1342 (W1334 step 2): write-only (CIG's ME 138
  * attribute 7, MitraStar's 65489, Sercomm's 65408) and no OLT access at all (Sercomm's 65458 attributes 2-9); W1334 C2
  * (W1408): write-only + set by create — written at its Create and by a Set, never read (the ZTE F6600P's ME 94 attribute 5,
@@ -693,7 +693,7 @@ static u32 acc_bits(u32 word)
 	static const u8 B[] = { ACC_R, ACC_R | ACC_W, ACC_R | ACC_W | ACC_S, ACC_R | ACC_S, ACC_W, 0, ACC_W | ACC_S };   /* request-mutant:ws_bits */
 	return word < ARRAY_LEN(B) ? B[word] : 0u;
 }
-/* an access word's three properties into a class fact's masks for attribute n (what the OLT is shown: omcid_attr_shown) —
+/*@ an access word's three properties into a class fact's masks for attribute n (what the OLT is shown: omcid_attr_shown) —
  * W1334 §5.2.1 F4: two-sided, as the write and set-by-create masks are: rd_on where the word has R and omcid's model has not
  * (model_rd: the model's R of that attribute), rd_off where the word has no R */
 static void acc_masks(struct omcid_lib_class *lc, u8 n, u32 word, bool model_rd)
@@ -718,7 +718,7 @@ static void acc_masks(struct omcid_lib_class *lc, u8 n, u32 word, bool model_rd)
 	}
 }
 
-/* W1334 part O6d: THE ACCESS TABLE asked by its properties (omcid_library.h) — the export's one vocabulary */
+/* THE ACCESS TABLE asked by its properties (omcid_library.h) — the export's one vocabulary */ /*@ W1334 part O6d */
 int omcid_library_access_index(bool readable, bool writable, bool set_by_create)
 {
 	u32 want = (readable ? ACC_R : 0u) | (writable ? ACC_W : 0u) | (set_by_create ? ACC_S : 0u);
@@ -729,12 +729,12 @@ int omcid_library_access_index(bool readable, bool writable, bool set_by_create)
 }
 const char *omcid_library_access_word(int word) { return word >= 0 && word < (int)ARRAY_LEN(ACCESS) - 1 ? ACCESS[word] : NULL; }
 
-/* W1334 part O6d: THE SETTERS of one attribute (omcid_library.h) — one_class's, and the owner's row's */
+/* THE SETTERS of one attribute (omcid_library.h) — one_class's, and the owner's row's */ /*@ W1334 part O6d */
 void omcid_library_attr_absent(struct omcid_lib_class *lc, u8 n)
 {
 	u16 bit = omci_attr_bit(n), keep = (u16)~bit;
 	lc->absent |= bit;
-	/* (W1334 part O6j: the one caller is one_class's bare-entry `absent` list, and before it a bare entry has laid its `access`
+	/*@ (W1334 part O6j: the one caller is one_class's bare-entry `absent` list, and before it a bare entry has laid its `access`
 	 * items alone — the writability, which an entry stating `access` and `absent` over one attribute leaves here; the set,
 	 * the read and set-by-create masks (a restatement item's word: a restatement refuses `absent`), `unsupported`, `present`
 	 * (both refuse the pair by name) and `not_uploaded` are read after it. Its default: none — one_class reads `absent` before
@@ -743,7 +743,7 @@ void omcid_library_attr_absent(struct omcid_lib_class *lc, u8 n)
 	lc->wr_on &= keep;    /* persona-mutant:attr_absent_masks */
 	lc->wr_off &= keep;
 }
-/* W1334 part M31 (W1434 §1.3): the record HOLDS n under a support word outside its stack's defined ones — absent for the OLT (a
+/*@ W1334 part M31 (W1434 §1.3): the record HOLDS n under a support word outside its stack's defined ones — absent for the OLT (a
  * Get answers the undefined-attribute rule, a Set 9, the upload leaves it out: every reader of `absent` but two), held for the
  * module: its access masks, its default and its storage stay, and a Create's content keeps its place (omcid_mib.c
  * omcid_attr_shown, the one accessor; one_class's def_attr_at takes its default). W1334 part O6i (W1434 §5.2): the same state is
@@ -761,7 +761,7 @@ void omcid_library_attr_present(struct omcid_lib_class *lc, u8 n)
 {
 	lc->present |= omci_attr_bit(n);
 	lc->absent &= (u16)~omci_attr_bit(n);   /* persona-mutant:attr_present_absent */
-	lc->unsupported &= (u16)~omci_attr_bit(n);   /* (W1334 part M31: shown to the OLT, no longer held unsupported) */
+	lc->unsupported &= (u16)~omci_attr_bit(n);   /*@ (W1334 part M31: shown to the OLT, no longer held unsupported) */
 }
 void omcid_library_attr_word(struct omcid_lib_class *lc, u8 n, u32 word, bool model_rd)
 {
@@ -781,7 +781,7 @@ void omcid_library_attr_writable(struct omcid_lib_class *lc, u8 n, bool writable
 }
 static bool hex_bytes(struct pctx *c, struct jv v, u8 *out, u32 want, const char *what);
 
-/* W1297, W1344: an OLT VERSION RANGE (olt_version [min, max]: hex of 1-4 bytes, the same length; olt_version_at: the first byte
+/*@ W1297, W1344: an OLT VERSION RANGE (olt_version [min, max]: hex of 1-4 bytes, the same length; olt_version_at: the first byte
  * compared, default 0 — W1303: Nokia's parser reads bytes 4-5) from o into *w; absent = vlen 0 */
 static bool ver_of(struct pctx *c, struct jv o, const char *what, struct omcid_olt_cond *w)
 {
@@ -816,7 +816,7 @@ static bool ver_of(struct pctx *c, struct jv o, const char *what, struct omcid_o
 	return true;
 }
 
-/* W1297, W1344: a class entry's `when` — the OLT RELEASE it applies to, read from this session's OLT-G row: version atoms only.
+/*@ W1297, W1344: a class entry's `when` — the OLT RELEASE it applies to, read from this session's OLT-G row: version atoms only.
  * What the stock ONT does per OLT MAKER is a mode (`mode`), never a vendor atom here */
 static bool when_of(struct pctx *c, struct jv o, const char *what, struct omcid_olt_cond **out)
 {
@@ -834,9 +834,9 @@ static bool when_of(struct pctx *c, struct jv o, const char *what, struct omcid_
 	return true;
 }
 
-/* W1344 (W1334 step 4): an entry's `modes` [{name, when}, ..., {name}] — 2-8 named modes, the first whose `when` holds on the
+/* an entry's `modes` [{name, when},..., {name}] — 2-8 named modes, the first whose `when` holds on the
  * KEPT OLT in force (omcid_olt.h), the last unconditional (every other states a when); a when's atoms: olt_identified (bool),
- * olt_vendor | olt_vendor_not (4 characters), olt_version / olt_version_at (ver_of). Sets c's modes in scope */
+ * olt_vendor | olt_vendor_not (4 characters), olt_version / olt_version_at (ver_of). Sets c's modes in scope */ /*@ W1344 (W1334 step 4) */
 static bool modes_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 {
 	static const char *const mok[] = { "name", "when", NULL };
@@ -904,7 +904,7 @@ static bool modes_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* W1344: a `mode` member (a class entry, a value refusal) -> 1 + its index in the modes in scope */
+/* a `mode` member (a class entry, a value refusal) -> 1 + its index in the modes in scope */ /*@ W1344 */
 static bool mode_ref(struct pctx *c, struct jv v, const char *what, u8 *out)
 {
 	char t[24];
@@ -918,10 +918,10 @@ static bool mode_ref(struct pctx *c, struct jv v, const char *what, u8 *out)
 	return fail(c, "%s: mode %s is not one of the entry's modes", what, t);
 }
 
-/* W1334 §5.4.1 (part I1): an entry's `identify` [{on: {set: CLASS} | {create: CLASS}, while: "unidentified", as: {vendor:
- * "XXXX" | ""}}, ...] — 1-OMCID_IDENT_MAX rules BESIDE the entry's own `modes` (the document that states the modes states its
+/* an entry's `identify` [{on: {set: CLASS} | {create: CLASS}, while: "unidentified", as: {vendor:
+ * "XXXX" | ""}},...] — 1-OMCID_IDENT_MAX rules BESIDE the entry's own `modes` (the document that states the modes states its
  * rules), each request (action, class) once; never OLT-G's Set (every model's own rule, omcid_olt.h). After modes_of (p's own
- * modes: a device naming oem_tables has none — its table document's rules travel with the table's modes) */
+ * modes: a device naming oem_tables has none — its table document's rules travel with the table's modes) */ /*@ W1334 §5.4.1 (part I1) */
 static bool identify_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 {
 	static const char *const rok[] = { "on", "while", "as", NULL };
@@ -1008,7 +1008,7 @@ static const struct me_attr *attr_of(const struct me_class *k, u8 n)
 	return NULL;
 }
 
-/* THE CLASS'S INITIAL IMAGE (W1334 §5.3; parts M4a, M4c): the attribute of the entry's layout a default of attribute n is laid at
+/*@ THE CLASS'S INITIAL IMAGE (W1334 §5.3; parts M4a, M4c): the attribute of the entry's layout a default of attribute n is laid at
  * — stated as hex (`defaults`) or in the zero mask (`zero_defaults`), one rule — or NULL, refused and said: an attribute the
  * ENTRY does not list (not in its layout, or `absent` from the class — part M31: an `unsupported` one the record HOLDS keeps its
  * default, as any listed attribute's), or a TABLE attribute — the layout's own table mask, and
@@ -1036,8 +1036,8 @@ static const struct me_attr *def_attr_at(struct pctx *c, const struct omcid_lib_
 
 struct gl { struct omcid_persona_get v[64]; u32 n; };
 
-/* W1334 part M4f: the entry's attributes at[0..k) (tblm: its table attributes) CLASH with omcid's class lay — an attribute
- * both have, not a table of the entry's, of another size: another class under that number */
+/* the entry's attributes at[0..k) (tblm: its table attributes) CLASH with omcid's class lay — an attribute
+ * both have, not a table of the entry's, of another size: another class under that number */ /*@ W1334 part M4f */
 static bool lay_clash(const struct me_class *lay, const struct me_attr *at, u32 k, u16 tblm)
 {
 	for (u32 i = 0; lay && i < k; i++) {
@@ -1048,7 +1048,7 @@ static bool lay_clash(const struct me_class *lay, const struct me_attr *at, u32 
 	return false;
 }
 
-/* W1427 V1 (part M20): an entry's `not_read` [n…] into *out — attributes of omcid's class oc (the layout the restatement is laid
+/*@ W1427 V1 (part M20): an entry's `not_read` [n…] into *out — attributes of omcid's class oc (the layout the restatement is laid
  * on), ascending, none the entry's list holds (listed) */
 #define WHY_NOT_READ_OWN "%s: not_read leaves omcid's attributes standing — only a restatement of omcid's class has them"
 static bool not_read_of(struct pctx *c, struct jv v, const struct me_class *oc, u16 listed, const char *what, u16 *out)
@@ -1072,12 +1072,12 @@ static bool not_read_of(struct pctx *c, struct jv v, const struct me_class *oc, 
 	return true;
 }
 
-/* W1334 part M31 (W1434 §1.3, THE CLASS'S RECORD IS ITS LAYOUT; ITS SUPPORT IS A SECOND STATEMENT): an entry's `unsupported` [n…]
+/* an entry's `unsupported` [n…]
  * — attributes of the entry's LAYOUT the stock ONT's record holds under a support word outside its stack's defined ones
  * (gen_oem_classes.entry). Each n is, by the entry's form: a restatement's or a class of its own's `attrs` item (have: the
  * items' mask), a bare entry's attribute of omcid's class (have: that layout's) — never one the entry states `absent` or
  * `present` (a bare entry's lists, read before this: stated, its mask of present). Each is laid by
- * omcid_library_attr_unsupported: absent for the OLT, held */
+ * omcid_library_attr_unsupported: absent for the OLT, held */ /*@ W1334 part M31 (W1434 §1.3, THE CLASS'S RECORD IS ITS LAYOUT; ITS SUPPORT IS A SECOND STATEMENT) */
 #define WHY_UNSUPP_BARE "%s: unsupported names attributes of the class's layout — a known-false entry without attrs has none"
 static bool unsupported_of(struct pctx *c, struct jv v, struct omcid_lib_class *lc, u16 have, u16 stated, const char *what)
 {
@@ -1146,11 +1146,11 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			return false;
 		lc->when = w;
 	}
-	if (member(o, "mode", &v) && !mode_ref(c, v, what, &lc->mode))   /* W1344: the mode it applies in */
+	if (member(o, "mode", &v) && !mode_ref(c, v, what, &lc->mode))   /* the mode it applies in */ /*@ W1344 */
 		return false;
-	/* W1334 part M4f: `layout` — which of omcid's layouts of a class the module has in more than one (ME 336: its OMCC 0xA4 /
+	/* `layout` — which of omcid's layouts of a class the module has in more than one (ME 336: its OMCC 0xA4 /
 	 * 0xB4 one, the second) the entry is laid on; absent = the first, so the member is written only past it
-	 * (gen_oem_classes.entry: the generator judges a restatement against EACH layout and names the one it fits) */
+	 * (gen_oem_classes.entry: the generator judges a restatement against EACH layout and names the one it fits) */ /*@ W1334 part M4f */
 	if (member(o, "layout", &v)) {
 		s64 n;
 		u8 nl = omcid_class_nlayouts((u16)id);
@@ -1161,7 +1161,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 		lay = (u8)n;
 		named = true;
 	}
-	/* W1334 C2: the table's `actions` word (bit a-1 = OMCI action a: which requests the stock ONT's class takes) — the member is
+	/*@ W1334 C2: the table's `actions` word (bit a-1 = OMCI action a: which requests the stock ONT's class takes) — the member is
 	 * on every entry a table document generates, a restatement's included, and on no other: a hand entry, a recording model's,
 	 * states none and is never judged. W1334 C4 (W1416): its value is an integer AS READ or null = the front end did not read
 	 * it — the entry then has NO WORD (act_word false: never judged, never the word 0, which would refuse every Create and Set);
@@ -1180,7 +1180,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 		return fail(c, "%s: no actions member (every entry of an OEM table states its table's word: an integer as read, or "
 			    "null — not read)", what);
 	}
-	/* W1299 F8: `known` false — the stock ONT has no such class in the mode / release it names: nothing else beside it — but
+	/*@ W1299 F8: `known` false — the stock ONT has no such class in the mode / release it names: nothing else beside it — but
 	 * (W1334 §5.3 "A ROW OF A CLASS THE CLASS TABLES IN FORCE DO NOT KNOW", part M2) the LAYOUT of the class's record (`attrs`,
 	 * gen_oem_classes.record_layout) where a model's rows state the class: a class of its own, whatever omcid models under
 	 * that number, registered there FOR THE MIB ALONE (omcid_persona_mib_alone: stored and uploaded, every request answered as
@@ -1206,23 +1206,23 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			return true;
 		}
 	}
-	/* W1297: omcid's class of that number — a handler group's, else the model's stand-in (what the MIB registers). W1334 part
+	/*@ W1297: omcid's class of that number — a handler group's, else the model's stand-in (what the MIB registers). W1334 part
 	 * M4f: of a class the module has in several layouts, the one the entry NAMES (`layout`, absent = the first) — never the one
 	 * registered at load (chosen by the OMCC version in force, a value an owner can type): while the entry is in force the
 	 * module registers that layout (omcid_layout_now reads it back from def_on, below) */
 	mc = omcid_model_layout((u16)id, lay);   /* persona-mutant:layout_resolved_mc */
 	oc = omcid_class_layout((u16)id, lay);   /* persona-mutant:layout_resolved_oc */
-	/* W1334 part M15 (W1422 P3, §5.3 "A CLASS THE MODULE'S OWN CODE MAKES OR DRIVES IS NEVER GIVEN A LAYOUT BY A MODEL"): a
+	/* a
 	 * known-false entry of a class the module keeps carries the RESTATEMENT of the module's class (gen_oem_classes.restated: the
 	 * OEM's attribute set and access words at omcid's sizes, its defaults at omcid's widths) — read below as a known entry's,
 	 * its defaults laid on omcid's layout: a row's instance in a mode whose tables lack the class starts from them, and the
-	 * class stays the module's. Any other known-false entry's attrs are its record's own layout (the class for the MIB alone) */
+	 * class stays the module's. Any other known-false entry's attrs are its record's own layout (the class for the MIB alone) */ /*@ W1334 part M15 (W1422 P3, §5.3 "A CLASS THE MODULE'S OWN CODE MAKES OR DRIVES IS NEVER GIVEN A LAYOUT BY A MODEL") */
 	kept = lc->unknown && oc && omcid_module_keeps((u16)id);   /* persona-mutant:alone_kept_restates */
 	if (named && (replaces || (lc->unknown && !kept) || !oc))
 		return fail(c, "%s: layout names the layout of omcid's class an entry is laid on (a class of its own lays itself out)",
 			    what);
 	if (member(o, "attrs", &v) && oc && !replaces && (!lc->unknown || kept)) {
-		/* W1297: a RESTATEMENT of a class omcid has — the OEM's attribute set, each attribute the size omcid's class gives it
+		/*@ W1297: a RESTATEMENT of a class omcid has — the OEM's attribute set, each attribute the size omcid's class gives it
 		 * (a table attribute: any row). The class stays omcid's (its layout, handlers): what the restatement sets is which
 		 * attributes EXIST for the OLT — present = the set (valid at every OMCC version, uploaded), absent = the rest of
 		 * omcid's class (a Get answers the stock ONT's undefined-attribute rule, a Set 9, never uploaded) — and (W1342, TASKS
@@ -1236,7 +1236,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 		struct me_attr addv[16];
 		if (creatable || pm)
 			return fail(c, "%s restates omcid's class: creatable / pm are omcid's", what);
-		/* (W1334 §5.3 THE BINDING, part M4a: a restatement's `defaults` ARE taken — the class's initial image, at omcid's
+		/*@ (W1334 §5.3 THE BINDING, part M4a: a restatement's `defaults` ARE taken — the class's initial image, at omcid's
 		 * layout; no fixed Get answer replaces omcid's own values) */
 		if (template_dev && member(o, "get_values", &x))
 			return fail(c, "%s: a template device's restatement takes no get_values (omcid's class answers with its own "
@@ -1271,8 +1271,8 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			if ((has_acc = member(x, "access", &y)) && !word_of(c, y, ACCESS, "access", &acc))
 				return false;
 			if (!(a = attr_of(oc, (u8)n))) {
-				/* W1342: an attribute omcid's class lacks — appended (a derived class) after omcid's last, with its size and
-				 * the OEM's access; a table attribute has no row store in omcid's class: refused */
+				/* an attribute omcid's class lacks — appended (a derived class) after omcid's last, with its size and
+				 * the OEM's access; a table attribute has no row store in omcid's class: refused */ /*@ W1342 */
 				if (!has_acc)
 					return fail(c, "%s attribute %u: omcid's class lacks it — appended, it needs its access", what,
 						    (unsigned)n);
@@ -1294,8 +1294,8 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 				lc->added |= omci_attr_bit((u8)n);
 				nadd++;
 			} else {
-				/* W1303: a persona capability (omcid has the class only as one: ME 441) — the OEM's own layout restates it
-				 * when it agrees (its access is the capability's) */
+				/* a persona capability (omcid has the class only as one: ME 441) — the OEM's own layout restates it
+				 * when it agrees (its access is the capability's) */ /*@ W1303 */
 				if (has_acc && omcid_class_is_capability((u16)id) &&
 				    ((acc_bits(acc) & ACC_S) || !(acc_bits(acc) & ACC_R) || !(acc_bits(acc) & ACC_W) != !a->writable))
 					return fail(c, "%s attribute %u: access %s, omcid's capability %s — another layout (the capability takes "
@@ -1313,7 +1313,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			}
 			prev = (u8)n;
 		}
-		/* W1427 V1 (part M20): `not_read` [n…] — attributes of omcid's class the OEM's list does not name because its front end
+		/*@ W1427 V1 (part M20): `not_read` [n…] — attributes of omcid's class the OEM's list does not name because its front end
 		 * did not read them (a table document whose lists are not whole: a handler walk; gen_oem_classes.entry). They are not
 		 * stated absent: the module's own attribute stands — neither absent nor present, no access word of the OEM's —, shown
 		 * and driven as under no model */
@@ -1321,7 +1321,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			return false;
 		lc->absent = (u16)(all & ~lc->present & ~unread);   /* persona-mutant:not_read_absent */
 		restated = true;
-		lc->restated = true;   /* persona-mutant:form_member — (W1334 part O6h: the entry's form, a member of the fact) */
+		lc->restated = true;   /*@ persona-mutant:form_member — (W1334 part O6h: the entry's form, a member of the fact) */
 		layout = mc && mc->fallback ? mc->fallback : oc;
 		if (nadd) {
 			/* the DERIVED class: omcid's class (its handlers, its attributes at their offsets) + the appended ones */
@@ -1347,10 +1347,10 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 		struct jv u;
 		if (replaces && !oc)
 			return fail(c, "%s: replaces, but omcid has no class of that number", what);
-		/* (a `replaces` class registers only while its device's own template is the shape — omcid_persona_class; a device
+		/*@ (a `replaces` class registers only while its device's own template is the shape — omcid_persona_class; a device
 		 * exported under another template keeps it: what the stock ONT's class set and layout are travels with the profile,
 		 * W1299 F5 profile_roundtrip device:g010g_r:template) */
-		/* TASKS #748: an empty list = a class with no OLT-readable attribute (the G-010G-R's ME 40: libmib's PON PPTP
+		/*@ TASKS #748: an empty list = a class with no OLT-readable attribute (the G-010G-R's ME 40: libmib's PON PPTP
 		 * table holds its entity id alone, and the upload carries it with mask 0 — W1137 §3.2) */
 		if (!jv_is(v, '[') || na > 16u)
 			return fail(c, "%s: attrs must list 0-16 attributes", what);
@@ -1388,7 +1388,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			at[k].number = (u8)n;
 			at[k].size = (u8)size;
 			at[k].offset = off;
-			at[k].readable = (acc_bits(acc) & ACC_R) != 0;   /* W1342: the word's three properties */
+			at[k].readable = (acc_bits(acc) & ACC_R) != 0;   /* the word's three properties */ /*@ W1342 */
 			at[k].writable = (acc_bits(acc) & ACC_W) != 0;
 			if (member(x, "name", &y) && !vstr(c, y, 63, "attribute name", &at[k].name))
 				return false;
@@ -1403,7 +1403,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			prev = (u8)n;
 			k++;
 		}
-		/* (W1334 part M4f: `replaces` clashes with EVERY layout omcid has of the number — one it agrees with is restated, the
+		/*@ (W1334 part M4f: `replaces` clashes with EVERY layout omcid has of the number — one it agrees with is restated, the
 		 * entry naming that layout) */
 		for (u8 n = 1; replaces && n <= omcid_class_nlayouts((u16)id); n++)
 			if (!lay_clash(omcid_class_layout((u16)id, n), at, k, tblm))   /* persona-mutant:layout_replaces_one */
@@ -1416,10 +1416,10 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 		lc->cls.nattr = (u8)k;
 		lc->cls.data_size = off;
 		lc->cls.sbc_mask = sbc;
-		/* W1334 part M31 (1b): a class of its own's `unsupported` is read HERE — its layout is this list — before the messages the
+		/* a class of its own's `unsupported` is read HERE — its layout is this list — before the messages the
 		 * class takes are registered: for the OLT a held attribute is as absent, so it never makes the class take a message it
 		 * would not take without it (a Set from a held attribute's write bit, a Get next from a held table). Its storage, its S
-		 * (the Create's layout: sbc_mask) and its table's row store stay */
+		 * (the Create's layout: sbc_mask) and its table's row store stay */ /*@ W1334 part M31 (1b) */
 		if (member(o, "unsupported", &u) && !unsupported_of(c, u, lc, have, 0u, what))
 			return false;
 		unsup_read = true;
@@ -1431,16 +1431,16 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			if (tblm & ~lc->unsupported)   /* request-mutant:own_getnext_shown */
 				lc->cls.actions[OMCI_ACT_GET_NEXT] = omci_tbl_get_next;
 		}
-		/* (a class with a table: its Set keeps the OLT's rows — omcid_persona.c omcid_persona_cls_set, W1334 part M33 D4) */
+		/*@ (a class with a table: its Set keeps the OLT's rows — omcid_persona.c omcid_persona_cls_set, W1334 part M33 D4) */
 		if (wrm & ~lc->unsupported)   /* request-mutant:own_set_shown */
 			lc->cls.actions[OMCI_ACT_SET] = tblm ? omcid_persona_cls_set : dp_set;   /* persona-mutant:own_table_set */
 		if (creatable) {
 			lc->cls.actions[OMCI_ACT_CREATE] = dp_create;
 			lc->cls.actions[OMCI_ACT_DELETE] = omcid_generic_delete;
 		}
-		/* W1297: a PM history class of its own — attribute 1 the interval end time (1 byte), 2 the threshold data id (2 bytes);
+		/* a PM history class of its own — attribute 1 the interval end time (1 byte), 2 the threshold data id (2 bytes);
 		 * the PM group's Create / Delete / Set / Get / Get current data (intervals, thresholds, each attribute's source:
-		 * omcid_pm.h omcid_pm_persona_class) */
+		 * omcid_pm.h omcid_pm_persona_class) */ /*@ W1297 */
 		if (pm) {
 			const struct me_attr *a1 = attr_of(&lc->cls, 1), *a2 = attr_of(&lc->cls, 2);
 			if (!a1 || a1->size != 1u || !a2 || a2->size != 2u || tblm)
@@ -1454,7 +1454,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 	} else {
 		if (pm || replaces)
 			return fail(c, "%s: pm / replaces lay a class out (attrs)", what);
-		/* a modelled class: its defaults, and (TASKS #735 / #736) the OEM's ACCESS of its attributes - `access` [{n, access
+		/*@ a modelled class: its defaults, and (TASKS #735 / #736) the OEM's ACCESS of its attributes - `access` [{n, access
 		 * R | RW | RWS}] - the attributes its class LACKS - `absent` [n...] (never uploaded) - (W1334 part M31) those its
 		 * record HOLDS unsupported - `unsupported` [n...]: absent for the OLT, held - and (TASKS #748) those it
 		 * uploads where stock2's record leaves them out at the session's OMCC version - `present` [n...]; a template device's
@@ -1470,10 +1470,10 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			return fail(c, "%s: a template device's class needs its attrs", what);
 		if ((!mc || !mc->fallback) && !(oc && omcid_class_is_capability((u16)id)))
 			return fail(c, "%s: no attrs, and omcid does not model the class (its layout is unknown)", what);
-		/* lc->cls.attrs stays NULL: defaults on the model's layout (W1303: a persona capability's own, ME 441) */
+		/*@ lc->cls.attrs stays NULL: defaults on the model's layout (W1303: a persona capability's own, ME 441) */
 		layout = mc && mc->fallback ? mc->fallback : oc;
 	}
-	/* W1427 V1 (part M20): `not_read` belongs to a RESTATEMENT alone — a class of its own (`replaces`, a class omcid lacks, a
+	/*@ W1427 V1 (part M20): `not_read` belongs to a RESTATEMENT alone — a class of its own (`replaces`, a class omcid lacks, a
 	 * known-false record for the MIB alone) is laid out from what was read, and an entry without attrs states nothing of the
 	 * attribute set: there is no class of omcid's whose attributes it could leave standing */
 	if (member(o, "not_read", &v) && !restated)   /* persona-mutant:not_read_own */
@@ -1497,7 +1497,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 				return fail(c, "%s: access names an attribute n the class has", what);
 			if (!member(x, "access", &y) || !word_of(c, y, ACCESS, "access", &acc))
 				return fail(c, "%s attribute %u: access R / RW / RWS / RS / W / - / WS", what, (unsigned)n);
-			/* (a modelled class's `access`: the attribute's WRITABILITY, TASKS #735 — a restatement's attrs give all three) */
+			/*@ (a modelled class's `access`: the attribute's WRITABILITY, TASKS #735 — a restatement's attrs give all three) */
 			omcid_library_attr_writable(lc, (u8)n, (acc_bits(acc) & ACC_W) != 0);
 		}
 	}
@@ -1525,9 +1525,9 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			omcid_library_attr_present(lc, (u8)n);
 		}
 	}
-	/* W1334 part M31: `unsupported` [n…] — in EVERY entry form, read after the set it names its attributes in: a restatement's
+	/* `unsupported` [n…] — in EVERY entry form, read after the set it names its attributes in: a restatement's
 	 * items (present), a bare entry's omcid's class (after its `absent` / `present` lists); a class of its own's was read with
-	 * its attributes, above (part M31 (1b)) */
+	 * its attributes, above (part M31 (1b)) */ /*@ W1334 part M31 */
 	if (!unsup_read && member(o, "unsupported", &v)) {
 		u16 have = restated ? lc->present : 0;
 		const struct me_class *k = restated ? NULL : layout;   /* (a bare entry: omcid's class) */
@@ -1536,8 +1536,8 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 		if (!unsupported_of(c, v, lc, have, restated ? 0u : lc->present, what))
 			return false;
 	}
-	/* W1297: `not_uploaded` [n...] — attributes the class HAS (a Get / Set reaches them) that the stock ONT leaves out of its MIB
-	 * upload (the DPN-FX3060V's option-word filter); an absent attribute is never uploaded anyway */
+	/* `not_uploaded` [n...] — attributes the class HAS (a Get / Set reaches them) that the stock ONT leaves out of its MIB
+	 * upload (the DPN-FX3060V's option-word filter); an absent attribute is never uploaded anyway */ /*@ W1297 */
 	if (member(o, "not_uploaded", &v)) {
 		if (!jv_is(v, '[') || !jv_count(v))
 			return fail(c, "%s: not_uploaded must list attributes", what);
@@ -1553,7 +1553,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 		if (lc->not_uploaded & lc->absent)
 			return fail(c, "%s: an attribute both absent and not_uploaded (an absent one is never uploaded)", what);
 	}
-	/* W1164: `refuse` [{n, min, max, result, mode}] — the values the OEM's Set of attribute n refuses
+	/*@ W1164: `refuse` [{n, min, max, result, mode}] — the values the OEM's Set of attribute n refuses
 	 * (omcid_persona_value_refusal): an attribute the layout has, of at most 4 bytes; min / max inclusive (absent: 0 / the
 	 * attribute's largest); the OEM's result 1-7 or 9; W1344: mode = only in that mode of the entry (the huawei engine's
 	 * `huawei`: its own maker's OLT) */
@@ -1616,7 +1616,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			gl->n++;
 		}
 	}
-	/* THE CLASS'S INITIAL IMAGE (W1334 §5.3 THE BINDING; part M4a: every entry's, a restatement's and a MIB-alone record's
+	/*@ THE CLASS'S INITIAL IMAGE (W1334 §5.3 THE BINDING; part M4a: every entry's, a restatement's and a MIB-alone record's
 	 * included, a zero one kept): `defaults` [{n, hex}] — each at an attribute the ENTRY LISTS, exactly that attribute's size,
 	 * never a table attribute (def_attr_at) — into lc->def at the layout's offsets (def_mask: which). Part M4c (RULING 2):
 	 * `zero_defaults` — the attributes whose default is all zero bytes as ONE attribute mask (OMCI numbering, as def_mask:
@@ -1675,9 +1675,9 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 	 * kept: omcid_layout_of(def_on) names the layout of omcid's class the entry was laid on, which the module registers while
 	 * the entry is in force — omcid_fallback.c omcid_layout_stated) */
 	lc->def_on = layout;   /* persona-mutant:def_on */
-	/* W1447 part FH (TASKS #866): `service` {tp_attr, vid_attr[, pcp_attr]} — the attributes of an instance of the class that give a service the
+	/* `service` {tp_attr, vid_attr[, pcp_attr]} — the attributes of an instance of the class that give a service the
 	 * OLT set up with no bridge port: tp a GEM interworking TP's id (2 bytes), vid its VLAN (2 bytes, the low 12 bits), pcp its
-	 * priority (1 or 2 bytes); each an attribute the entry's layout has */
+	 * priority (1 or 2 bytes); each an attribute the entry's layout has */ /*@ W1447 part FH (TASKS #866) */
 	if (member(o, "service", &v)) {
 		static const char *const sok[] = { "tp_attr", "vid_attr", "pcp_attr", NULL };
 		static const char *const sk[3] = { "tp_attr", "vid_attr", "pcp_attr" };
@@ -1699,7 +1699,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 	return true;
 }
 
-/* one class entry, its object's members looked up through a view held while it is parsed (W1438 PRF: member views) */
+/*@ one class entry, its object's members looked up through a view held while it is parsed (W1438 PRF: member views) */
 static bool one_class_held(struct pctx *c, struct jv o, bool template_dev, u8 ev, struct omcid_lib_class *lc, struct gl *gl)
 {
 	u32 d = mv_depth();
@@ -1749,8 +1749,8 @@ static bool classes_of(struct pctx *c, struct jv o, struct omcid_persona *p, u32
 		lc = &a[k];
 		if (!one_class_held(c, x, p->mib != NULL, ev, lc, gl))
 			goto out;
-		/* W1297, W1344: a class may have one entry per mode and OLT release — every earlier entry of it states `mode` or
-		 * `when` (the last may state neither); the first in force is the class's */
+		/* a class may have one entry per mode and OLT release — every earlier entry of it states `mode` or
+		 * `when` (the last may state neither); the first in force is the class's */ /*@ W1297, W1344 */
 		for (u32 i = 0; i < k; i++) {
 			const struct omcid_lib_class *o2 = &a[i];
 			if (o2->cls.class_id == lc->cls.class_id && !o2->when && !o2->mode) {
@@ -1759,7 +1759,7 @@ static bool classes_of(struct pctx *c, struct jv o, struct omcid_persona *p, u32
 				goto out;
 			}
 		}
-		/* W1299 S6: one class's entries one after the other (the MIB build's pick reads its neighbours); W1372 (W1334 §5.5):
+		/*@ W1299 S6: one class's entries one after the other (the MIB build's pick reads its neighbours); W1372 (W1334 §5.5):
 		 * ONE evidence a class — a layer states one row key under one evidence */
 		for (u32 i = 0; k && i + 1 < k; i++)
 			if (a[i].cls.class_id == lc->cls.class_id && a[k - 1].cls.class_id != lc->cls.class_id) {
@@ -1826,7 +1826,7 @@ static bool refusals_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 				return false;
 			row.actions |= 1u << act;
 		}
-		/* W1372 (W1334 §5.5): one row key (the class and an action) under one evidence */
+		/* one row key (the class and an action) under one evidence */ /*@ W1372 (W1334 §5.5) */
 		for (u32 i = 0; i < k; i++)
 			if (r[i].cls == row.cls && (r[i].actions & row.actions) &&
 			    (r[i].evidence == OMCID_PEV_PROVISIONAL) != (row.evidence == OMCID_PEV_PROVISIONAL))
@@ -1839,7 +1839,7 @@ static bool refusals_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* W1189: `fixed_answers` [{class 0-65535, action (one of the eight a fixed answer may name), instance (absent = every
+/*@ W1189: `fixed_answers` [{class 0-65535, action (one of the eight a fixed answer may name), instance (absent = every
  * instance), mask (W1208: 1-65535, the request's attribute mask must equal it; absent = any mask; only for an action whose
  * request carries one — omng_prow_action_masked), result 0-7 | 9, evidence}], at most 32 — the request is answered with this
  * result before any other path, nothing carried out: the library form of an owner's gpon.onu.persona_answer row */
@@ -1902,10 +1902,10 @@ static bool fixed_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* TASKS #745 (W1163, W1164): `ext_lengths` — a fact {v: [{actions: [words], result 0-9 or a list of them (absent = any),
+/* `ext_lengths` — a fact {v: [{actions: [words], result 0-9 or a list of them (absent = any),
  * len 1-64}...], evidence, src}: the content length of an EXTENDED answer as the OEM's stack builds it (omcid_persona_ext_shape;
  * the table in force, G.988's when no persona states one). A result needs an answer that carries one (Get all alarms / MIB
- * upload answer a command count) */
+ * upload answer a command count) */ /*@ TASKS #745 (W1163, W1164) */
 static bool ext_results(struct pctx *c, struct jv y, u16 *out)
 {
 	struct jv w;
@@ -1974,7 +1974,7 @@ static bool ext_lengths_of(struct pctx *c, struct jv e, struct omcid_persona *p)
 	}
 	p->ext_len = r;
 	p->next_len = k;
-	p->fact_ev[OMCID_PF_EXT_LEN] = ev;   /* W1189: the status document's facts[].evidence; W1372: the slot it is judged in */
+	p->fact_ev[OMCID_PF_EXT_LEN] = ev;   /*@ W1189: the status document's facts[].evidence; W1372: the slot it is judged in */
 	return true;
 }
 
@@ -2000,11 +2000,11 @@ static bool ids_fact(struct pctx *c, struct jv e, const char *key, u8 kind, stru
 		dst->absent = a;
 		dst->nabsent = k;
 	}
-	dst->fact_ev[kind] = ev;   /* W1189 */
+	dst->fact_ev[kind] = ev;   /*@ W1189 */
 	return true;
 }
 
-/* TASKS #688 (W1092): a DEVICE's `dying_gasp` — true / false (absent = true: every OEM stack with evidence announces a
+/*@ TASKS #688 (W1092): a DEVICE's `dying_gasp` — true / false (absent = true: every OEM stack with evidence announces a
  * clean stop; false for ma5671a_own: 7.5.1 sends none). That a `false` has its evidence is the build's rule
  * (src/presets/test_library.py reads the fragment's dying_gasp_src): the installed file carries no provenance text. A stack
  * carries none: with no device a reboot is announced (OMNG_LINE_DYING_GASP_NO_PERSONA); a re-registration never is
@@ -2019,12 +2019,12 @@ static bool dying_gasp_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	if (!vbool(c, v, "dying_gasp", &b))
 		return false;
 	p->dying_gasp = b;
-	p->dying_gasp_set = true;   /* W1189: the entry states it (the row `dying_gasp`'s in_force.from: model) */
+	p->dying_gasp_set = true;   /* the entry states it (the row `dying_gasp`'s in_force.from: model) */ /*@ W1189 */
 	return true;
 }
 
-/* W1334 §5.5: a FAMILY's policy — a fact {v: {slot: word, behaviours}, evidence, src} (a model's is its plain object, at its
- * entry's evidence: device_of) */
+/* a FAMILY's policy — a fact {v: {slot: word, behaviours}, evidence, src} (a model's is its plain object, at its
+ * entry's evidence: device_of) */ /*@ W1334 §5.5 */
 static bool family_policy_of(struct pctx *c, struct jv e, struct omcid_persona *p)
 {
 	struct jv o, v;
@@ -2034,11 +2034,11 @@ static bool family_policy_of(struct pctx *c, struct jv e, struct omcid_persona *
 	if (!fact_obj(c, o, "policy", &v) || !fact_ev(c, o, p->evidence, &ev) || !policy_of(c, v, &p->policy))
 		return false;
 	p->policy_set = true;
-	p->fact_ev[OMCID_PF_POLICY] = ev;   /* W1189 */
+	p->fact_ev[OMCID_PF_POLICY] = ev;   /*@ W1189 */
 	return true;
 }
 
-/* the common facts — each statement under its own evidence (W1334 §5.5: no held twin; the resolver decides what is in force) */
+/*@ the common facts — each statement under its own evidence (W1334 §5.5: no held twin; the resolver decides what is in force) */
 static bool facts_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 {
 	struct jv v;
@@ -2063,8 +2063,8 @@ static bool facts_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 			p->answers = (u8)w;
 			p->answers_ev = (s8)ev;
 		}
-		/* W1447 part USO: `start_offset` {v: [{olt, scheme}], evidence, src} — olt an OLT-G maker code (4 characters), scheme
-		 * header | zero, at most 4; a starting hint whatever its evidence (the keeper and the driver's own detection correct it) */
+		/* `start_offset` {v: [{olt, scheme}], evidence, src} — olt an OLT-G maker code (4 characters), scheme
+		 * header | zero, at most 4; a starting hint whatever its evidence (the keeper and the driver's own detection correct it) */ /*@ W1447 part USO */
 		p->nsoe = 0;
 		if (member(o, "start_offset", &f)) {
 			static const char *const sok[] = { "olt", "scheme", NULL };
@@ -2100,7 +2100,7 @@ static bool enum_word(const char *list, const char *w)
 	return false;
 }
 
-/* W1334 §5.5: `cells` — {COORDINATE: CELL} (src/presets/ident_cells.py, the source's one codec; PROFILE_FIELDS' `cell` column the
+/*@ W1334 §5.5: `cells` — {COORDINATE: CELL} (src/presets/ident_cells.py, the source's one codec; PROFILE_FIELDS' `cell` column the
  * coordinates a layer may state). A CELL is one of {"text": T} / {"hex": H} (a coordinate of a text form: ident:N, hex:N — T 1-N
  * printable characters, no blank at either end; H exactly N bytes), {"v": N} (a number form: num, enum, omcc), {"per_unit":
  * WORDS} or {"not_known": WORDS}; a value may say what it is `inferred` from; a family's cell names its `evidence`. Then, over
@@ -2112,7 +2112,7 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 {
 	struct omcid_cell a[PROFILE_FIELDS_N];
 	bool txt[PROFILE_FIELDS_N];
-	/* each cell's row, found ONCE (W1438 PRF): the checks below and the ordering pass asked profile_field_cell again per cell and per
+	/*@ each cell's row, found ONCE (W1438 PRF): the checks below and the ordering pass asked profile_field_cell again per cell and per
 	 * row (63 x cells, each a snprintf + a walk of the table: 9 % of a start); a cell's coordinate is a row's (profile_cell_parse),
 	 * so its row is this very pointer */
 	const struct profile_field *row[PROFILE_FIELDS_N];
@@ -2150,7 +2150,7 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 			return fail(c, "cells: %s must be an object {text | hex | v | per_unit | not_known}", kt);
 		if (!family && member(x, "evidence", &y))
 			return fail(c, "cells: %s — a model's cell is at its entry's evidence (no evidence of its own)", kt);
-		if (member(x, "modes", &y)) {   /* W1444 TM: 256.4's value per mode of the model — by name (checked at the use) */
+		if (member(x, "modes", &y)) {   /*@ W1444 TM: 256.4's value per mode of the model — by name (checked at the use) */
 			struct jit mi;
 			struct jv mk, mv, vv;
 			if (family || cls != 256 || attr != 4 || !jit_start(y, &mi) || !mi.obj || !jv_count(y) || jv_count(y) > 8u)
@@ -2268,7 +2268,7 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 			else
 				rides[a[i].inst] = true;
 		}
-		/* W1462 FV2 (W1462 SW item 2): a product code stands beside a version that is a value or the unit's own (the image in
+		/*@ W1462 FV2 (W1462 SW item 2): a product code stands beside a version that is a value or the unit's own (the image in
 		 * the other bank is the unit's; its product code the model's — src/presets/ident_cells.py, the same rule); an image hash
 		 * names one image's bytes and rides on a version that is a value */
 		for (u32 i = 0; i < 2; i++)
@@ -2308,10 +2308,10 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 	return true;
 }
 
-/* W1334 §5.6 (part O4b): a model's `leaves` [KIND…] — the facts of its FAMILY its own evidence shows do not hold for it: each a
+/* a model's `leaves` [KIND…] — the facts of its FAMILY its own evidence shows do not hold for it: each a
  * fact kind a family states (omcid_prof_family_kind), at most once; the resolver sets the family's statement of each aside
  * (omcid_profile.h (A); facts[].why `the model leaves it`). That the family states it, and that the model does not take it too,
- * are the compiler's joins (src/presets/lib_dist.py), which know the family */
+ * are the compiler's joins (src/presets/lib_dist.py), which know the family */ /*@ W1334 §5.6 (part O4b) */
 static bool leaves_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 {
 	struct jv v, x;
@@ -2339,13 +2339,13 @@ static bool leaves_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 }
 
 /* ---------------------------------------------------------------------------- a device */
-/* W1334 §5.5, library format 4: a DEVICE is its ENTRY (who the model is to the owner and the OLT) + the MODEL the entry names
+/*@ W1334 §5.5, library format 4: a DEVICE is its ENTRY (who the model is to the owner and the OLT) + the MODEL the entry names
  * (what the stock ONT is: its own statements, at the entry's evidence) — one struct omcid_persona of kind MODEL */
 static const char *const ENTRY_KEYS[] = { "name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines",
 					  "operators", "router_advice", "provisional_in_force", "fidelity", "builds", "build_of",
 					  "build", NULL };
 
-/* ------------------------------------------------------------------------- W1446 FL: A MODEL'S FIDELITY (omcid_persona.h) */
+/*@ ------------------------------------------------------------------------- W1446 FL: A MODEL'S FIDELITY (omcid_persona.h) */
 static const char *const FID_LINES[] = { "none", "runs", "matched", NULL };
 static const char *const FID_SOURCES[] = { "recording", "firmware", "display", "text", "identity", NULL };
 static const char *const FID_WHERE[] = { "original", "module", NULL };
@@ -2524,7 +2524,7 @@ static const char *const MODEL_KEYS[] = { "id", "family", "leaves", "cells", "mo
 					  "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
 					  "ext_lengths", NULL };
 
-/* W1344: a device's `mib_not_known` [mode names] — the modes whose MIB the model does not know (W1137's CIG-mode upload is not
+/*@ W1344: a device's `mib_not_known` [mode names] — the modes whose MIB the model does not know (W1137's CIG-mode upload is not
  * yet a text): its own template loads in them as it is, and persona.mode says so */
 static bool mib_unknown_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 {
@@ -2547,7 +2547,7 @@ static bool mib_unknown_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* W1334 §5.3 3b (part M1b): the index's `mib_rows` — the model states its own instances as ROWS, compiled into the document
+/*@ W1334 §5.3 3b (part M1b): the index's `mib_rows` — the model states its own instances as ROWS, compiled into the document
  * mib_rows/<model id>.json beside the library (omcid_library.h THE COMPILED ROWS), which the attach reads for the persona in
  * force alone. Only true; only in the shipped library. W1334 part O6b: a PROFILE DOCUMENT (an installed model, an export)
  * carries the document itself, `mib_rows_text` (its text as compiled, a JSON string): its frame is checked here — at most
@@ -2558,9 +2558,9 @@ static bool str_rfc(struct jv v, char *out, u32 cap);
 static bool rows_frame(struct pctx *c, const char *text, u32 len, const char *want_id, struct jv *doc);
 static bool rows_beside_of(struct pctx *c, struct jv doc, bool *out);
 static const char *const ROW_EV[] = { "model", "provisional", NULL };   /* a row's evidence words (bit k of rows_on: ROW_EV[k]) */
-/* W1334 §5.6 (part O6b, the coordinator's ruling): a profile document's `rows_in_force` — 0-2 of the rows' evidence words
+/* a profile document's `rows_in_force` — 0-2 of the rows' evidence words
  * (model, provisional), each once: which of its rows apply (the export writes the classes in force where it was made). Only
- * beside mib_rows_text; that a named class has a row is the attach's (rows_get: the rows are read there) */
+ * beside mib_rows_text; that a named class has a row is the attach's (rows_get: the rows are read there) */ /*@ W1334 §5.6 (part O6b, the coordinator's ruling) */
 #define WHY_ROWS_ON_MISSING "its list of instances does not say which of its rows apply (rows_in_force): export the profile again " \
 			    "from the module it came from"
 static bool rows_on_of(struct pctx *c, struct jv o, struct omcid_persona *p)
@@ -2586,7 +2586,7 @@ static bool rows_on_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* W1443 SV: the classes whose row states SHOWN values over the module's own instance — the UNI 11, the VEIP 329 and (W1444
+/*@ W1443 SV: the classes whose row states SHOWN values over the module's own instance — the UNI 11, the VEIP 329 and (W1444
  * S4) the UNI-G 264 and the ANI-G 263 (mib_rows.SHOWN_OVER_OWNED): ONE copy here, read by text_rows_one, the rows frame's values rule and the
  * presentation's shown values (omcid_present.c over_build) */
 bool omcid_shown_over_owned(u32 cls)
@@ -2594,7 +2594,7 @@ bool omcid_shown_over_owned(u32 cls)
 	return cls == 11 || cls == 263 || cls == 264 || cls == 329;
 }
 
-/* W1334 part M34: THE RULE "A CLASS IS STATED BY ONE OF THE MODEL'S TEXT AND ITS ROWS" — lib_dist.py rows_compile's (a class stated
+/*@ W1334 part M34: THE RULE "A CLASS IS STATED BY ONE OF THE MODEL'S TEXT AND ITS ROWS" — lib_dist.py rows_compile's (a class stated
  * by a model's MIB text AND by its rows is refused: the set of its instances is their union, one statement a class), held where
  * the loader meets the two: the model's text (p->mib) and its rows document doc (rows_frame's) — a class its rows, its
  * not_created or its not_decoded name that a line of the text states (omcid_mibfile_text_inst: as the template loader reads the
@@ -2627,7 +2627,7 @@ static bool text_rows_one(struct pctx *c, const struct omcid_persona *p, struct 
 			if (!(k ? jv_s64(x, &cls) : member(x, "class", &y) && jv_s64(y, &cls)) || cls < 1 || cls > 65535)
 				continue;   /* (a malformed row: rows_body's to refuse) */
 			if (!k && (cls == 262 || cls == 277 || cls == 278 || omcid_shown_over_owned((u32)cls)))
-				continue;   /* (W1441 part TX, W1443 ND3: shown beside the text that runs) */
+				continue;   /*@ (W1441 part TX, W1443 ND3: shown beside the text that runs) */
 			if ((i = omcid_mibfile_text_inst(p->mib, p->mib_len, (u16)cls)) >= 0)   /* persona-mutant:text_rows_one */
 				return fail(c, WHY_TEXT_ROWS, (unsigned)cls, (unsigned)i);
 		}
@@ -2651,19 +2651,19 @@ static bool rows_named_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 			return fail(c, "out of memory");
 		ok = jv_is(v, '"') && str_rfc(v, t, OMCID_LIB_ROWS_TEXT_MAX + 1u) ? rows_frame(c, t, (u32)strlen(t), NULL, &d) :
 		     fail(c, "mib_rows_text must be a rows document's text of at most %u KiB", OMCID_LIB_ROWS_TEXT_MAX / 1024u);
-		/* W1431 §1.2: a profile document carrying its template (mib_text) beside rows that say they are the model's whole
+		/* a profile document carrying its template (mib_text) beside rows that say they are the model's whole
 		 * statement of instances is refused by name (rows that say beside_text may come without the text: an export writes it
-		 * only where it is the shape) */
+		 * only where it is the shape) */ /*@ W1431 §1.2 */
 		if (ok && (!rows_beside_of(c, d, &b) ||
 			   (p->mib && !b &&   /* persona-mutant:beside_profile_refused */
 			    !fail(c, "mib_text beside rows that say they are the model's whole list of instances (beside_text)"))))
 			ok = false;
-		ok = ok && text_rows_one(c, p, d);   /* (W1334 part M34: the document's load — the import, --check-profile) */
+		ok = ok && text_rows_one(c, p, d);   /*@ (W1334 part M34: the document's load — the import, --check-profile) */
 		free(t);
 		if (!ok || !fstr(c, o, "id", 40, true, &p->model_id) || !rows_on_of(c, o, p))
 			return false;
-		/* W1431 §4 (part O6d): ONE SPELLING — the rows document and the evidence classes of it in force are stated together or
-		 * not at all (an export always writes both); "absent = every row" was a second spelling of the list naming all */
+		/* ONE SPELLING — the rows document and the evidence classes of it in force are stated together or
+		 * not at all (an export always writes both); "absent = every row" was a second spelling of the list naming all */ /*@ W1431 §4 (part O6d) */
 		if (!p->rows_on_stated)   /* persona-mutant:rows_in_force_required */
 			return fail(c, WHY_ROWS_ON_MISSING);
 		p->rows_named = true;
@@ -2679,8 +2679,8 @@ static bool rows_named_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* W1344: p's mode names hold — every name of mib_not_known is one of its modes, and every section header of its own template
- * (omcid_mibfile_section) reads; false + why (cap: at least MODES_WHY_MAX) */
+/* p's mode names hold — every name of mib_not_known is one of its modes, and every section header of its own template
+ * (omcid_mibfile_section) reads; false + why (cap: at least MODES_WHY_MAX) */ /*@ W1344 */
 #define MODES_SECTION_SHOWN 40u   /* a section header the reason names: its first 40 bytes (a line of the text, not a label) */
 #define MODES_WHY_MAX (OMCID_LIB_WHY_WORDS + MODES_SECTION_SHOWN)
 #define WHY_MODE_UNKNOWN  "mib_not_known: %s is not one of its modes"
@@ -2717,7 +2717,7 @@ static bool modes_check(struct pctx *c, const struct omcid_persona *p)
 	return modes_why(p, why, sizeof why) || fail(c, "%s", why);
 }
 
-/* TASKS #736: test_readings [{type 1-255, hex (2 bytes)}] (1-4) — the ANI-G self-test readings after the five */
+/* test_readings [{type 1-255, hex (2 bytes)}] (1-4) — the ANI-G self-test readings after the five */ /*@ TASKS #736 */
 static bool shape_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 {
 	struct jv v, x, y;
@@ -2781,7 +2781,7 @@ static bool template_keep(struct pctx *c, const char *file, const char *raw, u32
 	return true;
 }
 
-/* a SHIPPED device's `mib`: its file beside the library, read through the reader (a profile document carries its template
+/*@ a SHIPPED device's `mib`: its file beside the library, read through the reader (a profile document carries its template
  * inline, mib_text: device_of — W1334 part O6b) */
 #define WHY_MIB_NAME   "mib \"%s\": a template file name ending .ini"
 #define WHY_MIB_PLAIN  "mib \"%s\": not a plain file name"
@@ -2816,7 +2816,7 @@ static bool read_template(struct pctx *c, const char *file, struct omcid_persona
 	return ok;
 }
 
-/* W1462 FV2: THE BUILD'S VALUES over its base's text — a build variant's `mib_values` [{class, id, attr, written}] (src/presets/
+/*@ W1462 FV2: THE BUILD'S VALUES over its base's text — a build variant's `mib_values` [{class, id, attr, written}] (src/presets/
  * lib_dist.py _flatten: the build's own value of an attribute of its base's MIB text, as the template loader's token). Each is
  * laid over the text's line (class, id): the token of attribute `attr` replaced, every other byte of the text kept — the text the
  * loader then reads is the variant's whole, one copy of the base's file on disk. A value naming no line of the text, or an
@@ -2918,7 +2918,7 @@ static bool mib_values_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* W1462 FV2: THE BUILDS OF ONE DEVICE (src/presets/lib_dist.py: a device's `builds`, each variant a device of its own) — a base
+/*@ W1462 FV2: THE BUILDS OF ONE DEVICE (src/presets/lib_dist.py: a device's `builds`, each variant a device of its own) — a base
  * entry's `builds` [{build, name}…] (the default first, its own name), a variant's `build_of` (its base's name) and `build`;
  * omcid_profile.c THE BUILD RULE picks among them. The names are joined at the profile's resolve (a name no device of the library
  * has picks nothing) */
@@ -2960,7 +2960,7 @@ static bool builds_of(struct pctx *c, struct jv e, struct omcid_persona *p)
 	return true;
 }
 
-/* W1189: `lines` (the lines the device is proven on: the count is kept) and `operators` (who issues the model) */
+/* `lines` (the lines the device is proven on: the count is kept) and `operators` (who issues the model) */ /*@ W1189 */
 static bool lines_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 {
 	static const char *const ok[] = { "operator", "country", "olt_vendor", "image", NULL };
@@ -3004,8 +3004,8 @@ static bool lines_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* W1189: `router_advice` — what the router must do outside OMCI (shown, never applied). The kinds are a CLOSED list and each
- * takes only its own keys: never a value that identifies a unit (no MAC, no address) */
+/* `router_advice` — what the router must do outside OMCI (shown, never applied). The kinds are a CLOSED list and each
+ * takes only its own keys: never a value that identifies a unit (no MAC, no address) */ /*@ W1189 */
 static const char *const RA_KINDS[] = { "wan_vlan", "wan_proto", "dhcp_vendor_class", "dhcp_client_id", "wan_mac_gateway",
 					"igmp_version", "mtu", NULL };   /* OMCID_RA_* */
 static bool advice_of(struct pctx *c, struct jv o, struct omcid_persona *p)
@@ -3178,7 +3178,7 @@ static bool str_rfc(struct jv v, char *out, u32 cap)
 	return true;
 }
 
-/* one DEVICE: its entry e and its model o. A PROFILE DOCUMENT's model (c->ship: an installed model, an export) carries its
+/*@ one DEVICE: its entry e and its model o. A PROFILE DOCUMENT's model (c->ship: an installed model, an export) carries its
  * template inline, mib_text, and a rows model's compiled rows document inline, mib_rows_text (W1334 part O6b: one file) */
 static const char *const MODEL_INLINE_KEYS[] = { "mib_text", "mib_rows_text", "rows_in_force", NULL };
 static bool oem_link(struct pctx *c, struct jv o, struct omcid_persona *p);
@@ -3200,7 +3200,7 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 			return false;
 		p->evidence = (u8)w;
 	}
-	/* W1208: what the facts were confirmed from — a list of 1-2 distinct words (shown, never a rule) */
+	/* what the facts were confirmed from — a list of 1-2 distinct words (shown, never a rule) */ /*@ W1208 */
 	if (member(e, "evidence_from", &v)) {
 		if (!jv_is(v, '[') || !jv_count(v) || jv_count(v) > ARRAY_LEN(EVFROM_BITS))
 			return fail(c, "evidence_from must be a list of 1-2 of: firmware, recording");
@@ -3215,7 +3215,7 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 	}
 	if (c->ship) {
 		/* a local profile: never automatic, whatever its file says (the owner's pick by name is the consent); made on this
-		 * module, so confirmed from nothing (W1208) */
+		 * module, so confirmed from nothing */ /*@ W1208 */
 		p->evidence = OMCID_PEV_PROVISIONAL;
 		p->evidence_from = 0;
 		p->local = true;
@@ -3246,7 +3246,7 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		}
 		p->ids = ids;
 	}
-	/* W1443 PF: `provisional_in_force` {"by": "owner", "date": "YYYY-MM-DD"} — the owner's consent in data for an AUTOMATIC
+	/*@ W1443 PF: `provisional_in_force` {"by": "owner", "date": "YYYY-MM-DD"} — the owner's consent in data for an AUTOMATIC
 	 * device's provisional statements (omcid_persona_consents). Never on a local profile (the owner's own consents by being his),
 	 * never on a device only a name chooses (it would say nothing) — refused as the compiler refuses it (lib_dist.py) */
 	if (member(e, "provisional_in_force", &v)) {
@@ -3261,9 +3261,9 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 			return fail(c, "provisional_in_force on a device that is not automatic");
 		p->pif = true;   /* lib-mutant:pif_read */
 	}
-	if (member(e, "fidelity", &v) && !fid_of(c, v, p))   /* (W1446 FL) */
+	if (member(e, "fidelity", &v) && !fid_of(c, v, p))   /*@ (W1446 FL) */
 		return false;
-	/* the model's FAMILY (W1334 §5.5: a family of the library; none named = the serial's maker code names it on the unit) */
+	/*@ the model's FAMILY (W1334 §5.5: a family of the library; none named = the serial's maker code names it on the unit) */
 	if (!fstr(c, o, "family", 24, false, &p->family_name))
 		return false;
 	if (p->family_name && (!name_ok(p->family_name) || (c->ship && !src_family(c->ship, p->family_name))))
@@ -3276,7 +3276,7 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		if (!pp_word(c, v, PP_UNSUPPORTED, "unsupported", &w))
 			return false;
 		p->unsupported = UNSUP_OF[w];
-		p->unsupported_set = true;   /* W1189: the model states it (the row `unsupported`'s in_force.from: model) */
+		p->unsupported_set = true;   /* the model states it (the row `unsupported`'s in_force.from: model) */ /*@ W1189 */
 	}
 	/* the shape's source: the device's own template (`mib`; a profile document: `mib_text`), a module template by name
 	 * (`module_mib`), or neither */
@@ -3298,25 +3298,25 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 	} else if (mib && !read_template(c, mib, p)) {
 		return false;
 	}
-	if (!mib_values_of(c, o, p) || !builds_of(c, e, p))   /* W1462 FV2 */
+	if (!mib_values_of(c, o, p) || !builds_of(c, e, p))   /*@ W1462 FV2 */
 		return false;
 	if (p->mib && p->module_mib)
 		return fail(c, "mib and module_mib: a device has one template");
-	/* W1344: its MODES — stated by the entry, or (oem_tables) its OEM table's, merged at the attach; then the modes whose MIB is
-	 * not known, and its own template's [mode ...] sections, against them (a table device's: at the attach) */
+	/* its MODES — stated by the entry, or (oem_tables) its OEM table's, merged at the attach; then the modes whose MIB is
+	 * not known, and its own template's [mode...] sections, against them (a table device's: at the attach) */ /*@ W1344 */
 	if (member(o, "modes", &v) && member(o, "oem_tables", &x))
 		return fail(c, "modes beside oem_tables: the OEM table states its modes");
 	if (!modes_of(c, o, p) || !identify_of(c, o, p) || !mib_unknown_of(c, o, p) ||
 	    (!member(o, "oem_tables", &x) && !modes_check(c, p)))
 		return false;
-	if (!rows_named_of(c, o, p))   /* W1334 §5.3 3b: its own instances as rows (their document: at the attach) */
+	if (!rows_named_of(c, o, p))   /*@ W1334 §5.3 3b: its own instances as rows (their document: at the attach) */
 		return false;
 	if (!opt_value(c, o, "uni_type", "gpon.onu.uni_type", false, &p->uni_type) ||
 	    !opt_value(c, o, "veip_layout", "gpon.onu.veip_layout", false, &p->veip_layout) ||
 	    !opt_value(c, o, "pon_slot", "gpon.onu.pon_slot", true, &p->pon_slot) ||
 	    !opt_value(c, o, "ip_hosts", "gpon.onu.ip_hosts", true, &p->ip_hosts))
 		return false;
-	/* W1334 §5.6 R4 (part O4a): the slot and the IP hosts transform ANY text — a device's own too (an export folds the owner's
+	/*@ W1334 §5.6 R4 (part O4a): the slot and the IP hosts transform ANY text — a device's own too (an export folds the owner's
 	 * over its template: omcid_profile.c); the port type and the VEIP layout CHOOSE the module's template, which a device with
 	 * its own does not use */
 	if (p->mib && (p->uni_type || p->veip_layout))   /* profile-mutant:lib_text_xf */
@@ -3325,7 +3325,7 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		return false;
 	if (pad)
 		p->ident_pad = str_eq(pad, "space") ? 2u : 1u;
-	/* the card identity (W1446 IDR: THE ONE STATEMENT of a derived card value): an object {"KIND": SOURCE} — KIND one of the six of
+	/*@ the card identity (W1446 IDR: THE ONE STATEMENT of a derived card value): an object {"KIND": SOURCE} — KIND one of the six of
 	 * gpon.onu.unit_cell (gpon_keys.h gk_ucell_kind), SOURCE a word of gk_card_src that fits the kind's width — or a word of THE
 	 * vocabulary's row card_identity (0 | 1 | all: the owner's presets, omcid_card_preset). W1334 §5.6, part O3: its option
 	 * gpon.onu.cp_hw_ver_sync left the registry; the member keeps its name */
@@ -3371,7 +3371,7 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 	/* the SHAPE-BOUND facts need the device's own template (omcid_profile.h R4: they apply only while it is the shape). The
 	 * other three a template device shipped with — me_types, sw_images, test_readings — apply under any shape, so a device
 	 * without a template of its own may state them: an export of a template device under a template the owner named keeps
-	 * them (W1189 §1.7) */
+	 * them */ /*@ W1189 §1.7 */
 	if (!p->mib && (p->router_cls || member(o, "sink_classes", &v)))
 		return fail(c, "router_point / sink_classes shape a template device (mib)");
 	if (!shape_of(c, o, p))
@@ -3389,12 +3389,12 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		if (!policy_of(c, v, &p->policy))
 			return false;
 		p->policy_set = true;
-		p->fact_ev[OMCID_PF_POLICY] = p->evidence;   /* W1334 §5.5: a model's statement has its entry's evidence */
+		p->fact_ev[OMCID_PF_POLICY] = p->evidence;   /* a model's statement has its entry's evidence */ /*@ W1334 §5.5 */
 	}
 	return dying_gasp_of(c, o, p) && facts_of(c, o, p) && oem_link(c, o, p);
 }
 
-/* one device of its entry e and its model o, both objects' members looked up through views held while they are parsed (W1438 PRF:
+/*@ one device of its entry e and its model o, both objects' members looked up through views held while they are parsed (W1438 PRF:
  * member views) */
 static bool device_held(struct pctx *c, struct jv e, struct jv o, struct omcid_persona *p)
 {
@@ -3407,7 +3407,7 @@ static bool device_held(struct pctx *c, struct jv e, struct jv o, struct omcid_p
 	return ok;
 }
 
-/* W1299: hex text of n bytes -> out */
+/* hex text of n bytes -> out */ /*@ W1299 */
 static bool hex_n(const char *t, u8 *out, u32 n)
 {
 	if (strlen(t) != 2u * n)
@@ -3422,7 +3422,7 @@ static bool hex_n(const char *t, u8 *out, u32 n)
 	return true;
 }
 
-/* W1299: a device's `oem_tables` {id, sha256, label} — the OEM table of that binary gives its class set (unless the entry states
+/*@ W1299: a device's `oem_tables` {id, sha256, label} — the OEM table of that binary gives its class set (unless the entry states
  * its own: an owner's) and every class entry it does not state itself; a table the library's index lacks refuses the entry (one
  * plain message: never a silent fallback to another layout). W1303: here the entry only NAMES it — the table document is read
  * and merged for the persona in force (omcid_library_attach -> oem_merge), so the library's memory does not grow with the
@@ -3445,7 +3445,7 @@ static bool oem_link(struct pctx *c, struct jv o, struct omcid_persona *p)
 		return fail(c, "oem_tables label: a text of at most %u characters", (unsigned)OMCID_LIB_LABEL_MAX);
 	if (!text_rule(lab))   /* persona-mutant:text_rule_link_label */
 		return fail(c, "oem_tables label holds a control character");
-	/* W1306 M1: the table is found by the OEM BINARY it was read from (its sha256), never by our file's name or content: a
+	/*@ W1306 M1: the table is found by the OEM BINARY it was read from (its sha256), never by our file's name or content: a
 	 * corrected transcription of the same binary keeps resolving; only a library without that binary's tables refuses */
 	for (u32 i = 0; i < c->ntabs && !t; i++)
 		if (!memcmp(c->tabs[i].sha, want, 32))
@@ -3462,10 +3462,10 @@ static bool oem_link(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* W1303: the table t merged into p (a copy of a device naming it; its arrays allocated in A): the table's class set unless p
+/* the table t merged into p (a copy of a device naming it; its arrays allocated in A): the table's class set unless p
  * states its own, its Get values unless p states some, and the class entries — the table's, an entry p states itself in place
  * of the table's of that class; in class order, one class's entries one after the other (the MIB build's pick reads its
- * neighbours). false = out of memory */
+ * neighbours). false = out of memory */ /*@ W1303 */
 static bool oem_merge(struct arena *A, struct omcid_persona *p, const struct oem_tab *t)
 {
 	struct omcid_lib_class *m;
@@ -3502,7 +3502,7 @@ static bool oem_merge(struct arena *A, struct omcid_persona *p, const struct oem
 }
 
 /* ---------------------------------------------------------------------------- a family */
-/* W1334 §5.5: a FAMILY — a layer document of its own: the model's family, else the one the serial's maker code names */
+/* a FAMILY — a layer document of its own: the model's family, else the one the serial's maker code names */ /*@ W1334 §5.5 */
 static const char *const FAM_KEYS[] = { "name", "label", "maker", "software", "maker_codes", "evidence", "answers", "start_offset", "cells",
 					"known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
 					"classes", "policy", "ext_lengths", "modes", "identify", NULL };
@@ -3515,7 +3515,7 @@ static bool family_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	p->kind = OMCID_PK_FAMILY;
 	p->unsupported = OMCID_UNSUP_DEFAULT;
 	p->evidence = OMCID_PEV_PROVISIONAL;   /* a family's statement that names no evidence is provisional (held) */
-	/* what only a model (or the owner) states (W1334 §5.5 (B), §5.5.2 F6): what a model's key list holds and a family's lacks —
+	/*@ what only a model (or the owner) states (W1334 §5.5 (B), §5.5.2 F6): what a model's key list holds and a family's lacks —
 	 * refused by name */
 	for (u32 k = 0; MODEL_KEYS[k]; k++)
 		if (!in_list(MODEL_KEYS[k], FAM_KEYS) && member(o, MODEL_KEYS[k], &v))
@@ -3543,15 +3543,15 @@ static bool family_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 		}
 		p->maker_codes = pre;
 	}
-	return cells_of(c, o, p, true) && modes_of(c, o, p) && facts_of(c, o, p);   /* W1344: the modes its rows may name, before them */
+	return cells_of(c, o, p, true) && modes_of(c, o, p) && facts_of(c, o, p);   /* the modes its rows may name, before them */ /*@ W1344 */
 }
 
 /* ---------------------------------------------------------------------------- the shipped document */
 static bool tab_id_ok(const char *s);
-/* W1334 §5.5: a model's id — 1-40 of A-Z a-z 0-9 _ (a model document's file name in the source; a local one's: its device's) */
+/* a model's id — 1-40 of A-Z a-z 0-9 _ (a model document's file name in the source; a local one's: its device's) */ /*@ W1334 §5.5 */
 static bool model_id_ok(const char *s) { return tab_id_ok(s); }
 
-/* THE MODELS' IDS, READ ONCE (W1438 PRF, TASKS #857): each element of models and the id it carries ("" = none: not an object,
+/*@ THE MODELS' IDS, READ ONCE (W1438 PRF, TASKS #857): each element of models and the id it carries ("" = none: not an object,
  * no "id", or an id that is no text of at most 47 bytes). model_find walked the whole models list once per device, finding each
  * element's end by scanning its text — 37 % of the instructions of a start, before the MIB could be built; the walk here is the
  * same jit walk as jv_count's (so ix[i] is element i of the list, as used[i] is), done once */
@@ -3613,7 +3613,7 @@ static bool entries_of(struct pctx *c, struct jv list, struct jv models, const s
 	(void)jit_start(list, &it);
 	while (jit_next(&it, NULL, &x)) {
 		mv_release(d0);
-		mv_hold(x);   /* (W1438 PRF: the entry's members are looked up one by one; the previous entry's view dropped) */
+		mv_hold(x);   /*@ (W1438 PRF: the entry's members are looked up one by one; the previous entry's view dropped) */
 		if (!jv_is(x, '{') || !member(x, "name", &nm) || !jv_str(nm, name, sizeof name) || !name_ok(name))
 			return fail(c, "a %s without a name (a-z, 0-9, _; at most 24)", kind);
 		for (u32 k = 0; k < *n; k++)
@@ -3629,7 +3629,7 @@ static bool entries_of(struct pctx *c, struct jv list, struct jv models, const s
 				return fail(c, "a device names its model (1-40 of A-Z, a-z, 0-9, _)");
 			if (!model_find(c, ix, nm_models, mid, used, &m) || !device_held(c, x, m, &out[*n]))
 				return false;
-		} else if (!family_of(c, x, &out[*n]) || !identify_of(c, x, &out[*n])) {   /* W1334 §5.4.1: its rules, beside its modes */
+		} else if (!family_of(c, x, &out[*n]) || !identify_of(c, x, &out[*n])) {   /* its rules, beside its modes */ /*@ W1334 §5.4.1 */
 			return false;
 		}
 		c->where[0] = 0;
@@ -3662,10 +3662,10 @@ static bool entries(struct pctx *c, struct jv list, struct jv models, bool dev, 
 static bool cross_checks(struct pctx *c, struct omcid_persona *p, u32 ndev, u32 n)
 {
 	for (u32 i = 0; i < n; i++) {
-		/* W1153: gpon.onu.persona's two words are never a device's name (the option would mean two things) */
+		/* gpon.onu.persona's two words are never a device's name (the option would mean two things) */ /*@ W1153 */
 		if (i < ndev && (str_eq(p[i].name, "auto") || str_eq(p[i].name, "generic")))
 			return fail(c, "a device named %s: the name is reserved (gpon.onu.persona %s)", p[i].name, p[i].name);
-		/* W1189: x_ is the prefix of the owner's local profiles — a shipped name is never shadowed */
+		/* x_ is the prefix of the owner's local profiles — a shipped name is never shadowed */ /*@ W1189 */
 		if (!strncmp(p[i].name, "x_", 2))
 			return fail(c, "%s: a name starting x_ is a local profile's", p[i].name);
 		for (u32 j = ndev; i < ndev && j < n; j++)
@@ -3701,7 +3701,7 @@ static bool cross_checks(struct pctx *c, struct omcid_persona *p, u32 ndev, u32 
 	return true;
 }
 
-/* W1299: an OEM table id — its document's file name: 1-40 of A-Z a-z 0-9 _ */
+/* an OEM table id — its document's file name: 1-40 of A-Z a-z 0-9 _ */ /*@ W1299 */
 static bool tab_id_ok(const char *s)
 {
 	size_t n = strlen(s);
@@ -3713,7 +3713,7 @@ static bool tab_id_ok(const char *s)
 	return true;
 }
 
-/* W1299: the library's OEM table INDEX (top-level `oem_tables`: [{id, sha256, label}]) — W1303: each table is its own document
+/*@ W1299: the library's OEM table INDEX (top-level `oem_tables`: [{id, sha256, label}]) — W1303: each table is its own document
  * (oem_tables/<sha256>.json beside the library: tab_body), read only for the persona in force; a device names one by its OEM
  * binary's hash (oem_link) */
 static bool tabs_of(struct pctx *c, struct src *S, struct jv v)
@@ -3731,8 +3731,8 @@ static bool tabs_of(struct pctx *c, struct src *S, struct jv v)
 	while (jit_next(&it, NULL, &x)) {
 		struct oem_tab *t = &S->tabs[k];
 		char id[48] = "", sha[72] = "", lab[OMCID_LIB_LABEL_MAX + 1u] = "";
-		/* W1334 part M12 (W1420 ruling L4): the table named in the refusal is THIS one — `where` before the id's check (until
-		 * then the message named the table before it) */
+		/* the table named in the refusal is THIS one — `where` before the id's check (until
+		 * then the message named the table before it) */ /*@ W1334 part M12 (W1420 ruling L4) */
 		if (!jv_is(x, '{') || !member(x, "id", &y) || !jv_str(y, id, sizeof id))
 			id[0] = 0;
 		WHY_FITS("oem table %s", 0, sizeof id, sizeof c->where);   /* (the id before its check: what its buffer holds) */
@@ -3761,9 +3761,9 @@ static bool tabs_of(struct pctx *c, struct src *S, struct jv v)
 	return true;
 }
 
-/* W1303: ONE OEM table document (oem_tables/<sha256>.json: {id, sha256, known_classes, classes} — its index entry's id and
+/* ONE OEM table document (oem_tables/<sha256>.json: {id, sha256, known_classes, classes} — its index entry's id and
  * OEM binary) -> t->p: library data of evidence model, its classes read as a template device's (no template: a device
- * without its own registers none) */
+ * without its own registers none) */ /*@ W1303 */
 static bool tab_body(struct pctx *c, struct oem_tab *t, const char *text, u32 len)
 {
 	static const char *const ok[] = { "id", "sha256", "modes", "identify", "known_classes", "classes", NULL };
@@ -3784,10 +3784,10 @@ static bool tab_body(struct pctx *c, struct oem_tab *t, const char *text, u32 le
 	t->p.evidence = OMCID_PEV_MODEL;
 	t->p.name = t->id;
 	t->p.mib = "";
-	/* W1344: the OEM firmware's own modes (its front end's), before the class entries that name them */
+	/* the OEM firmware's own modes (its front end's), before the class entries that name them */ /*@ W1344 */
 	if (!modes_of(c, x, &t->p) || !identify_of(c, x, &t->p) || !ids_fact(c, x, "known_classes", OMCID_PF_KNOWN, &t->p))
 		return false;
-	c->table = true;   /* (W1334 C2, C4: its entries carry the table's actions member — one_class refuses an entry without it) */
+	c->table = true;   /*@ (W1334 C2, C4: its entries carry the table's actions member — one_class refuses an entry without it) */
 	parsed = classes_of(c, x, &t->p, OMCID_LIB_TABLE_CLASSES_MAX);
 	c->table = false;
 	if (!parsed)
@@ -3810,17 +3810,17 @@ static bool ship_parse(struct pctx *c, struct src *S, const char *text, u32 len)
 	s64 fmt;
 	if (!jv_strict(text, len, 32, true, &sd) || !jv_is(sd, '{'))
 		return fail(c, "the library is not one JSON object");
-	mv_hold(sd);   /* (W1438 PRF: its members are looked up one by one below) */
-	/* W1334 Part 4: the format first — an older document's members are not this format's, and its reason is the plain one */
+	mv_hold(sd);   /*@ (W1438 PRF: its members are looked up one by one below) */
+	/*@ W1334 Part 4: the format first — an older document's members are not this format's, and its reason is the plain one */
 	if (member(sd, "format", &v) && jv_s64(v, &fmt) && fmt >= 1 && fmt < PROFILE_FORMAT)
 		return fail(c, "the library was %s", PROFILE_FORMAT_EARLIER);
 	if (!member(sd, "format", &v) || !jv_s64(v, &fmt) || fmt != PROFILE_FORMAT)
 		return fail(c, "the library is not format 4");
 	if (!keys_ok(c, sd, TOP, "the library", NULL))
 		return false;
-	if (member(sd, "oem_tables", &v) && !tabs_of(c, S, v))   /* W1299: before the devices that name them */
+	if (member(sd, "oem_tables", &v) && !tabs_of(c, S, v))   /* before the devices that name them */ /*@ W1299 */
 		return false;
-	if (member(sd, "fidelity_asks", &v) && !fid_asks_of(c, v))   /* W1446 FL: before the devices that name them */
+	if (member(sd, "fidelity_asks", &v) && !fid_asks_of(c, v))   /*@ W1446 FL: before the devices that name them */
 		return false;
 	S->fasks = c->fasks;
 	S->nfasks = c->nfasks;
@@ -3847,7 +3847,7 @@ static bool ship_parse(struct pctx *c, struct src *S, const char *text, u32 len)
 	return true;
 }
 
-/* the shipped text -> S's entries (the document's view, held by ship_parse, dropped on every return: W1438 PRF) */
+/*@ the shipped text -> S's entries (the document's view, held by ship_parse, dropped on every return: W1438 PRF) */
 static bool ship_parse_held(struct pctx *c, struct src *S, const char *text, u32 len)
 {
 	u32 d = mv_depth();
@@ -3882,7 +3882,7 @@ static struct src *ship_new(const char *text, u32 len, const char *tmpl_dir, omc
 }
 
 /* ---------------------------------------------------------------------------- a profile document (a local profile) */
-/* the members of an export document beside its device (W1189 §1.7): typed here, read by the importer */
+/* the members of an export document beside its device: typed here, read by the importer */ /*@ W1189 §1.7 */
 static bool export_members(struct pctx *c, struct jv doc)
 {
 	struct jv v;
@@ -3923,14 +3923,14 @@ static struct src *local_new(const struct src *ship, const char *file, const cha
 	memset(&c, 0, sizeof c);
 	c.A = &S->A;
 	c.ship = ship;
-	c.tabs = ship ? ship->tabs : NULL;   /* W1299: a profile names the shipped library's OEM tables */
+	c.tabs = ship ? ship->tabs : NULL;   /* a profile names the shipped library's OEM tables */ /*@ W1299 */
 	c.ntabs = ship ? ship->ntabs : 0;
 	S->ship = ship;
 	if (!jv_strict(text, len, 32, true, &doc) || !jv_is(doc, '{')) {
 		(void)fail(&c, "not one JSON object");
 		goto out;
 	}
-	/* W1334 Part 4: the format first — one written by r681-r683 is refused with the one plain reason, whatever it holds */
+	/*@ W1334 Part 4: the format first — one written by r681-r683 is refused with the one plain reason, whatever it holds */
 	if (member(doc, "format", &v) && jv_s64(v, &fmt) && fmt >= 1 && fmt < PROFILE_FORMAT) {
 		(void)fail(&c, "%s", PROFILE_FORMAT_EARLIER);
 		goto out;
@@ -3984,7 +3984,7 @@ static struct src *local_new(const struct src *ship, const char *file, const cha
 	}
 	if (!device_held(&c, dev, mod, p))
 		goto out;
-	/* W1446 FL: the library device the profile was made from (its export's based_on name; the importer keeps it beside the
+	/*@ W1446 FL: the library device the profile was made from (its export's based_on name; the importer keeps it beside the
 	 * device: src/profile/pf_doc.c) — persona.json's fidelity is that device's. Absent, or not a name: none */
 	if (member(doc, "based_on", &v)) {
 		struct jv bn;
@@ -4079,7 +4079,7 @@ static bool local_file_ok(const char *f)
 
 static int cmp_name(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
 
-/* the local directory read into L: every x_<name>.json in name order, at most OMCID_LIB_LOCAL_MAX of them, each ONE file
+/*@ the local directory read into L: every x_<name>.json in name order, at most OMCID_LIB_LOCAL_MAX of them, each ONE file
  * (its template and rows inline: W1334 part O6b); a file that does not load is named with its reason and costs no other. A
  * text parsed before (the cache's, same key) is reused */
 static void sha_of(const char *text, size_t n, u8 out[SHA256_LEN]);
@@ -4089,7 +4089,7 @@ static void locals_load(struct lset *L, const struct src *ship, const char *dir,
 	static char names[4096];
 	const char *list[64];
 	u32 nlist = 0, tried = 0;
-	char *text = NULL;   /* (W1334 part O6b: a buffer of OMCID_LIB_LOCAL_TEXT_MAX + 1 of its own, while a file is read) */
+	char *text = NULL;   /*@ (W1334 part O6b: a buffer of OMCID_LIB_LOCAL_TEXT_MAX + 1 of its own, while a file is read) */
 	long nn;
 	memset(L, 0, sizeof *L);
 	if (!ship || !ship->ok || !dir || !ls || !rd)
@@ -4165,7 +4165,7 @@ static void locals_load(struct lset *L, const struct src *ship, const char *dir,
 		r->loaded = true;
 		L->loc[L->nloc++] = S;
 	}
-	/* ... every other local document, named with why it is not read; a file whose name is no local document's is counted,
+	/*@ ... every other local document, named with why it is not read; a file whose name is no local document's is counted,
 	 * never named (its name is no text the loader took: W1334 part O6b) */
 	for (u32 i = 0; i < nlist; i++)
 		if (list[i] && local_file_ok(list[i]))
@@ -4196,7 +4196,7 @@ static struct lib_full *view_new(struct src *ship, const struct lset *L)
 	V->pub.p = ship->p;
 	V->pub.n = ship->n;
 	V->pub.ndev = ship->ndev;
-	V->pub.fasks = ship->fasks;   /* (W1446 FL) */
+	V->pub.fasks = ship->fasks;   /*@ (W1446 FL) */
 	V->pub.nfasks = ship->nfasks;
 	if (L->nloc) {
 		struct omcid_persona *a = malloc((ship->n + L->nloc) * sizeof *a);
@@ -4248,8 +4248,8 @@ static void view_key(const struct src *ship, const struct lset *L, u8 key[SHA256
 	sha256_final(&h, key);
 }
 
-/* W1303: where V's OEM table documents are read from — the shipped file's directory + oem_tables/, through its reader */
-/* W1334 part M17: a path the loader takes is at most OMCID_LIB_PATH_MAX bytes (NULL = none: 0) */
+/* where V's OEM table documents are read from — the shipped file's directory + oem_tables/, through its reader */ /*@ W1303 */
+/* a path the loader takes is at most OMCID_LIB_PATH_MAX bytes (NULL = none: 0) */ /*@ W1334 part M17 */
 static bool path_long(const char *s) { return s && strlen(s) > OMCID_LIB_PATH_MAX; }
 
 static void view_tables_at(struct lib_full *V, const char *shipped_path, omcid_lib_read_fn rd, void *user)
@@ -4266,7 +4266,7 @@ static void att_sweep(const struct omcid_persona *const *bases, u32 nb);
 
 #define WHY_LIB_READ "%s: %s"
 #define WHY_LIB_LONG "a path of the library is longer than %u bytes"
-/* W1462 FV2: THE VERSION AN OLT REVEALED AS PLANNED (omcid_profile.c THE BUILD RULE's second source): the pretence record an OLT's
+/*@ W1462 FV2: THE VERSION AN OLT REVEALED AS PLANNED (omcid_profile.c THE BUILD RULE's second source): the pretence record an OLT's
  * pushed image left (omcid_oltreq.h OMCID_SWDL_STATE_PATH, written at its Activate / Commit) — the version of the image it made
  * the active one, when that image is the OLT's own (`over`); "" when there is none. Read at each refresh THROUGH THE LIBRARY'S
  * READER (a test's reader answers it from its fixture, or not at all), parsed by the record's own parser; read only — reading the
@@ -4300,7 +4300,7 @@ const struct omcid_library *omcid_library_refresh(const char *shipped_path, cons
 	char *sbuf = malloc(OMCID_LIB_TEXT_MAX);
 	if (!sbuf)
 		return omcid_library_current();
-	/* (W1334 part M17: a path past the loader's bound is refused whole — the reasons that name it are sized from the bound) */
+	/*@ (W1334 part M17: a path past the loader's bound is refused whole — the reasons that name it are sized from the bound) */
 	bool too_long = path_long(shipped_path) || path_long(tmpl_dir) || path_long(local_dir);
 	long sn = too_long ? -ENAMETOOLONG : rd ? rd(user, shipped_path, sbuf, OMCID_LIB_TEXT_MAX) : -ENOENT;
 	struct sha256 h;
@@ -4331,7 +4331,7 @@ const struct omcid_library *omcid_library_refresh(const char *shipped_path, cons
 		memcpy(ship->key, key, sizeof key);
 	}
 	free(sbuf);
-	planned_read(rd, user);   /* W1462 FV2 */
+	planned_read(rd, user);   /*@ W1462 FV2 */
 	/* the local profiles (each read into a buffer of its own: locals_load) */
 	locals_load(&L, ship, local_dir, rd, ls, user);
 	view_key(ship, &L, key);
@@ -4384,7 +4384,7 @@ void omcid_library_keep(const struct omcid_library *const *live, u32 n, const st
 		*pv = V->next;
 		view_free(V);
 	}
-	att_sweep(bases, nb);   /* W1303: the merged copies (they mark the parsed text each was made from) */
+	att_sweep(bases, nb);   /* the merged copies (they mark the parsed text each was made from) */ /*@ W1303 */
 	while (*ps) {
 		struct src *S = *ps;
 		if (S->mark) {
@@ -4410,6 +4410,7 @@ u32 omcid_library_cached(u32 *texts)
 
 struct tab_doc;
 static struct tab_doc *tdoc_get(const struct lib_full *V, const struct omcid_persona *d, char *why, size_t cap);
+static bool doc_rows_check(const struct lib_full *V, const struct omcid_persona *d, const char *text, u32 len, char *why, size_t cap);
 
 bool omcid_library_check_profile(const struct omcid_library *lib, const char *file, const char *text, u32 len,
 				 struct omcid_lib_local *res)
@@ -4435,8 +4436,11 @@ bool omcid_library_check_profile(const struct omcid_library *lib, const char *fi
 		ok = S->ok;
 		if (!ok)
 			snprintf(r.error, sizeof r.error, "%s", S->error);
-		/* W1303: the OEM table it names loads too (the index names it; the document is what the module will read) */
+		/* the OEM table it names loads too (the index names it; the document is what the module will read) */ /*@ W1303 */
 		else if (S->p[0].oem_id && !tdoc_get(V, &S->p[0], r.error, sizeof r.error))
+			ok = false;
+		/* and its rows, as the attach will read them (what an owner's rows may state) */
+		else if (!doc_rows_check(V, &S->p[0], text, len, r.error, sizeof r.error))
 			ok = false;
 		src_free(S);
 	}
@@ -4451,11 +4455,11 @@ const struct omcid_persona *omcid_library_find(const char *name)
 	const struct omcid_library *lib = omcid_library_current();
 	for (u32 i = 0; name && i < lib->n; i++)
 		if (str_eq(name, lib->p[i].name))
-			return omcid_library_attach(&lib->p[i], NULL, 0);   /* (W1303: with its OEM table) */
+			return omcid_library_attach(&lib->p[i], NULL, 0);   /*@ (W1303: with its OEM table) */
 	return NULL;
 }
 
-/* ---------------------------------------------------------------------------- W1334 §5.3 3b: a model's compiled rows */
+/*@ ---------------------------------------------------------------------------- W1334 §5.3 3b: a model's compiled rows */
 /* THE COMPILED ROWS (omcid_library.h, the form member by member) of ONE model, read for the persona in force alone
  * (omcid_library_attach) into the attachment's own arena. The loader BOUNDS every member and checks what it can see alone: the
  * members and their types, the mode names against the model's modes (its own, or its OEM table's — merged before), the ids a
@@ -4557,7 +4561,7 @@ static bool inst_dec(const char *t, u32 max, u32 *out)
 	return v <= max;
 }
 
-/* values {"ATTR": hex}: attribute 1-16, each once, the bytes 1-255 -> *out, *nout (a parent row's `values`; W1440 S3: a list
+/*@ values {"ATTR": hex}: attribute 1-16, each once, the bytes 1-255 -> *out, *nout (a parent row's `values`; W1440 S3: a list
  * row's values at one id, `id_values`) */
 static bool inst_vals_to(struct pctx *c, struct jv v, const char *what, const struct omcid_inst_val **out, u16 *nout)
 {
@@ -4593,7 +4597,7 @@ static bool inst_vals(struct pctx *c, struct jv v, const char *what, struct omci
 	return inst_vals_to(c, v, what, &r->vals, &r->nvals);
 }
 
-/* W1440 S3: a list row's `id_values` {"ID": {"ATTR": hex}} — each id one of the row's, once. W1441 CR: beside it `id_common`
+/*@ W1440 S3: a list row's `id_values` {"ID": {"ATTR": hex}} — each id one of the row's, once. W1441 CR: beside it `id_common`
  * {"ATTR": hex}, the values equal at EVERY id of the row stated once (src/presets/mib_rows.py id_values_compiled), id_values then
  * holding per id only the others. Both are expanded HERE into r->idv: an entry per id of the row (the ids order), each its full
  * set in attribute order, the common values' bytes SHARED (pointed to, never copied) — every consumer reads an id's values as it
@@ -4601,7 +4605,7 @@ static bool inst_vals(struct pctx *c, struct jv v, const char *what, struct omci
  * equal at every id), and refusing leaves every reader one rule — common + own, no precedence to agree on. A row without
  * id_common is read as before (id_values alone is this form with nothing common: r689's documents, an installed profile's
  * mib_rows_text among them). vv / vc: the members, NULL where absent */
-/* (W1443 SV: the same form twice on a row — its values, id_common / id_values, and its Get values, id_get_common / id_get_values:
+/*@ (W1443 SV: the same form twice on a row — its values, id_common / id_values, and its Get values, id_get_common / id_get_values:
  * one reader, its targets and member names) */
 struct idv_dst {
 	const char *mv, *mc;                     /* the members' names */
@@ -4749,7 +4753,7 @@ static bool inst_row(struct pctx *c, struct jv x, const struct omcid_persona *p,
 	snprintf(sub, sizeof sub, "%s: named", what);
 	if (member(x, "named", &v) && !inst_named(c, v, sub, &r->named))   /* persona-mutant:inst_named */
 		return false;
-	/* W1334 part M10 (W1420 L1d): of what it names, the per-unit attributes — within `named` (the compiler writes both) */
+	/* of what it names, the per-unit attributes — within `named` (the compiler writes both) */ /*@ W1334 part M10 (W1420 L1d) */
 	snprintf(sub, sizeof sub, "%s: unit", what);
 	if (member(x, "unit", &v) && !inst_named(c, v, sub, &r->unit))   /* persona-mutant:inst_unit */
 		return false;
@@ -4780,9 +4784,9 @@ static bool inst_row(struct pctx *c, struct jv x, const struct omcid_persona *p,
 	}
 	if (!member(x, "ids", &v) || !inst_ids(c, v, 1, what, &r->ids, &r->nids))
 		return false;
-	/* W1435 §3.2 (part M32 (3)): a list row of a class decoded in its ids alone states its upload with its ids (the class has no
+	/* a list row of a class decoded in its ids alone states its upload with its ids (the class has no
 	 * line to carry a `?`): `not_uploaded` true — every id of the row; a list of ids is not carried (no shipped document states
-	 * one) — and `not_uploaded_in` within the row's modes. Checked against ids_alone once it is read (rows_body) */
+	 * one) — and `not_uploaded_in` within the row's modes. Checked against ids_alone once it is read (rows_body) */ /*@ W1435 §3.2 (part M32 (3)) */
 	if (member(x, "not_uploaded", &v) && (!jv_bool(v, &b) || !b))   /* persona-mutant:list_nu_true */
 		return fail(c, "%s: not_uploaded on a list row is true (every id of the row: a list of ids is not carried)", what);
 	r->not_uploaded = member(x, "not_uploaded", &v);
@@ -4794,7 +4798,7 @@ static bool inst_row(struct pctx *c, struct jv x, const struct omcid_persona *p,
 		if (r->modes && (r->nu_modes & ~r->modes))
 			return fail(c, "%s: not_uploaded_in names a mode the row does not hold in", what);
 	}
-	/* W1443 EA2: a T-CONT row's ids whose Alloc-ID is the default allocation's (the unit's ONU-ID: omcid_present.c presents the
+	/*@ W1443 EA2: a T-CONT row's ids whose Alloc-ID is the default allocation's (the unit's ONU-ID: omcid_present.c presents the
 	 * engine's own) — a set of the row's ids, on 262 alone */
 	if (member(x, "default_alloc_ids", &v)) {
 		if (r->cls != 262 || !inst_ids(c, v, 1, what, &r->dalloc, &r->ndalloc))
@@ -4807,7 +4811,7 @@ static bool inst_row(struct pctx *c, struct jv x, const struct omcid_persona *p,
 				return fail(c, "%s: default_alloc_ids names %u, not an id of the row", what, (unsigned)r->dalloc[i]);
 		}
 	}
-	/* W1444 UM: the firmware's "no Alloc-ID" marker of an unassigned T-CONT (00ff / ffff) — 262 alone */
+	/*@ W1444 UM: the firmware's "no Alloc-ID" marker of an unassigned T-CONT (00ff / ffff) — 262 alone */
 	if (member(x, "unassigned_alloc_id", &v)) {
 		u8 mk[2];
 		if (r->cls != 262 || !hex_bytes(c, v, mk, 2, "unassigned_alloc_id"))
@@ -4847,7 +4851,7 @@ static bool inst_row(struct pctx *c, struct jv x, const struct omcid_persona *p,
 		}
 		r->byid = a;
 	}
-	{   /* (W1440 S3: checked against ids_alone in rows_body; W1441 CR: id_common beside it; W1443 SV: the Get values the same way) */
+	{   /*@ (W1440 S3: checked against ids_alone in rows_body; W1441 CR: id_common beside it; W1443 SV: the Get values the same way) */
 		const struct idv_dst dv = { "id_values", "id_common", &r->idv, &r->nidv, &r->icv, &r->nicv },
 				     dg = { "id_get_values", "id_get_common", &r->gdv, &r->ngdv, &r->gcv, &r->ngcv };
 		struct jv vc;
@@ -4908,8 +4912,8 @@ static bool rows_frame(struct pctx *c, const char *text, u32 len, const char *wa
 	return true;
 }
 
-/* W1431 §1.2: a framed rows document's instances.beside_text -> *out (true; absent = false: the rows are the model's whole
- * statement of instances); false = why. The one reader: the rows (rows_body) and a profile document (rows_named_of) */
+/* a framed rows document's instances.beside_text -> *out (true; absent = false: the rows are the model's whole
+ * statement of instances); false = why. The one reader: the rows (rows_body) and a profile document (rows_named_of) */ /*@ W1431 §1.2 */
 static bool rows_beside_of(struct pctx *c, struct jv doc, bool *out)
 {
 	struct jv v, y;
@@ -4921,10 +4925,10 @@ static bool rows_beside_of(struct pctx *c, struct jv doc, bool *out)
 	return true;
 }
 
-/* W1440 part S2: ONE compiled upload plan's records (hex of the packed records, THE COMPILED ROWS `upload`) -> pl, in c's
+/* ONE compiled upload plan's records (hex of the packed records, THE COMPILED ROWS `upload`) -> pl, in c's
  * arena. The loader BOUNDS what it reads (the compile checked the facts: lib_dist.py upload_compile): 1-OMCID_UPLOAD_RECS_MAX
  * records of class (2) id (2) mask (2) kind (1) length (1) body; a PLAIN record no body, a RAW one at most 26 bytes, a VALUES one
- * (attribute 1-16 of its mask, ascending, length 1-26, bytes)… holding 1-26 bytes in all; nothing past the last record */
+ * (attribute 1-16 of its mask, ascending, length 1-26, bytes)… holding 1-26 bytes in all; nothing past the last record */ /*@ W1440 part S2 */
 static bool upload_recs(struct pctx *c, struct jv v, const char *what, struct omcid_upload_plan *pl)
 {
 	char *t;
@@ -4979,8 +4983,8 @@ static bool upload_recs(struct pctx *c, struct jv v, const char *what, struct om
 	return true;
 }
 
-/* W1440 part S2: the rows document's `upload` (absent: none) -> out->plans: 1-OMCID_UPLOAD_PLANS_MAX plans {modes, evidence,
- * unknown, records}, at most one holding in a mode (a plan without modes holds in every mode: then it is the only one) */
+/* the rows document's `upload` (absent: none) -> out->plans: 1-OMCID_UPLOAD_PLANS_MAX plans {modes, evidence,
+ * unknown, records}, at most one holding in a mode (a plan without modes holds in every mode: then it is the only one) */ /*@ W1440 part S2 */
 static bool upload_plans(struct pctx *c, struct jv doc, const struct omcid_persona *p, struct omcid_inst *out)
 {
 	static const char *const PLAN[] = { "modes", "evidence", "unknown", "records", NULL };
@@ -5043,9 +5047,9 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 	memset(out, 0, sizeof *out);
 	if (!rows_frame(c, text, len, want_id, &x))
 		return false;
-	if (!text_rows_one(c, p, x))   /* (W1334 part M34: the attach — a shipped model's text and its rows document meet here) */
+	if (!text_rows_one(c, p, x))   /*@ (W1334 part M34: the attach — a shipped model's text and its rows document meet here) */
 		return false;
-	if (!upload_plans(c, x, p, out))   /* W1440 part S2: the upload plans (x is the document until the rows reuse it) */
+	if (!upload_plans(c, x, p, out))   /* the upload plans (x is the document until the rows reuse it) */ /*@ W1440 part S2 */
 		return false;
 	if (!member(x, "texts", &v) || !jv_is(v, '{') || !keys_ok(c, v, TEXTS, "texts", NULL))
 		return fail(c, "texts is an object {model, provisional}");
@@ -5056,7 +5060,7 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 		return fail(c, "instances: {rows, not_created, not_decoded, ids_alone, value_unknown, values_not_decoded, beside_text}");
 	if (!rows_beside_of(c, x, &out->beside_text))
 		return false;
-	/* W1431 §1.2: a SHIPPED model's index says whether it states its own MIB text, and its rows must say the same */
+	/* a SHIPPED model's index says whether it states its own MIB text, and its rows must say the same */ /*@ W1431 §1.2 */
 	if (shipped && p->mib && !out->beside_text)   /* persona-mutant:beside_shipped_text */
 		return fail(c, "the model states its MIB text and the rows do not say they stand beside it (beside_text)");
 	if (shipped && !p->mib && out->beside_text)   /* persona-mutant:beside_shipped_none */
@@ -5079,9 +5083,9 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 	if (member(v, "not_decoded", &y) && (jv_count(y) > OMCID_INST_ROWS_MAX ||
 					     !vids(c, y, "not_decoded", false, &out->not_decoded, &out->nnot_decoded)))
 		return fail(c, "not_decoded is a list of at most %u classes", (unsigned)OMCID_INST_ROWS_MAX);
-	/* W1334 part M9: the classes DECODED IN THEIR IDS ALONE — bounded, ascending (omcid_persona_module_gives searches them), each a
-	 * class a row of the document states */
-	if (member(v, "value_unknown", &y)) {   /* W1440 S3J: the shown instances' zero bytes, counted at the compile */
+	/* the classes DECODED IN THEIR IDS ALONE — bounded, ascending (omcid_persona_module_gives searches them), each a
+	 * class a row of the document states */ /*@ W1334 part M9 */
+	if (member(v, "value_unknown", &y)) {   /*@ W1440 S3J: the shown instances' zero bytes, counted at the compile */
 		s64 u;
 		if (!vint(c, y, 1, 0x7fffffff, "value_unknown", &u))
 			return fail(c, "value_unknown is a whole number 1 or more (absent = none)");
@@ -5107,18 +5111,18 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 		bool alone = false;
 		for (u32 i = 0; i < out->nids_alone && !alone; i++)
 			alone = out->ids_alone[i] == rows[r].cls;
-		bool qos = rows[r].cls == 262 || rows[r].cls == 277 || rows[r].cls == 278;   /* (W1440 S4c: compiled as an ids-alone row's) */
-		bool uni = omcid_shown_over_owned(rows[r].cls);   /* (W1443 SV: the UNI / VEIP's shown values: mib_rows SHOWN_OVER_OWNED) */
+		bool qos = rows[r].cls == 262 || rows[r].cls == 277 || rows[r].cls == 278;   /*@ (W1440 S4c: compiled as an ids-alone row's) */
+		bool uni = omcid_shown_over_owned(rows[r].cls);   /*@ (W1443 SV: the UNI / VEIP's shown values: mib_rows SHOWN_OVER_OWNED) */
 		if (!rows[r].parent && rows[r].not_uploaded && !alone && !qos)   /* persona-mutant:list_nu_alone */
 			return fail(c, "row %u (class %u): not_uploaded on a list row of a class not in ids_alone (its lines carry it)",
 				    (unsigned)r, (unsigned)rows[r].cls);
-		/* (W1440 S3: a row's values per id are an ids-alone row's alone — any other list row's values are its lines; W1440 S4c:
+		/*@ (W1440 S3: a row's values per id are an ids-alone row's alone — any other list row's values are its lines; W1440 S4c:
 		 * and a QoS row's, 262 / 277 / 278, whose lines the engine keeps — its values are the SHOWN image of the bound entity,
 		 * omcid_present.c THE BINDING RULE) */
 		if (rows[r].nidv && !alone && !qos && !uni)
 			return fail(c, "row %u (class %u): id_values on a list row of a class not in ids_alone (its lines carry them)",
 				    (unsigned)r, (unsigned)rows[r].cls);
-		/* (W1443 SV: a Get value is a SHOWN value over an instance the module holds — a class in its ids alone, the UNI, the VEIP) */
+		/*@ (W1443 SV: a Get value is a SHOWN value over an instance the module holds — a class in its ids alone, the UNI, the VEIP) */
 		if ((rows[r].ngdv || rows[r].gown) && !alone && !uni)
 			return fail(c, "row %u (class %u): id_get_values on a list row of a class not in ids_alone, nor the UNI / VEIP",
 				    (unsigned)r, (unsigned)rows[r].cls);
@@ -5136,7 +5140,199 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 	return true;
 }
 
-/* ---------------------------------------------------------------------------- W1303: the OEM tables in force */
+/* ---------------------------------------------------------------------------- what an owner's rows may state */
+/* WHAT A PROFILE DOCUMENT'S ROWS MAY STATE. A shipped model's rows document is checked when it is compiled (src/presets/lib_dist.py:
+ * every class a row names has a layout, a value has its attribute's width, no value at a table attribute, one row an id); a
+ * profile document's rows may have been written by hand or by the editor, so the loader judges them itself, once its OEM table is
+ * merged (the layouts and the modes are known then): at the document's check (omcid_library_check_profile — the import, its plan,
+ * `omcid --check-profile`) and at the attach (rows_get). Each refusal is one sentence naming the class, the instance and the
+ * attribute; a refused document is not installed (the import) or not in force (the attach), and nothing else changes.
+ * A row SHOWS an instance where its class is in ids_alone and the module holds no instance at that id (omcid_present.h): the
+ * row's values, else the class entry's defaults, else zero; a Get answered from it, an OLT's Set kept in it, nothing driven.
+ * The checks are those the compile makes that the loader can make alone, and the cases where the build would otherwise make
+ * nothing without a word. A class the original's OEM table has keeps the compile's judgement of its widths and attributes (its
+ * decode's records, which the table document holds and the loader does not read); a class it lacks has the module's layouts,
+ * and the model's own class entries, alone:
+ *   - every row's class the original's OEM table lacks has a layout on the module (the module's own model of it, or a class
+ *     entry of the model's)
+ *   - a value names an attribute the class has, at its width, never a table attribute; never an identity cell, whatever the class
+ *     (the identity has its own settings)
+ *   - a class listed by its ids alone has no line in the entity texts; a class whose instances the module's own code makes (beside
+ *     a parent) or the engine runs gets no values from a row, but where the row shows them (the UNI, the VEIP, the LCT) or
+ *     binds them (the T-CONTs, queues and schedulers)
+ *   - a list row of a class the original lacks (outside its OEM table's class set) that is not listed by its ids alone has a line
+ *     to make its instances from (the entity texts, or the model's template): else nothing makes them (the owner meant to show
+ *     them, and forgot ids_alone)
+ *   - one row gives an instance of a class in a mode
+ * Every shipped model's rows pass them too, so an export of one is never refused at its import (omcid_test_present.c, "persona
+ * present owner shipped"). Not judged here: whether the OLT creates the class — an original may show one (a Huawei's ids alone
+ * list the large string 157, which G.988 has the OLT create), and a shown instance gives way when the OLT creates the class there
+ * (omcid_present_drop) —, and an attribute the model's class entry marks absent */
+#define OWN_LAYOUTS 8u
+static u32 own_layouts(const struct omcid_persona *p, u16 cls, const struct me_class **out)
+{
+	u32 n = 0;
+	u8 nl = omcid_class_nlayouts(cls);
+	for (u8 k = 1; k <= nl && n < OWN_LAYOUTS; k++)
+		if ((out[n] = omcid_class_layout(cls, k)) != NULL)
+			n++;
+	for (u32 i = 0; i < p->nclasses && n < OWN_LAYOUTS; i++)
+		if (p->classes[i].cls.class_id == cls && p->classes[i].cls.attrs)
+			out[n++] = &p->classes[i].cls;
+	return n;
+}
+
+/* a line of class cls in a template text (the loader's grammar: "[? ]CLASS INSTANCE …", section headers between) */
+static bool text_has_class(const char *t, u32 len, u16 cls)
+{
+	for (u32 pos = 0; t && pos < len;) {
+		const char *s = t + pos, *e = memchr(s, '\n', len - pos);
+		u32 n = e ? (u32)(e - s) : len - pos, v = 0, k = 0;
+		pos += n + 1u;
+		if (n && s[0] == '?')
+			k = s[1] == ' ' ? 2u : 1u;
+		if (k >= n || s[k] < '0' || s[k] > '9')
+			continue;
+		for (; k < n && s[k] >= '0' && s[k] <= '9' && v <= 65535u; k++)
+			v = v * 10u + (u32)(s[k] - '0');
+		if (v == cls && k < n && s[k] == ' ')
+			return true;
+	}
+	return false;
+}
+
+#define WHY_OWN_LAYOUT "class %u has no layout on this module, so no instance of it can be shown"
+#define WHY_OWN_MADE   "class %u: the module makes its instances itself, so a row gives no values of them"
+#define WHY_OWN_TEXT   "class %u is listed by its ids alone, and the entity texts also give lines of it"
+#define WHY_OWN_NONE   "class %u: the row lists instances that nothing makes; list the class in ids_alone to show them"
+#define WHY_OWN_CELL   "class %u, instance %u: attribute %u is part of the identity; the identity settings give it"
+#define WHY_OWN_ATTR   "class %u has no attribute %u"
+#define WHY_OWN_TABLE  "class %u: attribute %u is a table, and a row gives no value of a table"
+#define WHY_OWN_WIDTH  "class %u: attribute %u has a size of %u, and the row gives %u"
+#define WHY_OWN_TWICE  "class %u, instance %u, is given by two rows"
+WHY_FITS(WHY_OWN_CELL, 0, 15u, FAIL_MAX);
+WHY_FITS(WHY_OWN_WIDTH, 0, 15u, FAIL_MAX);
+
+/* one value (attribute v->attr, v->len bytes) a row gives class cls at instance id, against the class's layouts k[0..nk) — nk 0:
+ * the original's own class, whose widths are its decode's (below), the identity cells alone judged */
+static bool own_value(struct pctx *c, u16 cls, u16 id, const struct me_class *const *k, u32 nk, const struct omcid_inst_val *v)
+{
+	u16 bit = omci_attr_bit(v->attr);
+	bool has = false, table = false, width = false;
+	u8 size = 0;
+	if (profile_field_cell(cls, id, v->attr))
+		return fail(c, WHY_OWN_CELL, (unsigned)cls, (unsigned)id, (unsigned)v->attr);
+	if (!nk)
+		return true;
+	for (u32 i = 0; i < nk; i++) {
+		const struct me_attr *a = attr_of(k[i], v->attr);
+		if (!a)
+			continue;
+		has = true;
+		size = a->size;
+		if (k[i]->tbl && (k[i]->tbl->tbl_mask & bit))
+			table = true;
+		else if (a->size == v->len)
+			width = true;
+	}
+	for (u8 n = 1; n <= omcid_class_nlayouts(cls); n++) {   /* (the module's model says which of its attributes are tables) */
+		const struct omcid_model_attr *ma = omcid_model_attr(omcid_model_layout(cls, n), v->attr);
+		if (ma && (ma->prop & OMCID_AP_TABLE))
+			table = true, width = false;
+	}
+	if (!has)
+		return fail(c, WHY_OWN_ATTR, (unsigned)cls, (unsigned)v->attr);
+	if (!width && table)
+		return fail(c, WHY_OWN_TABLE, (unsigned)cls, (unsigned)v->attr);
+	if (!width)
+		return fail(c, WHY_OWN_WIDTH, (unsigned)cls, (unsigned)v->attr, (unsigned)size, (unsigned)v->len);
+	return true;
+}
+
+static bool own_values(struct pctx *c, u16 cls, const struct me_class *const *k, u32 nk, const struct omcid_inst_idval *iv, u16 n)
+{
+	for (u16 j = 0; j < n; j++)
+		for (u16 x = 0; x < iv[j].nvals; x++)
+			if (!own_value(c, cls, iv[j].id, k, nk, &iv[j].vals[x]))
+				return false;
+	return true;
+}
+
+/* tab: the original's OEM table (its class set and entries), NULL where the model names none */
+static bool rows_owned(struct pctx *c, const struct omcid_persona *p, const struct omcid_persona *tab, const struct omcid_inst *in)
+{
+	snprintf(c->where, sizeof c->where, "the rows of %s", p->model_id ? p->model_id : "the profile");
+	for (u32 r = 0; r < in->nrows; r++) {
+		const struct omcid_inst_row *w = &in->rows[r];
+		const struct me_class *k[OWN_LAYOUTS];
+		u32 nk = own_layouts(p, w->cls, k), kv = nk;
+		bool orig = false;
+		/* (a class the original's OEM table has: its rows' widths are the decode's records, which the table document holds and
+		 * the loader does not read — the compile judged them, and the module lays a value only at its own width, counting
+		 * the rest as value unknown: the household ONT's circuit packs give attribute 14 in 1 byte, the module's is 4. Its
+		 * layout too is the table's to give: a library whose transcription of that binary was corrected — an entry dropped —
+		 * keeps loading the owner's copy, as before these rules; the row then makes nothing, as the build always did) */
+		for (u32 i = 0; tab && i < tab->nknown && !orig; i++)
+			orig = tab->known[i] == w->cls;
+		if (orig)
+			kv = 0;
+		bool alone = false;
+		for (u32 i = 0; i < in->nids_alone && !alone; i++)
+			alone = in->ids_alone[i] == w->cls;
+		if (!nk && !orig)
+			return fail(c, WHY_OWN_LAYOUT, (unsigned)w->cls);
+		if (w->parent) {
+			for (u16 x = 0; x < w->nvals; x++)
+				if (!own_value(c, w->cls, 0, k, kv, &w->vals[x]))
+					return false;
+			continue;
+		}
+		/* (the module's own instances: a row lists their ids, and their bytes are the module's — a value there is never read;
+		 * the engine-owned classes whose rows do carry values are the shown ones and the QoS plan's) */
+		if ((w->nidv || w->ngdv) && (omcid_module_made(w->cls) ||
+					     (omcid_engine_owned(w->cls) && !omcid_shown_over_owned(w->cls) && w->cls != 83 &&
+					      w->cls != 262 && w->cls != 277 && w->cls != 278)))
+			return fail(c, WHY_OWN_MADE, (unsigned)w->cls);
+		if (alone && (text_has_class(in->text[0], in->text_len[0], w->cls) ||
+			      text_has_class(in->text[1], in->text_len[1], w->cls)))
+			return fail(c, WHY_OWN_TEXT, (unsigned)w->cls);
+		/* (a class the original lacks — outside its OEM table's class set — with no line anywhere: nothing makes the row's
+		 * instances, and no template gives the class either; the original's own classes are the compile's; rows beside a text
+		 * the document does not carry — an export off its text — are not judged: the lines are that text's) */
+		if (!alone && tab && kv && (p->mib || !in->beside_text) && !omcid_engine_owned(w->cls) && !omcid_module_made(w->cls) &&
+		    !omcid_shown_over_owned(w->cls) &&
+		    !text_has_class(in->text[0], in->text_len[0], w->cls) && !text_has_class(in->text[1], in->text_len[1], w->cls) &&
+		    !(p->mib && omcid_mibfile_text_inst(p->mib, p->mib_len, w->cls) >= 0))
+			return fail(c, WHY_OWN_NONE, (unsigned)w->cls);
+		if (!own_values(c, w->cls, k, kv, w->idv, w->nidv) || !own_values(c, w->cls, k, kv, w->gdv, w->ngdv))
+			return false;
+		for (u32 s = 0; s < r; s++) {   /* (one row an id of a class in a mode) */
+			const struct omcid_inst_row *o = &in->rows[s];
+			if (o->parent || o->cls != w->cls || (o->modes && w->modes && !(o->modes & w->modes)))
+				continue;
+			for (u16 i = 0; i < w->nids; i++)
+				for (u16 j = 0; j < o->nids; j++)
+					if (w->ids[i] == o->ids[j])
+						return fail(c, WHY_OWN_TWICE, (unsigned)w->cls, (unsigned)w->ids[i]);
+		}
+	}
+	c->where[0] = 0;
+	return true;
+}
+
+struct oem_att;
+static const struct omcid_persona *att_table(const struct omcid_persona *a);
+bool omcid_library_rows_owned(const struct omcid_persona *a, char *why, size_t cap)
+{
+	struct pctx c;
+	memset(&c, 0, sizeof c);
+	if (!a || !a->inst || rows_owned(&c, a, att_table(a), a->inst))
+		return true;
+	snprintf(why, cap, "%s", c.err);
+	return false;
+}
+
+/*@ ---------------------------------------------------------------------------- W1303: the OEM tables in force */
 /* ONE table document read (oem_tables/<sha256>.json): shared by every entry naming that OEM binary, in any library */
 struct tab_doc {
 	struct tab_doc *next;
@@ -5145,7 +5341,7 @@ struct tab_doc {
 	u32 refs;                       /* the attachments holding it (the sweep's count) */
 };
 
-/* ONE device entry with its table merged: what the resolver makes the base (omcid_library_attach). Its IDENTITY is what it is
+/*@ ONE device entry with its table merged: what the resolver makes the base (omcid_library_attach). Its IDENTITY is what it is
  * made from — the parsed text holding the entry and the entry's index there, plus the table document — never a library view's
  * array slot: two libraries holding the same text (a local profile installed beside it, a file that does not load) give the
  * same copy, so a configuration adopted at once moves nothing under the MIB (W1310 M1). W1334 §5.3 3b (part M1b): a model
@@ -5158,13 +5354,22 @@ struct oem_att {
 	struct tab_doc *T;              /* NULL = the entry names no OEM table (a model with rows alone) */
 	u32 pins;                       /* holders (omcid_library_hold: the running profile, the MIB) */
 	struct arena A;                 /* the merged class array */
-	struct arena RA;                /* W1334 §5.3 3b: the model's compiled rows (p.inst and everything it points to) */
+	struct arena RA;                /*@ W1334 §5.3 3b: the model's compiled rows (p.inst and everything it points to) */
 	struct omcid_inst inst;
 	struct omcid_persona p;         /* the entry, its table merged, its rows attached */
 };
 
 static struct tab_doc *g_tdocs;
 static struct oem_att *g_atts;
+
+/* the OEM table of an attached copy a (NULL: none, or not an attached copy) */
+static const struct omcid_persona *att_table(const struct omcid_persona *a)
+{
+	for (const struct oem_att *x = g_atts; x; x = x->next)
+		if (&x->p == a)
+			return x->T ? &x->T->t.p : NULL;
+	return NULL;
+}
 
 /* the library view whose entries hold d, the parsed text d was read from and its index there; false = none */
 static bool entry_of(const struct omcid_persona *d, struct lib_full **pv, struct src **ps, u32 *pi)
@@ -5190,7 +5395,7 @@ static bool entry_of(const struct omcid_persona *d, struct lib_full **pv, struct
 
 /* the table document of d's OEM binary: the one read before, else read from V's directory (a buffer of
  * OMCID_LIB_TABLE_TEXT_MAX for the read alone). NULL = why */
-/* (W1334 part M17: the reasons of a document beside the library — a label or a model id, its path, a word — each whole in a
+/*@ (W1334 part M17: the reasons of a document beside the library — a label or a model id, its path, a word — each whole in a
  * reason's buffer, cap = OMCID_LIB_WHY_MAX: every caller's) */
 #define WHY_DOC_TAB  "the %s tables (%s) %s"
 #define WHY_DOC_ROWS "the rows of %s (%s) %s"
@@ -5256,7 +5461,7 @@ static void sha_of(const char *text, size_t n, u8 out[SHA256_LEN])
 	sha256_final(&h, out);
 }
 
-/* THE TEXT of the compiled rows of d's model (d: the entry of S, S read through V) into buf (cap + 1 bytes, cap
+/*@ THE TEXT of the compiled rows of d's model (d: the entry of S, S read through V) into buf (cap + 1 bytes, cap
  * OMCID_LIB_ROWS_TEXT_MAX): its length, or -1 and why. W1334 §5.3 3b (part M1b): a shipped model's — mib_rows/<model
  * id>.json of V's directory, through V's reader. W1334 part O6b: a local profile's — its own file read again (a buffer of
  * OMCID_LIB_LOCAL_TEXT_MAX + 1 for the read alone) and checked to be the text the library read (its SHA-256), its model's
@@ -5308,12 +5513,92 @@ static long rows_text(const struct lib_full *V, const struct src *S, const struc
 	return n;
 }
 
-/* W1334 §5.3 3b (part M1b): the compiled rows of a's model (rows_text), parsed into a->RA: a->p.inst. false = why (the document
+/*@ W1334 §5.3 3b (part M1b): the compiled rows of a's model (rows_text), parsed into a->RA: a->p.inst. false = why (the document
  * absent, too large, or not loading — the model is then not in force, said, as for an OEM table) */
 static u32 arena_bytes(const struct arena *A);
-static bool rows_get(const struct lib_full *V, struct oem_att *a, char *why, size_t cap)
+/* the rows document text (n bytes) of p — a shipped model's (local false) or a profile document's (local: its id the one it was
+ * compiled for, any, and what an owner's rows may state judged too) — parsed into inst, in arena A; false = why */
+static bool rows_read(struct arena *A, const struct omcid_persona *p, const struct omcid_persona *tab, const char *buf, u32 n,
+		      bool local, struct omcid_inst *inst, char *why, size_t cap)
 {
 	struct pctx c;
+	bool ok;
+	memset(&c, 0, sizeof c);
+	c.A = A;
+	if (!(ok = rows_body(&c, p, buf, n, local ? NULL : p->model_id, !local, inst)))
+		snprintf(why, cap, "%s", c.err[0] ? c.err : "the rows do not load");
+	for (u32 e = 0; ok && p->rows_on_stated && e < 1u; e++) {
+		/*@ W1334 part O6b: rows_in_force names only a class some row of the document is (an export writes no other). W1443 RT:
+		 * `model` alone — `provisional` naming no row is the CONSENT the export carries (the base consented: what is held
+		 * while provisional with no row to carry it, D7, is not held here either: omcid_persona_consent_of) */
+		bool any = false;
+		for (u32 r = 0; r < inst->nrows && !any; r++)
+			any = inst->rows[r].evidence == (e ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL);
+		if ((p->rows_on >> e & 1u) && !any) {   /* lib-mutant:rows_on_unrowed */
+			snprintf(why, cap, "the rows of %s: rows_in_force names %s, which no row of the document is", p->model_id,
+				 ROW_EV[e]);
+			ok = false;
+		}
+	}
+	if (ok && local && !rows_owned(&c, p, tab, inst)) {
+		snprintf(why, cap, "%s", c.err);
+		ok = false;
+	}
+	return ok;
+}
+
+/* A CLASS AN OWNER'S ROW SHOWS IS PRESENT. A profile document's list row of a class in ids_alone that is uploaded (in some mode)
+ * puts its class in the model's class set where one is stated (its own known_classes, or its OEM table's) and takes it out of
+ * absent_classes: the OLT is answered for the instance it is shown, never "unknown entity" for its class. One statement — the
+ * row —, not two the owner must keep in step. A shipped model is never changed so (its rows are the original's: the Nokia
+ * 3TN00816JJLJ25 shows 349 #257 withheld from the upload and answers its class unknown, as the original does), nor a row
+ * withheld from the upload in every mode. The export writes the class set in force (omcid_profile.c), so the class is
+ * stated there from then on; where the set is the table's the export writes none and the next import does this again. Applies
+ * the rows in force alone (rows_in_force). Into p's class set, the arena A holding the copy; false = out of memory */
+static bool shown_present(struct arena *A, struct omcid_persona *p)
+{
+	const struct omcid_inst *in = p->inst;
+	for (u32 r = 0; in && r < in->nrows; r++) {
+		const struct omcid_inst_row *w = &in->rows[r];
+		bool alone = false, in_set = false;
+		u32 k;
+		for (u32 i = 0; i < in->nids_alone && !alone; i++)
+			alone = in->ids_alone[i] == w->cls;
+		if (w->parent || !alone || !(p->rows_on >> (w->evidence == OMCID_PEV_PROVISIONAL ? 1u : 0u) & 1u) ||
+		    (w->not_uploaded && !w->nu_modes))
+			continue;
+		for (k = 0; k < p->nknown && p->known[k] < w->cls; k++)
+			;
+		in_set = k < p->nknown && p->known[k] == w->cls;
+		if (p->nknown && !in_set) {   /* (a class set stated: the class joins it, ascending) */
+			u16 *a = aalloc(A, (p->nknown + 1u) * 2u);
+			if (!a)
+				return false;
+			memcpy(a, p->known, k * 2u);
+			a[k] = w->cls;
+			memcpy(a + k + 1u, p->known + k, (p->nknown - k) * 2u);
+			p->known = a;
+			p->nknown++;
+		}
+		for (k = 0; k < p->nabsent; k++)
+			if (p->absent[k] == w->cls) {   /* (and leaves the classes the original lacks) */
+				u16 *a = aalloc(A, p->nabsent * 2u);
+				if (!a)
+					return false;
+				memcpy(a, p->absent, k * 2u);
+				memcpy(a + k, p->absent + k + 1u, (p->nabsent - k - 1u) * 2u);
+				p->absent = a;
+				p->nabsent--;
+				break;
+			}
+	}
+	return true;
+}
+
+/*@ W1334 §5.3 3b (part M1b): the compiled rows of a's model (rows_text), parsed into a->RA: a->p.inst. false = why (the document
+ * absent, too large, or not loading — the model is then not in force, said, as for an OEM table) */
+static bool rows_get(const struct lib_full *V, struct oem_att *a, char *why, size_t cap)
+{
 	char *buf;
 	long n;
 	bool ok = false;
@@ -5322,23 +5607,7 @@ static bool rows_get(const struct lib_full *V, struct oem_att *a, char *why, siz
 		return false;
 	}
 	n = rows_text(V, a->S, &a->p, buf, OMCID_LIB_ROWS_TEXT_MAX, why, cap);
-	memset(&c, 0, sizeof c);
-	c.A = &a->RA;
-	if (n > 0 && !(ok = rows_body(&c, &a->p, buf, (u32)n, a->S->ship ? NULL : a->p.model_id, !a->S->ship, &a->inst)))
-		snprintf(why, cap, "%s", c.err[0] ? c.err : "the rows do not load");
-	for (u32 e = 0; ok && a->p.rows_on_stated && e < 1u; e++) {
-		/* W1334 part O6b: rows_in_force names only a class some row of the document is (an export writes no other). W1443 RT:
-		 * `model` alone — `provisional` naming no row is the CONSENT the export carries (the base consented: what is held
-		 * while provisional with no row to carry it, D7, is not held here either: omcid_persona_consent_of) */
-		bool any = false;
-		for (u32 r = 0; r < a->inst.nrows && !any; r++)
-			any = a->inst.rows[r].evidence == (e ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL);
-		if ((a->p.rows_on >> e & 1u) && !any) {   /* lib-mutant:rows_on_unrowed */
-			snprintf(why, cap, "the rows of %s: rows_in_force names %s, which no row of the document is", a->p.model_id,
-				 ROW_EV[e]);
-			ok = false;
-		}
-	}
+	ok = n > 0 && rows_read(&a->RA, &a->p, a->T ? &a->T->t.p : NULL, buf, (u32)n, a->S->ship != NULL, &a->inst, why, cap);
 	if (ok) {
 		struct sha256 h;
 		sha256_init(&h);
@@ -5352,7 +5621,59 @@ static bool rows_get(const struct lib_full *V, struct oem_att *a, char *why, siz
 	}
 	a->inst.bytes = arena_bytes(&a->RA);
 	a->p.inst = &a->inst;
+	if (a->S->ship && !shown_present(&a->RA, &a->p)) {   /* (a profile document: the classes its rows show are present) */
+		snprintf(why, cap, WHY_DOC_RD, a->p.model_id, "out of memory");
+		arena_free(&a->RA);
+		a->p.inst = NULL;
+		return false;
+	}
 	return true;
+}
+
+/* A PROFILE DOCUMENT'S ROWS, JUDGED AT ITS CHECK (omcid_library_check_profile: the import, its plan, `omcid --check-profile`) as
+ * the attach would judge them — its OEM table merged into a scratch copy of its device d, the rows read from the document's own
+ * text (len bytes) and parsed with what an owner's rows may state; nothing kept. true = taken (or no rows); false = why */
+static bool doc_rows_check(const struct lib_full *V, const struct omcid_persona *d, const char *text, u32 len, char *why, size_t cap)
+{
+	struct arena A = { NULL }, RA = { NULL };
+	struct omcid_persona p;
+	struct omcid_inst inst;
+	struct tab_doc *T = NULL;
+	struct jv doc, mod, v;
+	char *buf;
+	bool ok = false;
+	if (!d->rows_named)
+		return true;
+	p = *d;
+	if (d->oem_id) {
+		T = tdoc_get(V, d, why, cap);
+		if (!T)
+			return false;
+		p.modes = T->t.p.modes;
+		p.nmodes = T->t.p.nmodes;
+		p.modes_tab = T->t.p.nmodes != 0;
+		if (!modes_why(&p, why, cap))
+			return false;
+		if (!oem_merge(&A, &p, &T->t)) {
+			arena_free(&A);
+			snprintf(why, cap, "out of memory");
+			return false;
+		}
+	}
+	if (!(buf = malloc(OMCID_LIB_ROWS_TEXT_MAX + 1u))) {
+		arena_free(&A);
+		snprintf(why, cap, "out of memory");
+		return false;
+	}
+	if (!jv_strict(text, len, 32, true, &doc) || !jv_get(doc, "model", &mod) || !jv_get(mod, "mib_rows_text", &v) ||
+	    !str_rfc(v, buf, OMCID_LIB_ROWS_TEXT_MAX + 1u))
+		snprintf(why, cap, "the rows of %s cannot be read", d->model_id);   /* (the document's parse read them: not reached) */
+	else
+		ok = rows_read(&RA, &p, T ? &T->t.p : NULL, buf, (u32)strlen(buf), true, &inst, why, cap);
+	free(buf);
+	arena_free(&RA);
+	arena_free(&A);
+	return ok;
 }
 
 long omcid_library_rows_text(const struct omcid_persona *d, char *buf, u32 cap, char *why, size_t wcap)
@@ -5394,7 +5715,7 @@ const struct omcid_persona *omcid_library_attach(const struct omcid_persona *d, 
 		cap = sizeof w;
 	}
 	why[0] = 0;
-	/* (W1334 §5.3 3b: a model stating its own instances as rows is attached too — its rows read here, for the persona in
+	/*@ (W1334 §5.3 3b: a model stating its own instances as rows is attached too — its rows read here, for the persona in
 	 * force alone; an attached copy is never attached again) */
 	if (!d || (!d->oem_id && !d->rows_named) || d->oem_merged || d->inst)
 		return d;
@@ -5422,11 +5743,11 @@ const struct omcid_persona *omcid_library_attach(const struct omcid_persona *d, 
 	a->T = T;
 	a->p = *d;
 	if (T) {
-		/* W1344: the OEM table's modes are the device's (its class entries name them) */
+		/* the OEM table's modes are the device's (its class entries name them) */ /*@ W1344 */
 		a->p.modes = T->t.p.modes;
 		a->p.nmodes = T->t.p.nmodes;
 		a->p.modes_tab = T->t.p.nmodes != 0;
-		a->p.identify = T->t.p.identify;   /* W1334 §5.4.1: its rules travel with its modes */
+		a->p.identify = T->t.p.identify;   /* its rules travel with its modes */ /*@ W1334 §5.4.1 */
 		a->p.nidentify = T->t.p.nidentify;
 		if (!modes_why(&a->p, why, cap)) {
 			free(a);
@@ -5439,7 +5760,7 @@ const struct omcid_persona *omcid_library_attach(const struct omcid_persona *d, 
 			return NULL;
 		}
 	}
-	/* W1334 §5.3 3b (part M1b): its compiled rows, after the table's modes they name */
+	/*@ W1334 §5.3 3b (part M1b): its compiled rows, after the table's modes they name */
 	if (d->rows_named && !rows_get(V, a, why, cap)) {
 		arena_free(&a->A);
 		free(a);
@@ -5450,11 +5771,11 @@ const struct omcid_persona *omcid_library_attach(const struct omcid_persona *d, 
 	return &a->p;
 }
 
-/* W1303 (W1310): THE LIFETIME RULE, in one place. A merged copy lives while something HOLDS it (omcid_library_hold: the
+/* THE LIFETIME RULE, in one place. A merged copy lives while something HOLDS it (omcid_library_hold: the
  * running profile, the profile the MIB was built from) or a live configuration names it as its base (bases[], the daemon's
  * sweep after each refresh); it keeps the parsed text it was made from and its table document. A library view lives while it
  * is current, a live configuration's, or one of its entries is held; a parsed text while a live view, a live copy or a held
- * entry of its own array needs it. Nothing a request, the MIB or the running profile points into is freed by a sweep */
+ * entry of its own array needs it. Nothing a request, the MIB or the running profile points into is freed by a sweep */ /*@ W1303 (W1310) */
 static void att_sweep(const struct omcid_persona *const *bases, u32 nb)
 {
 	struct oem_att **pa = &g_atts;
@@ -5565,7 +5886,7 @@ u32 omcid_library_rows_held(u32 *bytes)
 	return n;
 }
 
-/* W1334 §5.3 STOP (part M2; part M15, W1422 P3): a model whose rows are its WHOLE statement of instances (omcid_persona.c
+/*@ W1334 §5.3 STOP (part M2; part M15, W1422 P3): a model whose rows are its WHOLE statement of instances (omcid_persona.c
  * omcid_persona_rows_whole, W1431 §1.3: the predicate keeps_driven reads) whose rows state a class its tables give a CLASS OF ITS OWN
  * — another layout than the module's class of that number (`replaces`) — where the module keeps the class (omcid_module_keeps:
  * engine-owned, module-made, a handler group's). On the unit that class stays the module's (omcid_persona.c keeps_driven), so

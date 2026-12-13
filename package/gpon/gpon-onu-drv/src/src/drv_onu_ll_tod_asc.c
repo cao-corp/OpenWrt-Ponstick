@@ -12,7 +12,7 @@
 #  include "drv_onu_config.h"
 #endif
 
-/* #FAITHFUL-999zzzzk9 (W261, task #351(c)).  THIS FILE IS NOW EMPTY OF CODE, AND THAT IS
+/*@ #FAITHFUL-999zzzzk9 (W261, task #351(c)).  THIS FILE IS NOW EMPTY OF CODE, AND THAT IS
    THE PORT.  It used to hold, inside `#if defined(ONU_TOD_ASC1) && defined(LINUX) &&
    defined(__KERNEL__)', a SECOND ASC1 unit: its own `struct onu_reg_asc' map, its own
    `static struct onu_reg_asc *asc', `serial_divs()', `serial_setbrg()' and `onu_asc1_init()'

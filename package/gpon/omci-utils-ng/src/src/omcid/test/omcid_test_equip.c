@@ -1,21 +1,21 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_equip.c — the ONU / equipment group's tests (TASKS #375): ONU-G 256, ONU2-G 257, ANI-G 263, OLT-G 131,
+/* omcid_test_equip.c — the ONU / equipment group's tests: ONU-G 256, ONU2-G 257, ANI-G 263, OLT-G 131,
  * Cardholder 5, Circuit pack 6, power shedding 133, dyn power mgmt 336, the 287 table contents, the conversions.
  * Each test builds its own ctx + MIB (cap_ctx + mib_init), configures the group's hooks BEFORE mib_init, and clears them
  * (omcid_equip_config_reset) at the end. Driver answers come from a per-test response table layered on the capture shim:
  * the captured event is the REQUEST, the response bytes are copied in afterwards. Every struct is checked as the BE bytes
- * the MIPS kernel sees (omcid_equip.h "BYTE ORDER"). */
+ * the MIPS kernel sees (omcid_equip.h "BYTE ORDER"). */ /*@ TASKS #375 */
 #include "omcid_test.h"
-#include "omcid_validate.h"   /* omcid_vd_class: the A4 layout (TASKS #629) */
-#include "omcid_oltreq.h"     /* the log hook: the ME 336 capability bound (TASKS #629) */
+#include "omcid_validate.h"   /* omcid_vd_class: the A4 layout */ /*@ TASKS #629 */
+#include "omcid_oltreq.h"     /* the log hook: the ME 336 capability bound */ /*@ TASKS #629 */
 #include "omcid_equip.h"
-#include "omcid_cli.h"      /* the read-out's core (W1135) */
+#include "omcid_cli.h"      /* the read-out's core */ /*@ W1135 */
 #include "omcid_alarm.h"   /* the ARC timer (omcid_alarm_tick / _next_deadline) */
 #include "omcid_qos.h"
-#include "omcid_vlan.h"     /* W1344: omci_olt_vendor_is (stock2's ctx+2: the OLT-G row) */
-#include "omcid_config.h"   /* the identity omcid sets (TASKS #621) */
-#include "omcid_persona.h"  /* TASKS #735 / #736: the stock ONT's rules and presented readings */
-#include "../config_onu/co_pure.h"   /* W1334 part M28: co_omcc_bit, the one OMCC table */
+#include "omcid_vlan.h"     /* omci_olt_vendor_is (stock2's ctx+2: the OLT-G row) */ /*@ W1344 */
+#include "omcid_config.h"   /* the identity omcid sets */ /*@ TASKS #621 */
+#include "omcid_persona.h"  /* the stock ONT's rules and presented readings */ /*@ TASKS #735 / #736 */
+#include "../config_onu/co_pure.h"   /* co_omcc_bit, the one OMCC table */ /*@ W1334 part M28 */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
@@ -65,7 +65,7 @@ static struct {
 	const char *env_name[4], *env_value[4];  /* env_get table */
 	u32 nenv;
 	int env_rc;                               /* != 0: every env_get returns it */
-	u32 nenv_olt;                             /* env_get calls for "olt_type" (must stay 0: TASKS #632 N2.0 (d)) */
+	u32 nenv_olt;                             /*@ env_get calls for "olt_type" (must stay 0: TASKS #632 N2.0 (d)) */
 	char ot_cur[32];                          /* the olt_type store: its content ("" = absent) */
 	int ot_get_rc;                            /* != 0: every olt_type_get returns it */
 	char ot_value[32];                        /* the last value olt_type_set wrote */
@@ -106,9 +106,9 @@ static int h_env_get(void *user, const char *name, char *buf, u32 cap)
 		}
 	return OMCID_ENV_ABSENT;
 }
-/* (no env-write hook: omcid has no U-Boot env writer since TASKS #632 (b) — OMCID-FIX(o7 latch not in the env); an env
+/*@ (no env-write hook: omcid has no U-Boot env writer since TASKS #632 (b) — OMCID-FIX(o7 latch not in the env); an env
  * write by this group is impossible by construction, the daemon's is omcid_exec_diff's check_env_writes) */
-/* the olt_type store (OMCID-FIX(olt type not in the env)): a one-value file model */
+/*@ the olt_type store (OMCID-FIX(olt type not in the env)): a one-value file model */
 static int h_ot_get(void *user, char *buf, u32 cap)
 {
 	(void)user;
@@ -184,7 +184,7 @@ static enum omci_result fake_update(struct omci_ctx *ctx, struct mib *mib, struc
 }
 static const struct me_class fake_uni = { .class_id = 11, .name = "fake PPTP", .update = fake_update };
 static const struct me_class fake_veip = { .class_id = 329, .name = "fake VEIP", .update = fake_update };
-/* a test double for a class: REPLACES the registered class when one exists (since the merge of 2026-10-13 the UNI group
+/*@ a test double for a class: REPLACES the registered class when one exists (since the merge of 2026-10-13 the UNI group
  * registers real 11 and 157 — the double's update counter must still be the one the walk reaches), else appends one */
 static void add_fake_class(struct mib *m, const struct me_class *c)
 {
@@ -250,10 +250,10 @@ static void t_eq_omcc(void)
 		expect(nk == 18 && omcid_omcc_known(0x96) && omcid_omcc_known(0xb4) && !omcid_omcc_known(0x87) &&
 		       !omcid_omcc_known(0xa5) && !omcid_omcc_known(0x1a0), "omcc: 18 known versions (0x80-0x86, 0x96, 0xA0-0xA4, 0xB0-0xB4)");
 	}
-	/* W1334 part M28: THE ONE TABLE (co_pure.c co_omcc_bit, which the library compiler reads too) against stock2's mapping as its
+	/* THE ONE TABLE (co_pure.c co_omcc_bit, which the library compiler reads too) against stock2's mapping as its
 	 * code computes it (0x408318: 1 << (v & 15) for 0x80-0x86 / 0x96, 1 << ((v & 15) + 7) for 0xA0-0xA4 / 0xB0-0xB4, else the
 	 * 0x82 / bit 4 default) with the two fixes (a bit past 0x200 -> 0x200; 0x001 / 0x002 -> 0x040) — every value 0-0xff through
-	 * the setter, and the table's own answer 0-0x1ff (0 = not a version presented, exactly where the list says unknown) */
+	 * the setter, and the table's own answer 0-0x1ff (0 = not a version presented, exactly where the list says unknown) */ /*@ W1334 part M28 */
 	{
 		u32 bad = 0;
 		for (u32 v = 0; v < 0x200u; v++) {
@@ -289,7 +289,7 @@ static void t_eq_omcc(void)
 }
 OMCID_UTEST(t_eq_omcc);
 
-/* W1334 part M28: AN ATTRIBUTE A TABLE DOCUMENT MASKS OUT AT ITS ONT'S VERSION IS ABSENT. The OMCC-mask test library
+/*@ W1334 part M28: AN ATTRIBUTE A TABLE DOCUMENT MASKS OUT AT ITS ONT'S VERSION IS ABSENT. The OMCC-mask test library
  * (src/presets/test/lib_omcc — its ONU-G record carries 10-12 at OMCC mask 0x300 and 13 at 0x3ff, lists no 9; its model states
  * 257.2 = 160), compiled by the real compiler at build time (build/lib_omcc: src/presets/tool.mk; never committed compiled).
  * Under its device, at OMCC 0xA0 (bit 0x080): the class fact holds 9-12 absent and 13 present; a Get of attribute 10 is answered
@@ -511,7 +511,7 @@ static void t_eq_onu_g_validate(void)
 	memcpy(d, g->data, sizeof d);
 	d[26] = 2;
 	ex = 0; omcid_onu_g_validate(&mib, g, d, &ex);
-	/* stock2: 0x80 is not in 0x3fc, so option 2 is refused (the -7 at every shipped template's ONU-G line); OMCID-FIX(omcc 80
+	/*@ stock2: 0x80 is not in 0x3fc, so option 2 is refused (the -7 at every shipped template's ONU-G line); OMCID-FIX(omcc 80
 	 * and 81) runs 0x80 at 0x86's bit — no OMCC version omcid accepts is outside 0x3fc any more */
 	expect(ex == 0, "onu-g validate: traffic option 2 valid at OMCC 0x80 (omcc 80 and 81; stock2: invalid)");
 	omcid_omcc_version_set(0xa0);
@@ -557,7 +557,7 @@ static void t_eq_onu_g_get(void)
 	xfer(&ctx, &mib, 3, OMCI_ACT_GET, 256, 0, c, 2, rsp, &r);
 	expect(r.content[0] == OMCI_MR_OK && cap.n == 1 && cap.ev[0].cmd == 0x40080314u,
 	       "onu-g get vendor (1 attribute): one whole-ME read -> the serial getter runs once (stock2 0x429aec)");
-	/* at OMCC 0xA0 (bit 0x80) attrs 10..13 are outside their OMCC masks (0x300 / 0x200): the class's invalid mask
+	/*@ at OMCC 0xA0 (bit 0x80) attrs 10..13 are outside their OMCC masks (0x300 / 0x200): the class's invalid mask
 	 * (record+1624, mib_create @0x40c91a) -> stock2 result 1, every mask 0 (DATA: the harness, tester2 k4 / k5, stock2's Gets
 	 * of attr 10 and 11 at -o 160); ours with OMCID-FIX(onu-g logical at any omcc) switched off and no persona: G.988's 9 with
 	 * the attribute in the optional-attribute mask (TASKS #686, omcid_get_result) */
@@ -569,7 +569,7 @@ static void t_eq_onu_g_get(void)
 	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0x0040 &&
 	       get_be16(r.content + 30) == 0,
 	       "onu-g get of attr 10 at OMCC 0xA0, logical-any-OMCC off: an OMCC-gated attribute is undefined -> 9, optional 0x0040");
-	/* attr 13 at 0xA0 (outside its mask 0x200): result 1 and NO value bytes — stock2's getter 0x42040c does not run there
+	/*@ attr 13 at 0xA0 (outside its mask 0x200): result 1 and NO value bytes — stock2's getter 0x42040c does not run there
 	 * (DATA: omcid_exec_diff hand_onug_logical.txt k3 at -o 160, 2026-10-17: stock2 all zero, ours had 0x0003) */
 	omcid_onu_g_logical_set(true);
 	set_be16(c, 0x0008);
@@ -603,7 +603,7 @@ static u16 onu_g_upload_mask(struct omci_ctx *ctx, struct mib *mib, u32 *rows)
 	return m;
 }
 
-/* OMCID-FIX(onu-g logical at any omcc): ONU-G attributes 10-12 at OMCC 0xA0 — the Get answers the env's LOID pair (read at
+/*@ OMCID-FIX(onu-g logical at any omcc): ONU-G attributes 10-12 at OMCC 0xA0 — the Get answers the env's LOID pair (read at
  * the Get, never stored in the ME), a Set of 12 is stored and validated, the MIB upload is unchanged (no 0x0070 bits);
  * switched off -> stock2's answers; at 0xA2 the init holds the pair as stock2's (t_eq_onu_g_init) */
 static void t_eq_onu_g_logical(void)
@@ -633,7 +633,7 @@ static void t_eq_onu_g_logical(void)
 	expect(r.content[0] == OMCI_MR_OK && get_be16(r.content + 1) == 0x0020 && memcmp(r.content + 3, "pw", 2) == 0 &&
 	       r.content[5] == 0 && r.content[14] == 0, "onu-g logical: Get attr 11 at 0xA0 -> the env's omci_lpwd, NUL padded");
 	expect(g->data[32] == 0 && g->data[56] == 0, "onu-g logical: the Get's values are never stored in the ME");
-	/* W1135: the owner's read-out (meadg / me.get / mib.dump) asks the same validity rule and reads 10 / 11 as the Get does */
+	/* the owner's read-out (meadg / me.get / mib.dump) asks the same validity rule and reads 10 / 11 as the Get does */ /*@ W1135 */
 	{
 		u8 v[32];
 		u32 sz = 0;
@@ -655,7 +655,7 @@ static void t_eq_onu_g_logical(void)
 		(void)omcid_core_attr_set(&ctx, &mib, 256, 0, 12, v, 1, false, NULL, NULL);
 	}
 	{
-		/* D37 (W804): the configured LOID answers the Get-time read too (the same pair ME 65530 answers) */
+		/* the configured LOID answers the Get-time read too (the same pair ME 65530 answers) */ /*@ D37 (W804) */
 		static struct omcid_ident id;
 		memset(&id, 0, sizeof id);
 		id.on = true;
@@ -809,7 +809,7 @@ static void t_eq_onu2_g(void)
 	xfer(&ctx, &mib, 2, OMCI_ACT_GET, 257, 0, c, 2, rsp, &r);
 	expect(r.content[3] == 0xb2 && get_be16(r.content + 6) == 1234, "onu2-g get: OMCC follows the configured version");
 
-	/* the prio queue scale factor (attr 14) is what the OLT reads; the GPE GEM block length is the scale the module runs
+	/*@ the prio queue scale factor (attr 14) is what the OLT reads; the GPE GEM block length is the scale the module runs
 	 * (OMCID-FIX(pq scale own)): every update hands the driver 48, whatever attribute 14 holds — the template's (the base
 	 * init's 1 here, a model's 257 line or row) or an OLT's write — and the write is stored and read back */
 	cap.n = 0;
@@ -959,7 +959,7 @@ static void t_eq_olt_g(void)
 }
 OMCID_UTEST(t_eq_olt_g);
 
-/* TASKS #632 N2.0 (d), OMCID-FIX(olt type not in the env): stock2's olt_type_store (0x41f6a0) reads the env and writes it
+/*@ TASKS #632 N2.0 (d), OMCID-FIX(olt type not in the env): stock2's olt_type_store (0x41f6a0) reads the env and writes it
  * when the value differs; ours does the same read-compare-write on the olt_type store (the daemon: /etc/omci-ng/olt_type),
  * and the env is neither read nor written — even when it holds a value. The value derivation is olt_g_update's, unchanged
  * (t_eq_olt_g). */
@@ -1084,7 +1084,7 @@ static void t_eq_ani_g_update(void)
 	expect(r.content[0] == OMCI_MR_OK && i != 0xffffffffu && get_be16(cap.ev[i].buf + 30) == omcid_conv_tx_threshold(0, 7680, true) &&
 	       get_be16(cap.ev[i].buf + 32) == omcid_conv_tx_threshold((u8)-6, 7680, false) &&
 	       get_be16(cap.ev[i].buf + 30) != get_be16(cap.ev[i].buf + 32), "ani-g: upper tx -> current_threshold_high, lower -> low");
-	/* the ONU2-G update's scale overrides the GEM block length (ctx+15048) — the scale the module runs, never attribute 14
+	/*@ the ONU2-G update's scale overrides the GEM block length (ctx+15048) — the scale the module runs, never attribute 14
 	 * (OMCID-FIX(pq scale own)): an attribute 14 of 30 and an ANI-G GEM block length of 32 both leave the driver at 48 */
 	cap.n = 0;
 	set_be16(c, 0x0004); set_be16(c + 2, 30);
@@ -1101,7 +1101,7 @@ static void t_eq_ani_g_update(void)
 	xfer(&ctx, &mib, 4, OMCI_ACT_SET, 263, 0x8001, c, 3, rsp, &r);
 	expect(r.content[0] == OMCI_MR_PARAM_ERR && get_be16(r.content + 3) == 0x0400 && cap.n == 0,
 	       "ani-g: SF 9 outside [3,8] -> PARAM_ERR, no ioctl");
-	/* GPE GET failure -> only the GTC config restored (OMCID-FIX(ani-g gpe restore)) */
+	/*@ GPE GET failure -> only the GTC config restored (OMCID-FIX(ani-g gpe restore)) */
 	resp_add(CAP_ONU, OMCID_IOC_GPE_CFG_GET, -5, NULL, 0);
 	cap.n = 0;
 	c[2] = 4;
@@ -1236,7 +1236,7 @@ static void t_eq_ani_g_test(void)
 }
 OMCID_UTEST(t_eq_ani_g_test);
 
-/* TASKS #735: the ANI-G Test the Huawei lines refused (Laz / Micallan r677: result 3 every 5-15 min). The HYPOTHESIS that the
+/*@ TASKS #735: the ANI-G Test the Huawei lines refused (Laz / Micallan r677: result 3 every 5-15 min). The HYPOTHESIS that the
  * extended message path reads the select byte wrong is REFUTED here: an extended Test with select 7 is accepted like a baseline
  * one (and the r677 traces hold no extended frame: no " [extended]" record). What differs is the select: a Huawei OLT sends 0x00
  * too (odi-oss live-bundle 231), and every Huawei stack read runs the self test whatever the select (the library's huawei
@@ -1389,6 +1389,8 @@ static void t_eq_power(void)
 	}
 	d = mib_me_create(&mib, 336, 0, NULL);
 	expect(d && d->data[0] == 3, "dyn pwr init: capability 3 (template)");
+	/* the vendor's path: gpon.onu.power_saving olt hands the OLT's mode on (never, the default: t_eq_dyn_pwr_option) */
+	omcid_power_saving_set(true);
 	/* mode 1, max sleep 0x01020304, min aware 0x05060708, min active held 0x090a */
 	set_be16(c, 0x4e00);
 	c[2] = 1;
@@ -1425,7 +1427,7 @@ static void t_eq_power(void)
 }
 OMCID_UTEST(t_eq_power);
 
-/* ======================================== 336 at the later OMCC versions + the capability bound (TASKS #629, 8.19.3) */
+/*@ ======================================== 336 at the later OMCC versions + the capability bound (TASKS #629, 8.19.3) */
 static u32 g_dp_logs;
 static char g_dp_log[256];
 static void dp_log(void *user, int prio, const char *line)
@@ -1450,7 +1452,7 @@ static void t_eq_dyn_pwr_later(void)
 	memset(&oh, 0, sizeof oh);
 	oh.log = dp_log;
 	omcid_oltreq_hooks_set(&oh);
-	/* 0xA0: stock2's 8-attribute layout; OMCID-FIX(dyn pwr cap clamp): a template capability 7 is masked to 3 and logged
+	/*@ 0xA0: stock2's 8-attribute layout; OMCID-FIX(dyn pwr cap clamp): a template capability 7 is masked to 3 and logged
 	 * (stock2 refuses the ME, -7), 3 passes silently */
 	eq_setup(&ctx, &mib, &cap, false, 0xa0);
 	cls = mib_class_lookup(&mib, 336);
@@ -1468,7 +1470,7 @@ static void t_eq_dyn_pwr_later(void)
 	expect(d && d->data[0] == 3 && g_dp_logs == 1, "336 cap bound at 0xA0: capability 3 kept, nothing logged");
 	eq_done();
 
-	/* 0xA4: 8.19.3's 12-attribute layout (OMCID-FIX(dyn pwr a4 layout)); the capability may be 7 */
+	/*@ 0xA4: 8.19.3's 12-attribute layout (OMCID-FIX(dyn pwr a4 layout)); the capability may be 7 */
 	eq_setup(&ctx, &mib, &cap, false, 0xa4);
 	cls = mib_class_lookup(&mib, 336);
 	expect(omcid_omcc_a4() && cls && cls->nattr == 12 && cls->data_size == 34 && omcid_model_find(336)->nattr == 12 &&
@@ -1499,7 +1501,9 @@ static void t_eq_dyn_pwr_later(void)
 		omcid_oltreq_hooks_set(NULL);
 		return;
 	}
-	/* Set mode 4 (watchful), max sleep, max receiver-off, min aware, min active held, the sleep extension (mask 0x4f80) */
+	/* Set mode 4 (watchful), max sleep, max receiver-off, min aware, min active held, the sleep extension (mask 0x4f80) -
+	 * under gpon.onu.power_saving olt, so the driver sees the whole field map with the OLT's mode */
+	omcid_power_saving_set(true);
 	set_be16(c, 0x4f80);
 	c[2] = 4;
 	set_be32(c + 3, 0x01020304); set_be32(c + 7, 0x0a0b0c0d); set_be32(c + 11, 0x05060708);
@@ -1549,9 +1553,9 @@ static void t_eq_dyn_pwr_later(void)
 }
 OMCID_UTEST(t_eq_dyn_pwr_later);
 
-/* TASKS #736: under the FGW6 (quirk dyn_pwr_later) ME 336 is the 12-attribute class at 0xA0, a template capability 0x04 is
- * kept, an OLT's watchful-sleep mode is stored and read back — and the driver is handed mode 0 (user: "store and report the
- * OLT's power mode, never hand a sleep mode to the driver") */
+/* under the FGW6 (quirk dyn_pwr_later) ME 336 is the 12-attribute class at 0xA0, a template capability 0x04 is
+ * kept, an OLT's watchful-sleep mode is stored and read back — and, under the default gpon.onu.power_saving never, the driver is
+ * handed mode 0 (t_eq_dyn_pwr_option has both values under both layouts) */ /*@ TASKS #736, #884 */
 static void t_persona_dyn_pwr(void)
 {
 	struct omci_ctx ctx;
@@ -1587,6 +1591,169 @@ static void t_persona_dyn_pwr(void)
 }
 OMCID_UTEST(t_persona_dyn_pwr);
 
+/* gpon.onu.power_saving — ONE rule for both ME 336 layouts (omcid_me_equip.c dyn_pwr_hand): for each layout x each value, an
+ * OLT's Set of a sleep mode is stored and read back as written, and the driver's PSM request (FIO_PSM_CFG_SET, the call log of
+ * the faked ioctl) carries mode 0 under never and the OLT's mode under olt; the daemon's one line names the value in force. The
+ * default (no option: omcid_equip_config_reset, as the daemon's start with the option absent) is never. A model stating the
+ * later layout (the FGW6) follows the same rule. What ME 336 advertises (attribute 1) is the same under both values */
+/*@ TASKS #884 */
+#define PS "power saving: "
+static void ps_cell(const char *tag, u8 omcc, const char *model, bool set_opt, bool olt, u8 cap1, u8 mode)
+{
+	struct omci_ctx ctx;
+	static struct mib mib;
+	static struct cap cap;
+	u8 img[OMCID_ME_DATA_MAX], c[8], rsp[OMCI_FRAME_MAX];
+	struct omci_msg r;
+	struct omcid_oltreq_hooks oh;
+	struct me *d;
+	char t[300], want[160];
+	int err = 0;
+	u32 psm = 0, at = 0;
+	memset(&oh, 0, sizeof oh);
+	oh.log = dp_log;
+	omcid_oltreq_hooks_set(&oh);
+	if (model)
+		omcid_test_persona_set(omcid_persona_find(model));
+	eq_setup(&ctx, &mib, &cap, false, omcc);
+	if (set_opt)
+		omcid_power_saving_set(olt);
+	memset(img, 0, sizeof img);
+	img[0] = cap1;
+	d = mib_me_create_ex(&ctx, &mib, 336, 0, OMCID_MECREATE_ACTIVE, img, &err);
+	snprintf(t, sizeof t, PS "%s: ME 336 created, capability 0x%02x advertised as the model's", tag, (unsigned)cap1);
+	expect(d && d->data[0] == cap1, t);
+	if (d) {
+		g_dp_logs = 0;
+		g_dp_log[0] = 0;
+		cap.n = 0;
+		set_be16(c, 0x4000);
+		c[2] = mode;
+		xfer(&ctx, &mib, 1, OMCI_ACT_SET, 336, 0, c, 3, rsp, &r);
+		for (u32 i = 0; i < cap.n && i < ARRAY_LEN(cap.ev); i++)
+			if (cap.ev[i].cmd == 0x80280800u) {
+				psm++;
+				at = i;
+			}
+		snprintf(t, sizeof t, PS "%s: the OLT's Set of mode %u answered 0 and stored", tag, (unsigned)mode);
+		expect(r.content[0] == OMCI_MR_OK && d->data[1] == mode, t);
+		snprintf(t, sizeof t, PS "%s: the driver's one PSM request carries mode %u", tag, olt ? (unsigned)mode : 0u);
+		expect(psm == 1 && cap.ev[at].size == 40 && get_be32(cap.ev[at].buf) == (olt ? mode : 0u), t);
+		snprintf(want, sizeof want, "[omcid] The OLT set power saving (mode %u): %s", (unsigned)mode,
+			 olt ? "handed to the driver (gpon.onu.power_saving is 'olt')"
+			     : "kept and answered, not used (gpon.onu.power_saving is 'never')");
+		snprintf(t, sizeof t, PS "%s: one log line, naming the value in force", tag);
+		expect(g_dp_logs == 1 && str_eq(g_dp_log, want), t);
+		set_be16(c, 0xc000);
+		xfer(&ctx, &mib, 2, OMCI_ACT_GET, 336, 0, c, 2, rsp, &r);
+		snprintf(t, sizeof t, PS "%s: a Get reads the OLT's mode %u back and the capability unchanged", tag, (unsigned)mode);
+		expect(r.content[0] == OMCI_MR_OK && r.content[3] == cap1 && r.content[4] == mode, t);
+	}
+	eq_done();
+	if (model)
+		omcid_test_persona_set(NULL);
+	omcid_oltreq_hooks_set(NULL);
+}
+/* a switch of the option at a reload (omcid_power_saving_apply, as the daemon calls it with the configuration now in force): the
+ * driver's call log at the switch, the line it says, and the stored ME 336 value unchanged */
+static u32 ps_psm_calls(const struct cap *cap, u32 *word0)
+{
+	u32 n = 0;
+	for (u32 i = 0; i < cap->n && i < ARRAY_LEN(cap->ev); i++)
+		if (cap->ev[i].cmd == 0x80280800u) {
+			n++;
+			*word0 = get_be32(cap->ev[i].buf);
+		}
+	return n;
+}
+static void ps_switch(const char *tag, u8 omcc, u8 cap1, u8 mode)
+{
+	struct omci_ctx ctx;
+	static struct mib mib;
+	static struct cap cap;
+	u8 img[OMCID_ME_DATA_MAX], c[8], rsp[OMCI_FRAME_MAX];
+	struct omci_msg r;
+	struct omcid_oltreq_hooks oh;
+	struct me *d;
+	char t[300], want[160];
+	int err = 0;
+	u32 w = 0xffffffffu, n;
+	memset(&oh, 0, sizeof oh);
+	oh.log = dp_log;
+	omcid_oltreq_hooks_set(&oh);
+	eq_setup(&ctx, &mib, &cap, false, omcc);
+	memset(img, 0, sizeof img);
+	img[0] = cap1;
+	d = mib_me_create_ex(&ctx, &mib, 336, 0, OMCID_MECREATE_ACTIVE, img, &err);
+	snprintf(t, sizeof t, PS "%s: ME 336 created", tag);
+	expect(d != NULL, t);
+	if (!d) {
+		eq_done();
+		omcid_oltreq_hooks_set(NULL);
+		return;
+	}
+	/* never -> olt with no mode the OLT set: nothing handed, nothing said */
+	cap.n = 0; g_dp_logs = 0;
+	omcid_power_saving_apply(&ctx, &mib, true);
+	snprintf(t, sizeof t, PS "%s: switch to olt before the OLT set a mode: no driver call, no line", tag);
+	expect(omcid_power_saving_olt() && ps_psm_calls(&cap, &w) == 0 && g_dp_logs == 0, t);
+	/* olt -> never: mode 0 now, once */
+	cap.n = 0; g_dp_logs = 0;
+	omcid_power_saving_apply(&ctx, &mib, false);
+	n = ps_psm_calls(&cap, &w);
+	snprintf(t, sizeof t, PS "%s: switch to never: the driver told mode 0 at once, one line", tag);
+	expect(n == 1 && w == 0 && g_dp_logs == 1 &&
+	       str_eq(g_dp_log, "[omcid] Power saving switched to 'never': the driver is told to stay awake now"), t);
+	/* the OLT sets a mode under never (driver 0), then the owner switches to olt: the stored mode handed on now */
+	set_be16(c, 0x4000);
+	c[2] = mode;
+	xfer(&ctx, &mib, 1, OMCI_ACT_SET, 336, 0, c, 3, rsp, &r);
+	cap.n = 0; g_dp_logs = 0;
+	omcid_power_saving_apply(&ctx, &mib, true);
+	n = ps_psm_calls(&cap, &w);
+	snprintf(want, sizeof want, "[omcid] Power saving switched to 'olt': the OLT's mode %u is handed to the driver now",
+		 (unsigned)mode);
+	snprintf(t, sizeof t, PS "%s: switch to olt after the OLT set mode %u: that mode handed at once, one line, stored "
+		 "unchanged", tag, (unsigned)mode);
+	expect(r.content[0] == OMCI_MR_OK && n == 1 && w == mode && g_dp_logs == 1 && str_eq(g_dp_log, want) &&
+	       d->data[1] == mode, t);
+	/* the same value again: nothing */
+	cap.n = 0; g_dp_logs = 0;
+	omcid_power_saving_apply(&ctx, &mib, true);
+	snprintf(t, sizeof t, PS "%s: the same value again (a reload of something else): no driver call, no line", tag);
+	expect(ps_psm_calls(&cap, &w) == 0 && g_dp_logs == 0, t);
+	/* olt -> never (the option removed): mode 0 at once; the OLT still reads its mode back */
+	cap.n = 0; g_dp_logs = 0;
+	omcid_power_saving_apply(&ctx, &mib, false);
+	n = ps_psm_calls(&cap, &w);
+	set_be16(c, 0x4000);
+	xfer(&ctx, &mib, 2, OMCI_ACT_GET, 336, 0, c, 2, rsp, &r);
+	snprintf(t, sizeof t, PS "%s: switch back to never: mode 0 at once; a Get still reads the OLT's mode %u", tag, (unsigned)mode);
+	expect(n == 1 && w == 0 && g_dp_logs == 1 && d->data[1] == mode && r.content[0] == OMCI_MR_OK && r.content[3] == mode, t);
+	eq_done();
+	omcid_oltreq_hooks_set(NULL);
+}
+static void t_eq_dyn_pwr_option(void)
+{
+	/* the classic layout (0xA0, the module's own capability 3): cyclic sleep (2) */
+	ps_cell("classic layout, option absent (the default)", 0xa0, NULL, false, false, 0x3, 2);
+	ps_cell("classic layout, never", 0xa0, NULL, true, false, 0x3, 2);
+	ps_cell("classic layout, olt", 0xa0, NULL, true, true, 0x3, 2);
+	/* the later layout (0xA4, capability 7): watchful sleep (4) */
+	ps_cell("later layout, option absent (the default)", 0xa4, NULL, false, false, 0x7, 4);
+	ps_cell("later layout, never", 0xa4, NULL, true, false, 0x7, 4);
+	ps_cell("later layout, olt", 0xa4, NULL, true, true, 0x7, 4);
+	/* a model stating the later layout at 0xA0 (the FGW6, capability 0x04): the same rule */ /*@ until TASKS #884 such a model
+	 * was never handed a mode, whatever the owner chose */
+	ps_cell("later layout stated by the FGW6, never", 0xa0, "fgw6", true, false, 0x4, 4);
+	ps_cell("later layout stated by the FGW6, olt", 0xa0, "fgw6", true, true, 0x4, 4);
+	/* a switch of the option tells the driver at once, in both layouts */
+	ps_switch("classic layout, switches", 0xa0, 0x3, 2);
+	ps_switch("later layout, switches", 0xa4, 0x7, 4);
+	expect(!omcid_power_saving_olt(), PS "eq_done puts the default back (never)");
+}
+OMCID_UTEST(t_eq_dyn_pwr_option);
+
 /* ================================================================================ 287 table contents */
 static void t_eq_selfdesc(void)
 {
@@ -1621,7 +1788,7 @@ static void t_eq_selfdesc(void)
 }
 OMCID_UTEST(t_eq_selfdesc);
 
-/* ANI-G ARC wiring (stock2 update 0x410690, `li v1,384; and` @0x4106cc -> arc_interval_set 0x4291b4 @0x4106e4): a Set of
+/*@ ANI-G ARC wiring (stock2 update 0x410690, `li v1,384; and` @0x4106cc -> arc_interval_set 0x4291b4 @0x4106e4): a Set of
  * ARC 1 + interval 2 arms the ARC timer for 2 minutes; ARC 0 drops it; a Set without attrs 8/9 leaves it alone */
 static void t_eq_ani_g_arc(void)
 {
@@ -1654,7 +1821,7 @@ static void t_eq_ani_g_arc(void)
 }
 OMCID_UTEST(t_eq_ani_g_arc);
 
-/* ================================================================================ TASKS #621: the identity omcid sets
+/*@ ================================================================================ TASKS #621: the identity omcid sets
  * (omcid_config.h "the identity"): the inits take the configured vendor id / equipment id / version instead of the EEPROM's,
  * ME 6 follows cp_hw_ver_sync, the traffic management option is PRESENTED (Get, upload, the pipe) while the MIB keeps the
  * template's (omcid's QoS reads it). */
@@ -1666,7 +1833,7 @@ static bool zero(const u8 *p, u32 n)
 	return true;
 }
 
-/* D37: what the identity's LOID observer was told */
+/* what the identity's LOID observer was told */ /*@ D37 */
 static u32 H_seen_n;
 static char H_seen_name[16], H_seen_value[32];
 static void seen_note(const char *name, const char *value)
@@ -1711,7 +1878,7 @@ static void t_eq_ident(void)
 	memcpy(id.equip, "CFG-EQUIPMENT\0\0\0\0\0\0\0", 20);
 	id.version_set = true;
 	memcpy(id.version, "CFG-VER\0\0\0\0\0\0\0", 14);
-	t_card_set(&id, 6, 4, "ME6-VER", 7);   /* (W1446 IDR: the derivation 6.4 <- ont_version, as laid) */
+	t_card_set(&id, 6, 4, "ME6-VER", 7);   /*@ (W1446 IDR: the derivation 6.4 <- ont_version, as laid) */
 	omcid_ident_set(&id);
 	mib_init(&mib);
 	g = mib_me_find(&mib, 256, 0);
@@ -1721,7 +1888,7 @@ static void t_eq_ident(void)
 	expect(g2 && !memcmp(g2->data, "CFG-EQUIPMENT\0", 14), "ident: ONU2-G equipment id from the configuration");
 	expect(!memcmp(g->data + 32, "ENVLOID\0", 8) && !memcmp(g->data + 56, "envpw\0", 6),
 	       "ident: no LOID option -> the env's pair (D37: an absent option keeps stock2's source)");
-	/* D37 (W804): a configured LOID is what the init reads; the password, absent, stays the env's */
+	/* a configured LOID is what the init reads; the password, absent, stays the env's */ /*@ D37 (W804) */
 	id.cred_src[0] = OMCID_CRED_CONFIG;
 	strlcpy(id.cred[0], "CFGLOID", sizeof id.cred[0]);
 	H_seen_n = 0;
@@ -1753,7 +1920,7 @@ static void t_eq_ident(void)
 	p = mib_me_create(&mib, 6, 0x0102, NULL);
 	expect(p && !memcmp(p->data + 10, "ALL-VER       ", 14) && !memcmp(p->data + 24, "ALLV", 4) &&
 	       !memcmp(p->data + 31, "ALL-EQUIPMENT       ", 20), "ident: ME 6 'all' = the rule me6-identity's attrs 4 / 5 / 9");
-	/* the traffic management option: what the OLT reads (attribute 4) is the configured one; the option the module RUNS stays
+	/*@ the traffic management option: what the OLT reads (attribute 4) is the configured one; the option the module RUNS stays
 	 * the template's (OMCID-FIX(tm mode own), W1164) */
 	set_be16(c, 0x1000);
 	xfer(&ctx, &mib, 0x50, OMCI_ACT_GET, 256, 0, c, 2, rsp, &r);

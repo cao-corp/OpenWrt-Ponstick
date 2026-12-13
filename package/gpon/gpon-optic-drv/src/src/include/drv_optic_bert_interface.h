@@ -51,7 +51,7 @@ enum optic_bert_modi {
 	OPTIC_BERT_CONST_ZERO = 0,
 	/** All-ones signal. */
 	OPTIC_BERT_CONST_ONE = 1,
-	/** Alternating 1-0-1-0 signal at the FULL bit rate (fixed pattern 0xAA), as opposed
+	/*@* Alternating 1-0-1-0 signal at the FULL bit rate (fixed pattern 0xAA), as opposed
 	    to OPTIC_BERT_CLOCK's slower square wave.
 	    🔴🔴 THIS MEMBER WAS MISSING AND ITS ABSENCE WAS A LIVE ABI DEFECT (#192, patch 999).
 	      The value is not guessed: the ORACLE'S OWN CLI HELP enumerates the enum
@@ -336,7 +336,7 @@ struct optic_bert_mode {
    - OPTIC_STATUS_OK, if successful
    - An error code in case of error.
 */
-/**
+/*@*
    Read back the BERT mode last programmed.
 
    \param optic_bert_mode Pointer to \ref optic_bert_mode.
@@ -347,14 +347,14 @@ struct optic_bert_mode {
 */
 #define FIO_BERT_MODE_GET _IOR(OPTIC_BERT_MAGIC, 7, struct optic_bert_mode )
 
-/* 🔴 RENUMBERED 7 -> 8. This was a LIVE ABI DEFECT: 7.5.1 has FIO_BERT_MODE_GET at slot 7
+/*@ 🔴 RENUMBERED 7 -> 8. This was a LIVE ABI DEFECT: 7.5.1 has FIO_BERT_MODE_GET at slot 7
    and FIO_BERT_CNT_RESET at slot 8, and we had CNT_RESET at 7 with no slot 8 at all. ioctl
    numbers are POSITIONAL, so stock asking for bert ioctl 7 (read the mode) reached our
    COUNTER RESET — a getter that silently performs a state change. Same class as the mm slot-4
    shift fixed in patch 950, and as #143. */
 #define FIO_BERT_CNT_RESET _IO(OPTIC_BERT_MAGIC, 8)
 
-/**
+/*@*
    Enable the BERT unit WITHOUT running the OTA calibration first.
 
    Oracle slot 9, `bert_enable_wo_calib` @0xe308 — an 8-byte pure TAIL CALL into `bert_start`
@@ -364,7 +364,7 @@ struct optic_bert_mode {
 */
 #define FIO_BERT_ENABLE_WITHOUT_CALIBRATION _IO(OPTIC_BERT_MAGIC, 9)
 
-/**
+/*@*
    Disable the BERT unit, counterpart of \ref FIO_BERT_ENABLE_WITHOUT_CALIBRATION.
 
    Oracle slot 10, `bert_disable_wo_calib` @0xe3c0 — 8 bytes, pure tail call into `bert_stop`.

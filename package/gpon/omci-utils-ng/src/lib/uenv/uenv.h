@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* uenv.h — U-Boot environment reader/writer, on-media compatible with the fw_printenv/fw_setenv BOTH images ship.
+/*@ uenv.h — U-Boot environment reader/writer, on-media compatible with the fw_printenv/fw_setenv BOTH images ship.
  *
  * ⚠ CORRECTION TO THE BRIEF (DATA): neither image uses libubootenv. Our image's /usr/sbin/fw_printenv is U-Boot's
  * tools/env (uboot-envtools, built from openwrt-build/.../u-boot-2026.04/tools/env/fw_env.c: its help text lists
@@ -134,11 +134,11 @@ struct uenv {
 	int current;
 	u32 flags;
 	bool overlap;          /* the two copies overlap on one object: readable, never written (difference 7) */
-	/* W1368: the last uenv_setvars / uenv_setimage reached the media (the target copy's unlock / erase began). false after an error =
+	/* the last uenv_setvars / uenv_setimage reached the media (the target copy's unlock / erase began). false after an error =
 	 * it returned before anything on the media changed (.flags, overlapping copies, a char device without
 	 * UENV_ALLOW_MTD_WRITE, a copy that cannot be opened for writing or is not the object uenv_open read, a value that does
 	 * not fit): a refusal, nothing written. true after an error = a failed write (the media was touched; the return code and
-	 * uenv's contract say which copy both readers use). */
+	 * uenv's contract say which copy both readers use). */ /*@ W1368 */
 	bool touched;
 	int lockfd;
 	const char *lockpath;
@@ -155,11 +155,11 @@ const char *uenv_getvar(const struct uenv *e, const char *name);
  * without). -ESTALE: a copy's path no longer names the object uenv_open read (nothing written). -EINVAL
  * first of all when the two copies overlap (e->overlap, difference 7): nothing is opened for writing. */
 int uenv_setvars(struct uenv *e, const char *const *names, const char *const *values, u32 n, bool *written);
-/* W846 (TASKS #638, the env rebuild): write a WHOLE new variable area — data/dlen, the rest of the area zero-filled — through the
+/* write a WHOLE new variable area — data/dlen, the rest of the area zero-filled — through the
  * same protocol and with the same return contract as uenv_setvars (the non-current copy, CRC last, then the old copy obsoleted).
  * force = write even when the current copy already holds exactly this area (the rebuild rewrites each copy in turn, including a
  * copy it has just erased and tested); without it an unchanged area is not written (difference 1). -ENOSPC dlen too big,
- * -EBADMSG the area has no terminator (double NUL strictly inside), -ENOTSUP it has `.flags` (difference 4). */
+ * -EBADMSG the area has no terminator (double NUL strictly inside), -ENOTSUP it has `.flags` (difference 4). */ /*@ W846 (TASKS #638, the env rebuild) */
 int uenv_setimage(struct uenv *e, const u8 *data, u32 dlen, bool force, bool *written);
 void uenv_close(struct uenv *e);
 #endif

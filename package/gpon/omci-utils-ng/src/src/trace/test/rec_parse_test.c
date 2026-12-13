@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* rec_parse_test.c — the recording parser (src/trace/rec_parse.c; `omci_rules replay`'s until TASKS #672) against the REAL
+/*@ rec_parse_test.c — the recording parser (src/trace/rec_parse.c; `omci_rules replay`'s until TASKS #672) against the REAL
  * renderers of the
  * recorder's reader (src/trace/trace_dec.c trc_text / trc_raw), host build with ASan/UBSan (E3, W671).
  *
@@ -42,7 +42,7 @@ static void render(strbuf *sb, struct trc_rec *r, bool raw, bool mask)
 
 static u32 popc8(u8 v) { u32 n = 0; while (v) { n += v & 1u; v >>= 1; } return n; }
 
-/* the classes: every decoded one and three that are not; W996: and creatable ones trc_attr_table does not decode (the MAC
+/*@ the classes: every decoded one and three that are not; W996: and creatable ones trc_attr_table does not decode (the MAC
  * bridge 45, the GEM IWTP 266, the multicast subscriber's 65531), the credential class 148 (creatable, every byte secret) and the
  * circuit pack 6 (creatable, walked) */
 static const u16 classes[] = { 2, 7, 11, 47, 84, 130, 131, 171, 256, 257, 262, 268, 309, 329, 263, 65530, 350, 45, 266, 65531, 148,
@@ -76,14 +76,14 @@ static void make(struct trc_rec *r, u32 seq, u32 shape, u16 cls)
 	case 10: m[2] = OMIO_MT_AK | OMIO_ACT_SET; m[8] = (u8)(rnd() % 10u); r->dir = 1; r->len = 200; r->flags |= OMIO_TRF_TRUNC;
 		break;                                                           /* truncated */
 	case 11: m[2] = (u8)(OMIO_MT_AK | (rnd() % 32u)); m[8] = (u8)(rnd() % 16u); r->dir = 1; r->len = 44; break;
-	case 13: m[2] = OMIO_MT_AR | OMIO_ACT_CREATE; break;                     /* W996: Create request (set-by-create body) */
+	case 13: m[2] = OMIO_MT_AR | OMIO_ACT_CREATE; break;                     /* Create request (set-by-create body) */ /*@ W996 */
 	case 14: m[2] = OMIO_MT_AR | OMIO_ACT_CREATE; m[3] = OMIO_DEV_EXT; m[8] = 0; m[9] = (u8)(rnd() % 39u);
 		r->flags |= OMIO_TRF_EXT; break;                                 /* extended Create, a content of 0..38 bytes */
 	default: m[2] = (u8)(rnd() & 0x7fu); break;                              /* any type (DB clear) */
 	}
 	if (r->dir) {
 		if (r->len == 44u) { m[40] = 0; m[41] = 0; m[42] = 0; m[43] = 0x28; for (u32 i = 44; i < 48; i++) m[i] = 0; }
-		/* the draws of the generator before W1099 are kept, so every case stays the case it was: a 1-in-7 draw that set
+		/*@ the draws of the generator before W1099 are kept, so every case stays the case it was: a 1-in-7 draw that set
 		 * CHANGED (gone with the rules) now leaves the record as it is; DROPPED is always with INTERNAL (the one held kind) */
 		if (rnd() % 7u == 0u) { /* (was CHANGED) */ }
 		else if (rnd() % 9u == 0u) { (void)(rnd() & 1u); r->flags |= OMIO_TRF_DROPPED | OMIO_TRF_INTERNAL; }
@@ -162,8 +162,8 @@ static void roundtrip(void)
 							EXPECT(vbad == masked, "text class %u shape %u form %u: %u value(s) not taken, %u masked\n%s",
 							       classes[ci], shape, form, vbad, masked, buf);
 						}
-						/* W996: a baseline Create of a creatable class prints its WHOLE set-by-create body (no
-						 * mask to choose from): every content byte of it is known, unless the record is masked */
+						/* a baseline Create of a creatable class prints its WHOLE set-by-create body (no
+						 * mask to choose from): every content byte of it is known, unless the record is masked */ /*@ W996 */
 						if (shape == 13 && !(mask && orig.secret)) {
 							u32 na, sm, tot = 0, off = 8;
 							const struct trc_attr *t = trc_sbc_table(classes[ci], &na, &sm);

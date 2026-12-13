@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* crc32.h — the two CRC-32s (PURE: host tests too).
+/*@ crc32.h — the two CRC-32s (PURE: host tests too).
  * Why ours: the IEEE one is zlib's crc32(), and zlib is a shared library (omng stays one static program, TASKS #608 (2)
  * option (a)); the AAL5 one (OMCI) is in no library. Table-driven; the tables are generated (tools/gen_crc_tables.py,
  * make check-gen). */

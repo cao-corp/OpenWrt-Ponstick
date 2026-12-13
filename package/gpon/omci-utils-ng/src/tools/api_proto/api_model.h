@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* api_model.h — the TRANSPORT-NEUTRAL stand-in for omcid's MIB behind the three API prototypes (D32 §3b measurement,
+/*@ api_model.h — the TRANSPORT-NEUTRAL stand-in for omcid's MIB behind the three API prototypes (D32 §3b measurement,
  * port_scoping/omcid_build/API_TRANSPORT_MEASUREMENT.md). Not omcid code: a fixed table of fake MEs, so every transport
  * serialises the SAME data and the measurement compares transports, not models.
  *

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* flash_test.c — `omng flash_test`: erase and pattern-test the FREE flash slot; a slot whose flash fails is retired (env
+/*@ flash_test.c — `omng flash_test`: erase and pattern-test the FREE flash slot; a slot whose flash fails is retired (env
  * flash_bad + image<N>_is_valid=0) and never written again. W840, TASKS #638 step 5; the rules, the order and the limits: ft.h;
  * document: STATUS_SCHEMA.md §31; record: port_scoping/a4_specs/W840_flash_test.md.
  *
@@ -546,7 +546,7 @@ static int dev_open(void)
 /* ============================================================================================== main */
 static int usage_fd(int fd);
 static int usage(void) { return usage_fd(2); }
-/* W855: a usage error names what was wrong (it printed only the usage) */
+/*@ W855: a usage error names what was wrong (it printed only the usage) */
 static int bad(const char *what, const char *arg)
 {
 	dprintf(2, "flash_test: %s '%s'\n", what, arg);
@@ -596,8 +596,8 @@ static int cmd_status(void)
 	}
 	bool says_running = strstr(doc, "\"state\":\"running\"") != NULL;
 	io_write_all(1, doc, (size_t)n);
-	/* W950: `omng flash_map`'s jobs hold this lock too (one flash job at a time): held while the document says finished = another
-	 * job runs, this test's result stands */
+	/* `omng flash_map`'s jobs hold this lock too (one flash job at a time): held while the document says finished = another
+	 * job runs, this test's result stands */ /*@ W950 */
 	if (held && says_running) return 4;
 	return says_running && !held ? 5 : 0;
 }
@@ -610,7 +610,7 @@ int main(int argc, char **argv, char **envp)
 	bool go = false, bg = false;
 	u32 seed = 0;
 	bool seed_set = false;
-	if (verb && (str_eq(verb, "--help") || str_eq(verb, "-h") || str_eq(verb, "help"))) {   /* W855 */
+	if (verb && (str_eq(verb, "--help") || str_eq(verb, "-h") || str_eq(verb, "help"))) {   /*@ W855 */
 		usage_fd(1);
 		return 0;
 	}

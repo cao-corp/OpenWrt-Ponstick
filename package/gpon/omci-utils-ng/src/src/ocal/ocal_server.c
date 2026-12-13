@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ocal_server.c — OUR lib_cli-free pipe SERVER (SPEC_PIPES §1.1-§1.2, the libcli tPipe_N loop re-derived).
+/*@ ocal_server.c — OUR lib_cli-free pipe SERVER (SPEC_PIPES §1.1-§1.2, the libcli tPipe_N loop re-derived).
  *
  * lib_cli's cli_pipe_init(core, n=3, "ocal") creates /tmp/pipe (mkdir 0777) and, per pipe i, the four FIFOs
  * ocal_i_{cmd,ack,event,dump} (mkfifo 0777, EEXIST accepted, no unlink/type-check), and starts a thread tPipe_i.
@@ -54,7 +54,7 @@ static void mkfifos(const char *name, int num)
 static char g_req[3][OC_REQ_MAX];
 static char g_reply[3][GPON_CLI_BUF];
 
-/* W1038 (R4 #8): pipes 1..n-1 run on threads of their own; inside the supervisor (a to_log module thread starts them) each logs
+/*@ W1038 (R4 #8): pipes 1..n-1 run on threads of their own; inside the supervisor (a to_log module thread starts them) each logs
  * like pipe 0 — under the module's tag, its console as log lines (slog_thread) — where until W1038 their console went to C stdio
  * (omci_ngd's stdout) and the same command logged differently by pipe. Outside it (the vendor-shaped sandbox) stdio as before. */
 static struct slog_thread pipe_log[3];

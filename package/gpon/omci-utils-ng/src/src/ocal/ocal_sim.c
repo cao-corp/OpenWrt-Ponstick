@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ocal_sim.c — TEST ONLY (never shipped): the fake /dev/optic0 behind `ocal_test`, the OURS side of
+/*@ ocal_sim.c — TEST ONLY (never shipped): the fake /dev/optic0 behind `ocal_test`, the OURS side of
  * omci-utils-ng/tools/vendor_exec_diff's ocal controls (TASKS #589, W793). ocal_test = the applet objects + this file
  * linked with -Wl,--wrap=ioctl, so every byte above ioctl (the server loop, the dispatch, the sscanf, the reply
  * format) is the applet code and only the driver call is faked.
@@ -22,8 +22,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
-#include "../../tests/wrap_musl.h"            /* the fakes below wrap musl's functions (TASKS #608 (2), W833) */
-#include "../../tests/fakedev_reply.h"         /* .seq / .bin replies + fix/force "<err>[@N]" (shared with optic/top, W843) */
+#include "../../tests/wrap_musl.h"            /*@ the fakes below wrap musl's functions (TASKS #608 (2), W833) */
+#include "../../tests/fakedev_reply.h"         /*@ .seq / .bin replies + fix/force "<err>[@N]" (shared with optic/top, W843) */
 
 #define IOC_SIZE(r)  (((r) >> 16) & 0x1fffu)
 #define IOC_ISWRITE(r) ((((r) >> 29) & 4u) != 0u)
@@ -86,7 +86,7 @@ static int fake_ioctl(int fd, u32 req, void *arg)
 	sb_putc(&sb, '\n');
 	append("/out/ioctl.log", sb.buf, sb.len);
 	if (req == 0x800ac905u && p && size == 10 && access("/fix/tblset", F_OK) == 0) {
-		/* goi_table_set's out-of-band rows, dumped as fakedev.c tblset_dump does (W845) */
+		/* goi_table_set's out-of-band rows, dumped as fakedev.c tblset_dump does */ /*@ W845 */
 		const u8 *b = (const u8 *)p;
 		u32 type = (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];
 		u32 count = (u32)b[4] << 8 | b[5];
@@ -113,7 +113,7 @@ static int fake_ioctl(int fd, u32 req, void *arg)
 
 WM_WRAP_IOCTL(fake_ioctl)
 
-/* the harness's /bin/sh (tools/vendor_exec_diff/shstub.c), which the VENDOR's popen() reaches: OUR side cannot start a
+/*@ the harness's /bin/sh (tools/vendor_exec_diff/shstub.c), which the VENDOR's popen() reaches: OUR side cannot start a
  * process under qemu-user (musl's posix_spawn clones CLONE_VM|CLONE_VFORK, which qemu refuses), so its spawn is answered
  * here the way the stub answers: a "/bin/sh -c <cmd>" logs its arguments to /out/stublog and answers /fix/sh.stdout.<n>
  * (n counted in /fix/sh.n) or /fix/sh.stdout (if any) with exit 0 (W845: ocal_calibration_data_version_set's image_version_get). Any other program: not started,

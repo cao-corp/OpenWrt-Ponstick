@@ -53,14 +53,14 @@ EXTERN_C_BEGIN
 #define OPTIC_FIFO_BOSA_DUALLOOP        3
 #define OPTIC_FIFO_ALARM                4
 #define OPTIC_FIFO_TIMESTAMP            5
-/** ⛔ OURS-ONLY, AND NO LONGER POSTED BY ANYTHING (W67 F5).  It existed to carry one bit — "the
+/*@* ⛔ OURS-ONLY, AND NO LONGER POSTED BY ANYTHING (W67 F5).  It existed to carry one bit — "the
     loop mode just changed, restart the servo" — out of band, by choosing a second event id.
     7.5.1 posts only id 3 and carries that bit in `optic_control.loop_restart` (oracle
     ctrl+0x918) instead.  Kept as a `#define` because removing it renumbers nothing and the
     oracle's own meaning for id 6, if it has one, is not yet known: ids 5, 7 and 8 are
     verified, 6 is not.  ⚠ Do not wire a new producer to it. */
 #define OPTIC_FIFO_BOSA_DUALLOOP_TRUE   6
-/** TX_DISABLE pin-level notification (7.5.1; `name_source = inferred`).
+/*@* TX_DISABLE pin-level notification (7.5.1; `name_source = inferred`).
     ⚠ THE ID IS VERIFIED, THE NAME IS NOT. Sole writer is optic_isr_tx_disable @0x1a670
       (`addiu $6,$zero,0x7`), payload = ONE u32 holding optic_gpio_get(tx_disable_pin), len 4,
       emitted only when a TX_DISABLE pin is configured. That gating is the evidence for the name.
@@ -68,7 +68,7 @@ EXTERN_C_BEGIN
       hardirq, 8 carries a TX-FAULT state change. Different pins, different events, adjacent ids —
       exactly the shape that gets transcribed one off. */
 #define OPTIC_FIFO_TX_DISABLE           7
-/** TX-fault state notification (7.5.1 addition; `name_source = inferred`).
+/*@* TX-fault state notification (7.5.1 addition; `name_source = inferred`).
     ⚠ THE ID IS VERIFIED, THE NAME IS NOT.  The oracle writes control id **8** with a
       single u32 payload from exactly TWO sites, and BOTH are gated on
       `optic_control+0x778 != 0xFF` (= tx_fault_pin configured):
@@ -133,7 +133,7 @@ union optic_fifo_payload {
 	enum optic_irq alarm;
 	/** Time stamp. */
 	uint32_t time;
-	/** #FAITHFUL-999zzzzd6 — the TX_DISABLE pin level carried by OPTIC_FIFO_TX_DISABLE (7).
+	/*@* #FAITHFUL-999zzzzd6 — the TX_DISABLE pin level carried by OPTIC_FIFO_TX_DISABLE (7).
 	    Our producer already writes it (drv_optic_linux.c:1691-1696, `uint32_t level =
 	    optic_gpio_get(tx_disable_pin)`, len 4); until now nothing CONSUMED it.
 	    ⚠ ABI-neutral: every member of this union is already 4 bytes, so adding this one
@@ -229,7 +229,7 @@ struct optic_fifo_data {
 */
 #define FIO_OPTIC_EVENT_GET  _IOR(OPTIC_EVENT_MAGIC, 2, enum optic_activation)
 
-/** TX_DISABLE / TX_FAULT GPIO assignment (7.5.1 event slots 3 and 4).
+/*@* TX_DISABLE / TX_FAULT GPIO assignment (7.5.1 event slots 3 and 4).
     ⚠ THE WIRE TYPE IS uint32_t AND THE DRIVER STORAGE IS uint8_t, and that narrowing is the
       ORACLE'S OWN: optic_pin_cfg_set reads both words with `lwl/lwr` (so the payload is
       unaligned => packed) and then does `andi $19,$2,0xff` / `andi $18,$17,0xff` before
@@ -245,7 +245,7 @@ struct optic_pin_config {
 	uint32_t tx_fault_pin;
 } __PACKED__;
 
-/**
+/*@*
    Assign the TX_DISABLE and TX_FAULT GPIOs.
 
    \remarks 7.5.1 event slot 3, oracle id 0x8008dc03 => _IOW, 8 bytes in.
@@ -265,14 +265,14 @@ struct optic_pin_config {
 */
 #define FIO_OPTIC_PIN_CFG_SET _IOW(OPTIC_EVENT_MAGIC, 3, struct optic_pin_config)
 
-/**
+/*@*
    Read back the TX_DISABLE and TX_FAULT GPIO assignment.
 
    \remarks 7.5.1 event slot 4, oracle id 0x4008dc04 => _IOR, 8 bytes out.
 */
 #define FIO_OPTIC_PIN_CFG_GET _IOR(OPTIC_EVENT_MAGIC, 4, struct optic_pin_config)
 
-/** 7.5.1 event_function_table row count (oracle: .rodata+0x1710, 140 B = 5 x 28). */
+/*@* 7.5.1 event_function_table row count (oracle: .rodata+0x1710, 140 B = 5 x 28). */
 #define OPTIC_EVENT_MAX 5
 
 /*! @} */

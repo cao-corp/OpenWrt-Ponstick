@@ -86,7 +86,7 @@ EXTERN_C_BEGIN
 /** GPE Threshold Crossing Alarm - Bridge Port Counter */
 #define ONU_EVENT_BRIDGE_PORT_TCA                  17
 
-/** ONU_EVENT_ALARM -- id 18, THE ONE THE 4.5.0 HEADER SKIPPED.
+/*@* ONU_EVENT_ALARM -- id 18, THE ONE THE 4.5.0 HEADER SKIPPED.
 
     #FAITHFUL-999zzzzhp The oracle's event-name table is 22 entries at .rodata+0x185E0,
     bounded by `sltiu $2,$17,0x16' @0x21354 (ids 0..21), and resolving all 22 relocations
@@ -111,14 +111,14 @@ EXTERN_C_BEGIN
     (the defines are explicit, so nothing shifts). It is not dead code being shipped to
     satisfy a check -- it is the ABI the producer will use. */
 #define ONU_EVENT_ALARM                            18
-/** LAN port loop detected — our own loop-detection probe frame came back on a UNI.
+/*@* LAN port loop detected — our own loop-detection probe frame came back on a UNI.
     #FAITHFUL-999z: the oracle raises this from onu_gpe_egress_cpu_port_handle @0x683d8 as
     `event_add(ctrl, 0x15, &logical_port, 1)` — `addiu $5,$zero,0x15` @0x683d0, payload one byte
     (`sb $2,0x58($sp)` @0x685e4 = the LOGICAL port index), length 1 in the DELAY SLOT @0x683dc.
     ⚠ 0x15 == 21, and this 4.5.0 header only went up to 17 — 7.5.1 extended the event space.
     ⚠ IDs 18, 19 and 20 are still UNMAPPED: this defines only the one the oracle demonstrably
     uses. Do not invent the gap; recover each from the binary when something needs it. */
-/** Time-of-Day / NMEA sentence, raised once per PPS by the ToD thread.
+/*@* Time-of-Day / NMEA sentence, raised once per PPS by the ToD thread.
     #FAITHFUL-PORT: recovered from the binary by a4_specs/W112 §4 — the oracle's ToD thread
     (anon@0x27A30) calls `event_add(ctrl, 0x13, &payload, 0x38)` with `addiu $5,$zero,0x13`
     @0x27b9c and the length 56 in the `jal`'s DELAY SLOT @0x27bb0. Payload is 56 B:
@@ -127,7 +127,7 @@ EXTERN_C_BEGIN
     unmapped — recover each from the binary when something needs it, as instructed. */
 #define ONU_EVENT_TOD                              19
 
-/** LAN port init/teardown TRANSITION, raised by lan_port_cfg_set when a port's mode crosses
+/*@* LAN port init/teardown TRANSITION, raised by lan_port_cfg_set when a port's mode crosses
     the OFF boundary in either direction.
     #FAITHFUL-PORT (999zzzzc4, a4_specs/W170 §5): recovered from the binary exactly as the note
     above instructs. ⭐ THE ID IS BRACKETED BY TWO ANCHORS WE ALREADY HAD, which is what makes
@@ -156,7 +156,7 @@ struct onu_fifo_header {
 	uint32_t len;
 } __PACKED__;
 
-/** Link state.
+/*@* Link state.
 
     🔴 #FAITHFUL-FIX(link state payload 20B) — THIS STRUCT WAS 12 BYTES AND 7.5.1's PAYLOAD IS 20.
     W222 section 2 decoded the oracle's ONU_EVENT_LINK_STATE_CHANGE field by field: event id 13,

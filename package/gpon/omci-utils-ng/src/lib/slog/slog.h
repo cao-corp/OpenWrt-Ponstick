@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* slog.h — the syslog client (/dev/log, AF_UNIX SOCK_DGRAM; /dev/kmsg when logd is unreachable) and a logger(1) entry.
+/*@ slog.h — the syslog client (/dev/log, AF_UNIX SOCK_DGRAM; /dev/kmsg when logd is unreachable) and a logger(1) entry.
  * Why ours, not musl's openlog/syslog (W833, DATA musl 1.2.6 src/misc/syslog.c): musl's send() has no MSG_DONTWAIT on a
  * blocking socket, so a stalled logd (net.unix.max_dgram_qlen 10, kernel 6.18 af_unix.c) STOPS the daemon that logs (our musl
  * patch 960 bounds that wait at 1 s — still a wait) — here a busy logd costs a dropped, COUNTED line; musl reports no failure, so the /dev/kmsg fallback for the lines before logd listens (#591, W767)
@@ -32,7 +32,7 @@ int slog_parse_priority(const char *spec, int *pri);         /* "daemon.info", "
 void slog_close(void);
 void slog_set_socket(const char *path);                      /* tests only; default "/dev/log" */
 
-/* THREADS (TASKS #657 C6, W933). A MODULE THREAD of a supervisor (omci_ngd hosting the EEPROM monitor and ocal, ngd_mod.h)
+/*@ THREADS (TASKS #657 C6, W933). A MODULE THREAD of a supervisor (omci_ngd hosting the EEPROM monitor and ocal, ngd_mod.h)
  * calls slog_thread() once, first thing: from then on that thread logs under its OWN tag (the name procd gave the module's lines
  * when it was its own process) on its OWN /dev/log socket — no state shared between threads, no lock (a fork()ed child of any
  * thread, the reboot sequence, can still log). Every other thread, and every single-threaded program, keeps the process-wide

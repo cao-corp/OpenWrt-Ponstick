@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* pf_scan.c — THE CREDENTIAL SCAN of an export (pf.h; W1189 §1.7). PURE.
+/*@ pf_scan.c — THE CREDENTIAL SCAN of an export (pf.h; W1189 §1.7). PURE.
  *
  * WHY IT REFUSES AND NEVER MASKS: an export is a file the owner hands to someone else; a value masked in it is a value the owner
  * did not see leave — and one tester's equipment ID WAS his serial (TASKS_CLOSED_LEDGER #708). So a hit stops the export and
@@ -411,8 +411,8 @@ static bool mac_at(const u8 *b, u32 n, u32 i)
 /* the run of the base64 alphabet starting at i (maximal: i is its start), with its '=' padding: encoded data when it is 24+
  * characters holding an upper-case letter, a lower-case one and a digit — and something only data has: a '+' or '/' inside, the
  * padding, 3 digits or more, or 40 characters. A CamelCase name (the G-010G-R's ME names: ALUDot3ahEFMOamLclCfgDat), a path in
- * lower case and a hex number (0x…) are no data. Measured on random bytes (W1199): 16 bytes and more are caught 88-100 %; the
- * base64 of 16 characters of text 85 % */
+ * lower case and a hex number (0x…) are no data. Measured on random bytes: 16 bytes and more are caught 88-100 %; the
+ * base64 of 16 characters of text 85 % */ /*@ W1199 */
 static u32 b64_run(const u8 *b, u32 n, u32 i, bool *hit)
 {
 	u32 j = i, nd = 0, pad = 0;
@@ -779,7 +779,7 @@ static bool scan_string(const struct pf_needles *s, const char *path, const u8 *
 static u8 *g_str, *g_byt;
 static bool walk(const struct pf_needles *s, struct jv v, char *path, u32 plen, u32 cap, u32 depth, struct pf_hit *hit);
 
-/* a JSON string v (a value, or a key: shapes false) by its JSON views — its characters (jv_str) and its bytes (jv_bytes, when
+/*@ a JSON string v (a value, or a key: shapes false) by its JSON views — its characters (jv_str) and its bytes (jv_bytes, when
  * that reads otherwise: a NUL, a character U+0080-U+00FF) — each with its views AND its shapes (W1433 part AU1: the characters'
  * text ends at a NUL, so another unit's MAC after a \u0000 was read by the bytes view alone, which searched only this unit's
  * values); when its text is a JSON document, that document's members, and otherwise its JSON-escape view too (rule (i): a text
@@ -855,7 +855,7 @@ static bool walk(const struct pf_needles *s, struct jv v, char *path, u32 plen, 
 	return true;
 }
 
-/* THE SCAN'S MEMORY (W1436, the outside review): the five views of a text, ~2.4 MB — taken when a scan starts, given back as it
+/*@ THE SCAN'S MEMORY (W1436, the outside review): the five views of a text, ~2.4 MB — taken when a scan starts, given back as it
  * ends. They were .bss of omng, an address range of every omng process though only `profile` scans. No memory for them is a
  * refusal (never a clean answer: this scan is what keeps the unit's credentials out of an export), said as such */
 static const char U_MEM[] = "a text this unit had no memory to scan";

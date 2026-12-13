@@ -15,7 +15,7 @@
 #include "drv_onu_resource_gpe.h"	/* ONU_GPE_LLT_NIL */
 #include "drv_onu_ll_sys.h"
 #include "drv_onu_ll_iqm.h"
-#include <linux/unaligned.h>	/* #FAITHFUL-999zzzzo0: hdr[0] and the tag are UNALIGNED
+#include <linux/unaligned.h>	/*@ #FAITHFUL-999zzzzo0: hdr[0] and the tag are UNALIGNED
 				   in the oracle (lwl/lwr @0x5e89c/0x5e8a0, swl/swr
 				   @0x5e930/0x5e938) — never a plain u32 access. */
 
@@ -317,7 +317,7 @@ void link_data_request(const uint8_t idx)
 
 int link_fifo_read(const uint8_t idx, uint32_t *pos, const uint32_t max_size, uint32_t *data)
 {
-	/* #FAITHFUL-PORT (#230): LINK_FIFO_READ_HAS_NO_POSITION_CHECK.
+	/*@ #FAITHFUL-PORT (#230): LINK_FIFO_READ_HAS_NO_POSITION_CHECK.
 	   🔴 WE USED TO CLASSIFY THE EOP POSITION AND RETURN -2 / -3. The oracle does not, and its
 	   whole 296-byte body contains EXACTLY ONE negative immediate — `addiu $fp,$zero,-0x1`
 	   @0x5f574. The return is built entirely from the EOP flag:
@@ -342,7 +342,7 @@ int link_fifo_read(const uint8_t idx, uint32_t *pos, const uint32_t max_size, ui
 	   direction hiding a dropped branch. This is the OURS-EXTRA MIRROR — our two extra prints
 	   were the visible edge of two extra ERROR RETURNS. An extra print is not automatically
 	   cosmetic either; check what its arm RETURNS. */
-	/* #FAITHFUL-999zzzzs8 (COP_MESSAGE_LINK_FIFO_SPEC section 3, re-read from the .ko 2026-09-15):
+	/*@ #FAITHFUL-999zzzzs8 (COP_MESSAGE_LINK_FIFO_SPEC section 3, re-read from the .ko 2026-09-15):
 	   THE ORACLE NEVER WRAPS `*pos'. Its only two writers are the SOP reset (`sw $zero,0($16)'
 	   @0x5f510, taken iff ctrl bit 1 is set) and the unconditional `+= 2' in the exit test's
 	   delay slot (@0x5f554-@0x5f560). A word whose position is >= max is still READ from the
@@ -355,20 +355,20 @@ int link_fifo_read(const uint8_t idx, uint32_t *pos, const uint32_t max_size, ui
 	   reader. Loop shape as the oracle's (@0x5f4fc..@0x5f568): SOP test, p = *pos, EOP test,
 	   read, *pos += 2, exit on i == len (returning the last word's EOP verdict) or on EOP. */
 	uint32_t i, len, p, scratch[2];
-	int ret = -1;				/* oracle @0x5f574: len == 0 -> -1, *pos untouched */
+	int ret = -1;				/*@ oracle @0x5f574: len == 0 -> -1, *pos untouched */
 
 	len = link_length_read(idx);
 	if (len == 0)
 		return ret;
 
 	for (i = 0; i < len; i++) {
-		if (link_sop(idx))			/* @0x5f4fc/@0x5f504: ctrl bit 1 */
-			*pos = 0;			/* @0x5f510 */
-		p = *pos;				/* @0x5f520, AFTER the SOP reset */
-		ret = -(link_eop(idx) ^ 1);		/* @0x5f518-@0x5f540: andi 1, xori 1, negu = -(eop ^ 1) */
-		link_data_read(idx, p < max_size ? &data[p] : scratch);	/* @0x5f54c, never skipped */
-		*pos += 2;				/* @0x5f554-@0x5f560, unconditional */
-		if (ret == 0)				/* @0x5f564 bnez $fp */
+		if (link_sop(idx))			/*@ @0x5f4fc/@0x5f504: ctrl bit 1 */
+			*pos = 0;			/*@ @0x5f510 */
+		p = *pos;				/*@ @0x5f520, AFTER the SOP reset */
+		ret = -(link_eop(idx) ^ 1);		/*@ @0x5f518-@0x5f540: andi 1, xori 1, negu = -(eop ^ 1) */
+		link_data_read(idx, p < max_size ? &data[p] : scratch);	/*@ @0x5f54c, never skipped */
+		*pos += 2;				/*@ @0x5f554-@0x5f560, unconditional */
+		if (ret == 0)				/*@ @0x5f564 bnez $fp */
 			break;
 	}
 
@@ -409,7 +409,7 @@ int ssb_ingress_data_read(const struct onu_pdu_info *info, uint8_t *data)
 		    ONU_SBS0RAM_BASE + ONU_RAM_PACKET_BUFFER_OFFSET +
 		    (lsa * ONU_GPE_BUFFER_SEGMENT_SIZE);
 
-		/* #FAITHFUL-999zzzzv8 (W379 item 3): memcpy EXACTLY to_copy bytes, as 7.5.1 does -- `jal memcpy' @0x5f744 with
+		/*@ #FAITHFUL-999zzzzv8 (W379 item 3): memcpy EXACTLY to_copy bytes, as 7.5.1 does -- `jal memcpy' @0x5f744 with
 		   a2 = 0x40 in the delay slot (full segment) and @0x5f6d8 with a2 = the remaining length (last
 		   segment), from the same 0xBF200000 + BAR1 window. The 4.5.0 word loop stored whole words, so
 		   for len % 4 != 0 it wrote 1..3 bytes PAST len into the caller's buffer. */
@@ -452,7 +452,7 @@ STATIC int ssb_data_read(const uint32_t max_len, uint8_t *data,
 	      (lsa * ONU_GPE_BUFFER_SEGMENT_SIZE) + byte_offset;
 
 	while (len) {
-		/* #FAITHFUL-PORT(999zzzzy3), W411-04: one memcpy per segment, as the oracle's reader
+		/*@ #FAITHFUL-PORT(999zzzzy3), W411-04: one memcpy per segment, as the oracle's reader
 		   (anon@0x5e9ac, `jal memcpy' @0x5ea70 with a2 = the chunk). Until r551 this was 4.5.0's
 		   per-word register read + per-byte extract (or one uncached byte load per byte). */
 		memcpy(ptr, (const void *)psa, to_copy);
@@ -502,7 +502,7 @@ err:
 	return ret;
 }
 
-/* #FAITHFUL-999zzzzo0 (#365): ssb_seg_write_hdr_tag — the ORACLE's one-segment writer,
+/*@ #FAITHFUL-999zzzzo0 (#365): ssb_seg_write_hdr_tag — the ORACLE's one-segment writer,
    anon@0x5e844, 360 B (bounded by its own prologue @0x5e84c and its single jr $ra
    @0x5e9a4; the nearest FUNC symbols are sce_istat_get @0x5e71c/176 B and ssb_init
    @0x5f0c0, a 2292-byte symbol gap, so --disassemble-symbols= cannot bound it).
@@ -566,12 +566,12 @@ STATIC int ssb_seg_write_hdr_tag(const uint16_t lsa, const uint32_t len,
 	dst = (uint8_t *)(ONU_SBS0RAM_BASE + ONU_RAM_PACKET_BUFFER_OFFSET +
 			  (uint32_t)(lsa * ONU_GPE_BUFFER_SEGMENT_SIZE));
 
-	if (hdr) {					/* oracle 0x5e894 beqz $16 */
-		hdr_len = get_unaligned_be32(hdr);	/* oracle 0x5e89c lwl/lwr */
-		if (hdr_len) {				/* oracle 0x5e8a4 beqz $6 */
+	if (hdr) {					/*@ oracle 0x5e894 beqz $16 */
+		hdr_len = get_unaligned_be32(hdr);	/*@ oracle 0x5e89c lwl/lwr */
+		if (hdr_len) {				/*@ oracle 0x5e8a4 beqz $6 */
 			memcpy(dst, (const uint8_t *)hdr + 4, hdr_len);
-			dst += hdr_len;			/* oracle 0x5e8c4 */
-			space -= (int32_t)hdr_len;	/* oracle 0x5e8c8 */
+			dst += hdr_len;			/*@ oracle 0x5e8c4 */
+			space -= (int32_t)hdr_len;	/*@ oracle 0x5e8c8 */
 		}
 	}
 
@@ -584,18 +584,18 @@ STATIC int ssb_seg_write_hdr_tag(const uint16_t lsa, const uint32_t len,
 		consumed = 12;				/* 0x5e948 */
 	}
 
-	rest = (int32_t)(len - consumed);		/* oracle 0x5e94c subu */
-	if (rest > space)				/* oracle 0x5e950/0x5e954 */
+	rest = (int32_t)(len - consumed);		/*@ oracle 0x5e94c subu */
+	if (rest > space)				/*@ oracle 0x5e950/0x5e954 */
 		rest = space;
-	if (rest <= 0)					/* oracle 0x5e958 blez */
+	if (rest <= 0)					/*@ oracle 0x5e958 blez */
 		return (int)consumed;
 
-	memcpy(dst, data, (size_t)rest);		/* oracle 0x5e964 */
+	memcpy(dst, data, (size_t)rest);		/*@ oracle 0x5e964 */
 
-	return (int)(consumed + (uint32_t)rest);	/* oracle 0x5e970 */
+	return (int)(consumed + (uint32_t)rest);	/*@ oracle 0x5e970 */
 }
 
-/* #FAITHFUL-999zzzzo0 (#365): ORACLE ssb_data_write @0x5fa60, 416 B, frame -0x48 ⇒
+/*@ #FAITHFUL-999zzzzo0 (#365): ORACLE ssb_data_write @0x5fa60, 416 B, frame -0x48 ⇒
    ARG5 (hdr) at sp+0x58 and ARG6 (tag) at sp+0x5c ($20 = hdr @0x5faa4 — a DELAY SLOT,
    so unconditional; $21 = tag @0x5fa68).
    TWO behavioural changes, both consumed by our own callers:
@@ -636,7 +636,7 @@ int ssb_data_write(const uint32_t max_len, const uint8_t *data,
 
 	*hlsa = *tlsa = fsqm_segment_alloc();
 	if (*tlsa == ONU_GPE_LLT_NIL) {
-		/* #FAITHFUL-PORT(999zzzzc6): THE ORACLE PRINTS NOTHING HERE. Our two
+		/*@ #FAITHFUL-PORT(999zzzzc6): THE ORACLE PRINTS NOTHING HERE. Our two
 		   ONU_DEBUG_ERR calls in this function are PRISTINE 4.5.0 CODE THAT 7.5.1
 		   DELETED, so removing them is a RESTORATION and not a loss of observability.
 		   THE MEASUREMENT IS A CENSUS OVER THE WHOLE FUNCTION, not a spot check: the
@@ -655,7 +655,7 @@ int ssb_data_write(const uint32_t max_len, const uint8_t *data,
 	}
 
 	do {
-		/* #FAITHFUL-999zzzzo0: the FULL remaining length goes to the segment
+		/*@ #FAITHFUL-999zzzzo0: the FULL remaining length goes to the segment
 		   writer, which clamps it (oracle 0x5fb0c/0x5fb28 move $5,$16), and only
 		   the FIRST segment gets hdr/tag (the loop's back-edge j 0x5fb20 @0x5fb88
 		   re-enters the hdr-less call site). `written` is the number of SOURCE
@@ -671,7 +671,7 @@ int ssb_data_write(const uint32_t max_len, const uint8_t *data,
 			i = *tlsa;
 			*tlsa = fsqm_segment_alloc();
 			if (*tlsa == ONU_GPE_LLT_NIL) {
-				/* #FAITHFUL-PORT(999zzzzc6): print dropped, census above.
+				/*@ #FAITHFUL-PORT(999zzzzc6): print dropped, census above.
 				   The fsqm_segment_free below IS THE ORACLE'S AND MUST STAY -
 				   it is the only thing that makes this arm differ from the
 				   first one. @0x5fb64 jal fsqm_segment_free sits between the
@@ -690,22 +690,22 @@ int ssb_data_write(const uint32_t max_len, const uint8_t *data,
 				return -1;
 			}
 			fsqm_llt_write(i, *tlsa);
-			segments++;		/* oracle 0x5fb84 addiu $19,$19,1 */
+			segments++;		/*@ oracle 0x5fb84 addiu $19,$19,1 */
 		} else {
 			fsqm_llt_write(*tlsa, ONU_GPE_LLT_NIL);
 		}
 
 	} while (len);
 
-	return (int)total;		/* oracle 0x5fba0 move $2,$22 */
+	return (int)total;		/*@ oracle 0x5fba0 move $2,$22 */
 }
 
-/* #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
+/*@ #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
    had no prototype anywhere (GCC 15 -Wmissing-prototypes). The ORACLE binds them
    LOCAL (or has no symbol at all), so `static` moves our symbol table TOWARD 7.5.1,
    it does not diverge from it. Each was measured to be referenced from exactly ONE
    translation unit before conversion. */
-/* #FAITHFUL-999zzzzp7 (#372): ONE ARGUMENT, NOT THREE. 999zzzzk1 already established the
+/*@ #FAITHFUL-999zzzzp7 (#372): ONE ARGUMENT, NOT THREE. 999zzzzk1 already established the
    oracle's own NAME for this function from the string it hands `onu_spin_lock_release`
    (`.rodata+0x1de24` "ssb_link0_write", $7 at @0x5f084); W277 4.2 then noticed the SIGNATURE was
    still ours and left it as a task. It is anon@0x5eef4 (460 B, `.text` 0x5eef4..0x5f0bf) and it
@@ -732,14 +732,14 @@ int ssb_data_write(const uint32_t max_len, const uint8_t *data,
 static int ssb_link0_write(const uint32_t *data)
 {
 	const uint32_t idx = 0;		/* oracle: `link[0]`, never indexed */
-	const uint32_t len = 4;		/* oracle: `$fp = 4` @0x5ef58 */
+	const uint32_t len = 4;		/*@ oracle: `$fp = 4` @0x5ef58 */
 	int ret = 0;
 	uint32_t tmp, i, cnt;
 	unsigned long flags = 0;
 	unsigned long irqf;
 
 	onu_spin_lock_get(&link_lock, ONU_LOCK_MODE_NONE, &flags);
-	/* #FAITHFUL-FIX(ssb command exclusion) — DEVIATIONS §C (W411-05, W419): the 4-word LINK0
+	/*@ #FAITHFUL-FIX(ssb command exclusion) — DEVIATIONS §C (W411-05, W419): the 4-word LINK0
 	   command is written from process context (OMCI send, loop-detect frame) and from the
 	   netdev xmit (NET_TX softirq); the mode-NONE bracket above is only the CP0 hold-time
 	   profiler on both sides (oracle @0x5eefc a1 = 1). IRQs off for the ~10 MMIO of one
@@ -773,7 +773,7 @@ static int ssb_link0_write(const uint32_t *data)
 	}
 	local_irq_restore(irqf);
 
-	/* #FAITHFUL-999zzzzk1: oracle a3 = "ssb_link0_write" (.rodata+0x1de24, $7 at @0x5f084) -- the
+	/*@ #FAITHFUL-999zzzzk1: oracle a3 = "ssb_link0_write" (.rodata+0x1de24, $7 at @0x5f084) -- the
 	   oracle's own name for this writer carries the link-instance digit, and since 999zzzzp7 the
 	   C identifier matches the string it already passed. */
 	(onu_spin_lock_release)(&link_lock, ONU_LOCK_MODE_NONE, flags,
@@ -794,7 +794,7 @@ STATIC int ssb_ictrlc_write(const uint8_t idx, const uint32_t len,
 		return -1;
 
 	onu_spin_lock_get(&ictrlc_lock, ONU_LOCK_MODE_NONE, &flags);
-	/* #FAITHFUL-FIX(ssb command exclusion) — same as ssb_link0_write: host/exc xmit (softirq)
+	/*@ #FAITHFUL-FIX(ssb command exclusion) — same as ssb_link0_write: host/exc xmit (softirq)
 	   vs the aging-trigger kthread and FIO_GPE_ICTRLC_WRITE (oracle @0x5ed24 a1 = 1). */
 	local_irq_save(irqf);
 
@@ -884,7 +884,7 @@ HLSA = logical segment number of the first OMCI data segment in the SSB
 (for short OMCI messages TLSA and HLSA are equal)
 This message is then sent to the Link 1 Interface according
 	*/
-/* #FAITHFUL-999zzzzo0 (#365): ORACLE ssb_equeue_write @0x5fca8, 312 B, frame -0x48 ⇒
+/*@ #FAITHFUL-999zzzzo0 (#365): ORACLE ssb_equeue_write @0x5fca8, 312 B, frame -0x48 ⇒
    src at sp+0x58 (0x5fcc0), hdr at sp+0x5c (0x5fcb0 -> sw 0x10($sp) @0x5fcd4) and tag at
    sp+0x60 (0x5fcb4 -> sw 0x14($sp) @0x5fcdc). Argument POSITIONS are identical to
    ssb_iqueue_write; only a0/a1/a2's meanings differ.
@@ -920,7 +920,7 @@ int ssb_equeue_write(const uint32_t qid, const uint32_t gem_port_index,
 	total = (uint32_t)ret;
 	qosl = total + 4;
 
-	/* #FAITHFUL-PORT(473 ssb print texts) — 999zzzzzzzzz88993, W593: 7.5.1's $LC7 with (head, tail, the writer's
+	/*@ #FAITHFUL-PORT(473 ssb print texts) — 999zzzzzzzzz88993, W593: 7.5.1's $LC7 with (head, tail, the writer's
 	   return, tag) @0x5fd0c-0x5fd24 */
 	ONU_DEBUG_MSG("ssb_equeue_write: hlsa %x tlsa %x plength %d tag %x",
 		      hlsa, tlsa, (int)total, tag);
@@ -931,14 +931,14 @@ int ssb_equeue_write(const uint32_t qid, const uint32_t gem_port_index,
 	tmp[1] |= RVAL(qid, QID);
 	tmp[2] |= RVAL(hlsa, HLSA);
 	tmp[2] |= RVAL(tlsa, TLSA);
-	tmp[3] |= RVAL(total, PLEN);	/* #FAITHFUL-999zzzzo0: total, not plen */
+	tmp[3] |= RVAL(total, PLEN);	/*@ #FAITHFUL-999zzzzo0: total, not plen */
 	tmp[3] |= RVAL(gpix, GPIX);
 	tmp[3] |= RVAL(col, COL);
 	tmp[3] |= RVAL(cmd, CMD);
 	tmp[3] |= REQ_C;
 
-	ret = ssb_link0_write(tmp);	/* #FAITHFUL-999zzzzp7: oracle `jal 0x5eef4` @0x5fda8/0x5fdb8, a0 = &cmd */
-	/* #FAITHFUL-FIX(ssb equeue free on failure) — DEVIATIONS §C (W403 LL-11, W146 §4.5,
+	ret = ssb_link0_write(tmp);	/*@ #FAITHFUL-999zzzzp7: oracle `jal 0x5eef4` @0x5fda8/0x5fdb8, a0 = &cmd */
+	/*@ #FAITHFUL-FIX(ssb equeue free on failure) — DEVIATIONS §C (W403 LL-11, W146 §4.5,
 	   TASKS #421 D9, W423). The oracle returns the LINK0 writer's result straight from the
 	   epilogue (@0x5fdb8 `jal 0x5eef4', no fsqm_segment_free anywhere in 0x5fca8+312), so when
 	   ssb_link0_write gives up ("[link0] no free TX link element", its 1000-poll timeout) the
@@ -966,7 +966,7 @@ int ssb_equeue_write(const uint32_t qid, const uint32_t gem_port_index,
           ports) ONU_GPE_INGRESS_QUEUE_CPU_DS (8)
 
 */
-/* #FAITHFUL-999zzzzo0 (#365): ORACLE ssb_iqueue_write @0x5fef0, 356 B, frame -0x40 ⇒
+/*@ #FAITHFUL-999zzzzo0 (#365): ORACLE ssb_iqueue_write @0x5fef0, 356 B, frame -0x40 ⇒
    src at sp+0x50 (0x5ff6c), hdr at sp+0x54 (0x5ff68 -> sw 0x10($sp) @0x5ff70) and tag at
    sp+0x58 (0x5ff74 -> sw 0x14($sp) @0x5ff84, a jal DELAY SLOT so unconditional). Both are
    forwarded verbatim to ssb_data_write as ARG5/ARG6.
@@ -1009,7 +1009,7 @@ int ssb_iqueue_write(const uint32_t qid, const uint32_t gem_port_index,
 	}
 
 	ret = ssb_data_write(plen, data, &hlsa, &tlsa, hdr, tag);
-	if (ret < 0)			/* #FAITHFUL-999zzzzo0: bltz @0x5ff88 */
+	if (ret < 0)			/*@ #FAITHFUL-999zzzzo0: bltz @0x5ff88 */
 		return ret;
 
 	total = (uint32_t)ret;
@@ -1020,13 +1020,13 @@ int ssb_iqueue_write(const uint32_t qid, const uint32_t gem_port_index,
 	/* Set Head and Tail, NLSA field set to 0 by default*/
 	tmp[2] |= RVAL(hlsa, HLSA);
 	tmp[2] |= RVAL(tlsa, TLSA);
-	tmp[3] |= RVAL(total, PLEN);	/* #FAITHFUL-999zzzzo0: total, not plen */
+	tmp[3] |= RVAL(total, PLEN);	/*@ #FAITHFUL-999zzzzo0: total, not plen */
 	tmp[3] |= RVAL(gpix, GPIX);
 
 	/* Send ENQUEUE_REQUEST message*/
 	ret = ssb_ictrlc_write(ictrlc_idx, 4, tmp);
 	if (ret != 0) {
-		/* #FAITHFUL-999zzzzo0: ceil(total/64), oracle 0x60018-0x60024 */
+		/*@ #FAITHFUL-999zzzzo0: ceil(total/64), oracle 0x60018-0x60024 */
 		fsqm_segment_free((uint16_t)tlsa, (uint16_t)hlsa,
 				  SBB_SEG_GET(total), 0);
 		return ret;
@@ -1044,13 +1044,13 @@ int ssb_cmd_write(const uint16_t lsa, const uint32_t len, const uint8_t *cmd)
 		return -1;
 
 	if (iqm_is_backpressure_asserted(ONU_GPE_INGRESS_QUEUE_CPU_DS)) {
-		/* #FAITHFUL-PORT(473 ssb print texts): 7.5.1's own text ($LC11 @0x600b8), not the iqueue one */
+		/*@ #FAITHFUL-PORT(473 ssb print texts): 7.5.1's own text ($LC11 @0x600b8), not the iqueue one */
 		ONU_DEBUG_ERR(	"ssb_cmd_write: can't write ingress queue "
 				"BP asserted");
 		return -1;
 	}
 
-	/* #FAITHFUL-999zzzzo0: ORACLE ssb_cmd_write calls the same segment writer with
+	/*@ #FAITHFUL-999zzzzo0: ORACLE ssb_cmd_write calls the same segment writer with
 	   a3 = 0 (hdr) @0x600d4 and ARG5 = 0 (tag) @0x600c4 — it can never exercise the
 	   header or tag paths — and then rejects with -1 unless the writer consumed the
 	   WHOLE command (0x600d8 bne $2,$17 -> 0x600c0 addiu $2,$zero,-1). */
@@ -1128,7 +1128,7 @@ int ssb_equeue_read(const uint8_t qid, const uint32_t max_len, uint8_t *data,
 }
 #endif
 
-/* ════════════════════════════════════════════════════════════════════════════════════════════
+/*@ ════════════════════════════════════════════════════════════════════════════════════════════
    THE SBS0RAM SEGMENT MARCH SELF-TEST — #FAITHFUL-999zzzzs2 (task #376; decode W310, W109, W119;
    every span re-read from the oracle 2026-09-11). Two roots reach it, both explicit and on demand:
    ioctl FIO_ONU_SSB_CHECK (0xc0440115, table row 21) and the CLI verb `onusc`/`onu_ssb_check`.
@@ -1175,13 +1175,13 @@ int ssb_equeue_read(const uint8_t qid, const uint32_t max_len, uint8_t *data,
 #include "ifxos_time.h"	/* IFXOS_MSecSleep — the march sleeps 5..205 ms between passes */
 #include "drv_onu_reg_base.h"	/* ONU_SBS0RAM_BASE, ONU_SBS0CTRL_BASE */
 
-/** oracle onu_control+0x13650, 0x4800 words (W310 §2.2, four derivations). Layout of one word,
+/*@* oracle onu_control+0x13650, 0x4800 words (W310 §2.2, four derivations). Layout of one word,
     big-endian in the oracle and identical as a host u32 here (W310 §3.1):
     [31:18] 14-bit check counter · [17] repaired using RAR and released · [16] hold ·
     [15:0] failed-word bitmap (bit i = word i of the 16-word segment mismatched) */
 static uint32_t ssb_seg_status[ONU_GPE_LLT_MAX];
-/** the seven tail counters, oracle onu_control+0x25650.. (W310 §3.2) — SAME WIDTHS as stock */
-/* +0x25650, the "test running" byte, is NOT carried: the oracle STORES it at three sites (@0x1f568,
+/*@* the seven tail counters, oracle onu_control+0x25650.. (W310 §3.2) — SAME WIDTHS as stock */
+/*@ +0x25650, the "test running" byte, is NOT carried: the oracle STORES it at three sites (@0x1f568,
    @0x1f67c, @0x609a4) and LOADS it nowhere (0 loads of 0x5650(...) module-wide, measured 2026-09-11),
    so it is write-only state with no observable behaviour; a file-static copy would be eliminated by
    GCC and flagged by static_audit as inert. User ruling 2026-09-08: no porting of behaviour-free bugs. */
@@ -1192,7 +1192,7 @@ static uint16_t ssb_fixed_hold;		/* +0x25658: "segments fixed - hold" */
 static uint16_t ssb_checked_once;	/* +0x2565a: segments whose counter ever reached 1 */
 static uint16_t ssb_last_segment;	/* +0x2565c: the /proc listing's window anchor */
 
-/** the 70-byte test record, oracle sp+0x10..0x55 (memset 0x46). Packed because the oracle reads
+/*@* the 70-byte test record, oracle sp+0x10..0x55 (memset 0x46). Packed because the oracle reads
     and writes psa and the signatures with lwl/lwr/swl/swr; the mask is a big-endian byte pair. */
 struct ssb_test_record {
 	uint32_t psa;		/* +0x00 segment address in SBS0RAM (KSEG1) */
@@ -1206,19 +1206,19 @@ static inline uint16_t ssb_rec_mask(const struct ssb_test_record *rec)
 	return (uint16_t)((rec->mask_hi << 8) | rec->mask_lo);
 }
 
-/** psa = 0xBF200000 + (sbs0ctrl[8] & 0x00078000) + seg * 64 — the oracle's KSEG1 constant
+/*@* psa = 0xBF200000 + (sbs0ctrl[8] & 0x00078000) + seg * 64 — the oracle's KSEG1 constant
     (`lui 0xbf20`, three sites: march @0x5eb48, ssb_checked @0x4b5e0, ssb_statistics @0x4b768) is
     ONU_SBS0RAM_BASE here; KSEG1 is architectural, so no ioremap is involved on 6.12 either. */
 static uint32_t ssb_segment_psa(const uint32_t seg)
 {
-	/* #FAITHFUL-PORT(442): the oracle reads BAR1 through its mapped `sbs0ctrl` pointer (@0x5eb2c lui/lw
+	/*@ #FAITHFUL-PORT(442): the oracle reads BAR1 through its mapped `sbs0ctrl` pointer (@0x5eb2c lui/lw
 	   sbs0ctrl; @0x5eb40 addiu 0x8; jal onu_register_read) — same address as the old literal. */
 	uint32_t base = sbs0ctrl_r32(bar1);
 
 	return ONU_SBS0RAM_BASE + (seg << 6) + (base & 0x00078000);
 }
 
-/** the march kernel, oracle anon@0x5eaf4 (412 B, W310 §4.1).
+/*@* the march kernel, oracle anon@0x5eaf4 (412 B, W310 §4.1).
     \return -1 for the empty-pool sentinel, else the number of words that got a NEW signature */
 static int ssb_segm_test(const uint32_t seg, const uint32_t pattern,
 			 struct ssb_test_record *rec)
@@ -1227,17 +1227,17 @@ static int ssb_segm_test(const uint32_t seg, const uint32_t pattern,
 	uint32_t sleep_ms = 5, new_sig = 0, w, v, mask;
 	unsigned int pass;
 
-	if (seg == ONU_GPE_LLT_NIL)	/* the ONLY input test @0x5eb24 */
+	if (seg == ONU_GPE_LLT_NIL)	/*@ the ONLY input test @0x5eb24 */
 		return -1;
 	psa = (volatile uint32_t *)ssb_segment_psa(seg);
 	rec->psa = (uint32_t)psa;
 	ONU_DEBUG_MSG("SSB test buffer #%d psa=%p", seg, psa);
 	for (;;) {
-		/* 16 words := pattern (@0x5eb9c-0x5eba4: three instructions, `sw` only — no save) */
+		/*@ 16 words := pattern (@0x5eb9c-0x5eba4: three instructions, `sw` only — no save) */
 		for (p = psa; p != psa + 16; p++)
 			*p = pattern;
 		IFXOS_MSecSleep(sleep_ms);
-		/* five read passes per write pass (@0x5ebb8 $8 = 5, 16-bit decrement @0x5ec24) */
+		/*@ five read passes per write pass (@0x5ebb8 $8 = 5, 16-bit decrement @0x5ec24) */
 		for (pass = 5; pass != 0; pass = (pass - 1) & 0xffff) {
 			for (w = 0; w < 16; w++) {
 				v = psa[w];
@@ -1246,10 +1246,10 @@ static int ssb_segm_test(const uint32_t seg, const uint32_t pattern,
 				mask = (uint32_t)(ssb_rec_mask(rec) | (1u << w)) & 0xffff;
 				rec->mask_hi = (uint8_t)(mask >> 8);
 				rec->mask_lo = (uint8_t)mask;
-				if (rec->sig[w] != 0)	/* first signature per word only @0x5ebf8 */
+				if (rec->sig[w] != 0)	/*@ first signature per word only @0x5ebf8 */
 					continue;
 				new_sig++;
-				rec->sig[w] = pattern ^ psa[w];	/* a SECOND read @0x5ec08 */
+				rec->sig[w] = pattern ^ psa[w];	/*@ a SECOND read @0x5ec08 */
 			}
 		}
 		sleep_ms += 0x32;	/* 5, 55, 105, 155, 205 — then 255 terminates: 5 write passes */
@@ -1259,7 +1259,7 @@ static int ssb_segm_test(const uint32_t seg, const uint32_t pattern,
 	return (int)new_sig;
 }
 
-/** the statistics updater, oracle anon@0x5ec90 (76 B, W310 §3): two u8 counters + the status
+/*@* the statistics updater, oracle anon@0x5ec90 (76 B, W310 §3): two u8 counters + the status
     word's LOW halfword := the failed-word bitmap */
 static void ssb_segm_stat_update(const struct ssb_test_record *rec, const uint8_t n_failed,
 				 const uint32_t seg)
@@ -1270,7 +1270,7 @@ static void ssb_segm_stat_update(const struct ssb_test_record *rec, const uint8_
 		ssb_seg_status[seg] = (ssb_seg_status[seg] & 0xffff0000u) | ssb_rec_mask(rec);
 }
 
-/** oracle ssb_segm_tst_rslt_print @0x6015c (192 B): 19 lines at ERR per failed segment */
+/*@* oracle ssb_segm_tst_rslt_print @0x6015c (192 B): 19 lines at ERR per failed segment */
 void ssb_segm_tst_rslt_print(const struct ssb_test_record *rec)
 {
 	uint32_t w;
@@ -1282,7 +1282,7 @@ void ssb_segm_tst_rslt_print(const struct ssb_test_record *rec)
 		ONU_DEBUG_ERR("    word at address 0x%08X: 0x%08X", rec->psa + 4 * w, rec->sig[w]);
 }
 
-/** oracle get_slices_addresses @0x6076c (224 B, W119 §Q3 re-confirmed): one RAR word per nonzero
+/*@* oracle get_slices_addresses @0x6076c (224 B, W119 §Q3 re-confirmed): one RAR word per nonzero
     nibble of the failed-word bitmap, out[n] = 0x00020000 | ((nibble_index + (psa >> 4)) & 0x1FFFF).
     \param count receives the number of words written (u8, at most 4) */
 void get_slices_addresses(const struct ssb_test_record *rec, uint32_t *out, uint8_t *count)
@@ -1300,7 +1300,7 @@ void get_slices_addresses(const struct ssb_test_record *rec, uint32_t *out, uint
 	*count = n;
 }
 
-/** the RAR retirement helper, oracle anon@0x6084c (192 B; get_free_rars_count and
+/*@* the RAR retirement helper, oracle anon@0x6084c (192 B; get_free_rars_count and
     prepare_rar_to_write inlined verbatim, W310 §1.2). Reads the 9 RAR registers back, counts the
     free (zero) slots, and places the segment's slices into the first free slots — only slots whose
     current value is zero are ever written (@0x608c0), so existing RAR entries are preserved.
@@ -1322,14 +1322,14 @@ static int ssb_segm_rar_retire(const struct ssb_test_record *rec)
 		/* ssb rar scan bound: `i < 9` is ours; unreachable difference, see the note above */
 		while (i < 9 && rar[i] != 0)
 			i = (i + 1) & 0xff;
-		if (i < 9)	/* the oracle's own store guard, `sltiu $4,$2,0x9` @0x608c8 */
+		if (i < 9)	/*@ the oracle's own store guard, `sltiu $4,$2,0x9` @0x608c8 */
 			rar[i] = slices[placed];
 	}
 	ssb_rar_set(rar);
 	return 0;
 }
 
-/** oracle ssb_segm_test_range @0x6090c (808 B, W310 §6.1 step table).
+/*@* oracle ssb_segm_test_range @0x6090c (808 B, W310 §6.1 step table).
     \param seg_count  segments to test (narrowed to 8 bits, `andi 0xff` @0x60934)
     \param pattern    0 = sweep the six patterns, stopping at the first that fails; else this one
     \param masks      ring of `ring` failed-word bitmaps  (the CLI calls these "patterns")
@@ -1339,7 +1339,7 @@ static int ssb_segm_rar_retire(const struct ssb_test_record *rec)
 int ssb_segm_test_range(uint32_t seg_count, const uint32_t pattern, uint32_t *masks,
 			uint32_t *addrs, const uint32_t ring)
 {
-	/* the six patterns in the oracle's order, built on the stack @0x60910-0x6096c */
+	/*@ the six patterns in the oracle's order, built on the stack @0x60910-0x6096c */
 	uint32_t patterns[6] = { 0xFFFFFFFF, 0x00000000, 0x55555555, 0xAAAAAAAA,
 				 0x33333333, 0xCCCCCCCC };
 	struct ssb_test_record rec;
@@ -1348,8 +1348,8 @@ int ssb_segm_test_range(uint32_t seg_count, const uint32_t pattern, uint32_t *ma
 	int r, rr;
 
 	seg_count &= 0xff;
-	rec.psa = 0;	/* the oracle prints an uninitialised sp+0x10 when seg_count == 0 (MSG level, silent) */
-	/* @0x609a4 stores the never-read "test running" byte — see the storage note above */
+	rec.psa = 0;	/*@ the oracle prints an uninitialised sp+0x10 when seg_count == 0 (MSG level, silent) */
+	/*@ @0x609a4 stores the never-read "test running" byte — see the storage note above */
 	ONU_DEBUG_MSG("SSB test for %d segments START", seg_count);
 	while (i != seg_count) {
 		seg = fsqm_segment_alloc();
@@ -1357,7 +1357,7 @@ int ssb_segm_test_range(uint32_t seg_count, const uint32_t pattern, uint32_t *ma
 			ONU_DEBUG_ERR("SSB test - no free segment");
 			return -1;
 		}
-		memset(&rec, 0, sizeof(rec));	/* @0x60a10 — ABOVE the re-test target */
+		memset(&rec, 0, sizeof(rec));	/*@ @0x60a10 — ABOVE the re-test target */
 retest:
 		ONU_DEBUG_MSG("SSB segment #%d under test", seg);
 		if (pattern != 0) {
@@ -1366,7 +1366,7 @@ retest:
 			r = 0;
 			for (p = 0; p < 6; p++) {
 				r = ssb_segm_test(seg, patterns[p], &rec);
-				if (r != 0)	/* stop at the first failing pattern @0x60ab0 */
+				if (r != 0)	/*@ stop at the first failing pattern @0x60ab0 */
 					break;
 			}
 		}
@@ -1376,7 +1376,7 @@ retest:
 				ssb_segm_stat_update(&rec, (uint8_t)(r & 0xff), seg);
 			ssb_segm_tst_rslt_print(&rec);
 		}
-		/* the 14-bit check counter (+1, `andi 0x3fff`) in the HIGH halfword only @0x60ac4-0x60adc;
+		/*@ the 14-bit check counter (+1, `andi 0x3fff`) in the HIGH halfword only @0x60ac4-0x60adc;
 		   the "checked at least once" counter moves when it transitions to 1 @0x60ae4 */
 		if (seg < ONU_GPE_LLT_MAX) {	/* ssb status bound — see the deviation note above */
 			uint32_t w = ssb_seg_status[seg];
@@ -1387,9 +1387,9 @@ retest:
 			if (cnt == 1)
 				ssb_checked_once++;
 		}
-		ssb_last_segment = (uint16_t)seg;	/* delay slot @0x60afc: BOTH paths */
+		ssb_last_segment = (uint16_t)seg;	/*@ delay slot @0x60afc: BOTH paths */
 		if (r == 0) {
-			fsqm_segment_free(seg, seg, 1, 0);	/* PASS: back to the pool @0x60b0c */
+			fsqm_segment_free(seg, seg, 1, 0);	/*@ PASS: back to the pool @0x60b0c */
 		} else {
 			rr = ssb_segm_rar_retire(&rec);
 			if (rr != 0) {
@@ -1402,23 +1402,23 @@ retest:
 				if (seg < ONU_GPE_LLT_MAX)
 					ssb_seg_status[seg] |= 1u << 17;	/* repaired using RAR */
 				ssb_fixed_rar++;
-				/* `j 0x60a1c` @0x60b98: re-test the SAME segment, record NOT cleared, so the
+				/*@ `j 0x60a1c` @0x60b98: re-test the SAME segment, record NOT cleared, so the
 				   signatures and the bitmap accumulate. Terminates because each round consumes
 				   RAR slots and the helper returns 2 once free_slots < count (W310 §4.4). */
 				goto retest;
 			}
 		}
-		addrs[i % ring] = rec.psa;		/* @0x60bd4 */
-		masks[i % ring] = ssb_rec_mask(&rec);	/* @0x60bd8 */
+		addrs[i % ring] = rec.psa;		/*@ @0x60bd4 */
+		masks[i % ring] = ssb_rec_mask(&rec);	/*@ @0x60bd8 */
 		i++;
 	}
 	/* three conversions, two loaded: the oracle's third vararg is the record itself, i.e. psa
-	   again (W310 §5.4) — passed explicitly here so the line reads the same */
+	   again — passed explicitly here so the line reads the same */ /*@ W310 §5.4 */
 	ONU_DEBUG_MSG("Last checked segment #%d (0x%08X): %p", seg, rec.psa, (void *)rec.psa);
 	return (int)failed;
 }
 
-/** ABI row 21 / CLI onusc — oracle onu_ssb_check @0x1f544 (344 B, W310 §5.1). SINGLE literal-0
+/*@* ABI row 21 / CLI onusc — oracle onu_ssb_check @0x1f544 (344 B, W310 §5.1). SINGLE literal-0
     return: a pool-empty -1 travels as DATA in out[0] (0xFFFFFFFF), never as a status. Inputs are
     read BEFORE the first output store, so in == out aliasing stays safe (@0x1f56c/0x1f5d0/0x1f5d4
     precede @0x1f618). Reply, 68 B: [0] failed-segment count · [1..8] the failed-word bitmaps ·
@@ -1433,7 +1433,7 @@ enum onu_errorcode onu_ssb_check(struct onu_device *p_dev, const void *in, void 
 	int r;
 
 	(void)p_dev;
-	/* @0x1f568 / @0x1f67c store and clear the never-read "test running" byte — see the storage note */
+	/*@ @0x1f568 / @0x1f67c store and clear the never-read "test running" byte — see the storage note */
 	ONU_DEBUG_MSG("SSB check start for %d segments", param_in[0]);
 	seg_num = param_in[0];
 	pattern = param_in[1];
@@ -1452,12 +1452,12 @@ enum onu_errorcode onu_ssb_check(struct onu_device *p_dev, const void *in, void 
 
 #if defined(INCLUDE_DUMP)
 
-/* ── the four /proc reporters of the self-test, oracle .data dump table rows +0x648..+0x684
+/*@ ── the four /proc reporters of the self-test, oracle .data dump table rows +0x648..+0x684
    (W310 §3.3), file-static readers of the table above; they are the LAST four rows of the table
    on both sides. ssb_checked and ssb_statistics chain into ssb_errors then ssb_rar as the oracle
    does (jal 0x4b0b0 then tail j 0x4b018). */
 
-/** /proc/driver/onu/ssb_rar — anon@0x4b018 (152 B) */
+/*@* /proc/driver/onu/ssb_rar — anon@0x4b018 (152 B) */
 void ssb_rar_dump(struct seq_file *s)
 {
 	uint32_t rar[9];
@@ -1469,7 +1469,7 @@ void ssb_rar_dump(struct seq_file *s)
 		   rar[0], rar[1], rar[2], rar[3], rar[4], rar[5], rar[6], rar[7], rar[8]);
 }
 
-/** /proc/driver/onu/ssb_errors — anon@0x4b0b0 (212 B): the five counters; the percentage is
+/*@* /proc/driver/onu/ssb_errors — anon@0x4b0b0 (212 B): the five counters; the percentage is
     (not_checked * 100) / 18432, the oracle's mulhi 0x38e38e39 >> 12 */
 void ssb_errors_dump(struct seq_file *s)
 {
@@ -1484,7 +1484,7 @@ void ssb_errors_dump(struct seq_file *s)
 	seq_printf(s, "    segments fixed - hold:      %d\n", ssb_fixed_hold);
 }
 
-/** /proc/driver/onu/ssb_checked — anon@0x4b510 (400 B): the 1024-segment window around the last
+/*@* /proc/driver/onu/ssb_checked — anon@0x4b510 (400 B): the 1024-segment window around the last
     segment touched, only the entries whose check counter is nonzero */
 void ssb_checked_dump(struct seq_file *s)
 {
@@ -1492,7 +1492,7 @@ void ssb_checked_dump(struct seq_file *s)
 	uint16_t end = (uint16_t)(((ssb_last_segment >> 10) + 1) << 10);
 
 	seq_printf(s, "\nONLY CHECKED SSB SEGMENTS INFORMATION\n\n");
-	if (end > ONU_GPE_LLT_MAX)	/* `sltiu $2,$19,0x4801` @0x4b568 */
+	if (end > ONU_GPE_LLT_MAX)	/*@ `sltiu $2,$19,0x4801` @0x4b568 */
 		end = ONU_GPE_LLT_MAX;
 	for (; seg < end; seg++) {
 		uint32_t w = ssb_seg_status[seg];
@@ -1512,7 +1512,7 @@ void ssb_checked_dump(struct seq_file *s)
 	ssb_rar_dump(s);
 }
 
-/** /proc/driver/onu/ssb_statistics — anon@0x4b6b0 (388 B): all 0x4800 entries, 16 per row */
+/*@* /proc/driver/onu/ssb_statistics — anon@0x4b6b0 (388 B): all 0x4800 entries, 16 per row */
 void ssb_statistics_dump(struct seq_file *s)
 {
 	uint32_t seg;
@@ -1584,7 +1584,7 @@ void ssb_dump(struct seq_file *s)
 
 #endif
 
-/* #FAITHFUL-PORT (task #70): ssb_rar_get@0x606ac / ssb_rar_set@0x6021c — access the
+/*@ #FAITHFUL-PORT (task #70): ssb_rar_get@0x606ac / ssb_rar_set@0x6021c — access the
  * 9 RAR (address-reduction) registers in the SBS0RED MMIO block (the onu_probe-mapped
  * `sbs0red` pointer, phys ONU_SBS0RED_BASE; one 32-bit register every 8 bytes). .ko-verified
  * against the 7.5.1 oracle: HI16/LO16 reloc `sbs0red` = the block base, re-loaded per register
@@ -1595,7 +1595,7 @@ int ssb_rar_get(uint32_t *out)
 	unsigned int i;
 
 	for (i = 0; i < 9; i++)
-		out[i] = onu_register_read((uint8_t *)sbs0red + i * 8);	/* #FAITHFUL-PORT(442) */
+		out[i] = onu_register_read((uint8_t *)sbs0red + i * 8);	/*@ #FAITHFUL-PORT(442) */
 
 	return 0;
 }
@@ -1605,7 +1605,7 @@ int ssb_rar_set(const uint32_t *in)
 	unsigned int i;
 
 	for (i = 0; i < 9; i++) {
-		void *reg = (uint8_t *)sbs0red + i * 8;	/* #FAITHFUL-PORT(442) */
+		void *reg = (uint8_t *)sbs0red + i * 8;	/*@ #FAITHFUL-PORT(442) */
 		uint32_t r = onu_register_read(reg);
 
 		if (in[i] != 0) {

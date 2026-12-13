@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag_inspect.c — `omng agent inspect [--timeout S] [--json] -- PROGRAM ARGS…`: one read-only program of the reference's
+/*@ ag_inspect.c — `omng agent inspect [--timeout S] [--json] -- PROGRAM ARGS…`: one read-only program of the reference's
  * inspect topic, as a READ (W1024; W1022 13: the guide's own reads — omci_assist --json, vlan_hw, logread — were reachable over
  * HTTP only through `run`, a write verb recorded as an experiment and door-scanned).
  *
@@ -147,7 +147,7 @@ static const char *words_ok(const struct ag_read *r, int n, char **w, const char
 
 int ag_inspect(int argc, char **argv)
 {
-	/* the words after `--` are the program's: the agent's own options (--timeout, --json) come before it */
+	/*@ the words after `--` are the program's: the agent's own options (--timeout, --json) come before it */
 	int dd = -1;
 	for (int i = 1; i < argc; i++)
 		if (str_eq(argv[i], "--")) { dd = i; break; }
@@ -173,7 +173,7 @@ int ag_inspect(int argc, char **argv)
 	const char *bad = NULL;
 	int pn = argc - dd - 2;
 	const char *why = NULL;
-	/* --help alone: every program prints its usage (W1264: the syntax of a write form, read before it is run) */
+	/*@ --help alone: every program prints its usage (W1264: the syntax of a write form, read before it is run) */
 	if (!(pn == 1 && str_eq(argv[dd + 2], "--help"))) {
 		/* the first record of this program that accepts every word; the refusal is the first record's */
 		const char *bad1 = NULL, *why1 = NULL;

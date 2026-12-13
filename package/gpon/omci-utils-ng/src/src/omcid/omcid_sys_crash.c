@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_crash.c — a crash inside OUR omcid FAILS FAST, with evidence (W756), and the omcid after it cycles the PON line
+/*@ omcid_sys_crash.c — a crash inside OUR omcid FAILS FAST, with evidence (W756), and the omcid after it cycles the PON line
  * (V13 (a)). TASKS #632 step 3 (W830): moved VERBATIM out of lib_hook's src/omci_io/omio_crash.c — built there with OMIO_INPROC +
  * OMIO_FAILFAST for our omcid since TASKS #608 — when src/omci_io/ was deleted; the .so's half (the signal() / sigaction()
  * exports that interposed the VENDOR omcid's handlers, the dlsym lookups) went with lib_hook.so. Our omcid installs no handler
@@ -43,7 +43,7 @@
 #include "base/base.h"
 #include "str/str.h"
 #include "gpon/gpon.h"
-#include "../common/omng_line.h"   /* TASKS #688: the cycle's off half is the one leave of the line */
+#include "../common/omng_line.h"   /* the cycle's off half is the one leave of the line */ /*@ TASKS #688 */
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
@@ -58,14 +58,14 @@
 #define CLI_IOCTL ioctl          /* in-process: the driver (cli() tests the sign only) */
 
 /* ---- the kernel's context (MIPS o32), from linux-6.12.94 arch/mips/include/uapi/asm/ — offsets MEASURED with the cross gcc
- *      over those headers (W756 §3): struct ucontext {uc_mcontext 24}, struct sigcontext {sc_pc 8 (u64), sc_regs 16 (u64 ×
- *      32)} ⇒ pc at 32, sp ($29) at 272, ra ($31) at 288 of the ucontext the kernel hands an SA_SIGINFO handler (musl
- *      passes it through unchanged). The siginfo is musl's siginfo_t (si_addr of a fault and si_pid of a sender share
- *      offset 12; MIPS swaps si_code and si_errno, which musl's MIPS header follows). ----
- * TASKS #608 (2), W833: the handler's system calls are musl's (sigaction, read, write, open, access, rename, clock_gettime,
+ * over those headers: struct ucontext {uc_mcontext 24}, struct sigcontext {sc_pc 8 (u64), sc_regs 16 (u64 ×
+ * 32)} ⇒ pc at 32, sp ($29) at 272, ra ($31) at 288 of the ucontext the kernel hands an SA_SIGINFO handler (musl
+ * passes it through unchanged). The siginfo is musl's siginfo_t (si_addr of a fault and si_pid of a sender share
+ * offset 12; MIPS swaps si_code and si_errno, which musl's MIPS header follows). ----
+ * the handler's system calls are musl's (sigaction, read, write, open, access, rename, clock_gettime,
  * nanosleep, getpid, gettid, sigprocmask, _exit; tgkill through syscall()) — every one async-signal-safe, none locks or
  * allocates. Until then they were raw o32 syscalls (rt_mips.h), a remnant of lib_hook.so, which ran inside the vendor's
- * uClibc omcid; and the raw sigaction hid our handler from musl's table, which posix_spawn resets in a child. */
+ * uClibc omcid; and the raw sigaction hid our handler from musl's table, which posix_spawn resets in a child. */ /*@ W756 §3; TASKS #608 (2), W833 */
 #define UC_PC 32u
 #define UC_SP 272u
 #define UC_RA 288u
@@ -79,7 +79,7 @@
 #define OMIO_REREG_GAP_MS 200      /* config_onu.c: "the OLT misses the ONU's bursts (LOSi takes < 1 ms)" */
 #define OMIO_START_DOC "/var/run/omci-ng/omcid.json"   /* omcid's status document: an omcid ran in this boot */
 
-/* the crash set (W756 §2) */
+/* the crash set */ /*@ W756 §2 */
 static const u8 crash_sig[] = { 11, 10, 4, 8, 6 };
 static const char *const crash_name[] = { "SIGSEGV", "SIGBUS", "SIGILL", "SIGFPE", "SIGABRT" };
 #define NCRASH (sizeof crash_sig / sizeof crash_sig[0])
@@ -413,7 +413,7 @@ static int line_state(int fd, char *buf)
 	return e[7] != '0';
 }
 
-/* TASKS #672 (3): the cycle's off half is THE leave (src/common/omng_line.h omng_line_leave: FIO_ONU_LINE_ENABLE_SET 0, read
+/*@ TASKS #672 (3): the cycle's off half is THE leave (src/common/omng_line.h omng_line_leave: FIO_ONU_LINE_ENABLE_SET 0, read
  * back), its typed ioctls on this handle; no Dying_Gasp — a re-registration never sends one (TASKS #688, W1107: the line is back
  * within a second). The read and the switch-on stay the driver's CLI (config_onu's commands) */
 static int lc_ioctl(void *user, u32 req, void *data, u32 len)
@@ -509,7 +509,7 @@ static int crash_consume(u32 *crash_s, bool *crash_t)
 	return 1;
 }
 
-/* OUR omcid (TASKS #620, DESIGN_NATIVE_CONFIG R6): ANY start that is not the boot's first re-registers by itself — a
+/*@ OUR omcid (TASKS #620, DESIGN_NATIVE_CONFIG R6): ANY start that is not the boot's first re-registers by itself — a
  * respawn after a crash as before (W756 §4), and now also a start after an exit (the monitor's process restart of a hung
  * omcid, `/etc/init.d/omcid.sh restart`, a `quit` on the pipe): its MIB starts empty, and an OLT provisions an ONU only
  * when it re-activates on the PON ("O5, but no internet", TASKS #494). Called by omcid's main AFTER its options (so

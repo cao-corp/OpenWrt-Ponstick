@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_persona.c — TASKS #687 / #672 requirement (1) (W1064): the persona mechanism (omcid_persona.h) and the FGW6
+/*@ omcid_test_persona.c — TASKS #687 / #672 requirement (1) (W1064): the persona mechanism (omcid_persona.h) and the FGW6
  * persona (build/personas.json, src/presets/persona/fgw6.ini — read at run time by the loader, W1091; library format 3, W1189:
  * t_persona_library tests the loader, t_persona_local the local profiles and the cache, t_persona_rows the row grammar). Every
  * expected answer below is the FGW6's own, as the W1062 capture
@@ -25,8 +25,8 @@
 #include "omcid_ubusapi.h"
 #include "omcid_rbjson.h"
 #include "omcid_place.h"
-#include "omcid_equip.h"   /* TASKS #736: the ANI-G self-test result */
-#include "omcid_asked.h"   /* W1189: THE action words (the ledger's) */
+#include "omcid_equip.h"   /* the ANI-G self-test result */ /*@ TASKS #736 */
+#include "omcid_asked.h"   /* THE action words (the ledger's) */ /*@ W1189 */
 #include "../common/omng_status.h"   /* OMNG_PERSONA_DOC_MAX: the persona document test buffer */
 #include "../common/omng_prof_rows.h"
 #include "str/str.h"
@@ -72,14 +72,14 @@ static void t_persona_match(void)
 {
 	const struct omcid_persona *f = omcid_persona_find("fgw6");
 	expect(f != NULL && omcid_library_current()->ndev >= 1, "persona: the FGW6 persona is in the shipped library (read at run time)");
-	/* (W1441 FLIP: the identity chooses the LIBRARY'S device; omcid_persona_find returns its attached copy, which a model with
+	/*@ (W1441 FLIP: the identity chooses the LIBRARY'S device; omcid_persona_find returns its attached copy, which a model with
 	 * rows — the FGW6 since the flip — holds apart) */
 	expect(omcid_persona_match("PTIN", "GR141IG") == omcid_persona_device("fgw6"), "persona match: PTIN + GR141IG -> fgw6");
 	expect(omcid_persona_match(" PTIN ", "GR141IG\\x00\\x00") == omcid_persona_device("fgw6"), "persona match: trimmed, \\xHH decoded (config_onu's reading)");
 	expect(omcid_persona_match("PTIN", "GR141IG_2226") == omcid_persona_device("fgw6"), "persona match: the equipment id is a PREFIX (the FGW6's own test)");
-	/* the negative control is an identity NO device can hold (W1334 part T25): the FGW6's own vendor id and equipment id behind
+	/* the negative control is an identity NO device can hold: the FGW6's own vendor id and equipment id behind
 	 * a control character — the loader refuses a match prefix holding one (omcid_library.c text_rule), so no landing claims it
-	 * (the control was a real PTIN SFU's, GS0100GH, until a landed model of that box named it) */
+	 * (the control was a real PTIN SFU's, GS0100GH, until a landed model of that box named it) */ /*@ W1334 part T25 */
 	expect(omcid_persona_match("PTIN", "\\x01GR141IG") == NULL,
 	       "persona match: the vendor id with an equipment id no device can hold (a control character first) -> none");
 	expect(omcid_persona_match("ALCL", "GR141IG") == NULL, "persona match: another vendor id -> none");
@@ -87,7 +87,7 @@ static void t_persona_match(void)
 	expect(omcid_persona_match(NULL, "GR141IG") == NULL && omcid_persona_match("PTIN", NULL) == NULL,
 	       "persona match: an absent option -> none");
 	{
-		/* the template word names its persona: the running one's own text, by name (W1310 R3) */
+		/*@ the template word names its persona: the running one's own text, by name (W1310 R3) */
 		u32 tl = 0, xl = 0;
 		const char *tt;
 		omcid_test_persona_set(f);
@@ -96,7 +96,7 @@ static void t_persona_match(void)
 		       !omcid_persona_template("persona:gr241", &xl), "persona: the template word names its persona (the running one)");
 		omcid_test_persona_set(NULL);
 	}
-	/* TASKS #688 (W1092): a reboot of ours is announced with a Dying_Gasp — the FGW6 states it (W1061), the module's own firmware
+	/*@ TASKS #688 (W1092): a reboot of ours is announced with a Dying_Gasp — the FGW6 states it (W1061), the module's own firmware
 	 * does not (7.5.1 sends none, W967); a re-registration never is (W1107: t_rereg_seq). The rule in force is persona.json's row
 	 * dying_gasp (omcid_test_profile.c), which the reboot path reads (omng_line.c) */
 	const struct omcid_persona *own = omcid_persona_find("ma5671a_own");
@@ -130,7 +130,7 @@ static void t_persona_config(void)
 	expect(c.id.tm == 1, "persona config: ONU-G attribute 4 presented 1 (the FGW6's) when tm_option is unset");
 	expect(c.xf.slot < 0 && !c.xf.prx126 && !c.xf.ip_hosts, "persona config: no transform over the device's own template");
 
-	/* W1334 §5.6 R4 (part O4a): the owner's uni_type and pon_slot win under any base — the FGW6's own text included */
+	/*@ W1334 §5.6 R4 (part O4a): the owner's uni_type and pon_slot win under any base — the FGW6's own text included */
 	p_resolve(&c, id_veip);
 	expect(c.prof.base == f && str_eq(c.tmpl, "/etc/mibs/data_1v_8q.ini") && c.tmpl_src == OMCID_SRC_AUTO &&
 	       !c.prof.shape_device && c.xf.slot == 3 && !c.xf.prx126 && !strstr(doc_of(&c), "\"unused\""),
@@ -143,7 +143,7 @@ static void t_persona_config(void)
 	       omcid_test_cell_in_force(doc_of(&c), "shape.veip_layout", "\"value\":null") &&
 	       omcid_test_cell_in_force(doc_of(&c), "shape.pon_slot", "\"value\":\"3\"") &&
 	       omcid_test_cell_in_force(doc_of(&c), "shape.ip_hosts", "\"value\":null") &&
-	       /* (W1334 part O5c, W1422 L5: ONE grammar — THE validator takes the port type in any case, as the step reads it: the
+	       /*@ (W1334 part O5c, W1422 L5: ONE grammar — THE validator takes the port type in any case, as the step reads it: the
 	        * owner's PPTP is quoted, same) */
 	       strstr(doc_of(&c), "\"value\":\"PPTP\",\"field\":\"shape.uni_type\",\"state\":\"same\",\"why\":null}"),
 	       "persona config: the owner's uni_type equal to the device's own template's port type keeps that template (C3: same) — "
@@ -155,7 +155,7 @@ static void t_persona_config(void)
 	       "persona config: the owner's omcc_version (the unit's) and TM option (his custom profile's cell 256.4, W1334 §5.6) win "
 	       "over the persona's — the profile's base auto: the identity's FGW6");
 
-	/* W1189 (R4): a named template replaces the SHAPE only — the device stays in force (until r680 it was set aside whole:
+	/*@ W1189 (R4): a named template replaces the SHAPE only — the device stays in force (until r680 it was set aside whole:
 	 * omcid's own defaults then) */
 	p_resolve(&c, id_mib);
 	expect(c.prof.base == f && c.prof.matched == omcid_persona_device("fgw6") && c.tmpl_src == OMCID_SRC_UCI && !c.prof.shape_device &&
@@ -173,7 +173,7 @@ static void t_persona_config(void)
 }
 OMCID_UTEST(t_persona_config);
 
-/* ------------------------------------------------------------------------------- W1153: THE OWNER'S CHOICE (gpon.onu.persona)
+/*@ ------------------------------------------------------------------------------- W1153: THE OWNER'S CHOICE (gpon.onu.persona)
  * empty / auto = the identity chooses (each library device by its own match list); a device name = that device whatever the
  * identity says; generic = no device (the serial maker's stack stays); a name the library lacks = logged, the identity chooses;
  * identity_match says whether the device in force is the one the identity names; the document carries who chose, the option,
@@ -197,12 +197,12 @@ static const char *doc_of(const struct omcid_cfg *c)
 	rb = omcid_rbjson_init(&j, &sb, true);
 	rb->table_open(rb->u, NULL);
 	omcid_profile_render(rb, c, &o);
-	omcid_profile_owner_render(rb, c, &o);   /* (W1419 P1: the owner's settings as read, owner.json's member) */
+	omcid_profile_owner_render(rb, c, &o);   /*@ (W1419 P1: the owner's settings as read, owner.json's member) */
 	rb->table_close(rb->u);
 	return sb.overflow ? "" : buf;
 }
 
-/* ------------------------------------------------------------------------------- the loader's test vehicles (W1189, format 3)
+/*@ ------------------------------------------------------------------------------- the loader's test vehicles (W1189, format 3)
  * q:        a test's JSON, written with ' for "
  * mini_lib: a SMALL format-3 library parsed by THE loader — the devices `devs` (the content of the devices list) and the stack
  *           s1 (maker code AAAA; `s1x` = more members of it, each starting with a comma), then `stacks` (more stacks, each
@@ -315,7 +315,7 @@ static void t_persona_owner(void)
 		p_resolve(&c, u);
 		snprintf(t, sizeof t, "persona owner auto: %s / %s -> %s, chosen by the identity, identity_match", d->ids[0].vendor,
 			 d->ids[0].equip, d->name);
-		/* (W1303: the base is the device with its OEM table merged — the same copy each time) */
+		/*@ (W1303: the base is the device with its OEM table merged — the same copy each time) */
 		expect(c.prof.base == omcid_library_attach(d, NULL, 0) && c.prof.matched == d && c.prof.matched_id == &d->ids[0] &&
 		       c.prof.base_by == OMCID_BASE_IDENTITY && !c.prof.base_bad && c.prof.idmatch == 1, t);
 		u[2] = (struct pkv){ "gpon.onu.persona", "auto" };
@@ -350,7 +350,7 @@ static void t_persona_owner(void)
 		expect(c.prof.base == f && c.prof.base_by == OMCID_BASE_OWNER && c.prof.matched == omcid_persona_device("fgw6") && c.prof.idmatch == 1,
 		       "persona owner device: fgw6 over its own identity -> identity_match true");
 	}
-	/* generic: no device, the serial maker's family stays (a cloned HWTC serial: PTIN names no family since W1414) */
+	/*@ generic: no device, the serial maker's family stays (a cloned HWTC serial: PTIN names no family since W1414) */
 	{
 		static const struct pkv pg[] = { { "gpon.onu.vendor_id", "PTIN" }, { "gpon.onu.equipment_id", "GR141IG" },
 						 { "gpon.onu.nSerial", "HWTC12345678" }, { "gpon.onu.persona", "generic" },
@@ -425,8 +425,8 @@ static void t_persona_owner(void)
 		       "persona owner library: a device named generic is refused (the option's word)");
 		mini_end();
 	}
-	/* W1189 §1.2: a device with a match list and PROVISIONAL evidence is offered by name, never chosen by the identity (the
-	 * GR241: one line must run on it first) */
+	/* a device with a match list and PROVISIONAL evidence is offered by name, never chosen by the identity (the
+	 * GR241: one line must run on it first) */ /*@ W1189 §1.2 */
 	{
 		static const struct pkv pg[] = { { "gpon.onu.vendor_id", "PTIN" }, { "gpon.onu.equipment_id", "GR241AG" }, { NULL, NULL } };
 		static const struct pkv pn[] = { { "gpon.onu.vendor_id", "PTIN" }, { "gpon.onu.equipment_id", "GR241AG" },
@@ -444,12 +444,12 @@ static void t_persona_owner(void)
 }
 OMCID_UTEST(t_persona_owner);
 
-/* ------------------------------------------------------------------------------------------------ THE LOADER (W1091; W1189)
+/* ------------------------------------------------------------------------------------------------ THE LOADER
  * omcid_library.h, library format 3: the built library loads; every field is typed and bounded (the fence: an unknown field,
  * a bad word or number refuses the library, and says why); a provisional fact of a stack or an automatic device is HELD, a
  * device chosen only by name applies every fact; the owner's local profiles are devices of the library, a file that does not
  * load disables only itself; a reload of unchanged files is the same library, and the cache frees what no configuration
- * holds (t_persona_local). The row grammar of the owner's changes: t_persona_rows */
+ * holds (t_persona_local). The row grammar of the owner's changes: t_persona_rows */ /*@ W1091; W1189 */
 struct bad { char kind; const char *json, *why; };   /* kind: d = members of the device d1 (each starting with a comma) ·
 						       * D = the devices list's content · s = members of the stack s1 · S = more
 						       * stacks (each starting with a comma) · T = the whole text */
@@ -500,10 +500,10 @@ static void t_persona_library(void)
 	expect(p && str_eq(p->family_name, "lantiq") && in_lib(base, "lantiq") && !in_lib(base, "lantiq")->nmaker_codes && !p->nids &&
 	       !omcid_persona_automatic(p) && p->unsupported == OMCID_UNSUP_REFUSE && !p->dying_gasp && p->dying_gasp_set &&
 	       in_lib(base, "fgw6")->dying_gasp && in_lib(base, "gr141dg")->dying_gasp && !in_lib(base, "gr141dg")->dying_gasp_set &&
-	       in_lib(base, "g010g_r")->dying_gasp && in_lib(base, "g010g_r")->dying_gasp_set,   /* W1327: the G-010G-R states its own */
+	       in_lib(base, "g010g_r")->dying_gasp && in_lib(base, "g010g_r")->dying_gasp_set,   /* the G-010G-R states its own */ /*@ W1327 */
 	       "persona library: ma5671a_own names the lantiq stack (no maker code: only a device names it), is chosen by name "
 	       "only, strict; dying_gasp (W1092) read at run time — absent = on, false for the module's own firmware");
-	/* the label devices (labels.json's: omcid_test_label_device — W1334 part T29): provisional, no match, by name only; a plain
+	/*@ the label devices (labels.json's: omcid_test_label_device — W1334 part T29): provisional, no match, by name only; a plain
 	 * scalar (omcc, uni_type) is the device's */
 	{
 		u32 nlabel = 0, nomcc = 0, nuni = 0;
@@ -518,13 +518,13 @@ static void t_persona_library(void)
 			ok = ok && omcid_test_ctext(d, "256.1") && !omcid_persona_automatic(d) && d->evidence == OMCID_PEV_PROVISIONAL &&
 			     d->unsupported == OMCID_UNSUP_DEFAULT && !d->policy_set;
 		}
-		/* (W1334 part T21: no floor on a count a landing lowers — a label leaves when its box lands as a model: every one
+		/*@ (W1334 part T21: no floor on a count a landing lowers — a label leaves when its box lands as a model: every one
 		 * checked, at least one of each) */
 		expect(ok && nlabel >= 1 && nomcc >= 1 && nuni >= 1,
 		       "persona library: the label devices — a vendor id sample each, never automatic, provisional (chosen by name: the "
 		       "owner's pick applies them); an OMCC version or a port type where their source gives one");
 	}
-	/* W1189 §1.4 R6, W1372 (W1334 §5.5) — EVIDENCE: every statement is loaded with its OWN evidence (no held twin): the
+	/*@ W1189 §1.4 R6, W1372 (W1334 §5.5) — EVIDENCE: every statement is loaded with its OWN evidence (no held twin): the
 	 * resolver holds a family's provisional one (omcid_profile.h R6 (A)) */
 	p = in_lib(base, "fiberhome");
 	expect(p && p->nknown > 100 && p->nsuccess == 5 && p->fact_ev[OMCID_PF_KNOWN] == OMCID_PEV_PROVISIONAL &&
@@ -556,7 +556,7 @@ static void t_persona_library(void)
 	       "row of two, one class of two with its get value) — the resolver holds the provisional ones");
 	p = in_lib(l, "d2");
 	{
-		/* (W1372: the consent is the resolver's — a model only a name can choose is always the owner's pick, however the
+		/*@ (W1372: the consent is the resolver's — a model only a name can choose is always the owner's pick, however the
 		 * profile was made: its provisional statements apply) */
 		static struct omcid_profile pr;
 		bool on = false;
@@ -579,7 +579,7 @@ static void t_persona_library(void)
 	if (l && !l->loaded)
 		SAY("  persona library: %s\n", l->error);
 
-	/* EVERY NEW FIELD of format 3, accepted (W1189 §1.2) */
+	/* EVERY NEW FIELD of format 3, accepted */ /*@ W1189 §1.2 */
 	l = mini_lib("{'name': 'd1', 'label': 'Dev one', 'oem': 'an ONT', 'evidence': 'maker', 'family': 's2', "
 		     "'match': [{'vendor_id': 'AAAA', 'equipment_id_prefix': 'E1'}], "
 		     "'label_values': {'vendor_id': 'AAAA', 'equipment_id': 'E1-X\\\\x00', 'ont_version': 'V1', 'src': 'a provenance text'}, "
@@ -642,8 +642,8 @@ static void t_persona_library(void)
 	       in_lib(l, "s1") && omcid_persona_family_of("AAAA") == in_lib(l, "s1"),
 	       "persona library format 3: a stack with no maker code (prefixes [] or absent: only a device names it; the code AAAA "
 	       "finds s1, the stack that has it), its fixed_answers and absent_classes facts");
-	/* W1208: a fixed answer keyed on the request's attribute mask (the same class and action with another mask, or none, is
-	 * another row); what a device's evidence was confirmed from */
+	/* a fixed answer keyed on the request's attribute mask (the same class and action with another mask, or none, is
+	 * another row); what a device's evidence was confirmed from */ /*@ W1208 */
 	l = mini_lib("{'name': 'd1', 'label': 'x', 'evidence': 'model', 'evidence_from': ['recording', 'firmware'], 'fixed_answers': "
 		     "[{'class': 281, 'action': 'set', 'mask': 128, 'result': 0}, {'class': 281, 'action': 'set', 'result': 2}, "
 		     "{'class': 281, 'action': 'get', 'mask': 65535, 'instance': 3, 'result': 6}]}, "
@@ -671,7 +671,7 @@ static void t_persona_library(void)
 	{
 		static const struct bad bad[] = {
 			/* the document */
-			/* W1334 Part 4: an older format has ONE plain reason, read before any member; another format is not format 4 */
+			/*@ W1334 Part 4: an older format has ONE plain reason, read before any member; another format is not format 4 */
 			{ 'T', "{'format': 3, 'devices': [], 'families': []}", "the library was made by an earlier firmware: make it again on this one" },
 			{ 'T', "{'format': 3, 'devices': [], 'stacks': []}", "the library was made by an earlier firmware: make it again on this one" },
 			{ 'T', "{'format': 5, 'devices': [], 'families': []}", "not format 4" },
@@ -689,17 +689,17 @@ static void t_persona_library(void)
 			{ 'd', ", 'refusals': [{'class': 7, 'actions': ['get_current']}]", "refusal action \"get_current\"" },
 			{ 's', ", 'ext_lengths': {'v': [{'actions': ['get_current'], 'len': 7}], 'evidence': 'maker'}",
 			  "ext_lengths action \"get_current\"" },
-			/* the fields the loader had (TASKS #688 / #707 / #745, W1164) */
+			/* the fields the loader had */ /*@ TASKS #688 / #707 / #745, W1164 */
 			{ 'd', ", 'bogus': 1", "unknown field \"bogus\"" },
 			{ 'd', ", 'evidence': 'sure'", "evidence" },
 			{ 's', ", 'known_classes': {'v': [70000], 'evidence': 'maker'}", "1-65535" },
 			{ 's', ", 'answers': {'v': 'strict', 'evidence': 'sure'}", "evidence" },
 			{ 'd', ", 'mib': '../../etc/passwd.ini'", "plain file name" },
-			/* W1297: a restatement of omcid's class (its attribute SET, omcid's sizes), a replacement, a PM class, its
-			 * sources, the OLT-release entries, not_uploaded */
-			/* W1342 (TASKS #782): a restatement TAKES its access (what the OLT is shown); it still gives no source, and an
+			/* a restatement of omcid's class (its attribute SET, omcid's sizes), a replacement, a PM class, its
+			 * sources, the OLT-release entries, not_uploaded */ /*@ W1297 */
+			/* a restatement TAKES its access (what the OLT is shown); it still gives no source, and an
 			 * attribute omcid's class lacks is appended (a derived class) only with its access, never a table, never inside
-			 * omcid's own numbering; an access word outside the six */
+			 * omcid's own numbering; an access word outside the six */ /*@ W1342 (TASKS #782) */
 			{ 'd', ", 'classes': [{'class': 11, 'attrs': [{'n': 1, 'size': 1, 'source': 'gem_rx_frames'}]}]",
 			  "a restatement gives no source" },
 			{ 'd', ", 'classes': [{'class': 11, 'attrs': [{'n': 1, 'size': 3}]}]", "another class under that number" },
@@ -725,11 +725,11 @@ static void t_persona_library(void)
 			  "{'n': 2, 'size': 2, 'access': 'RWS'}]}]", "a PM class is created by the OLT" },
 			{ 'd', ", 'classes': [{'class': 60001, 'attrs': []}, {'class': 60001, 'attrs': []}]", "class 60001 twice" },
 			{ 'd', ", 'classes': [{'class': 60001, 'when': {'olt_version': ['04', '0406']}, 'attrs': []}]", "the same length" },
-			/* W1344: a class entry's `when` is a release (version atoms only): the OLT's maker is a mode */
+			/* a class entry's `when` is a release (version atoms only): the OLT's maker is a mode */ /*@ W1344 */
 			{ 'd', ", 'classes': [{'class': 60001, 'when': {'olt_vendor': 'ALCL'}, 'attrs': []}]", "unknown field \"olt_vendor\"" },
 			{ 'd', ", 'classes': [{'class': 60001, 'when': {'olt_identified': true}, 'attrs': []}]",
 			  "unknown field \"olt_identified\"" },
-			/* W1344: the named modes (a device's, a stack's) and what names them */
+			/* the named modes (a device's, a stack's) and what names them */ /*@ W1344 */
 			{ 'd', ", 'modes': [{'name': 'a'}]", "modes: a list of 2-8 named modes" },
 			{ 'd', ", 'modes': [{'name': 'a', 'when': {'olt_vendor': 'ALCL'}}, {'name': 'b', 'when': {'olt_vendor': 'HWTC'}}]",
 			  "every mode but the last states when" },
@@ -744,16 +744,16 @@ static void t_persona_library(void)
 			{ 'd', ", 'modes': [{'name': 'm_a', 'when': {'olt_vendor': 'ALCL'}}, {'name': 'm_b'}], 'oem_tables': {'id': 'cig_3FE49717AOCK38', 'sha256': '"
 			  "432fa47b0000000000000000000000000000000000000000000000000000000000'}", "modes beside oem_tables" },
 			{ 'd', ", 'classes': [{'class': 5, 'absent': [6], 'not_uploaded': [6]}]", "both absent and not_uploaded" },
-			/* W1299: an OEM table named by id + content hash — one this library lacks, or holds with another content */
+			/* an OEM table named by id + content hash — one this library lacks, or holds with another content */ /*@ W1299 */
 			{ 'd', ", 'oem_tables': {'id': 'nosuch', 'sha256': '" "0000000000000000000000000000000000000000000000000000000000000000'}",
 			  "tables of a newer firmware: update the module first" },
 			{ 'T', "{'format': 4, 'oem_tables': [{'id': 't1', 'sha256': '"
 			  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}], "
 			  "'devices': [{'name': 'd1', 'label': 'x', 'oem_tables': {'id': 't1', 'sha256': '"
 			  "0000000000000000000000000000000000000000000000000000000000000000', 'label': 'Nokia G-010G-R'}}], 'families': []}",
-			  "needs the Nokia G-010G-R tables of a newer firmware" },   /* W1306 M1: another OEM binary = not in this library */
+			  "needs the Nokia G-010G-R tables of a newer firmware" },   /*@ W1306 M1: another OEM binary = not in this library */
 			{ 'd', ", 'oem_tables': {'id': 'cig_3FE49717AOCK38'}", "oem_tables is {" },
-			/* W1303: the index names a table; its classes are its own document's, never the index's */
+			/* the index names a table; its classes are its own document's, never the index's */ /*@ W1303 */
 			{ 'T', "{'format': 4, 'oem_tables': [{'id': 't1', 'sha256': '"
 			  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'classes': []}], 'devices': [], 'families': []}",
 			  "unknown field \"classes\"" },
@@ -784,7 +784,7 @@ static void t_persona_library(void)
 			       "{'name': 'd2', 'label': 'y', 'evidence': 'maker', 'match': [{'vendor_id': 'AAAA', 'equipment_id_prefix': "
 			       "'E1'}]}", "overlap" },
 			{ 'd', ", 'family': 'nobody'", "family \"nobody\" is not a family of the library" },
-			/* W1334 §5.6 (part O4b): a model's `leaves` — fact kinds a family states, each once; a family states none */
+			/* a model's `leaves` — fact kinds a family states, each once; a family states none */ /*@ W1334 §5.6 (part O4b) */
 			{ 'd', ", 'leaves': ['instances']", "leaves: instances is not a fact a family states" },
 			{ 'd', ", 'leaves': ['nosuch']", "leaves: nosuch is not a fact a family states" },
 			{ 'd', ", 'leaves': ['policy', 'policy']", "leaves: policy named twice" },
@@ -796,7 +796,7 @@ static void t_persona_library(void)
 			{ 'S', ", {'name': 's2', 'label': 'x', 'maker': 'm', 'software': 's', 'maker_codes': ['B001', 'B002', 'B003', 'B004', "
 			       "'B005', 'B006', 'B007', 'B008', 'B009']}", "maker_codes: at most 8 serial maker codes" },
 			{ 'S', ", {'name': 's2', 'label': 'x', 'maker': 'm', 'software': 's', 'maker_codes': ['AAAA']}", "both claim the maker code" },
-			/* W1382 (W1334 §5.5): the cells — a model's identity — refused by the loader itself (the raw form) */
+			/* the cells — a model's identity — refused by the loader itself (the raw form) */ /*@ W1382 (W1334 §5.5) */
 			{ 'd', ", 'cells': ['AAAA']", "cells must be an object {coordinate: cell}" },
 			{ 'd', ", 'cells': {'256.9': {'text': 'AAAA'}}", "cells: 256.9 is not a coordinate the library takes" },
 			{ 'd', ", 'cells': {'256.1': {'text': 'ABCDE'}}", "cells: 256.1 is a text of 1-4 printable characters" },
@@ -848,7 +848,7 @@ static void t_persona_library(void)
 			{ 'd', ", 'router_advice': [{'kind': 'mtu', 'bytes': 1500, 'required': true, 'lines': 300}]", "router_advice lines" },
 			/* the model fields */
 			{ 'd', ", 'ident_pad': 'tab'", "ident_pad \"tab\" is not one of its values (enum:nul|space)" },
-			/* (W1334 §5.6, part O3: a word of THE vocabulary's row card_identity — its option left the registry) */
+			/*@ (W1334 §5.6, part O3: a word of THE vocabulary's row card_identity — its option left the registry) */
 			{ 'd', ", 'cp_hw_ver_sync': '2'", "cp_hw_ver_sync \"2\" is not one of its words" },
 			{ 'd', ", 'cp_hw_ver_sync': 1", "cp_hw_ver_sync must be one of its words" },
 			{ 'd', ", 'iop_mask': 4294967296", "iop_mask must be a whole number" },
@@ -861,7 +861,7 @@ static void t_persona_library(void)
 			{ 'd', ", 'ip_hosts': 11", "ip_hosts \"11\" is not a value of the option ip_hosts" },
 			{ 'd', ", 'module_mib': 'a/b.ini'", "module_mib \"a/b.ini\" is not a value of the option mib_file" },
 			{ 'd', ", 'mib': 'fgw6.ini', 'module_mib': 'data_1v_8q.ini'", "mib and module_mib: a device has one template" },
-			/* (W1334 §5.6 R4, part O4a: the port type and the VEIP layout choose the module's template; a slot and IP hosts
+			/*@ (W1334 §5.6 R4, part O4a: the port type and the VEIP layout choose the module's template; a slot and IP hosts
 			 * transform any text — t_persona_resolve_r4 loads a text device with both) */
 			{ 'd', ", 'mib': 'fgw6.ini', 'uni_type': 'veip'", "choose the module's template" },
 			{ 'd', ", 'mib': 'fgw6.ini', 'veip_layout': 'prx126'", "choose the module's template" },
@@ -879,7 +879,7 @@ static void t_persona_library(void)
 			{ 'd', ", 'fixed_answers': [{'class': 7, 'action': 'get', 'result': 8}]", "result 0-7 or 9" },
 			{ 'd', ", 'fixed_answers': [{'class': 7, 'action': 'get'}]", "result 0-7 or 9" },
 			{ 'd', ", 'fixed_answers': [{'class': 7, 'action': 'get', 'instance': 65536, 'result': 0}]", "fixed answer instance" },
-			/* W1208: a row's attribute mask — 1-65535, only for a request that carries one, a part of the row's identity */
+			/* a row's attribute mask — 1-65535, only for a request that carries one, a part of the row's identity */ /*@ W1208 */
 			{ 'd', ", 'fixed_answers': [{'class': 7, 'action': 'get', 'result': 0, 'mask': 0}]", "fixed answer mask must be a whole "
 			  "number 1-65535" },
 			{ 'd', ", 'fixed_answers': [{'class': 7, 'action': 'get', 'result': 0, 'mask': 65536}]", "fixed answer mask must be a "
@@ -894,7 +894,7 @@ static void t_persona_library(void)
 			  "that carries one" },
 			{ 'd', ", 'fixed_answers': [{'class': 7, 'action': 'set', 'mask': 128, 'result': 0}, {'class': 7, 'action': 'set', "
 			  "'mask': 128, 'result': 4}]", "is answered twice" },
-			/* W1208: evidence_from — 1-2 distinct words of firmware, recording */
+			/* evidence_from — 1-2 distinct words of firmware, recording */ /*@ W1208 */
 			{ 'd', ", 'evidence_from': 'firmware'", "evidence_from must be a list of 1-2 of: firmware, recording" },
 			{ 'd', ", 'evidence_from': []", "evidence_from must be a list of 1-2 of: firmware, recording" },
 			{ 'd', ", 'evidence_from': ['firmware', 'recording', 'firmware']", "evidence_from must be a list of 1-2" },
@@ -969,9 +969,9 @@ static void t_persona_library(void)
 			       "persona library: the bounds — 512 shipped devices (516 with the local profiles) and 64 stacks load");
 		}
 	}
-	/* TASKS #745 (W1163, W1164): the Huawei stack's extended answer lengths (11 HGU stacks' OMCI_PRO_SetOutMsgLength table) — the
+	/* the Huawei stack's extended answer lengths (11 HGU stacks' OMCI_PRO_SetOutMsgLength table) — the
 	 * Set refused with 9 first (5), Start / End download 6 / 5, then a Set 1; ma5671a_own states stock2's (a list of results: the
-	 * result-only refusals 2 / 4 / 5 / 7 first); the CIG stack's (one Nokia recording) is provisional: held */
+	 * result-only refusals 2 / 4 / 5 / 7 first); the CIG stack's (one Nokia recording) is provisional: held */ /*@ TASKS #745 (W1163, W1164) */
 	p = in_lib(base, "huawei");
 	expect(p && p->next_len == 7 && p->ext_len[0].actions == 1u << OMCI_ACT_SET && p->ext_len[0].results == 1u << 9 &&
 	       p->ext_len[0].len == 5 && p->ext_len[4].actions == 1u << OMCI_ACT_SW_DL_START && p->ext_len[4].len == 6 &&
@@ -994,7 +994,7 @@ static void t_persona_library(void)
 		       "persona library: the CIG stack's ext_lengths (one Nokia ONT recorded) are stated provisional (the resolver "
 		       "holds them)");
 	}
-	/* W1164: the Huawei ONU-G's VALUE rules (`refuse`) and attribute 4's access */
+	/* the Huawei ONU-G's VALUE rules (`refuse`) and attribute 4's access */ /*@ W1164 */
 	{
 		const struct omcid_lib_class *c256 = NULL;
 		p = in_lib(base, "huawei");
@@ -1012,9 +1012,9 @@ static void t_persona_library(void)
 }
 OMCID_UTEST(t_persona_library);
 
-/* W1303: THE OEM TABLE IN FORCE — the library's index names each table; its document is read for the persona in force alone
+/* THE OEM TABLE IN FORCE — the library's index names each table; its document is read for the persona in force alone
  * (omcid_library_attach), shared by the entries naming it, and swept with the bases that hold it: the daemon's memory is the
- * index plus the tables in force, however many OEMs the library ships */
+ * index plus the tables in force, however many OEMs the library ships */ /*@ W1303 */
 #define AT_SHA "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 static void at_sweep(const struct omcid_persona *const *bases, u32 nb)
 {
@@ -1028,7 +1028,7 @@ static void t_persona_oem_attach(void)
 				"'devices': [{'name': 'd1', 'label': 'x', 'evidence': 'provisional', 'oem_tables': {'id': 't1', "
 				"'sha256': '" AT_SHA "'}, 'classes': [{'class': 256, 'absent': [6]}]}], "
 				"'families': []}";
-	/* (W1334 C2: every entry of a table document carries its table's actions word) */
+	/*@ (W1334 C2: every entry of a table document carries its table's actions word) */
 	static const char GOOD[] = "{'id': 't1', 'sha256': '" AT_SHA "', 'known_classes': {'v': [2, 256]}, 'classes': [{'class': 5, "
 				   "'actions': 384, 'absent': [6]}, {'class': 256, 'actions': 384, 'absent': [7]}]}";
 	static const struct { const char *text; const char *want; } BAD[] = {
@@ -1036,7 +1036,7 @@ static void t_persona_oem_attach(void)
 		{ NULL, "larger than the loader reads" },
 		{ "{'id': 't2', 'sha256': '" AT_SHA "', 'known_classes': {'v': [2]}, 'classes': []}", "not the one the library's index" },
 		{ "{'id': 't1', 'sha256': '" AT_SHA "', 'label': 'x', 'known_classes': {'v': [2]}, 'classes': []}", "unknown field" },
-		/* (W1334 C4: the entry states its actions member, so the case is the provisional fact alone — the parser refuses an
+		/*@ (W1334 C4: the entry states its actions member, so the case is the provisional fact alone — the parser refuses an
 		 * entry without the member before the table's facts are judged) */
 		{ "{'id': 't1', 'sha256': '" AT_SHA "', 'known_classes': {'v': [2]}, 'classes': [{'class': 5, 'evidence': "
 		  "'provisional', 'actions': 384, 'absent': [6]}]}", "of evidence model" },
@@ -1051,7 +1051,7 @@ static void t_persona_oem_attach(void)
 	/* the shipped library: its tables all load; a device naming none is itself; one naming a table merges it, once */
 	bad = !omcid_library_check_tables(lib, why, sizeof why) || why[0];
 	if (bad)
-		printf("    oem attach: %s\n", why);   /* W1323: the loader's own reason, so a refused table says why */
+		printf("    oem attach: %s\n", why);   /* the loader's own reason, so a refused table says why */ /*@ W1323 */
 	expect(!bad, "oem attach: every OEM table the shipped library's devices name loads (the build's validator)");
 	bad = false;
 	gr = omcid_persona_device("g010g_r");
@@ -1063,7 +1063,7 @@ static void t_persona_oem_attach(void)
 	       omcid_library_attach(a, NULL, 0) == a && omcid_persona_find("g010g_d") == a && str_eq(a->name, "g010g_d"),
 	       "oem attach: the library's entry only names its table; the attached copy holds the class set and classes (the same "
 	       "copy each time; a device naming none is itself)");
-	/* the sweep: no holder and no base names a copy -> every copy and every table document goes; the next attach reads it
+	/*@ the sweep: no holder and no base names a copy -> every copy and every table document goes; the next attach reads it
 	 * again (W1310: the running profile and the MIB are holders — none here) */
 	omcid_test_persona_set(NULL);
 	omcid_persona_mib_bind();
@@ -1081,8 +1081,8 @@ static void t_persona_oem_attach(void)
 		expect(n == 1 && docs == 1 && omcid_library_attach(gd, NULL, 0) == a,
 		       "oem attach: the sweep keeps the base in force (its copy and its table) and frees the other");
 	}
-	/* W1310: a HOLDER keeps a copy no configuration names — the running profile's base survives a sweep naming no base, and goes
-	 * once the profile lets it go and the MIB was rebuilt */
+	/* a HOLDER keeps a copy no configuration names — the running profile's base survives a sweep naming no base, and goes
+	 * once the profile lets it go and the MIB was rebuilt */ /*@ W1310 */
 	at_sweep(NULL, 0);
 	a = omcid_library_attach(gd, NULL, 0);
 	omcid_test_persona_set(a);
@@ -1129,11 +1129,11 @@ static void t_persona_oem_attach(void)
 #undef AT_SHA
 OMCID_UTEST(t_persona_oem_attach);
 
-/* ------------------------------------------------------------------------------- THE LOCAL PROFILES AND THE CACHE (W1189 §1.2)
+/* ------------------------------------------------------------------------------- THE LOCAL PROFILES AND THE CACHE
  * /etc/omci-ng/models/x_<name>.json through the caller's lister: a device of the library after the shipped ones, its
  * evidence forced provisional, its template beside it; at most 4; a file that does not load disables ONLY itself and is
  * named. A reload of unchanged files is the same library; the sweep frees what no live configuration holds — an install /
- * remove cycle repeats without a bound */
+ * remove cycle repeats without a bound */ /*@ W1189 §1.2 */
 #define L_ONE "{'format': 4, 'device': {'name': 'x_one', 'label': 'Local one', 'evidence': 'model', " \
 	      "'evidence_from': ['firmware'], 'family': 'huawei', " \
 	      "'match': [{'vendor_id': 'PTIN', 'equipment_id_prefix': 'GR141IG'}], 'label_values': {'vendor_id': 'LOCA'}, " \
@@ -1141,14 +1141,14 @@ OMCID_UTEST(t_persona_oem_attach);
 #define L_TWO "{'format': 4, 'device': {'name': 'x_two', 'label': 'Local two', " \
 	      "'mib_text': '# a comment\\n256 0 LOCA 0 0 0 0\\n\\n257 0 x 160\\n', 'router_point': 11}}"
 #define L_TWO_MIB "{'format': 4, 'device': {'name': 'x_two', 'label': 'Local two', 'mib': 'x_two.ini', 'router_point': 11}}"
-/* a cell's words at the loader's bound (255 bytes: vstr's buffer) and one byte past it (W1334 part O6b: the text one byte past
+/*@ a cell's words at the loader's bound (255 bytes: vstr's buffer) and one byte past it (W1334 part O6b: the text one byte past
  * wrote its terminator one byte past the loader's buffer until then — ASan's stack-buffer-overflow) */
 #define L_W16 "abcdefghijklmnop"
 #define L_W64 L_W16 L_W16 L_W16 L_W16
 #define L_W255 L_W64 L_W64 L_W64 L_W16 L_W16 L_W16 "abcdefghijklmno"
 #define L_WORDS(name, w) "{'format': 4, 'device': {'name': '" name "', 'label': 'x', 'cells': {'256.4': {'not_known': '" w "'}}}}"
 
-/* one profile document ('…' JSON) checked against lib (ONE file: its template inline, W1334 part O6b) */
+/*@ one profile document ('…' JSON) checked against lib (ONE file: its template inline, W1334 part O6b) */
 static bool chk_profile(const struct omcid_library *lib, const char *json, struct omcid_lib_local *res)
 {
 	static char x[4096];
@@ -1219,7 +1219,7 @@ static void t_persona_local(void)
 		static const struct { const char *file, *text, *ini, *why; } bad[] = {
 			{ "x_bad.json", "{'format': 4, 'device': {'name': 'x_bad', 'label': 'x', 'bogus': 1}}", NULL, "unknown field \"bogus\"" },
 			{ "x_bad.json", "{'format': 4,", NULL, "not one JSON object" },
-			/* W1334 Part 4: a local profile r681-r683 installed — either form of its software versions — is refused with ONE plain
+			/*@ W1334 Part 4: a local profile r681-r683 installed — either form of its software versions — is refused with ONE plain
 			 * reason, named in local[] by its file; another format is not format 4 */
 			{ "x_bad.json", "{'format': 3, 'device': {'name': 'x_bad', 'label': 'x', 'label_values': {'sw_version': 'V1'}}}", NULL,
 			  "made by an earlier firmware: make it again on this one" },
@@ -1233,8 +1233,8 @@ static void t_persona_local(void)
 			{ "x_bad.json", "{'format': 4, 'device': {'name': 'x_other', 'label': 'x'}}", NULL, "its file must be x_other.json" },
 			{ "x_bad.json", "{'format': 4, 'device': {'name': 'x_bad', 'label': 'x', 'family': 'nobody'}}", NULL,
 			  "family \"nobody\" is not a family of the library" },
-			/* W1334 part O6b: ONE file — a template is carried inline (mib_text), never named by `mib` (a shipped name or
-			 * the old x_<name>.ini beside it alike) */
+			/* ONE file — a template is carried inline (mib_text), never named by `mib` (a shipped name or
+			 * the old x_<name>.ini beside it alike) */ /*@ W1334 part O6b */
 			{ "x_bad.json", "{'format': 4, 'device': {'name': 'x_bad', 'label': 'x', 'mib': 'fgw6.ini'}}", NULL,
 			  "mib: a profile document carries its template inline (mib_text)" },
 			{ "x_bad.json", "{'format': 4, 'device': {'name': 'x_bad', 'label': 'x', 'mib': 'x_bad.ini'}}", "256 0 OLDF\n",
@@ -1275,7 +1275,7 @@ static void t_persona_local(void)
 			SAY("  persona local: the words at their bound: %s\n", r->error);
 		omcid_test_lib_sweep();
 	}
-	/* a file whose name is no local document's (x_<name>.json): COUNTED, never named — its name is no text the loader took, so
+	/*@ a file whose name is no local document's (x_<name>.json): COUNTED, never named — its name is no text the loader took, so
 	 * no status document quotes it (W1334 part O6b; §5.6 THE STATUS DOCUMENTS (4)); the others load */
 	{
 		static const char *const FOREIGN[] = { "x_Bad.json", "fgw6.json",
@@ -1334,7 +1334,7 @@ static void t_persona_local(void)
 			   "'line': {'operator': 'Op', 'country': 'PT', 'olt': "
 			   "null}, 'verdict': {'o5': true}}") && str_eq(res.name, "x_exp"),
 		       "persona check: an export document — its own members beside the device, the template inline (mib_text)");
-		/* (W1334 part O6b: the family's switches are folded into the model document — an export carrying r683's stack rows
+		/*@ (W1334 part O6b: the family's switches are folded into the model document — an export carrying r683's stack rows
 		 * is refused by name) */
 		expect(!CHK("{'format': 4, 'kind': 'export', 'device': {'name': 'x_exp', 'label': 'x'}, 'stack_rows': ['+family.policy']}") && strstr(res.error, "unknown field \"stack_rows\"") &&
 		       !CHK("{'format': 4, 'kind': 'import', 'device': {'name': 'x_exp', 'label': 'x'}}") &&
@@ -1354,14 +1354,14 @@ static void t_persona_local(void)
 		       omcid_library_check_profile(base, "x_one.json", x, (u32)strlen(x), NULL) &&
 		       !omcid_library_check_profile(NULL, NULL, x, (u32)strlen(x), &res) && strstr(res.error, "not loaded"),
 		       "persona check: the file name it would be installed under is the device's; no library, no check");
-		/* (W1334 part O6b: a name no local document has is refused, never copied — res.file holds a local name whole or none) */
+		/*@ (W1334 part O6b: a name no local document has is refused, never copied — res.file holds a local name whole or none) */
 		expect(!omcid_library_check_profile(base, "a name far longer than a local document's own x_one.json", x, (u32)strlen(x),
 						    &res) && strstr(res.error, "not a local profile's file name") && !res.file[0],
 		       "persona check: a file name that is no local document's is refused, not copied");
 		expect(omcid_library_cached(&texts) == nv && !in_lib(omcid_library_current(), "x_one"),
 		       "persona check: nothing is kept or installed");
-		/* W1382 (W1334 §5.5): a model's identity is its CELLS — a document stating it the older ways (label_values.sw_version /
-		 * sw_version2, label_values beside sw_images) is refused by name; the older form's reader is gone */
+		/* a model's identity is its CELLS — a document stating it the older ways (label_values.sw_version /
+		 * sw_version2, label_values beside sw_images) is refused by name; the older form's reader is gone */ /*@ W1382 (W1334 §5.5) */
 #define L_OLD "{'format': 4, 'device': {'name': 'x_old', 'label': 'Older', 'label_values': {'vendor_id': 'LOCA', " \
 	      "'sw_version': 'OLD-S0', 'sw_version2': 'OLD-S1'}}}"
 #define L_NEW "{'format': 4, 'device': {'name': 'x_new', 'label': 'Newer', 'label_values': {'vendor_id': 'LOCA'}, " \
@@ -1484,7 +1484,7 @@ static void t_persona_local(void)
 }
 OMCID_UTEST(t_persona_local);
 
-/* ------------------------------------------------------------------------------- THE ROW GRAMMAR (W1189 §1.3, omng_prof_rows.h)
+/*@ ------------------------------------------------------------------------------- THE ROW GRAMMAR (W1189 §1.3, omng_prof_rows.h)
  * one parser for the owner's row options, the loader's words and the registry's per-item check: the vectors (accepted with
  * their canonical text, refused), parse(format(r)) == r, and each word table tied to its user — the quirk words to the
  * loader's bits, the action words to the ledger's names and to the loader's fixed answers */
@@ -1503,7 +1503,7 @@ static void t_persona_rows(void)
 		{ OMNG_PROW_POLICY, "unknown_class=4 ", NULL },
 		{ OMNG_PROW_POLICY, " unknown_class=4", NULL },
 		{ OMNG_PROW_POLICY, "unknown_class=5", NULL },
-		{ OMNG_PROW_POLICY, "+unknown_class_4", NULL },   /* (r683's quirk grammar: retired with its option, W1334 §5.6) */
+		{ OMNG_PROW_POLICY, "+unknown_class_4", NULL },   /*@ (r683's quirk grammar: retired with its option, W1334 §5.6) */
 		{ OMNG_PROW_ANSWER, "7.get=0", "7.get=0" },
 		{ OMNG_PROW_ANSWER, "65535.get_current_data.65535=9", "65535.get_current_data.65535=9" },
 		{ OMNG_PROW_ANSWER, "0.create.0=7", "0.create.0=7" },
@@ -1529,7 +1529,7 @@ static void t_persona_rows(void)
 		{ OMNG_PROW_ANSWER, "0x100.set=0", NULL },
 		{ OMNG_PROW_ANSWER, "-1.set=0", NULL },
 		{ OMNG_PROW_ANSWER, "000256.set=0", NULL },
-		/* W1208: /MASK — 0x and 1-4 hex digits, 0x0001-0xffff, only for an action whose request carries an attribute mask */
+		/* /MASK — 0x and 1-4 hex digits, 0x0001-0xffff, only for an action whose request carries an attribute mask */ /*@ W1208 */
 		{ OMNG_PROW_ANSWER, "281.set/0x0080=0", "281.set/0x0080=0" },
 		{ OMNG_PROW_ANSWER, "281.set/0x80=0", "281.set/0x0080=0" },
 		{ OMNG_PROW_ANSWER, "256.set.0/0X0400=2", NULL },
@@ -1584,7 +1584,7 @@ static void t_persona_rows(void)
 		{ OMNG_PROW_SWITCH, "+.refusals", NULL },
 		{ OMNG_PROW_SWITCH, "+family.refusals.x", NULL },
 		{ OMNG_PROW_SWITCH, "+Family.refusals", NULL },
-		{ OMNG_PROW_SWITCH, "-stack.refusals", NULL },   /* (r683's scopes and its word quirks: retired, W1334 §5.6) */
+		{ OMNG_PROW_SWITCH, "-stack.refusals", NULL },   /*@ (r683's scopes and its word quirks: retired, W1334 §5.6) */
 		{ OMNG_PROW_SWITCH, "-family.quirks", NULL },
 	};
 	u32 bad_accept = 0, bad_refuse = 0, bad_canon = 0, bad_round = 0, bad_why = 0, nq = 0, bits = 0, nacc = 0;
@@ -1637,7 +1637,7 @@ static void t_persona_rows(void)
 		       "persona rows: the parsed row's members — a switch's KIND is the kind itself (or a cell's row), a policy item its "
 		       "row — and the ones a kind does not use are 0");
 	}
-	/* THE POLICY'S ITEMS (W1334 §5.5, §5.6 — part O3): every word of the vocabulary but a slot's first, in its order, is ONE
+	/*@ THE POLICY'S ITEMS (W1334 §5.5, §5.6 — part O3): every word of the vocabulary but a slot's first, in its order, is ONE
 	 * item: stated in a model's policy it loads as that item alone (the loader), and an owner's item of the custom profile's
 	 * `list policy` laid over an empty policy gives that item alone (the resolver: one item, one slot or behaviour) */
 	{
@@ -1685,8 +1685,8 @@ static void t_persona_rows(void)
 		       "get_current_data), in OMNG_PACT_* order, and a fixed answer of each loads with that request");
 	}
 	{
-		/* W1334 §5.6 (part O3): the KINDs a switch may name are THE vocabulary's — PROFILE_FACTS' `sw` rows in the enum's order,
-		 * then every cell row — and each parses back to its own row (a kind: its index, a cell: its PROFILE_FIELDS row) */
+		/* the KINDs a switch may name are THE vocabulary's — PROFILE_FACTS' `sw` rows in the enum's order,
+		 * then every cell row — and each parses back to its own row (a kind: its index, a cell: its PROFILE_FIELDS row) */ /*@ W1334 §5.6 (part O3) */
 		static const char *const kinds[] = { "policy", "known_classes", "absent_classes", "success_classes", "refusals",
 						     "fixed_answers", "classes", "ext_lengths", "instances" };
 		u32 nok = 0, n = 0, ncell = 0;
@@ -1710,9 +1710,9 @@ static void t_persona_rows(void)
 }
 OMCID_UTEST(t_persona_rows);
 
-/* W1400 (W1334 §5.5): a model's daemon MIB as a start builds it — the model in force by name (gpon.onu.persona), the identity
+/* a model's daemon MIB as a start builds it — the model in force by name (gpon.onu.persona), the identity
  * the cell loop resolves for it set (the inits lay its cells over the text's filler: omcid_me_equip.c), its template, -o 160;
- * the OLT's origin. NULL = it did not build */
+ * the OLT's origin. NULL = it did not build */ /*@ W1400 (W1334 §5.5) */
 static const struct omcid_persona *model_env(const char *name)
 {
 	static struct omcid_cfg mc;
@@ -1729,7 +1729,7 @@ static const struct omcid_persona *model_env(const char *name)
 	(void)omcid_mib_origin(omcid_test_cli_mib(), OMCID_ORIGIN_OLT);
 	return f;
 }
-/* (W1334 §5.3 row L3) a ROWS model's daemon MIB as a start builds it by name: model_env's resolve and identity, over the module's
+/*@ (W1334 §5.3 row L3) a ROWS model's daemon MIB as a start builds it by name: model_env's resolve and identity, over the module's
  * template of the model's port type (the fixture tmpl) — no text of its own: the MIB is the module's template with the model's
  * rows in force (omcid_mibfile.c THE MODEL'S ROWS). The base in force is the library's ATTACHED copy (omcid_library_attach: its
  * rows and table read), so it is compared by name. NULL = it did not build */
@@ -1767,8 +1767,8 @@ static void fgw6_end(void)
 	model_end();
 }
 
-/* W1400: attribute `attr`'s bytes (n of them) as the MIB upload carries them — the first record of the ME whose mask holds it,
- * the values packed in the class's attribute order */
+/* attribute `attr`'s bytes (n of them) as the MIB upload carries them — the first record of the ME whose mask holds it,
+ * the values packed in the class's attribute order */ /*@ W1400 */
 static bool upload_attr(struct mib *m, u16 cls, u16 inst, u8 attr, u8 *out, u32 n)
 {
 	const struct omcid_model_class *k = omcid_model_find(cls);
@@ -1801,7 +1801,7 @@ static bool uploads(struct mib *m, u16 cls, u16 inst)
 	return false;
 }
 
-/* W1334 §5.2.1 F1: the snapshot holds a record of exactly this mask for the ME */
+/*@ W1334 §5.2.1 F1: the snapshot holds a record of exactly this mask for the ME */
 static bool upload_record(struct mib *m, u16 cls, u16 inst, u16 mask)
 {
 	for (u32 i = 0; i < m->copy_num; i++) {
@@ -1866,11 +1866,11 @@ static void t_persona_mib(void)
 	}
 	expect(!uploads(dm, 158, 0) && !uploads(dm, 65530, 0) && !uploads(dm, 297, 0) && mib_me_find(dm, 158, 0),
 	       "persona mib: what the FGW6 does not upload is not uploaded (158 stays in the MIB)");
-	/* r684 part IH1 (TASKS #825): the FGW6 holds ONE IP host, instance 1 — no companion 0 — and it is the module's own, bound
-	 * to the host interface (omcid_me_uni.c THE IP HOST) */
+	/* r684 part IH1: the FGW6 holds ONE IP host, instance 1 — no companion 0 — and it is the module's own, bound
+	 * to the host interface (omcid_me_uni.c THE IP HOST) */ /*@ TASKS #825 */
 	expect(!mib_me_find(dm, 134, 0) && omcid_iphost_me(dm) && omcid_iphost_me(dm)->instance == 1,
 	       "persona mib: the FGW6's one IP host (1) is in the MIB alone, bound to the host interface");
-	/* TASKS #736: the identity rows of the FGW6 ledger, each as the FGW6 uploads it (W1062) */
+	/* the identity rows of the FGW6 ledger, each as the FGW6 uploads it */ /*@ TASKS #736; W1062 */
 	{
 		u16 m257 = 0, m336 = 0;
 		const struct me *d336 = mib_me_find(dm, 336, 0);
@@ -1910,7 +1910,7 @@ static void t_persona_mib(void)
 }
 OMCID_UTEST(t_persona_mib);
 
-/* TASKS #748 (W1171): the G-010G-R's daemon MIB (persona set, its template g010g_r.ini) — the upload CIG's MecMgr gives a Nokia
+/*@ TASKS #748 (W1171): the G-010G-R's daemon MIB (persona set, its template g010g_r.ini) — the upload CIG's MecMgr gives a Nokia
  * ISAM in ALU mode (W1137 §2, the harness re-run by W1171), the module's QoS and PPTP lines excepted (the ledger's rows) */
 static void t_persona_g010gr_mib(void)
 {
@@ -1924,7 +1924,7 @@ static void t_persona_g010gr_mib(void)
 	dm = omcid_test_cli_mib();
 	res = omcid_test_cli_tmpl_res();
 	{
-		/* (W1334 part M5 (2b): the model's rows — M5_2a.md M5.1 — make three instances of their own at start beside the
+		/*@ (W1334 part M5 (2b): the model's rows — M5_2a.md M5.1 — make three instances of their own at start beside the
 		 * text's lines: the list rows 161 [0x0101, 0x0180] and 65530 [0]; the parent rows' companions come only with an
 		 * OLT's Create of 45 / 47) */
 		u32 lines = 0, own = 0;
@@ -1933,7 +1933,7 @@ static void t_persona_g010gr_mib(void)
 		for (u32 r = 0; g->inst && r < g->inst->nrows; r++)
 			own += g->inst->rows[r].parent || g->inst->rows[r].cls == 262 || g->inst->rows[r].cls == 277 ||
 			       g->inst->rows[r].cls == 278 || omcid_shown_over_owned(g->inst->rows[r].cls) ? 0u : g->inst->rows[r].nids;
-			       /* (W1441 FLIP: the QoS rows make none: shown; W1443 ND3 / W1444 N4: nor the UNI / UNI-G rows beside the
+			       /*@ (W1441 FLIP: the QoS rows make none: shown; W1443 ND3 / W1444 N4: nor the UNI / UNI-G rows beside the
 			        * text's own lines) */
 		expect(res->err == 0 && res->unsupported == 0 && own == 3 && res->created == lines + own,
 		       "persona g010g_r: the template loads, every line one ME (none passed over), and its rows' three own instances");
@@ -1959,7 +1959,7 @@ static void t_persona_g010gr_mib(void)
 	expect(!uploads(dm, 48, 0x0101) && !uploads(dm, 79, 0x0101) && !uploads(dm, 297, 0) && !uploads(dm, 336, 0) &&
 	       !uploads(dm, 65529, 0) && !uploads(dm, 65530, 0) && !uploads(dm, 158, 0) && !uploads(dm, 5, 0xff01) &&
 	       mib_me_find(dm, 158, 0), "persona g010g_r: no 48 / 79 / 297 / 336 / 65529 / 65530 / 158 in its upload (W1137 §3.1 s)");
-	/* W1293: the MEs the module keeps beside each bridge port (48 / 79 — sudo's r682 MIB held four of each) stay out of a
+	/*@ W1293: the MEs the module keeps beside each bridge port (48 / 79 — sudo's r682 MIB held four of each) stay out of a
 	 * later upload (a non-zero data sync re-takes the snapshot): the G-010G-R has no such class and answers 4 for it. Since its
 	 * model has rows (W1334 landing M5 (2b)) two rules hold them out and the first reached is the instance rule (the module's own
 	 * companions no row gives, part M3b); the class rule's own check is omcid_test_request.c's "request unknown: upload" (278) */
@@ -2007,9 +2007,9 @@ static void t_persona_g010gr_mib(void)
 		expect(t && t->data[0] == 2 && n && !memcmp(n->data + 17, "MIB_ATTR_DEF_ZER", 16),
 		       "persona g010g_r: 65305 DefaultTxMode 2; 65304 NtpKey \"MIB_ATTR_DEF_ZER\" (MecMgr's upload)");
 	}
-	/* W1189 (the GR241's hand-over): a template line may carry an attribute the stock ONT in force has at an OMCC version where
+	/* a template line may carry an attribute the stock ONT in force has at an OMCC version where
 	 * stock2's record leaves it out (its class fact `present`: the G-010G-R's ONU-G 10-12) — the loader takes it, as the MIB
-	 * upload sends it; with no such fact the line ends at that attribute, as stock2's loader */
+	 * upload sends it; with no such fact the line ends at that attribute, as stock2's loader */ /*@ W1189 (the GR241's hand-over) */
 	{
 		static const char LINE[] = "256 0 ALCL 3FE49165BDAA\\0\\0 00000000 2 0 1 0 0 0 LOGICALONUID1 PASSWORD12 3";
 		char line[sizeof LINE];
@@ -2043,7 +2043,7 @@ static void t_persona_g010gr_mib(void)
 		omcid_test_persona_set(g);
 	}
 	{
-		/* cp_hw_ver_sync 1 (W1189: the quirk word it replaces is gone from the library): a circuit pack the module creates carries the ONU-G version it presents (the configured
+		/*@ cp_hw_ver_sync 1 (W1189: the quirk word it replaces is gone from the library): a circuit pack the module creates carries the ONU-G version it presents (the configured
 		 * gpon.onu.ont_version or the persona's), as MecMgr copies the ONU-G row into each circuit pack */
 		static const u8 zero14[14];
 		static struct omcid_cfg cc;
@@ -2053,7 +2053,7 @@ static void t_persona_g010gr_mib(void)
 						  { "gpon.onu.ont_version", "3FE49165BDAA" }, { NULL, NULL } };
 		const struct me *p, *q;
 		bool base_sync;
-		/* (W1189 R3: the G-010G-R's entry states cp_hw_ver_sync 1 and its ONT version sample; the resolver turns the two into
+		/*@ (W1189 R3: the G-010G-R's entry states cp_hw_ver_sync 1 and its ONT version sample; the resolver turns the two into
 		 * the identity the circuit pack's init reads — no quirk bit) */
 		p_resolve(&cc, gid);
 		base_sync = cc.prof.base == g && cc.id.card_word == OMCID_ME6_VERSION && omcid_prof_from(&cc.prof, "card_identity") == OMCID_BY_MODEL &&
@@ -2075,7 +2075,7 @@ static void t_persona_g010gr_mib(void)
 }
 OMCID_UTEST(t_persona_g010gr_mib);
 
-/* W1226: TM's three OEM gateways (devices dlink_dpn_fx3060v, cwtc_gn630v, cwtc_sk_g7220 — firmware-only, W1221 / W1222): the
+/*@ W1226: TM's three OEM gateways (devices dlink_dpn_fx3060v, cwtc_gn630v, cwtc_sk_g7220 — firmware-only, W1221 / W1222): the
  * phone port (POTS UNI, VoIP line status, VoIP config data, the POTS cardholder / circuit pack), the VEIP and the TR-069
  * management server at its id are uploaded; the VEIP is a REAL VEIP (the router point, not a sink); the class facts shape the
  * upload (ONU-G 10-12 present at OMCC 0xA0; the D-Link's ONU-G 9, ANI-G 13 and cardholder 6-7 absent); W1400 (W1334 §5.5):
@@ -2186,7 +2186,7 @@ static void t_persona_tm_mib(void)
 }
 OMCID_UTEST(t_persona_tm_mib);
 
-/* TASKS #736 (W1163): ME 347 attribute 15 (G.988's Relay agent options, OMCID-FIX(ipv6 host relay options)) is uploaded unless
+/*@ TASKS #736 (W1163): ME 347 attribute 15 (G.988's Relay agent options, OMCID-FIX(ipv6 host relay options)) is uploaded unless
  * the stock ONT's class lacks it - Huawei's MA5671A firmware (ma5671a_own, its omcid's 14-attribute record) and the Huawei
  * stack (its only ME 347 is the MA5671A's) do not upload it; the ZTE stack's one image is provisional (listed, not applied);
  * no persona: G.988's class. A template with an IPv6 host at OMCC 0xA2 (where the class is shown). W1334 part M34: the device is
@@ -2258,7 +2258,7 @@ static bool zero_after(const struct omci_msg *r, u32 from)
 	return true;
 }
 
-/* the PTIN OLT's requests (W1062: their content, DATA — the provisioning #547-#623 in the order the OLT sent them, cut to
+/*@ the PTIN OLT's requests (W1062: their content, DATA — the provisioning #547-#623 in the order the OLT sent them, cut to
  * what each test needs) */
 static void ptin_session(bool persona, u8 *results, u8 *mds)
 {
@@ -2267,29 +2267,29 @@ static void ptin_session(bool persona, u8 *results, u8 *mds)
 	u8 c[32];
 	u32 k = 0;
 	memset(c, 0, sizeof c);
-	c[0] = 0x80; c[2] = 3;                                                     /* #537 Set MDS = 3 */
+	c[0] = 0x80; c[2] = 3;                                                     /*@ #537 Set MDS = 3 */
 	(void)send1(0x2150, OMCI_ACT_SET, 2, 0, c, 3, &r, rsp);
 	memset(c, 0, sizeof c);
-	c[0] = 0x80;                                                               /* #593 Set VEIP 0x0101 admin 0 */
+	c[0] = 0x80;                                                               /*@ #593 Set VEIP 0x0101 admin 0 */
 	results[k++] = send1(0x216c, OMCI_ACT_SET, 329, 0x0101, c, 3, &r, rsp) == 0 ? r.content[0] : 0xff;
 	memset(c, 0, sizeof c);
-	c[0] = 10; c[1] = 0x01; c[2] = 0x01;                                       /* #597 Create 171 0x0006 assoc 10 -> 0x0101 */
+	c[0] = 10; c[1] = 0x01; c[2] = 0x01;                                       /*@ #597 Create 171 0x0006 assoc 10 -> 0x0101 */
 	results[k++] = send1(0x216e, OMCI_ACT_CREATE, 171, 0x0006, c, 3, &r, rsp) == 0 ? r.content[0] : 0xff;
 	memset(c, 0, sizeof c);
-	c[0] = 0x08;                                                               /* #599 Set 171 0x0006 ds mode 0 */
+	c[0] = 0x08;                                                               /*@ #599 Set 171 0x0006 ds mode 0 */
 	results[k++] = send1(0x216f, OMCI_ACT_SET, 171, 0x0006, c, 3, &r, rsp) == 0 ? r.content[0] : 0xff;
-	memset(c, 0, sizeof c);                                                    /* #605 Create 330 0x0101 */
+	memset(c, 0, sizeof c);                                                    /*@ #605 Create 330 0x0101 */
 	results[k++] = send1(0x2172, OMCI_ACT_CREATE, 330, 0x0101, c, 1, &r, rsp) == 0 ? r.content[0] : 0xff;
-	c[0] = 0x10; c[3] = 0x09;                                                  /* #615 Set VEIP TCP/UDP pointer 0x0009 */
+	c[0] = 0x10; c[3] = 0x09;                                                  /*@ #615 Set VEIP TCP/UDP pointer 0x0009 */
 	results[k++] = send1(0x2177, OMCI_ACT_SET, 329, 0x0101, c, 4, &r, rsp) == 0 ? r.content[0] : 0xff;
 	memset(c, 0, sizeof c);
-	c[0] = 0x80;                                                               /* #619 Set 82 0x0301 admin 0 */
+	c[0] = 0x80;                                                               /*@ #619 Set 82 0x0301 admin 0 */
 	results[k++] = send1(0x2179, OMCI_ACT_SET, 82, 0x0301, c, 3, &r, rsp) == 0 ? r.content[0] : 0xff;
-	c[0] = 0x80; c[2] = 0x02;                                                  /* #621 Set 65302 0 attr 1 */
+	c[0] = 0x80; c[2] = 0x02;                                                  /*@ #621 Set 65302 0 attr 1 */
 	results[k++] = send1(0x217a, OMCI_ACT_SET, 65302, 0, c, 4, &r, rsp) == 0 ? r.content[0] : 0xff;
 	if (persona)
 		expect(zero_after(&r, 0), "persona answers: #621 Set 65302 -> every content byte 0 (the FGW6's answer)");
-	c[0] = 0x80; c[2] = 0x00; c[3] = 0x30;                                     /* #623 Set 65303 0x0301 attr 1 */
+	c[0] = 0x80; c[2] = 0x00; c[3] = 0x30;                                     /*@ #623 Set 65303 0x0301 attr 1 */
 	results[k++] = send1(0x217b, OMCI_ACT_SET, 65303, 0x0301, c, 5, &r, rsp) == 0 ? r.content[0] : 0xff;
 	memset(c, 0, sizeof c);
 	c[0] = 0x41;                                                               /* #6862 Get 90 attrs 2 + 8 */
@@ -2333,16 +2333,16 @@ static void t_persona_answers(void)
 		expect(v && get_be16(v->data + 27) == 0x0009 && u && u->data[0] == 0 && mib_me_find(omcid_test_cli_mib(), 330, 0x0101),
 		       "persona answers: the VEIP's TCP/UDP pointer, the video UNI's admin state and the ME 330 are STORED");
 	}
-	/* #543 Get OLT-G attr 4: 14 zero bytes */
+	/*@ #543 Get OLT-G attr 4: 14 zero bytes */
 	memset(c, 0, sizeof c);
 	c[0] = 0x10;
 	expect(send1(0x2153, OMCI_ACT_GET, 131, 0, c, 2, &r, rsp) == 0 && r.content[0] == 0 && zero_after(&r, 3),
 	       "persona answers: #543 Get OLT-G time of day -> 14 zero bytes (the FGW6's; omcid's default template answers ASCII)");
-	/* #521 Get 287 attr 1: the FGW6's 93 classes */
+	/*@ #521 Get 287 attr 1: the FGW6's 93 classes */
 	c[0] = 0x80;
 	expect(send1(0x2148, OMCI_ACT_GET, 287, 0, c, 2, &r, rsp) == 0 && r.content[0] == 0 && get_be32(r.content + 3) == 186,
 	       "persona answers: #521 Get ME 287 ME type table -> 186 bytes (the FGW6's 93 classes)");
-	/* #555 Create 171 0x0003 assoc 2 -> PPTP 0x0101, #767 Get TPIDs, #771 Get 0x4400 */
+	/*@ #555 Create 171 0x0003 assoc 2 -> PPTP 0x0101, #767 Get TPIDs, #771 Get 0x4400 */
 	memset(c, 0, sizeof c);
 	c[0] = 2; c[1] = 0x01; c[2] = 0x01;
 	expect(send1(0x2159, OMCI_ACT_CREATE, 171, 0x0003, c, 3, &r, rsp) == 0 && r.content[0] == 0,
@@ -2356,13 +2356,13 @@ static void t_persona_answers(void)
 	expect(send1(0x2303, OMCI_ACT_GET, 171, 0x0003, c, 2, &r, rsp) == 0 && r.content[0] == 0 &&
 	       get_be16(r.content + 1) == 0x4400 && get_be16(r.content + 3) == 0 && get_be32(r.content + 5) == 48 &&
 	       zero_after(&r, 9), "persona answers: #771 Get 171 0x4400 -> 0, 0x4400, attribute 2 = 0, table size 48 (the FGW6's)");
-	/* W1065: a Get naming an attribute the ME lacks at this OMCC version (ONU-G attr 13 Ext TC options: 0xA2 only) answers 0
-	 * with the supported subset (the FGW6's promiscuous Get); omcid's own answer is 1 (below, persona off) */
+	/* a Get naming an attribute the ME lacks at this OMCC version (ONU-G attr 13 Ext TC options: 0xA2 only) answers 0
+	 * with the supported subset (the FGW6's promiscuous Get); omcid's own answer is 1 (below, persona off) */ /*@ W1065 */
 	memset(c, 0, sizeof c);
 	c[0] = 0x80; c[1] = 0x08;
 	expect(send1(0x2400, OMCI_ACT_GET, 256, 0, c, 2, &r, rsp) == 0 && r.content[0] == 0 && get_be16(r.content + 1) == 0x8000,
 	       "persona answers: Get ONU-G attrs 1 + 13 -> 0 with attribute 1 only (the FGW6's promiscuous Get)");
-	/* the router point stays the PPTP (personas.json router_point): #549 Create 45 0x0002, #553 Create 47 0x0003 TP 1 -> 0x0101 */
+	/*@ the router point stays the PPTP (personas.json router_point): #549 Create 45 0x0002, #553 Create 47 0x0003 TP 1 -> 0x0101 */
 	memset(c, 0, sizeof c);
 	msbp_content(c, 1, 1, 0, 0, 300);
 	(void)send1(0x2156, OMCI_ACT_CREATE, 45, 0x0002, c, 32, &r, rsp);
@@ -2407,7 +2407,7 @@ static void t_persona_answers(void)
 	}
 	fgw6_end();
 
-	/* the persona OFF (the default template, -o 160): the DEFAULT POLICY (TASKS #689, W1066; omcid_test_accept.c has its
+	/*@ the persona OFF (the default template, -o 160): the DEFAULT POLICY (TASKS #689, W1066; omcid_test_accept.c has its
 	 * rules one by one) — omcid's own refusals of the writes (W1062 §4.1: 5 3 5 4 5 4 4 4) are answered done and stored, the
 	 * Get of ME 90 (nobody created it: a probe) is answered as present (W1079: 0), and NOTHING is a persona's: no promiscuous
 	 * Get subset */
@@ -2427,7 +2427,7 @@ static void t_persona_answers(void)
 	       "persona off: Get ONU-G attrs 1 + 13 -> omcid's own refusal (no persona: no promiscuous Get)");
 	n = omcid_persona_notes(&nt, &total);
 	expect(total == 9, "persona off: the 8 writes answered done and the faked probe are in the owner's record");
-	/* W1140 F2: the OLT's MIB reset rebuilds the MIB, and the record of what was kept / refused for the old one goes with it
+	/*@ W1140 F2: the OLT's MIB reset rebuilds the MIB, and the record of what was kept / refused for the old one goes with it
 	 * (the bench spare kept thaad's 27 entries across a MIB rebuild; on fibre every rejoin added to them) */
 	memset(c, 0, sizeof c);
 	(void)send1(0x2500, OMCI_ACT_MIB_RESET, 2, 0, c, 0, &r, rsp);
@@ -2437,7 +2437,7 @@ static void t_persona_answers(void)
 }
 OMCID_UTEST(t_persona_answers);
 
-/* ============================================================================================ W1342 (W1334 step 2)
+/*@ ============================================================================================ W1342 (W1334 step 2)
  * (A) TASKS #782 (W1306 A1): what the OLT is SHOWN of an attribute — defined, readable, writable, set by create, uploaded — is
  * the stock ONT's class where the profile states it, through ONE accessor (omcid_mib.c omcid_attr_shown): the Get pre-check,
  * the Set permission, the upload. Under the G-010G-R (its template, its OEM table, W1306's rows): ME 268's attributes 6 / 8
@@ -2488,7 +2488,7 @@ static void sh_end(void)
 static void t_persona_shown(void)
 {
 	static const struct { u16 cls, inst; u8 attr, len; bool wr; } ROWS[] = {
-		/* W1306 A1's thirteen: OEM-writable where stock2's model is read-only ... */
+		/*@ W1306 A1's thirteen: OEM-writable where stock2's model is read-only ... */
 		{ 5, 0x0101, 3, 1, true }, { 5, 0x0101, 4, 20, true }, { 6, 0x0101, 1, 1, true }, { 256, 0, 4, 1, true },
 		/* ... and OEM read-only where stock2's model is writable */
 		{ 133, 0, 11, 2, false }, { 134, 0, 2, 6, false }, { 136, 1, 1, 2, false }, { 136, 1, 2, 1, false },
@@ -2552,7 +2552,7 @@ static void t_persona_shown(void)
 	(void)mib_copy_ex(NULL, dm);
 	expect((upload_mask(dm, 7, 0) & 0xf800) == 0xf800 && upload_record(dm, 7, 0, 0x0800) && upload_record(dm, 7, 1, 0x0800),
 	       "persona shown: the G-010G-R uploads ME 7's product code, both instances, each a record of mask 0x0800 (as MecMgr)");
-	/* W1334 §5.2.1 F1: the class's own entry is the module's rule — the LCT's ME 83 (mib_lct_create, every template; the
+	/*@ W1334 §5.2.1 F1: the class's own entry is the module's rule — the LCT's ME 83 (mib_lct_create, every template; the
 	 * G-010G-R's table states class 83) stays out of the snapshot, and so does an OLT-created PM ME (stock2's PM flag; an OEM's
 	 * own upload rule per class is step 3's) */
 	expect(mib_me_find(dm, 83, 0x0101) && !uploads(dm, 83, 0x0101),
@@ -2565,7 +2565,7 @@ static void t_persona_shown(void)
 		       "snapshot (stock2's PM flag: the module's rule)");
 		(void)mib_me_delete(dm, 24, 0x0101);
 	}
-	/* W1334 §5.2.1 F4: ME 138 attribute 8 — CIG's table words it R, stock2's model has it write-only: rd_on — a Get answers 0
+	/*@ W1334 §5.2.1 F4: ME 138 attribute 8 — CIG's table words it R, stock2's model has it write-only: rd_on — a Get answers 0
 	 * with the stored bytes */
 	{
 		struct me *m138 = mib_me_find(dm, 138, 0);
@@ -2609,7 +2609,7 @@ static void t_persona_shown(void)
 		       "persona shown: no persona, Get 138 #0 attribute 8 -> 9 (stock2's model: write-only)");
 	}
 	sh_end();
-	/* W1334 §5.2.1 F1 under the MitraStar on the module's shape: its table states 83 and 158, the module's template holds 158:0
+	/*@ W1334 §5.2.1 F1 under the MitraStar on the module's shape: its table states 83 and 158, the module's template holds 158:0
 	 * and the LCT's 83:257 — neither enters the snapshot */
 	if (!sh_env("mstc_gpt2742gx4x5v6", false)) {
 		expect(0, "persona shown: the MitraStar's daemon MIB (the module's shape) builds");
@@ -2622,7 +2622,7 @@ static void t_persona_shown(void)
 	       dm->copy_num > 0, "persona shown: the MitraStar's snapshot holds neither 158:0 nor 83:257 (the module's own; "
 	       "stock2's no-upload classes)");
 	sh_end();
-	/* W1334 §5.2.1 F4: EVERY attribute the four OEM table documents word readable where stock2's model has it write-only — the
+	/*@ W1334 §5.2.1 F4: EVERY attribute the four OEM table documents word readable where stock2's model has it write-only — the
 	 * rd_on bits each device loads, and no other (W1334's build spec, the step 2 fix's section, lists them) */
 	{
 		static const struct { const char *dev; u16 cls, rd_on; } RD[] = {
@@ -2654,7 +2654,7 @@ static void t_persona_shown(void)
 			 "unlisted %u)", seen, extra);
 		expect(seen == ARRAY_LEN(RD) && !extra, t);
 	}
-	/* the accessor's two masks no shipped table difference exercises (W1342: rd_off, sbc_on / sbc_off) — a restatement's access
+	/*@ the accessor's two masks no shipped table difference exercises (W1342: rd_off, sbc_on / sbc_off) — a restatement's access
 	 * word over omcid's model: ME 11 attribute 1 (stock2: RW, set by create no) as "W" (not readable) and attribute 3 as "RWS" */
 	{
 		const struct omcid_library *l = mini_lib("{'name': 'w1', 'label': 'x', 'classes': [{'class': 11, 'attrs': [{'n': 1, "
@@ -2675,7 +2675,7 @@ static void t_persona_shown(void)
 }
 OMCID_UTEST(t_persona_shown);
 
-/* (C) W1333 M2 (W1329 §6.1, TASKS #780's symptom): `absent_instance_5` answers 5 only against a CLOSED instance set — the base's
+/*@ (C) W1333 M2 (W1329 §6.1, TASKS #780's symptom): `absent_instance_5` answers 5 only against a CLOSED instance set — the base's
  * own MIB text in force (the G-010G-R), or a model's own rows in force. The G-010G-D, the FG1000R and the MitraStar run the
  * module's shape with their rows; since W1439 part RG they are provisional (by name only), so their rows are never held as on a
  * model the identity chose: each of W1329's eight requests is answered 5 exactly where it names an instance the closure says the
@@ -2710,7 +2710,7 @@ static void t_persona_closed(void)
 			continue;
 		}
 		sh_absent8(r);
-		/* (the FG1000R's own table makes UNI-G attribute 2 read-only — realtek_oem_tables.py: AdminState read, not write — so
+		/*@ (the FG1000R's own table makes UNI-G attribute 2 read-only — realtek_oem_tables.py: AdminState read, not write — so
 		 * its Set of an instance answered as present is the OEM's 9, TASKS #782; every other present one is answered done) */
 		for (u32 k = 0; k < 8; k++) {
 			bool lacks = omcid_persona_instances_closed(NULL, AT[k].cls, AT[k].inst);
@@ -2718,7 +2718,7 @@ static void t_persona_closed(void)
 			each = each && r[k] == (lacks ? (u8)OMCI_MR_UNKNOWN_ME_INST :
 						fg && k == 6 ? (u8)OMCI_MR_ATTR_FAILED : (u8)OMCI_MR_OK);
 		}
-		if (nokia)   /* TASKS #780: the G-010G-D creates ME 290 per UNI itself */
+		if (nokia)   /* the G-010G-D creates ME 290 per UNI itself */ /*@ TASKS #780 */
 			d290 = sh_req(OMCI_ACT_SET, 290, 0x0101, 0x8000, &one, 1);
 		snprintf(t, sizeof t, "persona closed: %s (provisional: by name only) with its rows in force — W1329's eight requests "
 			 "answered 5 where its closed set lacks the instance, else by the default policy%s", ROWS[i],

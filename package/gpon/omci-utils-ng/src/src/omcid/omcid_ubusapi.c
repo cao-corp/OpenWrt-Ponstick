@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_ubusapi.c — OUR omcid's ubus API, our side (TASKS #632 N1.0; port_scoping/omcid_build/DESIGN_N1_UBUS_API.md
+/*@ omcid_ubusapi.c — OUR omcid's ubus API, our side (TASKS #632 N1.0; port_scoping/omcid_build/DESIGN_N1_UBUS_API.md
  * §2.1-§2.4, §2.6-§2.8, §3; the head of omcid_ubusapi.h names the parts). PURE tier: every value it renders comes from the
  * SAME core the command line prints from (omcid_cli.h "THE SHARED CORE"): mib.dump / me.get render omcid_mer_collect's
  * record — the reads meg / mda / mdx run. The methods are the ones a PROGRAM calls (W906, TASKS #658 D3: one way per thing —
@@ -15,17 +15,17 @@
 #include "omcid_equip.h"     /* omcid_omcc_version */
 #include "omcid_alarm.h"     /* omcid_notify_enabled */
 #include "omcid_hook.h"    /* omio_inproc_tap*: the omcid.omci events the hook's record points call */
-#include "omcid_svc.h"     /* TASKS #672: the `services` method's document */
-#include "omcid_tv.h"      /* W1150: the `tv` method's document */
-#include "omcid_asked.h"   /* W1158: the `olt_asked` method's document */
+#include "omcid_svc.h"     /* the `services` method's document */ /*@ TASKS #672 */
+#include "omcid_tv.h"      /* the `tv` method's document */ /*@ W1150 */
+#include "omcid_asked.h"   /* the `olt_asked` method's document */ /*@ W1158 */
 #include "omcid_uni.h"     /* r684 part IH1: THE IP host (mib.state iphost) */
-#include "omcid_present.h" /* W1446 ED3: the `unit_cells` method (omcid_present_unit_render) */
-#include "omcid_olt.h"     /* W1344: omcid.json olt, the OLT's identity's one owner */
-#include "omcid_soe.h"   /* W1447 part USO */
-#include "omcid_qos.h"   /* W1457 UC: omcid.json td_unit */
+#include "omcid_present.h" /*@ W1446 ED3: the `unit_cells` method (omcid_present_unit_render) */
+#include "omcid_olt.h"     /* omcid.json olt, the OLT's identity's one owner */ /*@ W1344 */
+#include "omcid_soe.h"   /*@ W1447 part USO */
+#include "omcid_qos.h"   /*@ W1457 UC: omcid.json td_unit */
 #include "omci_cred.h"    /* the recorder's credential rule (omio_tr_whole) — ONE rule for the ring, the dump, the events */
-#include "../common/omci_cli.h"   /* W914: the `cli` method's contract */
-#include "../common/omng_draft.h"   /* W1230: the draft's bound (the glue's copy is OMCID_API_SET_MAX) */
+#include "../common/omci_cli.h"   /* the `cli` method's contract */ /*@ W914 */
+#include "../common/omng_draft.h"   /* the draft's bound (the glue's copy is OMCID_API_SET_MAX) */ /*@ W1230 */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
@@ -45,7 +45,7 @@ static struct {
 void omcid_api_set_env(const struct omcid_api_env *env) { g_env = env; }
 void omcid_api_set_sink(const struct omcid_ev_sink *sink) { g_sink = sink; }
 
-/* TASKS #632 N1.1 (DESIGN_N1 §2.5): the low-change facts the status document carries beside the configuration, for the
+/*@ TASKS #632 N1.1 (DESIGN_N1 §2.5): the low-change facts the status document carries beside the configuration, for the
  * readers that cannot speak ubus (the static omng programs, the logger — pon_watch's MIB key, N1.5) and for `status` (rpcd's
  * OLT maker, N1.1): session (the driver's PLOAM state event) and the MIB resets by who asked (omcid_mib_reset_noted); the
  * OLT-G the OLT Set (omcid_api_frame_done — every successful Set of ME 131, baseline and extended, the attributes its mask
@@ -58,7 +58,7 @@ static struct {
 	u32 resets[OMCID_RESET_BY_N];
 } g_facts;
 
-/* TASKS #632 step 3 (W830): the OMCI flow through omcid — what the monitor's stuck check reads (omcid.json / status `omci`,
+/*@ TASKS #632 step 3 (W830): the OMCI flow through omcid — what the monitor's stuck check reads (omcid.json / status `omci`,
  * STATUS_SCHEMA §24): counted by the in-process hook (omcid_hook.c) where the OMCI ioctls pass, inside omcid's receive call
  * before its handler runs and right after the driver took a send, with the rule lib_hook's stats page counted by (omio.c
  * omio_count, which the monitor read until step 3): a message of at least 8 bytes on device 0x0A / 0x0B, classed by its AR / AK
@@ -178,11 +178,11 @@ void omcid_mib_built(struct mib *m)
 	rb->str(rb->u, "by", omcid_reset_by_name(m->last_reset_by));
 	rb->u32(rb->u, "data_sync", m->mib_data_sync);
 	rb->u64(rb->u, "mono_ms", m->last_reset_ms);
-	rb->boolean(rb->u, "rebuilt", true);       /* TASKS #632 N2.7 */
+	rb->boolean(rb->u, "rebuilt", true);       /*@ TASKS #632 N2.7 */
 	ev_send(OMCID_EV_OBJ_MAIN, "mib.reset");
 }
 
-/* TASKS #632 N2.7 (W828): a MIB reset omcid RAN without rebuilding the MIB (its data sync was 0 and a copy is held: stock2's
+/*@ TASKS #632 N2.7 (W828): a MIB reset omcid RAN without rebuilding the MIB (its data sync was 0 and a copy is held: stock2's
  * rule, mib_reset_ex) — still the provider's new set-up cycle for omci_ngd's engine and reset count, which until N2.7 counted
  * every reset request on the stats page; the generation does not move (no new MIB) */
 void omcid_mib_reset_kept(struct mib *m)
@@ -208,7 +208,7 @@ void omcid_mib_reset_noted(struct mib *m, u64 t)
 
 /* ============================================================================ N1.1: the facts omcid.json publishes */
 /* the facts as members of the omcid section: "session":{…},"mib_state":{…},"olt":{…},"omci":{…} and the
- * detectors (STATUS_SCHEMA §24) — through the reply builder: the file's text and `status` from this one renderer (W906) */
+ * detectors — through the reply builder: the file's text and `status` from this one renderer */ /*@ STATUS_SCHEMA §24; W906 */
 void omcid_api_facts_render(const struct omcid_rb_ops *rb, const struct mib *mib)
 {
 	rb->table_open(rb->u, "session");
@@ -240,12 +240,12 @@ void omcid_api_facts_render(const struct omcid_rb_ops *rb, const struct mib *mib
 	omcid_rb_unum(rb, "last_mono_ms", mib->upload_ms);
 	rb->table_close(rb->u);
 	rb->table_close(rb->u);
-	omcid_olt_facts_render(rb);   /* W1344: the OLT's identity's one owner (omcid_olt.h) */
-	omcid_soe_render(rb);         /* W1447 part USO: the upstream grant scheme's starting point (omcid_soe.h) */
-	/* W1457 UC (TASKS #835): the unit the OLT's speed limits are read in, who chose it and why (omcid_qos.h THE UNIT) — a fact:
+	omcid_olt_facts_render(rb);   /* the OLT's identity's one owner (omcid_olt.h) */ /*@ W1344 */
+	omcid_soe_render(rb);         /* the upstream grant scheme's starting point (omcid_soe.h) */ /*@ W1447 part USO */
+	/*@ W1457 UC (TASKS #835): the unit the OLT's speed limits are read in, who chose it and why (omcid_qos.h THE UNIT) — a fact:
 	 * an OLT-G Set or a descriptor changes it, and omcid.json is rewritten then (doc_tick) */
 	omcid_td_unit_render(rb, "td_unit");
-	/* TASKS #632 step 3: the OMCI flow (g_omci above) — the monitor's liveness signal; it rewrites omcid.json at most once a
+	/*@ TASKS #632 step 3: the OMCI flow (g_omci above) — the monitor's liveness signal; it rewrites omcid.json at most once a
 	 * second while OMCI flows (doc_tick), so a hung omcid leaves it standing while the driver's count moves */
 	rb->table_open(rb->u, "omci");
 	rb->u32(rb->u, "down", g_omci.down);
@@ -257,7 +257,7 @@ void omcid_api_facts_render(const struct omcid_rb_ops *rb, const struct mib *mib
 	rb->u32(rb->u, "end", g_omci.dl_end);
 	rb->table_close(rb->u);
 	rb->table_close(rb->u);
-	/* TASKS #632 N2.7 (W828): the engine's detectors — what omci_ngd reads once when it subscribes to a new omcid (the provider
+	/*@ TASKS #632 N2.7 (W828): the engine's detectors — what omci_ngd reads once when it subscribes to a new omcid (the provider
 	 * talked: the `config` trigger's gate) */
 	if (g_env && g_env->facts_detect) {
 		rb->table_open(rb->u, "detect");
@@ -300,7 +300,7 @@ static void ev_upload(struct mib *mib, const char *phase)
 	ev_send(OMCID_EV_OBJ_MAIN, "mib.upload");
 }
 
-/* olt.identity (DESIGN_N1 §2.3): the OLT-G (131) the OLT just Set — baseline AND extended (a FIX of lib_hook's datagram,
+/*@ olt.identity (DESIGN_N1 §2.3): the OLT-G (131) the OLT just Set — baseline AND extended (a FIX of lib_hook's datagram,
  * which ignores 0x0B: OMIO §4.2 risk 1, R5) — its vendor id (1), equipment id (2), version (3) as the engine took them (W1334
  * part M23, omcid_olt_named: the row where the class in force takes the write, else the note of the OLT's request — never the
  * module's own row the write did not reach). PERSONAL (D12): events stay on the unit (§2.6) */
@@ -318,7 +318,7 @@ static void ev_olt_identity(struct mib *mib, u16 inst, u16 mask)
 	rb->u32(rb->u, "inst", inst);
 	rb->u32(rb->u, "mask", mask);
 	rb->u64(rb->u, "mono_ms", now_ms());
-	/* TASKS #632 N2.7 (W828): who sent the Set (the provider's OLT, or an rmr / simulate replay) and whether the OLT has named
+	/*@ TASKS #632 N2.7 (W828): who sent the Set (the provider's OLT, or an rmr / simulate replay) and whether the OLT has named
 	 * its vendor since omcid started (omcid.json olt.known) — omci_ngd's `olt` trigger and ngd.json olt take only the OLT's */
 	rb->str(rb->u, "origin", omcid_origin_name(mib->origin));
 	rb->boolean(rb->u, "known", omcid_olt_facts_known());
@@ -363,9 +363,9 @@ void omcid_api_frame_done(struct omci_ctx *ctx, struct mib *mib, const u8 *req, 
 				  act == OMCI_ACT_DELETE ? OMCID_CHG_DELETE : act == OMCI_ACT_SET ? OMCID_CHG_SET :
 				  act == OMCI_ACT_SET_TABLE ? OMCID_CHG_TABLE : OMCID_CHG_NONE, cls, inst, mask);
 	if (cls == 131 && act == OMCI_ACT_SET) {
-		/* W1334 part M23: what the ENGINE took of the Set (omcid_olt_g_frame: a request of its own class; the attributes its
+		/* what the ENGINE took of the Set (omcid_olt_g_frame: a request of its own class; the attributes its
 		 * identity now holds as the OLT wrote them), never "an answer 0 went out" — a Set answered 0 that nothing kept said
-		 * "known" with the module's four spaces. A Set naming none of 1-3 counts when it was answered 0 (the newest Set) */
+		 * "known" with the module's four spaces. A Set naming none of 1-3 counts when it was answered 0 (the newest Set) */ /*@ W1334 part M23 */
 		u16 held = 0;
 		bool taken = omcid_olt_g_frame(&held);
 		if (taken && (ok || held)) {   /* persona-mutant:olt_g_facts_answer */
@@ -415,7 +415,7 @@ static void fail_code(const struct omcid_rb_ops *rb, int code)
 	fail(rb, omcid_api_errname(code), code, d);
 }
 
-/* one attribute's value of a collected record (DESIGN_N1 §2.2 VALUE): {"raw"} / {"rows"} / {"error"} — every value in
+/*@ one attribute's value of a collected record (DESIGN_N1 §2.2 VALUE): {"raw"} / {"rows"} / {"error"} — every value in
  * clear, credentials included (DECISIONS D38, W815: nothing on the unit masks; until W815 a credential carried
  * "secret": true and `mask_secret` replaced it by "masked": true — the logger's export is the one place that strips) */
 static void render_value(const struct omcid_rb_ops *rb, const struct omcid_mer *r, const struct omcid_mer_attr *a)
@@ -442,7 +442,7 @@ static void render_value(const struct omcid_rb_ops *rb, const struct omcid_mer *
 	rb->table_close(rb->u);
 }
 
-/* one ME of a collected record (DESIGN_N1 §2.2): {class, inst, upload, origin, alarms, attrs} — name is the class's */
+/*@ one ME of a collected record (DESIGN_N1 §2.2): {class, inst, upload, origin, alarms, attrs} — name is the class's */
 static void render_me(const struct omcid_rb_ops *rb, const struct omcid_mer *r, u16 want, bool values)
 {
 	rb->u32(rb->u, "class", r->class_id);
@@ -462,7 +462,7 @@ static void render_me(const struct omcid_rb_ops *rb, const struct omcid_mer *r, 
 	rb->table_close(rb->u);
 }
 
-/* a class's metadata (DESIGN_N1 §2.2 "classes"): name, flags, whose layout it is (r684 part MB2: `layout` 1 / 2 omcid's first /
+/*@ a class's metadata (DESIGN_N1 §2.2 "classes"): name, flags, whose layout it is (r684 part MB2: `layout` 1 / 2 omcid's first /
  * second, 0 the identity's own class; `added` the attributes the identity appended — omcid_cli.h omcid_mer), the attributes meg
  * prints at this OMCC */
 static void render_class(const struct omcid_rb_ops *rb, const struct omcid_mer *r)
@@ -518,7 +518,7 @@ static void m_mib_state(struct mib *mib, const struct omcid_rb_ops *rb)
 	rb->boolean(rb->u, "active", mib->copy_num != 0 && mib->copy_expire_ms != 0);
 	rb->u64(rb->u, "last_mono_ms", mib->upload_ms);
 	rb->table_close(rb->u);
-	/* r684 part IH1 (TASKS #825), OMCID-FIX(one ip host): THE IP host — the ME 134 instance bound to the host interface (omcid_me_uni.c), null for none:
+	/*@ r684 part IH1 (TASKS #825), OMCID-FIX(one ip host): THE IP host — the ME 134 instance bound to the host interface (omcid_me_uni.c), null for none:
 	 * what a reader asks me.get for (rpcd luci.gpon iphost, the MIB page), never instance 0 by number. It moves only with a MIB
 	 * build or an ME 134 created / deleted, each of which moves gen / seq */
 	{
@@ -586,7 +586,7 @@ static void m_mib_dump(struct omci_ctx *ctx, struct mib *mib, const struct omcid
 			return;
 		}
 		if (g != mib->gen || q != mib->seq) {
-			/* the MIB moved since the first page (DESIGN_N1 §2.7): the client restarts */
+			/*@ the MIB moved since the first page (DESIGN_N1 §2.7): the client restarts */
 			fail(rb, "changed", 0, NULL);
 			rb->u32(rb->u, "gen", mib->gen);
 			rb->u32(rb->u, "seq", mib->seq);
@@ -707,7 +707,7 @@ static void m_me_get(struct omci_ctx *ctx, struct mib *mib, const struct omcid_a
 	}
 }
 
-/* TASKS #632 N2.7 (W828): the engine's detectors (omcid_ubusapi.h; pol/pol_det.h) */
+/*@ TASKS #632 N2.7 (W828): the engine's detectors (omcid_ubusapi.h; pol/pol_det.h) */
 void omcid_api_ev_provisioned(u32 cycle, u32 quiet_ms, u64 reset_ms)
 {
 	const struct omcid_rb_ops *rb = ev_begin(OMCID_EV_OBJ_MAIN);
@@ -751,14 +751,14 @@ static void m_status(const struct omcid_rb_ops *rb)
 {
 	static const char *const obj_name[OMCID_EV_OBJ_N] = { "omcid", "omcid.omci" };
 	struct omcid_ev_counts c[OMCID_EV_OBJ_N];
-	/* N1.1: omcid.json's omcid section — its members rendered straight into the reply by the renderer that writes the file
+	/*@ N1.1: omcid.json's omcid section — its members rendered straight into the reply by the renderer that writes the file
 	 * (W906, W901 F10: until then rendered as JSON text and parsed back here) */
 	if (!g_env || !g_env->status) {
 		fail(rb, "error", 0, "the status section is not wired in this build");
 		return;
 	}
 	g_env->status(rb);
-	/* R1 (DESIGN_N1 §7.1): what each notifying object sent, dropped for want of send headroom, failed to send */
+	/*@ R1 (DESIGN_N1 §7.1): what each notifying object sent, dropped for want of send headroom, failed to send */
 	memset(c, 0, sizeof c);
 	if (g_env->ev_counts)
 		g_env->ev_counts(c);
@@ -795,8 +795,8 @@ void omcid_api_served(int kind, u32 ms)
 	}
 }
 
-/* ============================================================================================ cli (W914) */
-/* TASKS #658 D3 (user 2026-10-25: "We don't want two ways of doing one thing"): stock2's command line answered on lib_cli's
+/* ============================================================================================ cli */ /*@ W914 */
+/*@ TASKS #658 D3 (user 2026-10-25: "We don't want two ways of doing one thing"): stock2's command line answered on lib_cli's
  * FIFO pipe /tmp/pipe/omci_0_{cmd,ack} (cli_pipe_init(core, 1, "omci") @0x403506, after "OMCI daemon initialized"); OURS has
  * ONE transport, its ubus object, and answers the same requests here — the request through omcid_cli_request (the pipe's own
  * parser and commands, omcid_cli.c), the reply = every byte the commands printed (src/common/omci_cli.h has the contract).
@@ -931,12 +931,12 @@ void omcid_api_run(struct omci_ctx *ctx, struct mib *mib, const struct omcid_api
 	case OMCID_API_MIB_STATE:   m_mib_state(mib, rb); break;
 	case OMCID_API_MIB_DUMP:    m_mib_dump(ctx, mib, r, rb); break;
 	case OMCID_API_ME_GET:      m_me_get(ctx, mib, r, rb); break;
-	case OMCID_API_CLI:          m_cli(ctx, mib, r, rb); break;   /* W914: stock2's command line */
-	case OMCID_API_SERVICES:     omcid_svc_ubus(rb); break;       /* TASKS #672 (W970 §2.2): the Service Map document */
-	case OMCID_API_TV:           omcid_tv_ubus(rb); break;        /* W1150: the TV / multicast overview (tv.json's members) */
-	case OMCID_API_OLT_ASKED:    omcid_asked_ubus(rb); break;     /* W1158: olt_asked.json's section, from memory */
-	case OMCID_API_UNIT_CELLS:   omcid_present_unit_render(ctx, mib, rb); break;   /* W1446 ED3: the editor's identity group */
-	case OMCID_API_PROFILE_EXPORT: {                              /* W1189: the applied profile as an export */
+	case OMCID_API_CLI:          m_cli(ctx, mib, r, rb); break;   /* stock2's command line */ /*@ W914 */
+	case OMCID_API_SERVICES:     omcid_svc_ubus(rb); break;       /* the Service Map document */ /*@ TASKS #672 (W970 §2.2) */
+	case OMCID_API_TV:           omcid_tv_ubus(rb); break;        /* the TV / multicast overview (tv.json's members) */ /*@ W1150 */
+	case OMCID_API_OLT_ASKED:    omcid_asked_ubus(rb); break;     /* olt_asked.json's section, from memory */ /*@ W1158 */
+	case OMCID_API_UNIT_CELLS:   omcid_present_unit_render(ctx, mib, rb); break;   /*@ W1446 ED3: the editor's identity group */
+	case OMCID_API_PROFILE_EXPORT: {                              /* the applied profile as an export */ /*@ W1189 */
 		char why[200] = "";
 		if (!g_env || !g_env->profile_export)
 			fail(rb, "error", 0, "the profile export is not wired in this build");
@@ -944,7 +944,7 @@ void omcid_api_run(struct omci_ctx *ctx, struct mib *mib, const struct omcid_api
 			fail(rb, "refused", 0, why);
 		break;
 	}
-	case OMCID_API_PROFILE_RESOLVE: {                             /* W1230: what the OLT would see with a draft */
+	case OMCID_API_PROFILE_RESOLVE: {                             /* what the OLT would see with a draft */ /*@ W1230 */
 		char why[200] = "";
 		if (!g_env || !g_env->profile_resolve)
 			fail(rb, "error", 0, "the profile preview is not wired in this build");
@@ -969,7 +969,7 @@ void omcid_api_ev_session(u32 cur, u32 prev)
 	g_facts.ploam_prev = prev;
 	g_facts.ploam_ms = now_ms();
 	if (g_env && g_env->session)
-		g_env->session(cur, prev);               /* TASKS #632 N2.7: the O5 silence check (omcid_sys_detect.c) */
+		g_env->session(cur, prev);               /*@ TASKS #632 N2.7: the O5 silence check (omcid_sys_detect.c) */
 	rb = ev_begin(OMCID_EV_OBJ_MAIN);
 	if (!rb)
 		return;
@@ -979,7 +979,7 @@ void omcid_api_ev_session(u32 cur, u32 prev)
 	ev_send(OMCID_EV_OBJ_MAIN, "session.state");
 }
 
-/* an alarm (16) / AVC (17) the ONU sends: notify.alarm {class, inst, bitmap, seq} / notify.avc {class, inst, mask, hex}
+/*@ an alarm (16) / AVC (17) the ONU sends: notify.alarm {class, inst, bitmap, seq} / notify.avc {class, inst, mask, hex}
  * — the AVC's values as sent (D38, W815: until then the recorder's credential rule blanked them, "secret": true) */
 void omcid_api_ev_notify(const u8 *f, u32 len)
 {

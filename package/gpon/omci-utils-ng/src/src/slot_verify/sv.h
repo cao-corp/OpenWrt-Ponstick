@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sv.h — `omng slot_verify`: a READ-ONLY verification of either flash slot, the running one included (W840, TASKS #638 step 6;
+/*@ sv.h — `omng slot_verify`: a READ-ONLY verification of either flash slot, the running one included (W840, TASKS #638 step 6;
  * design port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md §1.7 + §3.3, W834; document STATUS_SCHEMA.md §32).
  *
  * WHAT IT CHECKS (each one is in the document's `proves` list only when it ran and passed):

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* qh_test.c — unit tests of qh.c, qos_hw's pure tier (TASKS #498 phase 5). Host x86_64 + ASan/UBSan and MIPS under qemu.
+/*@ qh_test.c — unit tests of qh.c, qos_hw's pure tier (TASKS #498 phase 5). Host x86_64 + ASan/UBSan and MIPS under qemu.
  * Every assertion name starts with "qh:"; the mutation runner (test/qh_mutate.py) keys on them.
  *
  *   qh_test                run every test
@@ -195,12 +195,12 @@ static void t_cmd(void)
 		const char *v = qh_verbs[i].verb;
 		u32 n = (u32)strlen(v);
 		bool get = (n > 1 && v[n - 1] == 'g') || (n > 4 && str_eq(v + n - 4, "_get"));
-		bool tr = str_eq(v, "gpetr") && str_eq(qh_verbs[i].cls, "COP");    /* the one table read (W631) */
+		bool tr = str_eq(v, "gpetr") && str_eq(qh_verbs[i].cls, "COP");    /* the one table read */ /*@ W631 */
 		bad += !(get || tr) || strstr(v, "counter") || strstr(v, "reset") || strstr(v, "_set") ||
 		       !(tr || str_eq(qh_verbs[i].cls, "NONE") || str_eq(qh_verbs[i].cls, "IND"));
 	}
 	expect(bad == 0, "qh: cmd: the table holds getters of class NONE / IND, and gpetr (COP) only");
-	/* the live sampler's never-list (DESIGN §15) covers qos_hw's command set: no verb of the table is on it, and qh_cmd refuses
+	/*@ the live sampler's never-list (DESIGN §15) covers qos_hw's command set: no verb of the table is on it, and qh_cmd refuses
 	 * a never-list verb even if one were added to the table */
 	bad = 0;
 	for (u32 i = 0; i < qh_verbs_n; i++) bad += ngd_live_verb_forbidden(qh_verbs[i].verb);

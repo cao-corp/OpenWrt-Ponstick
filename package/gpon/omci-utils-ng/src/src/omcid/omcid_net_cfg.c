@@ -19,7 +19,7 @@ static bool all_zero(const u8 *p, u32 n)
 #define OPT1(c, k, val) ((c)->o[(c)->n++] = (struct omcid_net_opt){ (k), 1, { (val), NULL } })
 
 /* ============================================================================== 134 IP host config data ==== */
-/* The OLT's IPv4 addressing of THE IP host as netifd options (OMCID-FIX(ip host via netifd)), from an attribute image:
+/*@ The OLT's IPv4 addressing of THE IP host as netifd options (OMCID-FIX(ip host via netifd)), from an attribute image:
  * IP options bit 0 (DHCP) -> proto dhcp + the ONT identifier as clientid when not empty; clear (static) with a non-zero IP
  * address -> proto static, ipaddr, netmask, gateway when non-zero; static with no address -> none (false: remove). Field
  * offsets DATA (stock2's map @0x4a2808: the update's s0+7+61/65/69/73/77/81): ONT identifier attr 3 at 7, IP address attr 4 at
@@ -48,7 +48,7 @@ static void cid_hex(char *out, const u8 *id)
 
 static void quad(char *out, u32 cap, const u8 *a)
 {
-	snprintf(out, cap, "%u.%u.%u.%u", a[0], a[1], a[2], a[3]);   /* the ucimap ip format "%d.%d.%d.%d" @0x47eee0 */
+	snprintf(out, cap, "%u.%u.%u.%u", a[0], a[1], a[2], a[3]);   /*@ the ucimap ip format "%d.%d.%d.%d" @0x47eee0 */
 }
 
 bool omcid_iph_addressed(const u8 *nd)
@@ -83,7 +83,7 @@ bool omcid_iph_cfg_build(struct omcid_iph_cfg *c, const u8 *nd)
 }
 
 /* ============================================================================== 347 IPv6 host config data == */
-/* The update's options (omcid_me_uni.c ip6h_update, OMCID-FIX(ip host via netifd)): IP options bit 0 clear, or static (bits
+/*@ The update's options (omcid_me_uni.c ip6h_update, OMCID-FIX(ip host via netifd)): IP options bit 0 clear, or static (bits
  * 1-2 clear) with no address -> none; else proto static | dhcpv6; dhcpv6: the ONU identifier as clientid when not empty; static:
  * ip6addr, the on-link prefix "<prefix>/<length>" when both are non-zero (OMCID-FIX(ipv6 prefixlen int)), ip6gw, dns (primary,
  * then secondary unless equal). Offsets DATA: identifier 7, address 48, default router 64, DNS 80 / 96, prefix length 193,
@@ -108,7 +108,7 @@ bool omcid_ip6h_cfg_build(struct omcid_ip6h_cfg *c, const u8 *nd)
 	OPT1(c, OMCID_NK_DEVICE, OMCID_NET_DEVICE);
 	OPT1(c, OMCID_NK_PROTO, st ? "static" : "dhcpv6");
 	if (!st && nd[7]) {
-		memcpy(c->cid, nd + 7, 25);                      /* OMCID-FIX(ip host strlen): bounded to 25 */
+		memcpy(c->cid, nd + 7, 25);                      /*@ OMCID-FIX(ip host strlen): bounded to 25 */
 		c->cid[25] = 0;
 		OPT1(c, OMCID_NK_CLIENTID, c->cid);
 	}

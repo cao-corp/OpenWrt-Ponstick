@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_stats.c — TASKS #632 N2.7 (W828): OUR omcid's OMCI counters document (omcid_stats.h has the contract). MIPS: the
+/*@ omcid_sys_stats.c — TASKS #632 N2.7 (W828): OUR omcid's OMCI counters document (omcid_stats.h has the contract). MIPS: the
  * daemon and the exec-diff build. OMCID-FIX(omci counters document): stock2's omcid publishes no counters; omci_ngd published
  * them (ngd.json `omci`) from the in-process hook's page until N2.7. Since W832 the counters are omcid's own struct
  * (omcid_hook.h omio_counters, src/common/omci_counters.h): no page, no file but this document. */
 #include "omcid_stats.h"
 #include "omng_status.h"
 #include "ngd.h"
-#include "omcid_hook.h"   /* (omio_hook.h until TASKS #632 step 3) */
+#include "omcid_hook.h"   /*@ (omio_hook.h until TASKS #632 step 3) */
 #include "omci_counters.h"
 #include "str/str.h"
 #include "io/io.h"
@@ -28,7 +28,7 @@ static u32 g_key_gen;
 static u64 g_next_ok;
 static bool g_init;
 
-/* TASKS #632 W832: the counters continue across an omcid restart in one boot, as lib_hook's page did (it lived in tmpfs and
+/*@ TASKS #632 W832: the counters continue across an omcid restart in one boot, as lib_hook's page did (it lived in tmpfs and
  * outlived every omcid): the previous omcid's document is read back — and taken only when the renderer gives its bytes back
  * (ngd_omci_parse) — before this omcid writes its own. No file: nothing to restore (the boot's first omcid). */
 static void restore_previous(void)
@@ -88,7 +88,7 @@ static u64 stats_write(u64 now, bool force)
 	if (!force && g_have_key && now < g_next_ok)
 		return g_maybe ? g_next_ok : 0;  /* rate-limited: a write happened lately */
 	live = omio_counters();
-	ngd_tally_sync(&g_tally, live);          /* #592: the ring up to now */
+	ngd_tally_sync(&g_tally, live);          /* the ring up to now */ /*@ #592 */
 	memcpy(&g_snap, live, sizeof g_snap);    /* one thread: the hook counts between the loop's passes, never during this */
 	g_snap.clock_s = 0;                         /* not published; it moves every pass */
 	if (g_have_key && !memcmp(&g_key, &g_snap, sizeof g_snap) && g_key_gen == g_tally.gen) {

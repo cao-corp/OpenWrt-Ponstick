@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* otop_alarms.c — the FORMATTED `otop -b -g a` alarms group (TASKS #589, W761 §12.5), OUR musl re-derivation of the
+/*@ otop_alarms.c — the FORMATTED `otop -b -g a` alarms group (TASKS #589, W761 §12.5), OUR musl re-derivation of the
  * vendor otop's alarm fetch (table_get @0x403708) + formatter (entry_get @0x403740). NO live caller reads it (only the
  * `-b` dump-all path). Byte-identity (ioctl stream + stdout) is proven by omci-utils-ng/tools/vendor_exec_diff (otop
  * alarms controls). No %f fields (every data line is a single `%c` present/absent flag) — stdout is compared EXACT.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_unitsnap.h — THE unit snapshot: a copy of this unit's U-Boot environment kept in /etc/omci-ng/unit_env.snapshot, so a
+/*@ omng_unitsnap.h — THE unit snapshot: a copy of this unit's U-Boot environment kept in /etc/omci-ng/unit_env.snapshot, so a
  * configuration backup (`sysupgrade -b`, LuCI's "Generate archive": /etc/omci-ng/ is in keep.d) carries every env-backed setting,
  * and the variable CLASS table every env-wide tool shares (W841, TASKS #639; design port_scoping/omci_utils/
  * DESIGN_FACTORY_RESET_FLASH_TOOLS.md §4.2, §4.3, §5 — W834).
@@ -43,10 +43,10 @@
 #define OMNG_UNITSNAP_PATH "/etc/omci-ng/unit_env.snapshot"
 #define UE_SNAP_MAGIC "# omng unit_env snapshot 1"
 #define UE_SNAP_MAX (96u * 1024)        /* the env's data area is < 64 KiB; + the header and a blank per line */
-#define UE_SNAP_VARS_MAX 512u           /* both units hold 76-80 (W834 §1.2) */
+#define UE_SNAP_VARS_MAX 512u           /* both units hold 76-80 */ /*@ W834 §1.2 */
 #define UE_SALT_LEN 16u
 
-/* ---------------------------------------------------------------------------------------------- the variable classes
+/*@ ---------------------------------------------------------------------------------------------- the variable classes
  * W834 §1.3's inventory, one class per name (exact, case-sensitive). The action each class gets is decided by the verb that
  * reads the table (unit_env restore: src/unit_env/ue.h UE_RESTORE_RULES; the reset and the env rebuild will add their own
  * rows). A name not in the table is UE_C_UNKNOWN: kept and listed, never written by a restore. */
@@ -57,8 +57,8 @@ enum ue_class {
 	UE_C_UBOOT_USER,  /* the U-Boot page's user rows: bootdelay, baudrate, the user tokens of flashargs / addmisc */
 	UE_C_FACTORY,     /* this unit's factory data (calibration, MAC, EEPROM A0 block, factory serial, board wiring) */
 	UE_C_IDENTITY,    /* the GPON identity / credentials as the env holds them (serial, PLOAM password, LOID pair, A2 image) */
-	UE_C_ANCHOR,      /* the version anchors (TASKS #559: nOntVersion, nOmcidVersion) */
-	UE_C_LCT,         /* the LCT address U-Boot hands every slot as ip= (TASKS #418) */
+	UE_C_ANCHOR,      /*@ the version anchors (TASKS #559: nOntVersion, nOmcidVersion) */
+	UE_C_LCT,         /* the LCT address U-Boot hands every slot as ip= */ /*@ TASKS #418 */
 	UE_C_CONSOLE,     /* the serial console switch (asc0) */
 	UE_C_SETTING,     /* env-only GPON settings (mib_file, omci_iop_mask, olt_type, sgmii_mode, …) */
 	UE_C_RUNTIME,     /* counters and runtime state: NOT in the snapshot */

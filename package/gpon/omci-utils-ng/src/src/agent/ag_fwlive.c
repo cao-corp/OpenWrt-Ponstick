@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag_fwlive.c — where the module's ssh (22) and web (80 / 443: the HTTP door) ports are reachable from, read off the LIVE firewall
+/*@ ag_fwlive.c — where the module's ssh (22) and web (80 / 443: the HTTP door) ports are reachable from, read off the LIVE firewall
  * (W1037, W1032 F13; the user's decision 2026-10-30: `omng agent status` reads "reachable from" off the live firewall). W1005's
  * model (src/common/omng_fwzone.h) answers from /etc/config — the configuration fw4 loads at its next reload — so a ruleset that
  * failed to load, a committed change not reloaded, an include of /etc/nftables.d or another table were invisible to it.
@@ -136,7 +136,7 @@ static int match_of(struct jv m, const struct fl_pkt *p)
 	char op[8] = "==", key[32] = "", proto[16] = "", field[16] = "";
 	jv_get_str(m, "op", op, sizeof op);
 	if (!jv_get(m, "left", &left) || !jv_get(m, "right", &right)) return M_UNKNOWN;
-	/* a concatenation (fw4's `icmpv6 type . icmpv6 code { … }`, W1042 F4): a TCP packet never matches one holding another
+	/*@ a concatenation (fw4's `icmpv6 type . icmpv6 code { … }`, W1042 F4): a TCP packet never matches one holding another
 	 * transport's field, whatever the operator; any other concatenation is UNKNOWN */
 	if (jv_get(left, "concat", &k)) {
 		if (jit_start(k, &it))

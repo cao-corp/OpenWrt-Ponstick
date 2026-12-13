@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_fallback.c — the model lookups and the hand-written parts of the generated fallback classes (PURE tier;
+/*@ omcid_fallback.c — the model lookups and the hand-written parts of the generated fallback classes (PURE tier;
  * TASKS #375 framework layer).
  *
  * The generated omcid_model.c (gen_model.py) holds one STORE-ONLY me_class per model class: Get/Set/Create/Delete as
@@ -11,8 +11,8 @@
  * today: the 263 ANI-G stand-in was retired when the equipment group registered ANI-G.)
  */
 #include "omcid.h"
-#include "omcid_persona.h"   /* W1334 part M4f: the class entry in force (omcid_persona_layout) */
-#include "omcid_equip.h"     /* W1334 part O6i: omcid_omcc_version, the run in force */
+#include "omcid_persona.h"   /* the class entry in force (omcid_persona_layout) */ /*@ W1334 part M4f */
+#include "omcid_equip.h"     /* omcid_omcc_version, the run in force */ /*@ W1334 part O6i */
 #include "base/base.h"
 
 /* stock2's row of class_id — the class's FIRST layout, whatever is registered now */
@@ -32,7 +32,7 @@ static const struct omcid_model_class *model_first(u16 class_id)
 	return NULL;
 }
 
-/* the OMCC 0xA4 / 0xB4 table's row of class_id — the class's SECOND layout (TASKS #629) */
+/* the OMCC 0xA4 / 0xB4 table's row of class_id — the class's SECOND layout */ /*@ TASKS #629 */
 static const struct omcid_model_class *model_second(u16 class_id)
 {
 	for (u32 i = 0; i < omcid_model_a4_n; i++)
@@ -41,7 +41,7 @@ static const struct omcid_model_class *model_second(u16 class_id)
 	return NULL;
 }
 
-/* ---- W1334 part M4f: THE LAYOUTS OF A CLASS (omcid.h) — one registered at a time, the model's statement first ---- */
+/*@ ---- W1334 part M4f: THE LAYOUTS OF A CLASS (omcid.h) — one registered at a time, the model's statement first ---- */
 u8 omcid_class_nlayouts(u16 class_id)
 {
 	if (model_second(class_id))
@@ -92,8 +92,8 @@ u8 omcid_layout_stated(u16 class_id)
 	lc = omcid_persona_layout(class_id);
 	if (lc && (!lc->cls.attrs || lc->added) && (n = omcid_layout_of(class_id, lc->def_on)) != 0)   /* persona-mutant:layout_entry_ignored */
 		return n;
-	/* TASKS #736: a model presenting ME 336 in its later layout with no class table stating it (the FGW6's text; lib_dist.py
-	 * refuses the behaviour beside a table document that states the class — one carrier) */
+	/* a model presenting ME 336 in its later layout with no class table stating it (the FGW6's text; lib_dist.py
+	 * refuses the behaviour beside a table document that states the class — one carrier) */ /*@ TASKS #736 */
 	return omcid_layout_behaviour(class_id, omcid_persona_quirk(OMCID_PQ_DYN_PWR_LATER));
 }
 
@@ -106,7 +106,7 @@ u8 omcid_layout_under(u16 class_id, u8 stated, u8 omcc)
 {
 	if (stated)
 		return stated;
-	/* OMCID-FIX(dyn pwr a4 layout): at OMCC 0xA4 / 0xB4 a class with a later layout answers with it (8.19.3's selector
+	/*@ OMCID-FIX(dyn pwr a4 layout): at OMCC 0xA4 / 0xB4 a class with a later layout answers with it (8.19.3's selector
 	 * 0x76240 picks its record the same way); every other version keeps stock2's */
 	return omcid_omcc_is_a4(omcc) && model_second(class_id) ? 2u : 1u;
 }

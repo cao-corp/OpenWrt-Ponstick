@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_onu3g.c — ME 441 ONU3-G (G.988 9.1.16), a PERSONA CAPABILITY (W1303): stock2 has no such class, and the module
+/*@ omcid_me_onu3g.c — ME 441 ONU3-G (G.988 9.1.16), a PERSONA CAPABILITY (W1303): stock2 has no such class, and the module
  * registers it only while the persona in force STATES it — the stock ONT's class set names 441 (the G-010G-D's: Nokia's own
  * omciMgr has it), or the owner's row gpon.onu.persona_class 441=present (omcid_persona_states; the group's persona_gated flag,
  * omcid_mib.c mib_register_classes). Under every other persona the class stays unknown to omcid (4), as before.
@@ -98,11 +98,11 @@ u8 omcid_onu3g_code(const struct omcid_onu3g_boot *b)
 	if (!b)
 		return OMCID_ONU3G_UNKNOWN;
 	if (b->panic)
-		return OMCID_ONU3G_CRASH;               /* "Kernel panic" / "Oops" / "Panic" -> 8 (@0x7d0c-0x7d94) */
+		return OMCID_ONU3G_CRASH;               /*@ "Kernel panic" / "Oops" / "Panic" -> 8 (@0x7d0c-0x7d94) */
 	if (b->uboot == OMCID_BOOT_WATCHDOG)
 		return OMCID_ONU3G_CRASH;               /* "Watchdog" -> 8 (kmsg.ko "watchdog timeout") */
 	if (b->uboot == OMCID_BOOT_POWER_ON)
-		return OMCID_ONU3G_POWER;               /* "Powerdown" / "Poweroff" -> 2 (@0x7cbc-0x7d08) */
+		return OMCID_ONU3G_POWER;               /*@ "Powerdown" / "Poweroff" -> 2 (@0x7cbc-0x7d08) */
 	if (b->who[0])                              /* a reboot of ours: "omci-ng: reboot requested by <who>:" */
 		return str_eq(b->who, "omcid") ? OMCID_ONU3G_OMCI : OMCID_ONU3G_APP;   /* omciMgr in the trace -> 1, else 9 */
 	if (b->uboot == OMCID_BOOT_SOFTWARE)
@@ -160,7 +160,7 @@ bool omcid_boot_parse_who(const char *log, u32 len, char *who, u32 cap)
 	return found;
 }
 
-/* the PREVIOUS boot's console (W1310: console-ramoops-0, which the kernel clears at every boot — never a ramoops dmesg record,
+/*@ the PREVIOUS boot's console (W1310: console-ramoops-0, which the kernel clears at every boot — never a ramoops dmesg record,
  * which survives every warm reboot until a power loss, so one panic read 8 on every later reboot) ended in a panic or an oops:
  * the kernel's own words after the last "reboot requested by" line (an oops the system lived through, then a requested
  * reboot, is that request) */
@@ -312,14 +312,14 @@ static enum omci_result onu3g_set(struct omci_ctx *ctx, struct mib *mib, struct 
 			return OMCI_MR_PROC_ERR;
 		}
 		me->data[O_RESET] = req->content[at];
-		memset(me->data + O_VALID, 0, 4);   /* `stur wzr, [x20, #0x16]` @0x2d1f0: valid and next index */
+		memset(me->data + O_VALID, 0, 4);   /*@ `stur wzr, [x20, #0x16]` @0x2d1f0: valid and next index */
 	}
 	{
-		/* every Set that reaches here succeeds — mask 0 too (W1310: Nokia's parser only logs "got an invalid mask 0x0000" and
+		/*@ every Set that reaches here succeeds — mask 0 too (W1310: Nokia's parser only logs "got an invalid mask 0x0000" and
 		 * forwards it, @0x40d9c4; set_attributes marks nothing, result 0; the dispatcher counts it, 0x109080-0x1090a0) */
-		g_set_ok = true;   /* on the mib-change list: a later OLT MIB reset runs set_to_default (§2.8) */
+		g_set_ok = true;   /* on the mib-change list: a later OLT MIB reset runs set_to_default */ /*@ §2.8 */
 		if (mib)
-			mib_data_sync_bump(mib);   /* omciMgr's too (0x109078 -> mib_data_sync_process 0x2a3f0: +1, 255 wraps to 1 — W1310 §2) */
+			mib_data_sync_bump(mib);   /*@ omciMgr's too (0x109078 -> mib_data_sync_process 0x2a3f0: +1, 255 wraps to 1 — W1310 §2) */
 	}
 	omcid_set_rsp(rsp, OMCI_MR_OK, 0, 0);
 	if (mask & BIT(9))
@@ -337,7 +337,7 @@ static void onu3g_reset(struct omci_ctx *ctx)
 		g_set_ok = false;
 }
 
-/* W1310: Nokia's parser answers these before the instance is looked up (the descriptor @0x45de50: set-by-create 0, writable
+/*@ W1310: Nokia's parser answers these before the instance is looked up (the descriptor @0x45de50: set-by-create 0, writable
  * 0x0280, the deletable byte 0): a Create -> 2 (0x40d910 -> 0x40dba0), a Delete -> 2 (0x40da48), a Set or a Set table naming an
  * attribute outside the writable mask -> 3 (0x40db3c-0x40db78; type 29 takes the Set check) — whatever the instance */
 static bool onu3g_front(const struct omci_msg *req, struct omci_rsp *rsp)

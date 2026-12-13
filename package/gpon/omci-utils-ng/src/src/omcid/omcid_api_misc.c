@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_api_misc.c — the misc group's omci_api layer (PURE tier, host + mips) — TASKS #375.
+/*@ omcid_api_misc.c — the misc group's omci_api layer (PURE tier, host + mips) — TASKS #375.
  *
  * Same seam as omcid_api_gem.c / omcid_api_bridge.c: every driver access goes through omci_api_issue -> ctx->dev_issue.
  * Each body was re-derived from STOCK2's shipped omcid (md5 5a40144b, MIPS16e; port_scoping/scripts/mips16_dis.py) — the
@@ -12,7 +12,7 @@
 #include <string.h>
 
 /* ================================================================ shared bridge / bridge-port table helpers == */
-/* stock2 @0x444934 (bridge_port -> bridge index): table_read(65 BRIDGE_PORT, bp, 16) (`li a1,65` @0x444940); the
+/*@ stock2 @0x444934 (bridge_port -> bridge index): table_read(65 BRIDGE_PORT, bp, 16) (`li a1,65` @0x444940); the
  * bridge_index is data byte 13 & 7 (`lbu v1,61(v0)` on the entry at sp+32 @0x44494c) = BP_BRIDGE_INDEX; a failed read
  * -> -1 (@0x44495a). */
 static int bp_bridge_index_get(struct omci_ctx *ctx, u32 bp, u32 *bridge_idx)
@@ -24,7 +24,7 @@ static int bp_bridge_index_get(struct omci_ctx *ctx, u32 bp, u32 *bridge_idx)
 	return OMCI_API_SUCCESS;
 }
 
-/* stock2 omci_api_bridge_get @0x4447ac (the bridge group's CONFIRMED decode, omcid_api_bridge.c bridge_get — that one is
+/*@ stock2 omci_api_bridge_get @0x4447ac (the bridge group's CONFIRMED decode, omcid_api_bridge.c bridge_get — that one is
  * file-static there): the 16 egress bridge-port indexes of the bridge row (PE 76), bit 7 set where flooding is on. */
 static int bridge_slots_get(struct omci_ctx *ctx, u32 bridge_idx, u8 slot[OMCID_BRIDGE_FLOOD_SLOTS])
 {
@@ -38,7 +38,7 @@ static int bridge_slots_get(struct omci_ctx *ctx, u32 bridge_idx, u8 slot[OMCID_
 	return OMCI_API_SUCCESS;
 }
 
-/* stock2 @0x444238: FIO_GPE_SHORT_FWD_MAC_MC_PORT_MODIFY 0x801a0528 (literal @0x444274, dev_ctl data_sz 26 `li v0,26`)
+/*@ stock2 @0x444238: FIO_GPE_SHORT_FWD_MAC_MC_PORT_MODIFY 0x801a0528 (literal @0x444274, dev_ctl data_sz 26 `li v0,26`)
  * {bridge_index (a1), port_map_index (a2), port_add (a3), fid 0 (`li v1,0; sw v1,44(sp)`), igmp (arg 5), mc_mac[6] (memcpy
  * of arg 6, 6 B @0x444258)}; returns dev_ctl's code. Also the bridge's well-known MAC entries (omcid_api_bridge.c,
  * flooding_modify @0x444314). */
@@ -46,7 +46,7 @@ int omci_api_mac_mc_port_modify(struct omci_ctx *ctx, u32 bridge_idx, u32 slot, 
 {
 	struct gpe_mac_mc_port_modify m;
 	memset(&m, 0, sizeof m);
-	m.bridge_index = bridge_idx & 0xffu;   /* `zeb a1` @0x44423c */
+	m.bridge_index = bridge_idx & 0xffu;   /*@ `zeb a1` @0x44423c */
 	m.port_map_index = slot & 0xffu;      /* `zeb a2` */
 	m.port_add = port_add & 0xffu;        /* `zeb a3` */
 	m.fid = 0;
@@ -55,7 +55,7 @@ int omci_api_mac_mc_port_modify(struct omci_ctx *ctx, u32 bridge_idx, u32 slot, 
 	return omci_api_issue(ctx, OMCID_IOC_GPE_SHORT_FWD_MAC_MC_PORT_MODIFY, &m, OMCID_SZ_MAC_MC_PORT_MODIFY);
 }
 
-/* stock2 @0x444e68 (bridge-port egress filter mask): table_read(65, bp, 16) — failure -1 (@0x444eb2); the half-word at
+/*@ stock2 @0x444e68 (bridge-port egress filter mask): table_read(65, bp, 16) — failure -1 (@0x444eb2); the half-word at
  * entry+52 (data word 1 bits 31..16): low 10 bits = BP_EGRESS_FILTER_MASK := ((old & 0x3ff) | set) & ~clear & 0x3ff
  * (`and v1,a0(0x3ff); not s1; or v1,a1; and s1,a0; and s1,v1` @0x444e8c-0x444e96), the 6 bits above kept (`neg 1024`);
  * table_write(16) -> its code. */
@@ -70,7 +70,7 @@ static int bp_egress_filter_modify(struct omci_ctx *ctx, u32 bp, u32 set, u32 cl
 	return omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE_PORT, &e);
 }
 
-/* stock2 @0x444ebc (bridge-port MAC filter assign): table_read(65, bp, 16) — failure -1 (@0x444f34); is_sa ->
+/*@ stock2 @0x444ebc (bridge-port MAC filter assign): table_read(65, bp, 16) — failure -1 (@0x444f34); is_sa ->
  * sa_filter_mode = mode & 3 (byte 61 bits 5-6 = word 3 bits 21-22) + sa_filter_pointer = id (sb byte 59 = word 2 bits
  * 7-0); else da_filter_mode (half 60 bits 7-8 = word 3 bits 23-24) + da_filter_pointer (byte 58 = word 2 bits 15-8);
  * table_write(16) -> its code. */
@@ -90,13 +90,13 @@ static int bp_filter_assign(struct omci_ctx *ctx, u32 bp, u8 is_sa, u32 list_id,
 }
 
 /* ====================================================== 79 MAC bridge port filter preassign table (stock2) == */
-/* the egress_filter_mask bit of each attribute 1..10 (DATA: the u32 table @0x48d840 = {1,2,0,7,5,8,4,9,6,3}, walked in
+/*@ the egress_filter_mask bit of each attribute 1..10 (DATA: the u32 table @0x48d840 = {1,2,0,7,5,8,4,9,6,3}, walked in
  * attribute order @0x43d008-0x43d024) */
 static const u8 preassign_bit[10] = { 1, 2, 0, 7, 5, 8, 4, 9, 6, 3 };
-/* the NetBIOS multicast MAC the NetBEUI leg modifies (DATA: 6 bytes @0x490c20 = 03 00 00 00 00 01) */
+/*@ the NetBIOS multicast MAC the NetBEUI leg modifies (DATA: 6 bytes @0x490c20 = 03 00 00 00 00 01) */
 static const u8 netbios_mac[6] = { 0x03, 0x00, 0x00, 0x00, 0x00, 0x01 };
 
-/* CORRECTED vs 4.5.0 (which RMWs the EXCEPTION table + a redirection-table snooping bit through an id_map'd exception
+/*@ CORRECTED vs 4.5.0 (which RMWs the EXCEPTION table + a redirection-table snooping bit through an id_map'd exception
  * index): stock2 omci_api_mac_bridge_port_filter_preassign_table_update @0x43ce0c —
  *   index_get(MACBRIDGEPORT, me_id) (@0x43ceea; miss -> -1 @0x43cf0a) -> the port's bridge (@0x444934; failure -> -1)
  *   -> bridge_get (@0x4447ac; failure -> its code @0x43cf66) -> the first flooding slot holding this port (bit 7 and
@@ -135,7 +135,7 @@ int omci_api_mac_bridge_port_filter_preassign_table_update(struct omci_ctx *ctx,
 	return bp_egress_filter_modify(ctx, bp, set, clear);
 }
 
-/* CORRECTED vs 4.5.0 (exception-table cleanup + id_remove): stock2 @0x43d060 = update(me_id, ten zeros) (@0x43d09a-
+/*@ CORRECTED vs 4.5.0 (exception-table cleanup + id_remove): stock2 @0x43d060 = update(me_id, ten zeros) (@0x43d09a-
  * 0x43d0b2). Quirk KEPT: NetBEUI 0 means port_add = 1 — the port is re-added to the NetBIOS entry on teardown. */
 int omci_api_mac_bridge_port_filter_preassign_table_destroy(struct omci_ctx *ctx, u16 me_id)
 {
@@ -144,7 +144,7 @@ int omci_api_mac_bridge_port_filter_preassign_table_destroy(struct omci_ctx *ctx
 }
 
 /* =========================================================== 49 MAC bridge port filter table data (stock2) == */
-/* CORRECTED vs 4.5.0 (bridge-table rows via the 4.5.0 API): stock2 omci_api_mac_bridge_port_filter_table_entry_add
+/*@ CORRECTED vs 4.5.0 (bridge-table rows via the 4.5.0 API): stock2 omci_api_mac_bridge_port_filter_table_entry_add
  * @0x43d1f0 — {u32 index = list_in; mac[6]} (memcpy 6 @0x43d24e) -> FIO_GPE_MAC_FILTER_ADD 0xc00a0540 (literal @0x43d288,
  * data_sz 10 `li v0,10`); success -> *list_out = reply word 0 (@0x43d26a-0x43d26e); an error is returned untouched. */
 int omci_api_mac_bridge_port_filter_table_entry_add(struct omci_ctx *ctx, u16 me_id, u32 list_in, const u8 mac[6],
@@ -152,7 +152,7 @@ int omci_api_mac_bridge_port_filter_table_entry_add(struct omci_ctx *ctx, u16 me
 {
 	struct gpe_mac_filter_io io;
 	int rc;
-	(void)me_id;   /* printed only (@0x43d22e) */
+	(void)me_id;   /*@ printed only (@0x43d22e) */
 	memset(&io, 0, sizeof io);
 	io.index = list_in;
 	memcpy(io.mac, mac, 6);
@@ -163,7 +163,7 @@ int omci_api_mac_bridge_port_filter_table_entry_add(struct omci_ctx *ctx, u16 me
 	return OMCI_API_SUCCESS;
 }
 
-/* stock2 omci_api_mac_bridge_port_filter_table_entry_remove @0x43d28c: the same with FIO_GPE_MAC_FILTER_DELETE
+/*@ stock2 omci_api_mac_bridge_port_filter_table_entry_remove @0x43d28c: the same with FIO_GPE_MAC_FILTER_DELETE
  * 0xc00a0541 (literal @0x43d324); success -> *list_out = reply word 0 (@0x43d304-0x43d30a).
  * OMCID-FIX(mac filter delete not found): the driver answers a MAC it did not delete with {0, 0} and success (DATA, 7.5.1
  * gpe_mac_filter_delete @0x3ae00-0x3ae10: the search failed -> out[0] = out[1] = 0, return 0; the same after a failed delete
@@ -190,7 +190,7 @@ int omci_api_mac_bridge_port_filter_table_entry_remove(struct omci_ctx *ctx, u16
 	return OMCI_API_SUCCESS;
 }
 
-/* stock2 omci_api_mac_bridge_port_filter_assign @0x43d0d0: index_get(MACBRIDGE (stock type 10), bridge_me_id) (@0x43d134;
+/*@ stock2 omci_api_mac_bridge_port_filter_assign @0x43d0d0: index_get(MACBRIDGE (stock type 10), bridge_me_id) (@0x43d134;
  * miss -> -1, the index itself unused) -> index_get(MACBRIDGEPORT, me_id) (@0x43d17a; miss -> -1) -> @0x444ebc(bp,
  * is_sa, list_id, mode). */
 int omci_api_mac_bridge_port_filter_assign(struct omci_ctx *ctx, u16 me_id, u16 bridge_me_id, u32 list_id, u8 is_sa,
@@ -205,7 +205,7 @@ int omci_api_mac_bridge_port_filter_assign(struct omci_ctx *ctx, u16 me_id, u16 
 }
 
 /* ============================================================ 50 MAC bridge port bridge table data (stock2) == */
-/* the six well-known MACs a bridge-table read never reports (DATA: 36 bytes @0x48d280, memcpy @0x43bf4c, compared per
+/*@ the six well-known MACs a bridge-table read never reports (DATA: 36 bytes @0x48d280, memcpy @0x43bf4c, compared per
  * row @0x43c134-0x43c14a) */
 static const u8 bridge_table_skip[6][6] = {
 	{ 0x01, 0x80, 0xc2, 0x00, 0x00, 0x00 }, { 0x01, 0x80, 0xc2, 0x00, 0x00, 0x03 },
@@ -213,7 +213,7 @@ static const u8 bridge_table_skip[6][6] = {
 	{ 0x09, 0x00, 0x1b, 0xff, 0xff, 0xff }, { 0x09, 0x00, 0x4e, 0x00, 0x00, 0x02 },
 };
 
-/* CORRECTED vs 4.5.0 (a stub): stock2 omci_api_mac_bridge_port_bridge_table_data_bridge_table_get @0x43bf38 —
+/*@ CORRECTED vs 4.5.0 (a stub): stock2 omci_api_mac_bridge_port_bridge_table_data_bridge_table_get @0x43bf38 —
  * index_get(MACBRIDGE, bridge) / (MACBRIDGEPORT, me_id) (misses -> -1, @0x43bf94 / @0x43bfdc); then for i = 0..1023
  * (`cmpi a0,1024` @0x43c1fe): FIO_GPE_TABLE_ENTRY_READ 0xc0540504 {id 10, instance 1, index i}, exchange length 32 (`li v0,32`
  * @0x43c04c, the dev_ctl's 5th argument; @0x43c032-0x43c054) — an
@@ -252,7 +252,7 @@ int omci_api_mac_bridge_port_bridge_table_data_bridge_table_get(struct omci_ctx 
 		e.id = OMCID_GPE_TBL_SHORT_FWD_MAC;
 		e.instance = 1;
 		e.index = i;
-		rc = omci_api_issue(ctx, OMCID_IOC_GPE_TABLE_ENTRY_READ, &e, 32u);   /* stock2's length (@0x43c04c) */
+		rc = omci_api_issue(ctx, OMCID_IOC_GPE_TABLE_ENTRY_READ, &e, 32u);   /*@ stock2's length (@0x43c04c) */
 		if (rc != 0)
 			return rc;
 		if (gte_get(&e, SFM_BRIDGE_INDEX) != bridge_idx || gte_get(&e, SFM_BRIDGE_PORT_INDEX) != bp ||
@@ -266,7 +266,7 @@ int omci_api_mac_bridge_port_bridge_table_data_bridge_table_get(struct omci_ctx 
 			skip = memcmp(mac, bridge_table_skip[k], 6) == 0;
 		if (skip)
 			continue;
-		info = gte_get(&e, SFM_DYNAMIC_EN) << 2;   /* OMCID-FIX(bridge table info bits): bits 0, 1, 3 = 0 */
+		info = gte_get(&e, SFM_DYNAMIC_EN) << 2;   /*@ OMCID-FIX(bridge table info bits): bits 0, 1, 3 = 0 */
 		e.id = OMCID_GPE_TBL_SHORT_FWD_MAC;
 		e.instance = 1;
 		e.index = i;
@@ -286,7 +286,7 @@ int omci_api_mac_bridge_port_bridge_table_data_bridge_table_get(struct omci_ctx 
 	return OMCI_API_SUCCESS;
 }
 
-/* stock2 @0x43bee4: a debug print, `return 0` (no driver). */
+/*@ stock2 @0x43bee4: a debug print, `return 0` (no driver). */
 int omci_api_mac_bridge_port_bridge_table_data_destroy(struct omci_ctx *ctx, u16 me_id)
 {
 	(void)ctx; (void)me_id;
@@ -294,7 +294,7 @@ int omci_api_mac_bridge_port_bridge_table_data_destroy(struct omci_ctx *ctx, u16
 }
 
 /* ======================================================================== 290 Dot1X port extension (stock2) == */
-/* 7.5.1-only (no 4.5.0 source; stock2 omci_api_dotx_port_ext_pkg_pptp_eth_uni_update @0x4434f0): index_get(type 27 =
+/*@ 7.5.1-only (no 4.5.0 source; stock2 omci_api_dotx_port_ext_pkg_pptp_eth_uni_update @0x4434f0): index_get(type 27 =
  * PPTP Ethernet UNI -> LAN port, me_id) (@0x443568; a miss returns its code @0x443570); enabled with an action register
  * outside {1, 2, 3} -> -1, no ioctl (@0x443580-0x443586 -> @0x4435e0); otherwise FIO_LAN_PORT_802_1X_AUTH_CFG_SET
  * 0x80080725 {lan, state} (literal @0x443600, data_sz 8). ⚠ state is the literal 0 on every path (`li v0,0` @0x44357c and
@@ -318,7 +318,7 @@ int omci_api_dotx_port_ext_pkg_pptp_eth_uni_update(struct omci_ctx *ctx, u16 me_
 }
 
 /* ===================================================================== 298 Dot1 rate limiter (stock2) ====== */
-/* stock2 omci_api_dot1_rate_limiter_update @0x436700 = `jr ra; li v0,0`; _destroy @0x436704 = a debug print, 0 (no caller in
+/*@ stock2 omci_api_dot1_rate_limiter_update @0x436700 = `jr ra; li v0,0`; _destroy @0x436704 = a debug print, 0 (no caller in
  * ours: nothing to port). No driver. */
 int omci_api_dot1_rate_limiter_update(struct omci_ctx *ctx, u16 me_id)
 {

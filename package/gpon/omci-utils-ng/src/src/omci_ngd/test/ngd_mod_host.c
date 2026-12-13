@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_mod_host.c — TEST BUILDS ONLY: a sandbox's whole program on the supervisor's module host (ngd_mod.h ngd_mod_host_main).
+/*@ ngd_mod_host.c — TEST BUILDS ONLY: a sandbox's whole program on the supervisor's module host (ngd_mod.h ngd_mod_host_main).
  * The sandboxes that drive a module as the process it once was link it: ocal_test (ocal_main.c -DOCAL_HOSTED_TEST) and
  * sfp_i2c.sbx (sfp_i2c.c -DSFP_DAEMON_SBX: `-a`). The product's only host is omci_ngd's own loop (omci_ngd.c); W1352 moved this
  * out of ngd_mod.c so the shipped omng carries no test seam. */

@@ -15,7 +15,9 @@ census = LISTEN (0xd0 / 0xd1) — and touches no I2C bus of its own:
   auto_blank     census occupied/free + a BLANK chip (256 x 0xFF)  -> A0h 50, loaded (RV3: the chip never pulls the data line, the
                                                                      router reads ours through it — r682's result); said, no warning
   auto_nearblank census occupied/free + 0xFF but one byte (the 201st) -> not blank: A0h OFF + the warning (every byte is judged)
-  auto_invalid   census occupied/free + a chip without valid data   -> A0h 0xff, the census line a WARNING naming 'emulated'
+  auto_invalid   census occupied/free + a device without module data (byte 0 not 03) -> A0h 0xff, the census line a WARNING naming 'emulated'
+  auto_badcc     census occupied/free + module data with a WRONG CC_BASE (a chip write cut short) -> still the chip: A0h 0xff,
+                 'a chip with valid module data', no warning (TASKS #893 b §7 A: the identifier alone decides)
   auto_unread    census occupied/free, the chip's data not read     -> A0h 0xff, "could not be read", no warning (as before RV3)
   a2_occupied    census occupied/occupied                         -> both OFF; A2h still LOADED (its region is the module's own
                                                                      store: omcid's vendor / equipment ids — W1298); enabled
@@ -30,6 +32,7 @@ census = LISTEN (0xd0 / 0xd1) — and touches no I2C bus of its own:
   src_emul       a0_source emulated, census unknown               -> A0h 50 (obeyed while the census is unknown)
   src_emul_chip  a0_source emulated, census occupied, valid chip  -> refused (one line), A0h 0xff
   src_emul_invalid a0_source emulated, census occupied, chip without valid data -> obeyed with a warning, A0h 50
+  src_emul_badcc a0_source emulated beside module data with a wrong CC_BASE -> refused (both would answer), A0h 0xff
   src_emul_blank a0_source emulated, census occupied, blank chip  -> obeyed, A0h 50, no "both together" warning (ours is read)
   src_emul_unread a0_source emulated, census occupied, chip not read -> refused ("could not be read"), A0h 0xff
   src_bad        a0_source 'yes'                                  -> the validator's line, read as auto
@@ -98,12 +101,13 @@ def stats(a0, a2, ran=True, loaded="0 0"):
     return "mkdir -p $R/cfg/w472/state; printf '%%s\\n' %s > $R/cfg/w472/state/vpe1_stats" % " ".join("'%s'" % r for r in rows)
 
 
-def chip(valid=True, blank=False, hole=None):
-    """the A0h bytes the census read at 0x50: 03 04, a right CC_BASE — or a wrong one; blank = all 256 bytes 0xFF (RV3), with
-    hole = one byte index 0x00 instead (a chip that is NOT blank)"""
+def chip(valid=True, blank=False, hole=None, bad_cc=False):
+    """the A0h bytes the census read at 0x50: 03 04 and a right CC_BASE (module data) — valid=False: byte 0 not 03 (NO module
+    data: the identifier decides, TASKS #893 b §7 A); bad_cc: module data whose CC_BASE is wrong (still the chip); blank = all 256
+    bytes 0xFF (RV3), with hole = one byte index 0x00 instead (a chip that is NOT blank)"""
     b = bytearray(256)
-    b[0], b[1] = 3, 4
-    b[63] = (sum(b[:63]) & 0xFF) ^ (0 if valid else 0xFF)
+    b[0], b[1] = (3 if valid else 0x55), 4
+    b[63] = (sum(b[:63]) & 0xFF) ^ (0xFF if bad_cc else 0)
     if blank:
         b = bytearray(b"\xff" * 256)
         if hole is not None:
@@ -113,7 +117,7 @@ def chip(valid=True, blank=False, hole=None):
 
 
 SRC = "uciset sfp_eeprom.default.a0_source=%s"
-BLANK, INVALID = chip(blank=True), chip(False)
+BLANK, INVALID, BADCC = chip(blank=True), chip(False), chip(bad_cc=True)
 CENSUS_LINE = re.compile(r"<(\d+)>[^\n]*?(EEPROM: on the router's I2C bus [^\n]*)")
 UNRECOGNISED = "the router may not recognise the module: setting sfp_eeprom.default.a0_source to 'emulated'"
 
@@ -147,7 +151,7 @@ MUTANTS = [
      'if (addr[m] == SFP_OFF) { OUT("skip A0 init value\\n"); continue; }', ("a2_occupied",)),
     ("P_after_failed_load", "if (proc_enable && dflt == 1 && !did_defaults) {", "if (0) {", ("badenv",)),
     ("src_ignored", "int src = a0_source(&c, chip);", "int src = 0 ? a0_source(&c, chip) : A0S_AUTO;", ("src_emul",)),
-    ("chip_off_while_unknown", "return c->v[0] == SFP_CENSUS_OCCUPIED ? SFP_OFF : (u8)(SFP_LISTEN | a);   /* W1307 F-A1 */",
+    ("chip_off_while_unknown", "return c->v[0] == SFP_CENSUS_OCCUPIED ? SFP_OFF : (u8)(SFP_LISTEN | a);",
      "return SFP_OFF;", ("src_chip",)),
     ("chip_never_refused", "if (s == A0S_CHIP && c->v[0] == SFP_CENSUS_FREE) {", "if (0) {", ("src_chip_free",)),
     ("emul_never_refused", "\t\tif (chip == CHIP_VALID || chip == CHIP_UNREAD) {", "\t\tif (0) {",
@@ -156,8 +160,12 @@ MUTANTS = [
      ("src_emul_invalid", "src_emul_blank")),
     ("unread_is_blank", "\t\tif (chip == CHIP_VALID || chip == CHIP_UNREAD) {", "\t\tif (chip == CHIP_VALID) {",
      ("src_emul_unread",)),
-    ("chip_valid_no_cc", "\treturn sum == a0[63] ? CHIP_VALID : CHIP_INVALID;", "\treturn CHIP_VALID;",
+    ("chip_valid_no_id", "\treturn a0[0] == 0x03 && a0[1] == 0x04 ? CHIP_VALID : CHIP_INVALID;", "\treturn CHIP_VALID;",
      ("src_emul_invalid", "auto_invalid")),
+    # TASKS #893 b §7 A: module data is judged by the identifier alone — the checksum test put back
+    ("chip_valid_by_cc", "\treturn a0[0] == 0x03 && a0[1] == 0x04 ? CHIP_VALID : CHIP_INVALID;",
+     "\tu8 s_ = 0; for (int i = 0; i < 63; i++) s_ = (u8)(s_ + a0[i]);\n\treturn a0[0] == 0x03 && a0[1] == 0x04 && s_ == a0[63] ? "
+     "CHIP_VALID : CHIP_INVALID;", ("auto_badcc", "src_emul_badcc")),
     # RV3: a blank chip at 0x50 — the fix removed, the blank test weakened, the warning dropped
     ("blank_off", "\tif (n == 0 && chip == CHIP_BLANK) return a;", "", ("auto_blank", "live_auto_blank")),
     ("blank_not_detected", "\tif (all == 0xFF) return CHIP_BLANK;", "", ("auto_blank", "src_emul_blank")),
@@ -256,6 +264,7 @@ def scenarios():
             ("auto_nearblank", [("test", I, P + "; " + stats("occupied", "free") + "; " + chip(blank=True, hole=200))]),
             ("auto_invalid", [("test", I, P + "; " + stats("occupied", "free") + "; " + INVALID)]),
             ("auto_unread", [("test", I, P + "; " + stats("occupied", "free"))]),
+            ("auto_badcc", [("test", I, P + "; " + stats("occupied", "free") + "; " + BADCC)]),
             ("a2_occupied", [("test", I, P + "; " + stats("occupied", "occupied"))]),
             ("unknown", [("test", I, P + "; " + stats("unknown", "unknown"))]),
             ("not_run", [("test", I, P + "; " + stats("unknown", "unknown", ran=False))]),
@@ -269,6 +278,7 @@ def scenarios():
             ("src_emul_chip", [("test", I, P + "; " + stats("occupied", "free") + "; " + chip() + "; " + SRC % "emulated")]),
             ("src_emul_invalid", [("test", I, P + "; " + stats("occupied", "free") + "; " + INVALID + "; " + SRC % "emulated")]),
             ("src_emul_blank", [("test", I, P + "; " + stats("occupied", "free") + "; " + BLANK + "; " + SRC % "emulated")]),
+            ("src_emul_badcc", [("test", I, P + "; " + stats("occupied", "free") + "; " + BADCC + "; " + SRC % "emulated")]),
             ("src_emul_unread", [("test", I, P + "; " + stats("occupied", "free") + "; " + SRC % "emulated")]),
             ("src_bad", [("test", I, P + "; " + stats("free", "free") + "; " + SRC % "yes")]),
             # the switch applied at once by the daemon's reload (steps: kind, args, setup, events)
@@ -442,6 +452,10 @@ def run_all(a, binary, keep, verbose, only=None):
     report("auto_invalid", r and enabled(r) and banks(r, "ff", "51") and not a0_loads(r) and warned(r) and
            "(a device without valid module data)" in census_line(r)[1],
            "0x50 occupied by a device without valid module data: A0h OFF, a WARNING naming 'emulated'", r)
+    r = res.get("auto_badcc")
+    report("auto_badcc", r and enabled(r) and banks(r, "ff", "51") and not a0_loads(r) and quiet(r) and
+           "(a chip with valid module data)" in census_line(r)[1],
+           "0x50: module data with a WRONG checksum (a write cut short): still the chip — A0h OFF, no 'emulated' advice", r)
     r = res.get("auto_unread")
     report("auto_unread", r and enabled(r) and banks(r, "ff", "51") and not a0_loads(r) and quiet(r) and
            "(its data could not be read)" in census_line(r)[1], "0x50 occupied, its data not read: A0h OFF as before, no warning", r)
@@ -477,6 +491,9 @@ def run_all(a, binary, keep, verbose, only=None):
     report("src_emul_blank", r and banks(r, "50", "51") and "holds no valid module data" not in r["syslog"] and quiet(r) and
            "'emulated' is ignored" not in r["syslog"] and
            "both answer at 0x50" in census_line(r)[1], "a0_source emulated beside a blank chip: obeyed, no warning", r)
+    r = res.get("src_emul_badcc")
+    report("src_emul_badcc", r and banks(r, "ff", "51") and "'emulated' is ignored: the module's own EEPROM chip" in r["syslog"],
+           "a0_source emulated beside module data with a wrong checksum: refused (both would answer), A0h OFF", r)
     r = res.get("src_emul_unread")
     report("src_emul_unread", r and banks(r, "ff", "51") and "its data could not be read" in r["syslog"],
            "a0_source emulated beside a device whose data was not read: refused, A0h OFF", r)

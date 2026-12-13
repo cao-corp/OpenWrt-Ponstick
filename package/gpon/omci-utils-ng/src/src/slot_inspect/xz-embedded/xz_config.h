@@ -1,5 +1,5 @@
-/* xz_config.h — omci-utils-ng's configuration of xz-embedded for a userspace build with NO heap (TASKS #498 phase 4,
- * src/slot_inspect/). NOT an upstream file: upstream's userspace/xz_config.h is the model; xz_private.h includes this
+/* xz_config.h — omci-utils-ng's configuration of xz-embedded for a userspace build with NO heap
+ * (src/slot_inspect/). NOT an upstream file: upstream's userspace/xz_config.h is the model; xz_private.h includes this
  * header whenever __KERNEL__ is not defined. SPDX-License-Identifier: 0BSD (same terms as the code it configures).
  *
  * What is enabled: the .xz stream decoder (xz_dec_stream.c, squashfs-xz blocks) and the MicroLZMA decoder
@@ -13,7 +13,7 @@
 
 #define XZ_DEC_MICROLZMA
 
-/* the CRC32 is lib/crc32's (W1355, TASKS #792 X5): XZ_INTERNAL_CRC32 0 is xz.h's switch for an external one (the kernel's
+/*@ the CRC32 is lib/crc32's (W1355, TASKS #792 X5): XZ_INTERNAL_CRC32 0 is xz.h's switch for an external one (the kernel's
  * crc32_le in a kernel build; xz_stream.h maps xz_crc32 onto it there). xz_crc32(buf, size, crc) is the IEEE CRC continued
  * from crc, pre- and post-inverted — crc32_ieee(crc, buf, size) exactly; vendored xz_crc32.c (its own table) is not carried. */
 #define XZ_INTERNAL_CRC32 0

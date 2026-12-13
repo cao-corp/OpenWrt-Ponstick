@@ -97,7 +97,7 @@ MUTANTS = [
     ("secret_mask_wrong", [(D, "sb_puts(sb, r->smap[i] ? \"ff\" : \"00\");", "sb_puts(sb, \"00\");")],
      "cli", "FAIL canary.json_kept_and_marked"),
     # D38 (W815): the pre-W815 default — a pcap masked inside the unit — must fail
-    ("pcap_masked_by_default_again", [(C, "\t(void)no_mask;                                       /* D38 (W815): a pcap is no longer masked by default */",
+    ("pcap_masked_by_default_again", [(C, "\t(void)no_mask;",
                                        "\tif (pcap && !no_mask) mask = true;")],
      "cli", "FAIL canary.pcap_default_holds_them"),
     ("cli_mask_ignored", [(C, "\tif (mask) trc_mask(&rec);\n", "")],
@@ -150,11 +150,11 @@ MUTANTS = [
                            "\tr->n = OMIO_TRACE_MSG;\n\tmemcpy(r->msg, e.msg, e.len < OMIO_TRACE_MSG ? e.len : OMIO_TRACE_MSG);\n"
                            "\tif (e.len < OMIO_TRACE_MSG) memset(r->msg + e.len, 0, OMIO_TRACE_MSG - e.len);")],
      "unit", "FAIL L11 reader: an extended ONU-G message of 100 bytes"),
-    ("reader_v3_json_extras_lost", [(D, "\t{                                                 /* TASKS #632 N2.6: omcid's log",
-                                     "\tif (0) {                                         /* TASKS #632 N2.6: omcid's log")],
+    ("reader_v3_json_extras_lost", [(D, "\t\tsb_putc(sb, '\"');\n\t}\n\t{",
+                                     "\t\tsb_putc(sb, '\"');\n\t}\n\tif (0) {")],
      "cli", "FAIL v3.golden.json"),
     # OUR omcid's record points (omio_entry.c, OMIO_POL) and its writer (omcid_sys_log.c); hook_test
-    ("omcid_down_not_recorded", [(E, "\trec_recv(ex.p_data, ex.length);                     /* TASKS #632 N2.6: into the owner's log */", "\t(void)rec_recv;")],
+    ("omcid_down_not_recorded", [(E, "\trec_recv(ex.p_data, ex.length);","\t(void)rec_recv;")],
      "hook", "FAIL rx.recorded"),
     ("omcid_ext_flag_lost", [(S, "\t\tflags |= OLOG_F_EXT;\n", "")],
      "hook", "FAIL rx_ext.recorded_whole_with_ext"),

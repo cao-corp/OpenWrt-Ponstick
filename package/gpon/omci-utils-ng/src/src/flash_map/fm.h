@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fm.h — `omng flash_map`: the GPON › Flash page's flash map and its jobs (W950; record port_scoping/a4_specs/W950_flash_backend.md;
+/*@ fm.h — `omng flash_map`: the GPON › Flash page's flash map and its jobs (W950; record port_scoping/a4_specs/W950_flash_backend.md;
  * document STATUS_SCHEMA.md §38). The page draws the flash as U-Boot · its settings (env) · image0 · image1 and offers per partition:
  *
  *   show      read-only: the map (/proc/mtd + U-Boot's slot variables), which slot runs, the layout the env declares (two slots
@@ -44,7 +44,7 @@
 #include "omng_flash_refuse.h"
 
 #define FM_VERSION            "1"
-#define FM_FLASH_SIZE         0x01000000u          /* 16 MiB SPI-NOR (both MA5671A units: W726; a one-slot module: fm_flash_end) */
+#define FM_FLASH_SIZE         0x01000000u          /*@ 16 MiB SPI-NOR (both MA5671A units: W726; a one-slot module: fm_flash_end) */
 #define FM_BLOCK              0x00010000u          /* the erase block */
 #define FM_UBOOT_SIZE         0x00040000u          /* mtd "uboot" [0, 0x40000) */
 #define FM_ENV_OFF            0x00040000u          /* mtd "uboot_env" [0x40000, 0xC0000) */
@@ -53,7 +53,7 @@
 #define FM_FACTORY_B          0x00800000u          /* image1 at 8 MiB: 7424k + 8192k */
 #define FM_SINGLE_KIB         15616u               /* 16384 - 256 - 512 */
 #define FM_ADDR_BASE          0xB0000000u          /* imageN_addr = the flash's KSEG1 window + offset (DATA: image0_addr 0xB00C0000) */
-#define FM_OVERLAY_MIN_BLOCKS 5u                   /* flash_headroom.py MIN_OVERLAY_BLOCKS (gate 2jt) */
+#define FM_OVERLAY_MIN_BLOCKS 5u                   /* flash_headroom.py MIN_OVERLAY_BLOCKS */ /*@ gate 2jt */
 #define FM_STASH_BLOCKS       4u                   /* the shrink's settings stash: at most 4 erase blocks */
 #define FM_STASH_HDR          32u                  /* each stash block's own header */
 #define FM_STASH_CHUNK        (FM_BLOCK - FM_STASH_HDR)
@@ -134,7 +134,7 @@ s32 fm_running(const struct fm_facts *f);
  * running-valid rules) */
 u32 fm_refusals_common(const struct fm_facts *f);         /* the rules every writing job shares */
 u32 fm_refusals_layout(const struct fm_facts *f);         /* ... and a layout change's own: image0 running and set to start */
-/* THE SETTINGS ROOM (W1039, W1034 F2): the overlay blocks a settings archive of alen bytes (0 = none) needs where it is carried —
+/*@ THE SETTINGS ROOM (W1039, W1034 F2): the overlay blocks a settings archive of alen bytes (0 = none) needs where it is carried —
  * the copy's target slot, a shrink's new image0 — so that the start which restores it succeeds: the settings image's data blocks
  * (fm_jffs2_len without its end block; sysupgrade.tgz stays while 80_mount_root's `tar xzf` writes beside it), the extracted files
  * at FM_RESTORE_FACTOR times the archive, and JFFS2's write reserve over that overlay (fm_jffs2_resv_blocks); never fewer than

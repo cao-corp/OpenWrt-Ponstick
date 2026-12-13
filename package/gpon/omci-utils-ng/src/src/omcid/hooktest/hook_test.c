@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* hook_test.c — TEST ONLY (TASKS #608; TASKS #632 step 3): OUR omcid's OMCI hook (lib_hook in-process until step 3, omcid's own
+/*@ hook_test.c — TEST ONLY (TASKS #608; TASKS #632 step 3): OUR omcid's OMCI hook (lib_hook in-process until step 3, omcid's own
  * code since — src/omcid/omcid_hook.c, omio_init in omcid_sys_hook.c), and its routing of exactly the two OMCI ioctls through it.
  *
  *   build/mips/omcid_hook_test <empty work dir>          (qemu-mips; make test-omcid-hook)
@@ -60,12 +60,12 @@
 #include "pol/pol_det.h"       /* POL_DET_STALL_MS: the detectors' silence */
 #include "omcid_rbjson.h"
 #include "omci_log.h"
-#include "omci_keep.h"         /* TASKS #737: the kept logs omcid writes beside its log */
-#include "omcid_ubusapi.h"   /* omcid_api_facts_render: omcid.json `omci` (TASKS #632 step 3) */
-#include "omcid_detect.h"    /* the detectors' seed across a restart (TASKS #632 W832) */
-#include "../../../tests/wrap_musl.h"            /* the fakes below wrap musl's functions (TASKS #608 (2), W833) */
+#include "omci_keep.h"         /* the kept logs omcid writes beside its log */ /*@ TASKS #737 */
+#include "omcid_ubusapi.h"   /*@ omcid_api_facts_render: omcid.json `omci` (TASKS #632 step 3) */
+#include "omcid_detect.h"    /*@ the detectors' seed across a restart (TASKS #632 W832) */
+#include "../../../tests/wrap_musl.h"            /*@ the fakes below wrap musl's functions (TASKS #608 (2), W833) */
 
-/* TASKS #632 step 3: omcid.json's `omci` counts as omcid renders them (omcid_ubusapi.c omcid_api_facts_render) */
+/*@ TASKS #632 step 3: omcid.json's `omci` counts as omcid renders them (omcid_ubusapi.c omcid_api_facts_render) */
 struct ocounts { u32 down, req, ans, fail, dls, dle; };
 static bool okey(const char *o, const char *key, u32 *v)
 {
@@ -115,7 +115,7 @@ static u32 staged_len;
 static int send_rc;
 
 
-/* /var/run/omci-ng[/<f>] -> <work dir>[/<f>] (TASKS #632 N2.6: omcid's log is created there by omcid_sys_log.c) */
+/*@ /var/run/omci-ng[/<f>] -> <work dir>[/<f>] (TASKS #632 N2.6: omcid's log is created there by omcid_sys_log.c) */
 static const char *in_work(const char *path, char *p, u32 cap)
 {
 	static const char run[] = "/var/run/omci-ng";
@@ -213,14 +213,14 @@ static int get_file(const char *name, void *b, u32 n)
 }
 
 static struct omio_stats pg __attribute__((aligned(8)));
-static u8 lg[OLOG_FILE_BYTES] __attribute__((aligned(8)));       /* omcid's log as read back (TASKS #632 N2.6) */
+static u8 lg[OLOG_FILE_BYTES] __attribute__((aligned(8)));       /*@ omcid's log as read back (TASKS #632 N2.6) */
 static u8 lbuf[OLOG_FILE_BYTES] __attribute__((aligned(8)));
 static bool have_log;
 
 static int snap(void)
 {
 	have_log = get_file("omci.log", lg, sizeof lg) == 0;
-	memcpy(&pg, omio_counters(), sizeof pg);      /* omcid's OMCI counters (the stats page file until TASKS #632 W832) */
+	memcpy(&pg, omio_counters(), sizeof pg);      /*@ omcid's OMCI counters (the stats page file until TASKS #632 W832) */
 	return 0;
 }
 
@@ -275,7 +275,7 @@ static void stage(const u8 *e, u32 n)
 /* the kernel's view of one signal's disposition (sigaction with the old action only: musl reads the kernel's) */
 static int disposition(int sig, struct sigaction *o) { return sigaction(sig, NULL, o); }
 
-/* ---- page (TASKS #632 step 3, W830): omio_test.c's stats-page cases (shape, count, ring), moved with the code — the counting
+/*@ ---- page (TASKS #632 step 3, W830): omio_test.c's stats-page cases (shape, count, ring), moved with the code — the counting
  * is omcid_hook.c's (the stats page's rule, in omcid's memory since W832: src/common/omci_counters.h); the receive count is
  * omio_count_recv and the event verdict the hook's own omio_on_recv (one call, omio_on_recv_count, until step 3). */
 static void pexpect(int cond, const char *name)
@@ -346,7 +346,7 @@ static void pg_test_stats_layout(void)
 {
 	static const u16 want[OMIO_ME_NAMED] = { OMIO_ME_LIST };
 	u32 i, c, seen = 0;
-	/* TASKS #632 W832: no file layout any more (the page's 1024-byte offsets are RETIRED with it) — what the code relies on:
+	/*@ TASKS #632 W832: no file layout any more (the page's 1024-byte offsets are RETIRED with it) — what the code relies on:
 	 * the two clock words first (pg_page_total), every other word a u32 counter, and the ring's 16-byte records */
 	pexpect(offsetof(struct omio_stats, created_s) == 0 && offsetof(struct omio_stats, clock_s) == 4 &&
 	       sizeof(struct omio_stats) % 4u == 0 && sizeof(struct omio_err) == 16 && sizeof(struct omio_dir_stats) == 54 * 4,
@@ -354,7 +354,7 @@ static void pg_test_stats_layout(void)
 	pexpect(OMIO_ME_SLOTS == 13 && OMIO_ME_CLASS_LIMIT > 268, "stats: 12 named slots + other");
 	for (i = 1; i <= OMIO_ME_NAMED; i++)
 		pexpect(omio_me_slot(want[i - 1]) == i, "stats: class -> slot (slot i = the i-th class of OMIO_ME_LIST)");
-	/* every other class id, the whole u16 range, maps to slot 0 (TASKS #658, W907: checked against the list itself — omcid's
+	/*@ every other class id, the whole u16 range, maps to slot 0 (TASKS #658, W907: checked against the list itself — omcid's
 	 * slot -> class table, omio_me_class, had no reader but this test) */
 	for (c = 0; c < 65536u; c++) {
 		u32 sl = omio_me_slot((u16)c);
@@ -544,7 +544,7 @@ static void pg_test_stats_ring(void)
 	pexpect(pg_sum(s.dir[1].result + 1, 15) == s.err_head, "ring: one record per counted error response");
 }
 
-/* TASKS #632 W832: the restore rule (omio_counters_add — what an omcid adds at its start from the previous omcid's document)
+/*@ TASKS #632 W832: the restore rule (omio_counters_add — what an omcid adds at its start from the previous omcid's document)
  * and the clock word, on the daemon's own code */
 static void pg_test_counters_restore(void)
 {
@@ -596,7 +596,7 @@ static void pg_test_counters_restore(void)
 	pexpect(!memcmp(&c, &c0, sizeof c), "restore: NULL changes nothing");
 }
 
-/* TASKS #632 W832 — the detectors' seed across an omcid restart (N2.7's "restart together": omcid and omci_ngd restarted while
+/*@ TASKS #632 W832 — the detectors' seed across an omcid restart (N2.7's "restart together": omcid and omci_ngd restarted while
  * the OLT's session goes on): the seed reads omcid's OWN counters at its first tick — the previous omcid's, restored from its
  * document — as it read the stats page's past until W832. Without a past (this test's counters have every stamp 0: no clock was
  * set) nothing is seeded; with the previous omcid's restored, the provider counts as heard and the 70-s silence runs from the
@@ -716,7 +716,7 @@ int main(int argc, char **argv)
 		CHECK("counts.tx_one_answer", omci_counts(&mib, &oc) && oc.ans == 1u && oc.down == 0u && oc.fail == 0u);
 	}
 
-	/* ---- tx_inj: an answer to an injection id the OLT never sent — the hook holds nothing since TASKS #632 N2.4 ---- */
+	/*@ ---- tx_inj: an answer to an injection id the OLT never sent — the hook holds nothing since TASKS #632 N2.4 ---- */
 	{
 		static const u8 ok0[] = { 0x00 };
 		baseline(f, 0xFE01, 0x20 | 8, 171, 1, ok0, 1);
@@ -731,7 +731,7 @@ int main(int argc, char **argv)
 		CHECK("counts.tx_inj_answer_counted", omci_counts(&mib, &oc) && oc.ans == 2u);
 	}
 
-	/* ---- tx_fail (TASKS #632 step 3): the driver refuses a send — a send_failed, never an answer ---- */
+	/*@ ---- tx_fail (TASKS #632 step 3): the driver refuses a send — a send_failed, never an answer ---- */
 	{
 		static const u8 ok0[] = { 0x00 };
 		baseline(f, 0x1240, 0x20 | 9, 256, 0, ok0, 1);
@@ -741,7 +741,7 @@ int main(int argc, char **argv)
 		send_rc = 0;
 		snap();
 		CHECK("counts.send_refused_is_send_failed", omci_counts(&mib, &oc) && oc.fail == 1u && oc.ans == 2u);
-		CHECK("tx_fail.not_recorded", log_head() == base);   /* the recording holds what was SENT (W1008: was hook-equiv's) */
+		CHECK("tx_fail.not_recorded", log_head() == base);   /*@ the recording holds what was SENT (W1008: was hook-equiv's) */
 	}
 
 	/* ---- rx: a MIB reset request through omci_rx_event ---- */
@@ -760,8 +760,8 @@ int main(int argc, char **argv)
 		CHECK("rx.recorded", log_head() == base + 1u && last_rec(&r) && r.dir == OMIO_DIR_DOWN && r.len == 48u &&
 		      !memcmp(r.msg, f, 48) && r.origin == OLOG_O_UNKNOWN + 3u);
 		CHECK("counts.rx_one_request", omci_counts(&mib, &oc) && oc.down == 1u && oc.req == 1u && oc.ans == 2u);
-		/* TASKS #737 (W1157): the OLT's MIB reset made the first provisioning pin beside omci.log (omcid_sys_keep.c: temp +
-		 * rename, its own kind, still open, the reset under omci.log's number) */
+		/* the OLT's MIB reset made the first provisioning pin beside omci.log (omcid_sys_keep.c: temp +
+		 * rename, its own kind, still open, the reset under omci.log's number) */ /*@ TASKS #737 (W1157) */
 		{
 			static u8 kp[OLOG_KEEP_PIN_BYTES] __attribute__((aligned(8)));
 			const struct olog_hdr *kh = (const struct olog_hdr *)(const void *)kp;
@@ -775,7 +775,7 @@ int main(int argc, char **argv)
 		}
 	}
 
-	/* ---- rx_ext (TASKS #632 N2.6): an extended message longer than 48 bytes is recorded whole, flagged extended ---- */
+	/*@ ---- rx_ext (TASKS #632 N2.6): an extended message longer than 48 bytes is recorded whole, flagged extended ---- */
 	{
 		static u8 x[60];
 		memset(x, 0, sizeof x);
@@ -792,7 +792,7 @@ int main(int argc, char **argv)
 		CHECK("counts.rx_extended_counted", omci_counts(&mib, &oc) && oc.down == 2u && oc.req == 2u);
 	}
 
-	/* ---- rx_dl (TASKS #632 step 3): a Start software download request and an AK downstream ---- */
+	/*@ ---- rx_dl (TASKS #632 step 3): a Start software download request and an AK downstream ---- */
 	{
 		baseline(f, 0x0006, 0x40 | 19, 7, 1, NULL, 0);    /* Start software download, AR */
 		element(e, &n, f, 48);
@@ -864,7 +864,7 @@ int main(int argc, char **argv)
 		CHECK("order.empty_fifo_is_nothing", rc == 0 && ncalls == 1 && calls[0].req == OMIO_IOC_EVENT);
 	}
 
-	/* ---- page (TASKS #632 step 3): the stats page's counting ---- */
+	/*@ ---- page (TASKS #632 step 3): the stats page's counting ---- */
 	pg_test_stats_layout();
 	pg_test_stats_count();
 	pg_test_stats_ring();

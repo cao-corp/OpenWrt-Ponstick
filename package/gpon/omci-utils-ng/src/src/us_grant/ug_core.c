@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ug_core.c — the PURE half of `omng us_grant` (ug.h): parse the driver views, accumulate counter deltas, render the section.
+/*@ ug_core.c — the PURE half of `omng us_grant` (ug.h): parse the driver views, accumulate counter deltas, render the section.
  * TASKS #593, port_scoping/a4_specs/W769_593_bwmap_upstream_grant.md §4-§5. */
 #include "ug.h"
 #include "omng_status.h"
@@ -226,7 +226,7 @@ const char *ug_load(const struct ug_acc *a, const struct ug_run *r)
 	for (u32 i = 0; !v && i < a->n_buckets; i++)
 		if (ug_bucket_loaded(&a->b[i])) v = "loaded";
 	if (!v) return "idle";
-	/* W1437 SO: grants the module refused while it was loaded — the plateau is what it accepted, not the OLT's grant */
+	/*@ W1437 SO: grants the module refused while it was loaded — the plateau is what it accepted, not the OLT's grant */
 	return r->lost_have && r->lost_allocs ? "refused" : v;
 }
 

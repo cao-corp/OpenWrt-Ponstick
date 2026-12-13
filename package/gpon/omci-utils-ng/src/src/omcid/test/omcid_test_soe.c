@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_soe.c — W1447 part USO: omcid's side of the upstream grant scheme's starting point (omcid_soe.h): the status member
+/*@ omcid_test_soe.c — W1447 part USO: omcid's side of the upstream grant scheme's starting point (omcid_soe.h): the status member
  * says which source chose (the one precedence over the record, the kept OLT, the owner's setting and the learning switch), and
  * the keeper writes nothing while nothing changes (the rules themselves: src/common/soe_test.c). Fake files through the hooks. */
 #include "omcid_test.h"

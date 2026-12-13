@@ -19,7 +19,7 @@
 #ifdef HEAD_TAIL_SUPERVISION
 static uint16_t initial_tail;
 static uint16_t initial_head;
-/* #FAITHFUL-PORT(473 fsqm llt_min) — 999zzzzzzzzz879, W588: oracle .bss+0x2C090, one writer (fsqm_init
+/*@ #FAITHFUL-PORT(473 fsqm llt_min) — 999zzzzzzzzz879, W588: oracle .bss+0x2C090, one writer (fsqm_init
    `sh $16,-0x3f70' @0x53638 = the selected head) and one reader (fsqm_dump's "llt_min" row @0x541c8). */
 static uint16_t fsqm_llt_min;
 #endif
@@ -29,7 +29,7 @@ static bool fsqm_init_done=0;
 STATIC void fsqm_basic_init(void);
 STATIC void fsqm_llt_init(struct fsq *p_fsq);
 
-/* #FAITHFUL-DEVIATION(fsqm peak ratchet) — DEVIATIONS §B B40, TASKS #546 (W638 §3, W653 §3).
+/*@ #FAITHFUL-DEVIATION(fsqm peak ratchet) — DEVIATIONS §B B40, TASKS #546 (W638 §3, W653 §3).
    FSQT4 (+0x130) has NO pause signal (FSQT0..3 do — flow control, never written here); T4U (IRNCR/IRNEN bit 4) is
    "edge-sensitive", asserted when OFSC falls below FSQT4 (drv_onu_reg_fsqm.h). 7.5.1 never enables T4U and writes FSQT4 only
    as 0 (fsqm_init) and from gpe_backpressure_cfg_set. This ratchet keeps FSQT4 one step below the lowest free count proven so
@@ -37,9 +37,9 @@ STATIC void fsqm_llt_init(struct fsq *p_fsq);
    Lock: fsqm_peak_lock — the ISR (fsqm_irq_handle, a primary hard-IRQ handler: IRQs off) takes it with spin_lock, every
    process-context user with spin_lock_irqsave; nothing under it sleeps or delays. */
 #define FSQM_PEAK_STEP_MIN	32	/* segments (x ONU_GPE_BUFFER_SEGMENT_SIZE 64 B = 2 KiB) */
-#define FSQM_PEAK_IRQ_CAP	64	/* > the <= 52 genuine edges one arming can produce (W653 §3.4) */
+#define FSQM_PEAK_IRQ_CAP	64	/* > the <= 52 genuine edges one arming can produce */ /*@ W653 §3.4 */
 #define FSQM_PEAK_UNCONF_MAX	4	/* consecutive edges with OFSC already back >= threshold */
-/* IRNEN is WRITTEN, never read-modify-written: 7.5.1 never reads it, and its only value outside init is fsqm_init's final
+/*@ IRNEN is WRITTEN, never read-modify-written: 7.5.1 never reads it, and its only value outside init is fsqm_init's final
    0x1111000 (oracle @0x53898; ours writes the same literal there) — so ARMED = that | T4U, every other state = that. */
 #define FSQM_PEAK_IRNEN_BASE	0x1111000
 static DEFINE_SPINLOCK(fsqm_peak_lock);
@@ -86,7 +86,7 @@ static void fsqm_peak_rearm_locked(void)
 	fsqm_peak_off_locked(FSQM_PEAK_STOPPED);
 }
 
-/* the LAST step of fsqm_init: the free list is built, OFSC = the pool, 7.5.1's IRNEN = 0x1111000 is written.
+/*@ the LAST step of fsqm_init: the free list is built, OFSC = the pool, 7.5.1's IRNEN = 0x1111000 is written.
    noinline (as fsqm_peak_t4u / fsqm_peak_user): the ratchet's register accesses stay in OURS-ONLY functions, so the
    oracle-named callers keep 7.5.1's register-effect sequence and only gain a call. */
 static noinline void fsqm_peak_arm(void)
@@ -170,7 +170,7 @@ void fsqm_ifsq_read(struct fsq *fsq)
 }
 #endif /* #ifdef INCLUDE_UNUSED_LL_FUNCTIONS*/
 
-/* #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
+/*@ #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
    had no prototype anywhere (GCC 15 -Wmissing-prototypes). The ORACLE binds them
    LOCAL (or has no symbol at all), so `static` moves our symbol table TOWARD 7.5.1,
    it does not diverge from it. Each was measured to be referenced from exactly ONE
@@ -305,7 +305,7 @@ void fsqm_init(struct fsq *p_fsq)
 					p_fsq->head, p_fsq->tail);
 	}
 
-	fsqm_llt_min = p_fsq->head;	/* @0x53638, delay slot of ltq_sysctl_reboot */
+	fsqm_llt_min = p_fsq->head;	/*@ @0x53638, delay slot of ltq_sysctl_reboot */
 
 	/*
 	  Enable module clock, release reset. This is mandatory before
@@ -334,12 +334,12 @@ void fsqm_init(struct fsq *p_fsq)
 	fsqm_basic_init();
 	fsqm_llt_init(p_fsq);
 
-	/* #FAITHFUL-AUDIT B-io_buf: oracle fsqm_init sets io_buf_rd BUF_EN bit0 (rd|0x1 @0x53864);
+	/*@ #FAITHFUL-AUDIT B-io_buf: oracle fsqm_init sets io_buf_rd BUF_EN bit0 (rd|0x1 @0x53864);
 	   ours was a no-op. io_buf_wr stays a preserve/no-op (matches oracle read-write @0x53870). */
 	fsqm_w32_mask(0, 0x1, io_buf_rd);
 	fsqm_w32_mask(0, 0x0, io_buf_wr);
 
-	/* #132/patch 780 — ARM THE FSQM ERROR INTERRUPTS **LAST**, exactly where the oracle does.
+	/*@ #132/patch 780 — ARM THE FSQM ERROR INTERRUPTS **LAST**, exactly where the oracle does.
 	   🔴 THE CAUSAL CLAIM THIS PATCH ORIGINALLY MADE WAS **FALSIFIED**. It shipped as r63 and
 	   the `FSQM Error (0x00001000): ACCMEM` pair is UNCHANGED, IRQ 147 still 2. 780 is kept
 	   as a **FIDELITY** fix only — our arming order really was wrong versus the oracle — but
@@ -395,7 +395,7 @@ void fsqm_init(struct fsq *p_fsq)
 
 	fsqm_init_done = true;
 
-	fsqm_peak_arm();	/* #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: after 7.5.1's last write (W653 §3.3) */
+	fsqm_peak_arm();	/*@ #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: after 7.5.1's last write (W653 §3.3) */
 }
 
 /*
@@ -426,7 +426,7 @@ STATIC void fsqm_basic_init(void)
 	}
 
 	/* Disable all interrupts */
-	/* #132/patch 780: this MUST be 0 here, and the 0x1111000 arm belongs at the END of
+	/*@ #132/patch 780: this MUST be 0 here, and the 0x1111000 arm belongs at the END of
 	   fsqm_init() — see the block comment there. The earlier note claimed "the oracle writes
 	   0x1111000 to IRNEN [here]; we wrote 0 ... restore the oracle value", which was HALF
 	   right and produced the boot-time `FSQM Error (0x00001000): ACCMEM`: the oracle writes
@@ -439,7 +439,7 @@ STATIC void fsqm_basic_init(void)
 	   ⛔ Do NOT "restore the oracle value" here again — arming before fsqm_llt_init() populates
 	   the LLT is exactly the defect. */
 	fsqm_w32(0, irnen);
-	/* #FAITHFUL-PORT(init order) W440 §3 — ORACLE fsqm_init writes, after ctrl = 0 @0x536bc:
+	/*@ #FAITHFUL-PORT(init order) W440 §3 — ORACLE fsqm_init writes, after ctrl = 0 @0x536bc:
 	   IRNEN(+0x18) = 0 @0x536cc, THEN IRNICR(+0x14) = 0 @0x536dc, then OFSC @0x536ec — and
 	   NO IRNCR(+0x10) write at all (fsqm+0x10 is written only by fsqm_irq_handle's
 	   acknowledge, W175 §offset map). We wrote IRNCR = 0 and IRNICR before IRNEN. */
@@ -484,7 +484,7 @@ STATIC void fsqm_llt_init(struct fsq *p_fsq)
 	/* init in queue counter */
 	fsqm_w32((p_fsq->tail - p_fsq->head) + 1, ofsc);
 
-	/* #FAITHFUL-AUDIT (CHIP_VERSION_GATE_SWEEP.md §3): the 7.5.1 oracle
+	/*@ #FAITHFUL-AUDIT (CHIP_VERSION_GATE_SWEEP.md §3): the 7.5.1 oracle
 	   fsqm_init writes the OFSQ Logical Segment Address Range register
 	   (lsarng, +0x180, A2x-only) with the SAME (tail<<16)|head value as ofsq,
 	   immediately after ofsc (oracle 0x53814-0x5382c, personally .ko-verified).
@@ -525,7 +525,7 @@ void fsqm_llt_write(const uint16_t idx, const uint32_t val)
 
 void fsqm_free_segment_threshold_set(const uint32_t threshold[5])
 {
-	fsqm_peak_user();	/* #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: FSQT4 is userland's from now on */
+	fsqm_peak_user();	/*@ #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: FSQT4 is userland's from now on */
 	fsqm_w32(threshold[0] & FSQM_FSQT0_FSQT_MASK, fsqt0);
 	fsqm_w32(threshold[1] & FSQM_FSQT1_FSQT_MASK, fsqt1);
 	fsqm_w32(threshold[2] & FSQM_FSQT2_FSQT_MASK, fsqt2);
@@ -540,7 +540,7 @@ void fsqm_free_segment_threshold_get(uint32_t threshold[5])
 	threshold[2] = fsqm_r32(fsqt2);
 	threshold[3] = fsqm_r32(fsqt3);
 	threshold[4] = fsqm_r32(fsqt4);
-	/* #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: while the ratchet owns FSQT4 its value is not configuration;
+	/*@ #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: while the ratchet owns FSQT4 its value is not configuration;
 	   report 7.5.1's 0 (a gpebcg -> gpebcs round trip then writes 0, as on stock) */
 	if (READ_ONCE(fsqm_peak.state) == FSQM_PEAK_ARMED)
 		threshold[4] = 0;
@@ -550,7 +550,7 @@ uint16_t fsqm_segment_alloc(void)
 {
 	uint16_t hlsa;
 
-	/* 🔴🔴 #FAITHFUL-PORT(999zzzzc5): THE ORACLE POLLS 100 TIMES; WE READ ONCE — a MISSING
+	/*@ 🔴🔴 #FAITHFUL-PORT(999zzzzc5): THE ORACLE POLLS 100 TIMES; WE READ ONCE — a MISSING
 	   RETRY LOOP. ⚠⚠ ITS ORIGINAL HEADLINE READ "and it is why our dmesg carries this
 	   where STOCK's does not", AND THE r334 BOOT REFUTED THAT — corrected 2026-09-02
 	   rather than left standing, because a comment asserting a cause becomes the next
@@ -626,7 +626,7 @@ uint16_t fsqm_segment_alloc(void)
 				break;
 		}
 
-		/* #FAITHFUL-999zzzzgo: the loop above was ported by 999zzzzc5; its
+		/*@ #FAITHFUL-999zzzzgo: the loop above was ported by 999zzzzc5; its
 		   SUCCESS-side announcement was not. 7.5.1 reports how many retries an
 		   allocation needed, and only when it needed any:
 		     53b58  bne  $17,$19,0x53b84   success leaves the loop
@@ -698,7 +698,7 @@ void fsqm_segment_free(const uint16_t tlsa, const uint16_t hlsa,
 		header_tlsa = fsqm_llt_read(hlsa);
 		break;
 		default:
-		/* #FAITHFUL-999zzzzt3: ORACLE default arm @0x53cfc-0x53d08 -- onu_debug_print(2, $LC16, ...) with the
+		/*@ #FAITHFUL-999zzzzt3: ORACLE default arm @0x53cfc-0x53d08 -- onu_debug_print(2, $LC16, ...) with the
 		   literal below; ours fell through silently.
 		   #FAITHFUL-PORT(473 fsqm hdr print) — 999zzzzzzzzz879, W588: the %d ARGUMENT is `addiu $6,$zero,0x7fff'
 		   in the jal's DELAY SLOT @0x53d08 — header_tlsa, still ONU_GPE_LLT_NIL here — not hdr_seg_len
@@ -712,7 +712,7 @@ void fsqm_segment_free(const uint16_t tlsa, const uint16_t hlsa,
 		if (body_hlsa != ONU_GPE_LLT_NIL) {
 			cnt = fsqm_r32(rcnt_incdec[body_hlsa]) & 0x7;
 			if(cnt == 1) {
-				/* #FAITHFUL-999zzzzt3 (W325 salvage wave): ORACLE @0x53d6c `sltiu $2,$21,0x4801' /
+				/*@ #FAITHFUL-999zzzzt3 (W325 salvage wave): ORACLE @0x53d6c `sltiu $2,$21,0x4801' /
 				   @0x53d78 `addiu $21,$zero,0x4800' -- the body length is CLAMPED to the
 				   FSQM pool size (18432 segments, lsarng MAXLSA 0x47ff) before it indexes
 				   omq[]. omq[] has 0x8000 entries at fsqm+0x60000; an unclamped
@@ -777,7 +777,7 @@ static bool touched[ONU_GPE_LLT_MAX];
 
 bool fsqm_check(uint32_t len_arg)
 {
-	uint16_t len = (uint16_t)(len_arg & 0xffffU);	/* #FAITHFUL-999zzzzt2: `andi $18,$4,0xffff' @0x53e50 */
+	uint16_t len = (uint16_t)(len_arg & 0xffffU);	/*@ #FAITHFUL-999zzzzt2: `andi $18,$4,0xffff' @0x53e50 */
 	bool pass;
 	uint16_t reg;
 	uint16_t cnt;
@@ -788,7 +788,7 @@ bool fsqm_check(uint32_t len_arg)
 
 	memset(&touched[0], 0x00, sizeof(touched));
 
-	/* 🔴 #FAITHFUL-PORT(999zzzzc2 / W144 ROW 5): FREEZE THE ALLOCATOR ACROSS THE WALK.
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzc2 / W144 ROW 5): FREEZE THE ALLOCATOR ACROSS THE WALK.
 	   The oracle brackets this whole function by SETTING and then CLEARING bit 2 of the FSQM
 	   control register, and I verified both halves in the binary rather than taking the spec's
 	   word:
@@ -813,7 +813,7 @@ bool fsqm_check(uint32_t len_arg)
 	     segments` message, which is on the REFUTED list. */
 	fsqm_w32_mask(0, FSQM_CTRL_ALLOC_DIS, ctrl);
 
-	/* check: free segment queue is back at its original length.
+	/*@ check: free segment queue is back at its original length.
 	   #FAITHFUL-999zzzzt2 (W325 wave 2): ORACLE @0x53ea4 `beqz $18,0x53ee0' -- a ZERO length means "walk
 	   whatever OFSC says": no print, pass stays true, and $17 (the walk length) is left at
 	   the OFSC value read @0x53ea0. Only a non-zero length is compared (`bne $17,$18'
@@ -821,7 +821,7 @@ bool fsqm_check(uint32_t len_arg)
 	   the walk -- `onu gpefc 0' returned 1 where stock returns 0. */
 	reg = fsqm_r32(ofsc);
 	if (len == 0) {
-		len = reg;					/* @0x53ee0: $17 = OFSC */
+		len = reg;					/*@ @0x53ee0: $17 = OFSC */
 	} else if (reg == len) {
 		ONU_DEBUG_WRN("pass: OFSC is back at its expected value");
 	} else {
@@ -842,7 +842,7 @@ bool fsqm_check(uint32_t len_arg)
 	head = fsq.head;
 	tail = fsq.tail;
 	ONU_DEBUG_WRN("start with head: 0x%x tail: 0x%x", head, tail);
-	/* #FAITHFUL-DEVIATION(fsqm_check head bound) — DEVIATIONS §A (W403 LL-08): the oracle stores
+	/*@ #FAITHFUL-DEVIATION(fsqm_check head bound) — DEVIATIONS §A (W403 LL-08): the oracle stores
 	   `touched[head] = 1' unguarded (`lhu $16' @0x53f04, `sb' @0x53f38), and head is the 15-bit OFSQ
 	   field — NIL 0x7FFF on an empty queue — against a 0x4800-entry array. In range: identical. */
 	if (head < ONU_GPE_LLT_MAX)
@@ -855,7 +855,7 @@ bool fsqm_check(uint32_t len_arg)
 		/* ONU_DEBUG_MSG("info: cnt: %d", cnt); */
 
 		if (next == ONU_GPE_LLT_NIL) {
-			/* #FAITHFUL-PORT(print level): this and the four fsqm_check prints below are LEVEL 2 = ERR
+			/*@ #FAITHFUL-PORT(print level): this and the four fsqm_check prints below are LEVEL 2 = ERR
 			   in the oracle (`addiu $4,$zero,0x2` before each `jal onu_debug_print`: @0x53f94 NIL-early,
 			   @0x53fd4 TAIL-early, @0x54000 out-of-range, @0x54034 touched-twice, @0x540d8 tail mismatch),
 			   i.e. VISIBLE at the default onu_debug_lvl; ours had WRN.
@@ -876,7 +876,7 @@ bool fsqm_check(uint32_t len_arg)
 		}
 
 		if (next == tail && cnt != (len-2)) {
-			ONU_DEBUG_ERR(	"[%5d] warning: TAIL received (too early) "	/* @0x53fd4, level 2; #FAITHFUL-PORT(444) $6=$17 $7=$20 */
+			ONU_DEBUG_ERR(	"[%5d] warning: TAIL received (too early) "	/*@ @0x53fd4, level 2; #FAITHFUL-PORT(444) $6=$17 $7=$20 */
 					"(tail = 0x%04x)", cnt, next);
 			head = next;
 			pass = false;
@@ -885,7 +885,7 @@ bool fsqm_check(uint32_t len_arg)
 		}
 
 		if (next >= ONU_GPE_LLT_MAX) {
-			ONU_DEBUG_ERR(	"[%5d] warning: LLT next pointer out of "	/* @0x54000, level 2; #FAITHFUL-PORT(444) $6=$19 $7=$20 */
+			ONU_DEBUG_ERR(	"[%5d] warning: LLT next pointer out of "	/*@ @0x54000, level 2; #FAITHFUL-PORT(444) $6=$19 $7=$20 */
 					"range 0x0..0x47ff is 0x04%x", cnt, next);
 			head = next;
 			pass = false;
@@ -897,7 +897,7 @@ bool fsqm_check(uint32_t len_arg)
 			/*ONU_DEBUG_WRN("pass: FSQ check next LSA: 0x%x", next);*/
 			touched[next] = true;
 		} else {
-			ONU_DEBUG_ERR("error: FSQ touches the same LSA twice, "	/* @0x54034, level 2 */
+			ONU_DEBUG_ERR("error: FSQ touches the same LSA twice, "	/*@ @0x54034, level 2 */
 				      "the FSQ is corrupt");
 			pass = false;
 		}
@@ -913,12 +913,12 @@ bool fsqm_check(uint32_t len_arg)
 	if (tail == head) {
 		ONU_DEBUG_WRN("pass: FSQ tail LSA is equal to last next LSA!");
 	} else {
-		ONU_DEBUG_ERR("[%5d] error: FSQ tail LSA: 0x%x does not match last "	/* @0x540d8, level 2; #FAITHFUL-PORT(444) $6=$17 $7=tail 0x10($sp)=0x24($sp) */
+		ONU_DEBUG_ERR("[%5d] error: FSQ tail LSA: 0x%x does not match last "	/*@ @0x540d8, level 2; #FAITHFUL-PORT(444) $6=$17 $7=tail 0x10($sp)=0x24($sp) */
 			      "next LSA: 0x%x", cnt, tail, head);
 		pass =false;
 	}
 
-	/* ORACLE @0x540e8-@0x540fc — the matching CLEAR; see the SET at the top of this
+	/*@ ORACLE @0x540e8-@0x540fc — the matching CLEAR; see the SET at the top of this
 	   function. Read-modify-write, so bits other than 2 are preserved. */
 	fsqm_w32_mask(FSQM_CTRL_ALLOC_DIS, 0, ctrl);
 
@@ -945,7 +945,7 @@ void fsqm_dump(struct seq_file *s)
 	seq_printf(s, "%-14s = 0x%08x\n", # reg, fsqm_r32(reg))
 
 	dump_reg(ctrl);
-	/* #FAITHFUL-PORT(473 fsqm llt_min): the row 7.5.1 prints between ctrl and llt_max (@0x541c8, $LC30). */
+	/*@ #FAITHFUL-PORT(473 fsqm llt_min): the row 7.5.1 prints between ctrl and llt_max (@0x541c8, $LC30). */
 	seq_printf(s, "%-14s = 0x%08x\n", "llt_min", (uint32_t)fsqm_llt_min);
 	seq_printf(s, "%-14s = 0x%08x\n", "llt_max", llt_max);
 	if (is_falcon_chip_a1x()) {
@@ -976,7 +976,7 @@ int fsqm_llt(struct seq_file *s, int pos)
 		return -1;
 	}
 
-	/* #FAITHFUL-999zzzzgx the oracle prints the INDEX as a second field and the two
+	/*@ #FAITHFUL-999zzzzgx the oracle prints the INDEX as a second field and the two
 	   dumps do NOT share a format. fsqm_llt @0x54338:
 	     545bc  move $6,$20   a2 = the address (fsqm + (pos + 0x30000) * 4 @0x543c8)
 	     545c0  move $7,$16   a3 = pos -- the INDEX, which ours omitted entirely
@@ -1027,7 +1027,7 @@ int fsqm_rcnt(struct seq_file *s, int pos)
 		return -1;
 	}
 
-	/* #FAITHFUL-999zzzzgx the rcnt dump is a DIFFERENT format from the llt one, and
+	/*@ #FAITHFUL-999zzzzgx the rcnt dump is a DIFFERENT format from the llt one, and
 	   ours used a single shared format for both. The oracle prints these as DECIMAL
 	   `%2d' -- they are reference COUNTS, not addresses -- against `0x%08x' for the
 	   link-list words. Same `(0x%04x)' index field as fsqm_llt above. */
@@ -1064,7 +1064,7 @@ int fsqm_rcnt(struct seq_file *s, int pos)
 
 #endif
 
-/* #IRQ-TRIO (oracle fsqm_irq_handle @.text+0x53a30, 0xe4B; sole caller = the shared
+/*@ #IRQ-TRIO (oracle fsqm_irq_handle @.text+0x53a30, 0xe4B; sole caller = the shared
  * fsqm/fsqm_err primary ISR thunk @0x4af90): read IRNCR (fsqm+0x10), on the fsqm_err
  * line decode+log the error bits (24=ALLNIL, 20=FROVLO, 16=FRMEM, 12=ACCMEM), then
  * write the read value back = W1C ack. Log + ack ONLY — the oracle has no segment
@@ -1073,7 +1073,7 @@ void fsqm_irq_handle(uint32_t is_err)
 {
 	uint32_t val = fsqm_r32(irncr);
 
-	/* #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: a value that is T4U ALONE is the ratchet's, not an error (7.5.1
+	/*@ #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: a value that is T4U ALONE is the ratchet's, not an error (7.5.1
 	   never enables T4U, so its IRNCR never holds it; a 0 value still prints as before) */
 	if (is_err && val != FSQM_IRNCR_T4U)
 		ONU_DEBUG_ERR("FSQM Error (0x%08X): %s%s%s%s", val,
@@ -1082,7 +1082,7 @@ void fsqm_irq_handle(uint32_t is_err)
 			      (val & (1u << 16)) ? "FRMEM " : "",
 			      (val & (1u << 12)) ? "ACCMEM " : "");
 
-	/* #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: BEFORE the acknowledge, so a capture that turned out level-sensitive
+	/*@ #FAITHFUL-DEVIATION(fsqm peak ratchet) — B40: BEFORE the acknowledge, so a capture that turned out level-sensitive
 	   could only re-set under the new, lower threshold (W653 §3.3) */
 	if (val & FSQM_IRNCR_T4U)
 		fsqm_peak_t4u();

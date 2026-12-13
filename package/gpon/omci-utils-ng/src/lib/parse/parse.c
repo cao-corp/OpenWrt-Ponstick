@@ -121,7 +121,7 @@ int parse_mac(const char *s, u8 mac[6])
 	u8 m[6];
 	for (int i = 0; i < 6; i++) {
 		int h = digval(s[0]);
-		if (h > 15) return -EINVAL;             /* s[0] may be the NUL: never read s[1] then (W487 F8) */
+		if (h > 15) return -EINVAL;             /*@ s[0] may be the NUL: never read s[1] then (W487 F8) */
 		int l = digval(s[1]);
 		if (l > 15) return -EINVAL;
 		m[i] = (u8)(h << 4 | l);

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_pots.c — the "pots" handler group of OUR omcid (TASKS #375, the last DEFERRED group of the coverage ledger):
+/*@ omcid_me_pots.c — the "pots" handler group of OUR omcid (TASKS #375, the last DEFERRED group of the coverage ledger):
  * ME 53 PPTP POTS UNI. PURE tier (host + mips).
  *
  * D6: every body is re-derived from STOCK2's shipped omcid (md5 5a40144b, MIPS16e; `port_scoping/scripts/mips16_dis.py`),
@@ -27,14 +27,14 @@
 #include "omcid_table.h"   /* omci_tbl_set */
 #include "omcid_alarm.h"   /* omcid_arc_interval_set, omcid_avc_send, omcid_class_avc_mask */
 #include "omcid_equip.h"   /* omcid_omcc_supports (0x4086a0) */
-#include "omcid_pool.h"     /* W874: the pending steps past the static part */
+#include "omcid_pool.h"     /* the pending steps past the static part */ /*@ W874 */
 #include "base/base.h"
 #include <string.h>
 
 #define POTS_ADMIN_BIT 0x8000u   /* attribute 1 */
-#define POTS_ARC_MASK  0x3000u   /* attributes 3 + 4 (`li v1,12288` @0x4223ce) */
+#define POTS_ARC_MASK  0x3000u   /*@ attributes 3 + 4 (`li v1,12288` @0x4223ce) */
 
-/* the pending shutting-down steps: one per ME 53 whose Administrative state went to 2 (stock2: one "pots_sd" thread per ME,
+/*@ the pending shutting-down steps: one per ME 53 whose Administrative state went to 2 (stock2: one "pots_sd" thread per ME,
  * its control in the ME's internal data). A static first part, then omcid_pool.h chunks under the memory floor (W874: the
  * MIB's nodes are no longer bounded by OMCID_MIB_POOL, so neither may this be). */
 static struct pots_sd { bool used; u16 inst; } g_sd_base[OMCID_MIB_POOL];
@@ -49,7 +49,7 @@ static struct pots_sd *sd_find(u16 inst)
 	return NULL;
 }
 
-/* 0x422384(internal) — the thread stop: a valid thread control (`lw v0,56(s0)` == 1 @0x42238e) is deleted with a 2000-ms
+/*@ 0x422384(internal) — the thread stop: a valid thread control (`lw v0,56(s0)` == 1 @0x42238e) is deleted with a 2000-ms
  * wait (IFXOS_ThreadDelete 0x448790 @0x42239a, its result returned), then the context / ME words cleared (@0x4223a6). Ours: the
  * pending step dropped (the step is synchronous here, so there is nothing to wait for). */
 static void sd_stop(u16 inst)
@@ -59,7 +59,7 @@ static void sd_stop(u16 inst)
 		memset(s, 0, sizeof *s);
 }
 
-/* the update's start arm (@0x42242a-0x422452): a still-valid thread control -> -1 (@0x422454; INFERENCE: unreachable — the
+/*@ the update's start arm (@0x42242a-0x422452): a still-valid thread control -> -1 (@0x422454; INFERENCE: unreachable — the
  * stop above always ran first and IFXOS_ThreadDelete clears the valid flag); else context / ME stored and the IFXOS thread
  * created (FRAMEWORK: "pots_sd", 0x4226d8, stack 0, priority 5, arg1 = the internal) — its result returned. */
 static enum omci_result sd_start(u16 inst)
@@ -76,7 +76,7 @@ static enum omci_result sd_start(u16 inst)
 }
 
 /* ================================================================================================ the hooks == */
-/* validate 0x42259c(ctx, class, &exec, data): default_me_validate 0x42a980 first (`jal 0x42a981` @0x4225a2; its non-zero
+/*@ validate 0x42259c(ctx, class, &exec, data): default_me_validate 0x42a980 first (`jal 0x42a981` @0x4225a2; its non-zero
  * result returned — it is always 0; omcid_class_validate runs it before this: kind 2 in omcid_validate_tbl.c), then:
  *  - with OMCC 0x300 support (0x4086a0 @0x4225b0) a Nominal feed voltage (byte 13) other than 48 is only LOGGED ("Nominal
  *    Feed Voltage of %u is not supported by POTS profile set", @0x4225be) — no execution bit;
@@ -90,7 +90,7 @@ static enum omci_result pots_validate(struct mib *mib, const struct me *me, cons
 	return OMCI_MR_OK;
 }
 
-/* update 0x4223c8(ctx, me, data, mask):
+/*@ update 0x4223c8(ctx, me, data, mask):
  *  1. ARC or ARC interval in the mask (`and` 0x3000 @0x4223d2): the ME's own ARC byte := the new one (`sb v1,3(v0)`
  *     @0x4223ee — before the commit, so arc_interval_set reads it), then arc_interval_set 0x4291b4(ctx, me, &data[4], 1)
  *     (@0x4223f0) — a non-zero result returned;
@@ -117,7 +117,7 @@ static enum omci_result pots_update(struct omci_ctx *ctx, struct mib *mib, struc
 	return OMCI_MR_OK;
 }
 
-/* shutdown 0x4223b0(ctx, me): the thread stopped (0x422384 @0x4223b4), the internal freed (@0x4223ba), 0 */
+/*@ shutdown 0x4223b0(ctx, me): the thread stopped (0x422384 @0x4223b4), the internal freed (@0x4223ba), 0 */
 static void pots_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	(void)ctx; (void)mib;
@@ -135,7 +135,7 @@ static enum omci_result pots_test(struct omci_ctx *ctx, struct mib *mib, struct 
 }
 
 /* ============================================================================ the "pots_sd" thread, as a step == */
-/* me_attr_write 0x40b1d8 for attribute 1 = 1 (the thread's call @0x422736: size 1, suppress mask 0): the whole ME through its
+/*@ me_attr_write 0x40b1d8 for attribute 1 = 1 (the thread's call @0x422736: size 1, suppress mask 0): the whole ME through its
  * getters (me_data_read 0x40ab28 — 53's only getter, 0x4224dc, writes nothing), the value put in, then me_data_write: nothing
  * changed -> 0; the validate (attribute 1 flagged -> -7); an active ME's update with that attribute's mask (an error -> -13)
  * — admin 1: the ADMIN_LOCK flag, nothing else; the commit; an AVC for an AVC attribute that changed — attribute 1 is one
@@ -163,7 +163,7 @@ static int sd_admin_lock(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 	return 0;
 }
 
-/* pots_shutdown_thread 0x4226d8(params): "POTS Shutdown - Started (tid %d)" (getpid @0x4226ee); while running and not told to
+/*@ pots_shutdown_thread 0x4226d8(params): "POTS Shutdown - Started (tid %d)" (getpid @0x4226ee); while running and not told to
  * shut down (params +24 == 1 and +28 == 0, @0x4226fc-0x42270c): the MIB read-locked, the ME locked (me_lock line 113),
  * me_attr_write(ctx, me, 1, &1, 1, 0) (@0x422736), unlocked, "Admin state set failed, error=%d" on an error (@0x422758); then
  * "CoreThread - Bye" and running := 0 (@0x42276c). There is no wait: G.988's shutting down (lock once the calls end) is
@@ -217,7 +217,7 @@ static const struct me_attr pots_attrs[] = {
 	{ .number = 12, .size = 1, .offset = 13, .readable = 1, .writable = 1, .name = "Nominal feed voltage" },
 };
 
-/* init 0x4225f8 = the default init's shape: the internal (malloc 60 @0x422604, -4 on failure — ours has none to fail), the
+/*@ init 0x4225f8 = the default init's shape: the internal (malloc 60 @0x422604, -4 on failure — ours has none to fail), the
  * ARC attribute numbers, then me_data_write(init data, every valid attribute: ~(record+0x658 word 0) @0x42263e-0x42264a) —
  * our framework's default init (init_ex NULL: mib_me_default_init = the validate, then this update with the valid mask). */
 static const struct me_class me_pots = {
@@ -239,7 +239,7 @@ static void pots_reset(struct omci_ctx *ctx)
 {
 	(void)ctx;
 	memset(g_sd_base, 0, sizeof g_sd_base);
-	omcid_pool_release(&g_sd);   /* W874: the grown steps given back */
+	omcid_pool_release(&g_sd);   /* the grown steps given back */ /*@ W874 */
 }
 
 static const struct omcid_group pots_group = {

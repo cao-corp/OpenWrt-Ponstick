@@ -30,9 +30,9 @@
 
 #undef ONU_GPE_MAX_GPIX
 /** Maximum number of logical ports (GEM port index from 0 to 255)
-   One GEM port index (#254) is reserved for OMCI.
-   One GEM port index (#255) is reserved for host to lan communication.
-*/
+   One GEM port index is reserved for OMCI.
+   One GEM port index is reserved for host to lan communication.
+*/ /*@ #254; #255 */
 #define ONU_GPE_MAX_GPIX                    256
 
 #undef ONU_GPE_MAX_METER

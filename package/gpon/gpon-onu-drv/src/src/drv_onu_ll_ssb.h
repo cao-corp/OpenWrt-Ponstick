@@ -27,7 +27,7 @@
 #define SBB_SEG_GET(len_bytes)	\
 	((len_bytes) ? ((len_bytes)-1)/ONU_GPE_BUFFER_SEGMENT_SIZE + 1 : 0)
 
-/* #FAITHFUL-999zzzzo0 (#365): SEVEN arguments, not five. ORACLE ssb_iqueue_write
+/*@ #FAITHFUL-999zzzzo0 (#365): SEVEN arguments, not five. ORACLE ssb_iqueue_write
    @0x5fef0 (356 B) and ssb_equeue_write @0x5fca8 (312 B) both take
    (a0, a1, a2, a3=plen, ARG5=data, ARG6=hdr, ARG7=tag) — frame -0x40 / -0x48, so the
    caller's outgoing sp+0x10/0x14/0x18 are read at sp+0x50/0x54/0x58 (iqueue:
@@ -45,7 +45,7 @@ typedef int (*ssb_write_t) (const uint32_t qid, const uint32_t gem_port_index,
 */
 void ssb_init(void);
 
-/**
+/*@*
    Write data to the SSB.
 
    \param max_len    Data length
@@ -66,7 +66,7 @@ int ssb_data_write(const uint32_t max_len, const uint8_t *data,
 		   uint32_t *hlsa, uint32_t *tlsa,
 		   const uint32_t *hdr, const uint32_t tag);
 
-/**
+/*@*
    Read the PDU information from the hardware Egress Queue.
    This information will be used to read the PDU data afterwards.
 
@@ -180,7 +180,7 @@ int ssb_rar_get(uint32_t *out);
 */
 int ssb_rar_set(const uint32_t *in);
 
-/* ── the SBS0RAM segment march self-test (FIO_ONU_SSB_CHECK / CLI onusc), #FAITHFUL-999zzzzs2 (#376) */
+/*@ ── the SBS0RAM segment march self-test (FIO_ONU_SSB_CHECK / CLI onusc), #FAITHFUL-999zzzzs2 (#376) */
 struct ssb_test_record;
 
 /**
@@ -204,7 +204,7 @@ void get_slices_addresses(const struct ssb_test_record *rec, uint32_t *out, uint
 */
 void ssb_dump(struct seq_file *s);
 
-/** the self-test's four /proc reporters (oracle dump-table rows +0x648..+0x684) */
+/*@* the self-test's four /proc reporters (oracle dump-table rows +0x648..+0x684) */
 void ssb_statistics_dump(struct seq_file *s);
 void ssb_checked_dump(struct seq_file *s);
 void ssb_errors_dump(struct seq_file *s);

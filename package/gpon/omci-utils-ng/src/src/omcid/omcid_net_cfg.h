@@ -31,7 +31,7 @@ bool omcid_ip6h_cfg_build(struct omcid_ip6h_cfg *c, const u8 *nd);
  * ME 347's OMCI_ME_F_OLT_ADDR terms (omcid_me_uni.c ip6h_update), as omcid_iph_addressed is ME 134's */
 bool omcid_ip6h_addressed(const u8 *nd);
 
-/* an IPv6 address as text (RFC 4291: the longest run of >= 2 zero groups compressed, lower-case hex, the ::a.b.c.d /
+/*@ an IPv6 address as text (RFC 4291: the longest run of >= 2 zero groups compressed, lower-case hex, the ::a.b.c.d /
  * ::ffff:a.b.c.d tails) — the ME 347 attributes' form, and the TV document's (omcid_tv.c, W1150) */
 void omcid_v6_fmt(char *out, u32 cap, const u8 a[16]);
 

@@ -6,7 +6,8 @@ fixtures must reproduce the walks' recorded verdicts. Exit 0 all held · 1 a che
 
 Fixtures (`fixtures/*.state.json`) are five real read-backs (tester_logs, scrubbed) frozen as frame_walk-state/1 documents, and
 (W1334 part K) three corpus_identity end states of anime4000's two-point plan (corpus_gate.walk_state of the replays), and
-(W1451 QQ3) two corpus_run end states with the owner's outer tag in force (kytech r682, thaad r674).
+(W1451 QQ3) two corpus_run end states with the owner's outer tag in force (kytech r682, thaad r674), and (W1451 R5) one with
+the router's VLAN carried inside the operator's (a Huawei line of 2026-12-07, tvlan 100:1001.100).
 """
 import copy
 import json
@@ -157,6 +158,41 @@ def main():
     rm = frame_walk.run(m)
     ok(up_tags(rm, 0, "vid 200/1057") != {"291:1057"}, "mutant outer-pop (kytech, the pop keyed on 1058): 200/1057 no longer "
        "reaches GEM 291 as 1057")
+
+    # ---------------------------------------------------------------- the router's VLAN inside the operator's (tvlan R:S.R)
+    #@ W1451 R5 (TASKS #822 option 1): the corpus_run end state of the Huawei line of 2026-12-07 (no VLAN operation of the OLT's at
+    #@ the router point: the module's own ME 171), tvlan 100:1001.100
+    # the router's single-tagged 100 reaches the operator inside 1001 (on every GEM: this line's ANI ports filter only frames that
+    # ENTER through them — the same set the router's 1001 reaches with or without the setting); the operator's 1001/100 reaches
+    # the router as 100 from the service's GEM (1805) only
+    no = fx("sa_huawei_r702_nested")
+    rno = frame_walk.run(no)
+    ok(up_tags(rno, 0, "vid 100") == {"1549:1001/100", "1805:1001/100", "2957:1001/100"} and
+       up_tags(rno, 0, "vid 100") == {g.replace(":1001", ":1001/100") for g in up_tags(rno, 0, "vid 1001")},
+       "nested sa: the router's 100 reaches the GEMs as 1001/100 — the GEMs its 1001 reaches")
+    ok(lan_down(rno, 1805, "vid 1001/100") == {"0:100"} and lan_down(rno, 2957, "vid 1001/100") == set() and
+       lan_down(rno, 1549, "vid 1001/100") == set(),
+       "nested sa: the operator's 1001/100 reaches LAN 0 as 100 from GEM 1805; the GEMs of 101 / 99 drop it")
+    ok(up_tags(rno, 0, "vid 1001/100") == {"1549:1001/100", "1805:1001/100", "2957:1001/100"} and
+       up_tags(rno, 0, "vid 101") == {"1549:101", "1805:101", "2957:101"} and lan_down(rno, 2957, "vid 101") == {"0:101"},
+       "nested sa: the router's own 1001/100 still goes up as it is; 101 crosses unchanged both ways")
+    m = copy.deepcopy(no)                        # mutant: the push of 1001 taken out of LAN 0's ingress set
+    for e in m["vlan_hw"]["ext_vlans"]:
+        if any(u["by"] == "lan_ingress" for u in e["used_by"]):
+            e["rules"] = [x for x in e["rules"] if not (x["filter"]["outer"].get("vid") == 100 and x["filter"]["tags"] == [1]
+                                                       and x["to"].get("added") == 1)]
+    rm = frame_walk.run(m)
+    ok("1805:1001/100" not in up_tags(rm, 0, "vid 100"), "mutant nested-push (the push rule removed): 100 no longer reaches "
+       "GEM 1805 inside 1001")
+    m = copy.deepcopy(no)                        # mutant: the downstream removal keyed on inner 101
+    for e in m["vlan_hw"]["ext_vlans"]:
+        if any(u["by"] == "lan_egress" for u in e["used_by"]):
+            for x in e["rules"]:
+                if x["filter"]["outer"].get("vid") == 1001 and x["filter"]["inner"].get("vid") == 100:
+                    x["filter"]["inner"]["vid"] = 101
+    rm = frame_walk.run(m)
+    ok(lan_down(rm, 1805, "vid 1001/100") != {"0:100"}, "mutant nested-pop (the removal keyed on inner 101): 1001/100 no longer "
+       "reaches LAN 0 as 100")
 
     # ---------------------------------------------------------------- probe_vids (W1127): a named VID is its own class
     other = rd["other_vid"]

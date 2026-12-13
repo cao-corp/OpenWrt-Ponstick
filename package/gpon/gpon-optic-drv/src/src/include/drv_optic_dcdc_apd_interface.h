@@ -49,7 +49,7 @@ EXTERN_C_BEGIN
 /** APD configuration parameters. Used by \ref FIO_DCDC_APD_CFG_SET and
     \ref FIO_DCDC_APD_CFG_GET. */
 struct optic_dcdc_apd_config {
-	/** DC/DC APD enable. NEW in the 7.5.1 wire layout, which leads with this field:
+	/*@* DC/DC APD enable. NEW in the 7.5.1 wire layout, which leads with this field:
 	    the oracle's usage[] help reads "uint32_t enable / uint32_t r_diff[2] /
 	    uint32_t v_ext" (16 bytes), and dcdc_apd_cfg_set @0x12584-0x125a8 loads
 	    param+0x0 and stores 1 or 0 to ctrl+0x644 accordingly, then param+0x4/+0x8

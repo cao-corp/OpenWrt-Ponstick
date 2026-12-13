@@ -24,7 +24,7 @@
 #include "drv_onu_ll_ictrll.h"
 
 extern int gem_port_remove(const uint16_t gem_port_id);
-/* #FAITHFUL-PORT (patch 999h): the debug-channel pair, defined in drv_onu_gpe.c next to
+/*@ #FAITHFUL-PORT (patch 999h): the debug-channel pair, defined in drv_onu_gpe.c next to
    gpe_arbiter_get exactly as the oracle places them (@0x29464 / @0x295f0, immediately before
    gpe_arbiter_get @0x29678). Declared locally, the same idiom this file already uses for
    gem_port_remove one line above.
@@ -40,7 +40,7 @@ int optic_ll_tx_laserdelay_set ( const uint8_t bitdelay );
 int optic_powerlevel_set ( const uint8_t powerlevel );
 int goi_lts_trigger ( void );
 int optic_tx_enable (bool enable);	/* returns the backend's status, 999zzzzzzzzz86 */
-/* #FAITHFUL-PORT (patch 999m, #153): the ToD reload, called from BOTH O5 equalisation-delay
+/*@ #FAITHFUL-PORT (patch 999m, #153): the ToD reload, called from BOTH O5 equalisation-delay
    handlers below (oracle @0x688D0 Ranging_Time and @0x695CC Ranging_Adjustment). Declared
    here rather than by including drv_onu_ll_tod.h, matching how this file already imports its
    mod_optic entry points. The struct is forward-declared because only its ADDRESS is
@@ -49,7 +49,7 @@ int optic_tx_enable (bool enable);	/* returns the backend's status, 999zzzzzzzzz
 struct tod_sync_shadow;
 int tod_reload_update(const struct tod_sync_shadow *src, const uint32_t eqd_us_bits);
 
-/* #FAITHFUL-DEVIATION(sn power cycling) — DEVIATIONS §B B51 (TASKS #605, W772 item 5, W872): Lantiq's discovery fallback,
+/*@ #FAITHFUL-DEVIATION(sn power cycling) — DEVIATIONS §B B51 (TASKS #605, W772 item 5, W872): Lantiq's discovery fallback,
    behind a switch that is OFF by default (module parameter sn_power_cycling; config_onu sets it from
    gpon.onu.sn_power_cycling at boot and at every Save & Apply).
    7.5.1 compiles the step out: onu_serial_number_send @0x69e50 (260 B) calls onu_debug_print, goi_lts_trigger and
@@ -76,7 +76,7 @@ int tod_reload_update(const struct tod_sync_shadow *src, const uint32_t eqd_us_b
 #include <linux/workqueue.h>
 #include <linux/moduleparam.h>
 #include <linux/sysfs.h>
-#include <linux/seq_file.h>	/* #FAITHFUL-DEVIATION(start offset in O5) — B64: ploam_soe_view */
+#include <linux/seq_file.h>	/*@ #FAITHFUL-DEVIATION(start offset in O5) — B64: ploam_soe_view */
 #include <linux/jiffies.h>
 #include <gpon_island.h>
 
@@ -180,7 +180,7 @@ STATIC int onu_sn_equal(const uint8_t *sn1, const uint8_t *sn2)
 	return memcmp(sn1, sn2, PLOAM_FIELD_SN_LEN) == 0 ? true : false;
 }
 
-/** Serialises every write to the PLOAM upstream FIFO.
+/*@* Serialises every write to the PLOAM upstream FIFO.
 
     ORACLE: ploam_msg_send() @0x69D30 takes global_onu_locks+0x168 = slot 15 ("ploam_us")
     (`lui/addiu $16/$4' with R_MIPS_HI16/LO16 global_onu_locks @0x69D60/0x69D68, mode 1 in the
@@ -200,7 +200,7 @@ STATIC int onu_sn_equal(const uint8_t *sn1, const uint8_t *sn2)
     stock's zero-initialised .bss slot holds.  (Before this patch it was __SPIN_LOCK_UNLOCKED on a spinlock_t,
     which a lockdep config would have needed; that type is gone.) */
 #ifdef __KERNEL__
-/* #FAITHFUL-999zzzzv2 (W366 §1e): NOT STATIC ANY MORE -- drv_onu_linux.c's onu_global_lock_tbl names it as
+/*@ #FAITHFUL-999zzzzv2 (W366 §1e): NOT STATIC ANY MORE -- drv_onu_linux.c's onu_global_lock_tbl names it as
    global_onu_locks slot 15 ("ploam_us", +0x168, W361 §7.1) for onu_init's naming loop and the status
    reader's "spinlocks" block. Confirmed from the relocations (W361 F2, W403 LC1): the lock argument of
    the oracle's ploam_msg_send is global_onu_locks+0x168 at both the get (@0x69D68) and the release
@@ -210,7 +210,7 @@ onu_lock_t ploam_tx_lock = { 0 };
 STATIC onu_lock_t ploam_tx_lock;
 #endif
 
-/** Key_Index carried by the upstream Encryption_Key message.
+/*@* Key_Index carried by the upstream Encryption_Key message.
 
     ORACLE: a file-static byte at .bss+0x2CF40 with EXACTLY TWO accesses in the whole
     module — `lbu $2,-0x30c0($3)` @0x68F08 and `sb $4,-0x30c0($3)` @0x68F2C, both inside
@@ -225,7 +225,7 @@ STATIC onu_lock_t ploam_tx_lock;
     a write-only or read-only key index would silently vanish. */
 STATIC uint8_t ploam_key_index;
 
-/**
+/*@*
    Send a PLOAM upstream message, serialised against every other sender.
 
    ORACLE ploam_msg_send @0x69D30, transcribed:
@@ -282,7 +282,7 @@ int ploam_msg_send(struct ploam_context *ploam_ctx,
 
    \return 0
 */
-/* #FAITHFUL-PORT (#152 BUNDLE A, patch 999a) 🔴 THE UPSTREAM ACK CARRIED THE WRONG ONU-ID.
+/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 999a) 🔴 THE UPSTREAM ACK CARRIED THE WRONG ONU-ID.
    ORACLE ploam_ack_send @0x69dbc: `lbu $5, 0x14($17)` @0x69df0 -> stored to us[0] @0x69e08.
    ctx+0x14 is the ONU's OWN assigned ONU-ID. Ours read `msg->message.onu_id` — the
    DOWNSTREAM ADDRESS field of the message being acknowledged.
@@ -309,7 +309,7 @@ int ploam_ack_send(struct ploam_context *ploam_ctx, union ploam_dn_msg *msg)
 	/* copy part of the ds message to the ack bufffer */
 	memcpy(msg_up.ack.dm_byte, &msg->message, 9);
 
-	/* the log moved INTO ploam_msg_send, matching the oracle @0x69D58 */
+	/*@ the log moved INTO ploam_msg_send, matching the oracle @0x69D58 */
 	ploam_msg_send(ploam_ctx, &msg_up, 1);
 
 	return 0;
@@ -321,7 +321,7 @@ int onu_serial_number_send(struct ploam_context *ploam_ctx,
 	union ploam_up_msg msg_up;
 	uint8_t pl_headroom;
 
-	/* #FAITHFUL-DEVIATION(sn power cycling) — B51: the vendor prefix's test (Zyxel b1f @0x67a6c-0x67a74: the count
+	/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51: the vendor prefix's test (Zyxel b1f @0x67a6c-0x67a74: the count
 	   equals the threshold); the step is the work item's (sn_pl_work_fn) */
 	if (sn_pl_on &&
 	    ploam_ctx->sn_request_count == ploam_ctx->serial_number_request_threshold)
@@ -334,7 +334,7 @@ int onu_serial_number_send(struct ploam_context *ploam_ctx,
 	memcpy(&msg_up.sn.vendor_sn[0], &ploam_ctx->vendor_sn[4], 4);
 	msg_up.sn.random_delay[0] = (ploam_ctx->rand_delay >> 4) & 0xFF;
 
-	/* #FAITHFUL-PORT(999zzzza2): ORACLE onu_serial_number_send @0x69E5C-0x69E7C.
+	/*@ #FAITHFUL-PORT(999zzzza2): ORACLE onu_serial_number_send @0x69E5C-0x69E7C.
 	   The low field of random_delay[1] is NOT the constant 1 this line used to
 	   carry.  It is the power-levelling headroom the ONU advertises, computed
 	   from ploam_ctx->powerlevel -- oracle ploam_ctx+0x6FD, which is the very
@@ -392,7 +392,7 @@ int onu_serial_number_send(struct ploam_context *ploam_ctx,
 			 msg_up.sn.vendor_sn[2],
 			 msg_up.sn.vendor_sn[3] );
 
-	/* ORACLE @0x69E50 call order is goi_lts_trigger THEN ploam_msg_send (which logs
+	/*@ ORACLE @0x69E50 call order is goi_lts_trigger THEN ploam_msg_send (which logs
 	   internally); the oracle's onu_serial_number_send never calls onu_ploam_log itself.
 	   So folding our explicit log into the wrapper also CORRECTS the order, which was
 	   log-then-trigger here. See patch 740. */
@@ -402,7 +402,7 @@ int onu_serial_number_send(struct ploam_context *ploam_ctx,
 	return 0;
 }
 
-/* #FAITHFUL-FIX(burst overhead bound) — DEVIATIONS §C (W410 G-01, TASKS #421 D9, W423).
+/*@ #FAITHFUL-FIX(burst overhead bound) — DEVIATIONS §C (W410 G-01, TASKS #421 D9, W423).
    The START_OFFSET every oracle site passes to gtc_offset_set is (g + t1 + t2 + t3 + 0x30) >> 3
    from the UNCAPPED t3 — the five `lhu 0x20/0x22/0x24/0x26|0x28', `addiu 0x30', `srl 3' sites
    feeding gtc_offset_set @0x6b120 (O2), @0x6ac1c and @0x6ad70 (O3), @0x6a92c (O4, t3_ranged at
@@ -424,7 +424,7 @@ STATIC INLINE uint32_t ploam_start_offset(const struct ploam_context *ploam_ctx,
 	return (bits + 24) >> 3;
 }
 
-/* #FAITHFUL-DEVIATION(start offset in O5) — DEVIATIONS §B B64 (W1437 part SO; TASKS #626's plan: an override, then a rule gated
+/*@ #FAITHFUL-DEVIATION(start offset in O5) — DEVIATIONS §B B64 (W1437 part SO; TASKS #626's plan: an override, then a rule gated
    on grants really being refused). 7.5.1 (ORA2 Q1) decides the BW-map scheme flag start_offset_enable (ctx+0x6EA) ONLY in the
    O5 Deactivate_ONU-ID handler, from two sums of gtc_us_handle's BWMSTAT counts (early: TCOVLP+PLOGAP; late: STOP; the 1 s
    COUNTER shifts cur into prev), and the flag reaches the hardware ONLY at the next O4 Ranging_Time (START_OFFSET 0 or the
@@ -494,15 +494,15 @@ STATIC void ploam_soe_apply(struct ploam_context *ploam_ctx, const uint8_t flag,
 
 	ploam_ctx->start_offset_enable = flag;
 	if (flag == 0)
-		gtc_offset_set(0, &ploam_ctx->offset_curr);					/* @0x6a8f8 */
+		gtc_offset_set(0, &ploam_ctx->offset_curr);					/*@ @0x6a8f8 */
 	else
-		gtc_offset_set(ploam_start_offset(ploam_ctx, ploam_ctx->t3_ranged_bits),	/* @0x6a92c */
+		gtc_offset_set(ploam_start_offset(ploam_ctx, ploam_ctx->t3_ranged_bits),	/*@ @0x6a92c */
 			       &ploam_ctx->offset_curr);
-	ploam_ctx->offset_corr = (int16_t)(tmp_off - ploam_ctx->offset_curr);			/* @0x6a944 */
-	gtc_delay_adjust(false, ploam_ctx->ranged_delay, (uint32_t)ploam_ctx->offset_curr << 3);	/* @0x6a954 */
-	gtc_ll_alarm_latch_reset();	/* #FAITHFUL-DEVIATION(gtc alarm view) — B39: a blind clear, as in fsm_o4_rng_time_handle */
-	gtc_ll_bwmstat_set(0xFFFFFFFF);								/* @0x6a984 */
-	ploam_ctx->bwm_early_cur = 0;								/* @0x6a98c-0x6a998 */
+	ploam_ctx->offset_corr = (int16_t)(tmp_off - ploam_ctx->offset_curr);			/*@ @0x6a944 */
+	gtc_delay_adjust(false, ploam_ctx->ranged_delay, (uint32_t)ploam_ctx->offset_curr << 3);	/*@ @0x6a954 */
+	gtc_ll_alarm_latch_reset();	/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39: a blind clear, as in fsm_o4_rng_time_handle */
+	gtc_ll_bwmstat_set(0xFFFFFFFF);								/*@ @0x6a984 */
+	ploam_ctx->bwm_early_cur = 0;								/*@ @0x6a98c-0x6a998 */
 	ploam_ctx->bwm_late_cur = 0;
 	ploam_ctx->bwm_early_prev = 0;
 	ploam_ctx->bwm_late_prev = 0;
@@ -644,7 +644,7 @@ void ploam_soe_view(struct seq_file *s, const struct onu_control *ctrl)
 STATIC INLINE int onu_rei_send(struct ploam_context *ploam_ctx, const uint32_t val)
 {
 	union ploam_up_msg msg_up;
-	/* `val` = the BIP error count fsm_o5 read BEFORE its suppress test (oracle @0x6a5d0; 999zzzzzzzzz4) */
+	/*@ `val` = the BIP error count fsm_o5 read BEFORE its suppress test (oracle @0x6a5d0; 999zzzzzzzzz4) */
 
 	memset(&msg_up, 0, sizeof(union ploam_up_msg));
 	msg_up.rei.msg_id = PLOAM_UP_REI;
@@ -655,7 +655,7 @@ STATIC INLINE int onu_rei_send(struct ploam_context *ploam_ctx, const uint32_t v
 	msg_up.rei.err_count[3] = (val >> 0) & 0xFF;
 	msg_up.rei.seq_num = ploam_ctx->rei_seq_num++;
 
-	/* ORACLE: the log lives INSIDE ploam_msg_send (@0x69D58); routing through it also
+	/*@ ORACLE: the log lives INSIDE ploam_msg_send (@0x69D58); routing through it also
 	   serialises the PLOAM TX FIFO. See patch 740. */
 	ploam_msg_send(ploam_ctx, &msg_up, 1);
 
@@ -681,7 +681,7 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 	ploam_ctx->t2_bits = msg->up_overhead.num_t2_preamble_bits;
 	ploam_ctx->t3_pattern = msg->up_overhead.t3_preamble_pattern;
 
-	/* #FAITHFUL-FIX(burst overhead bound) — DEVIATIONS §C (W410 G-01, TASKS #421 D9, W423).
+	/*@ #FAITHFUL-FIX(burst overhead bound) — DEVIATIONS §C (W410 G-01, TASKS #421 D9, W423).
 	   The oracle computes t3 = 72 - g - t1 - t2 (@0x6af68-0x6af80: `addiu $7,$zero,0x48', three
 	   `subu', `andi 0xffff', `sh' to ctx+0x26/0x28) with no compare, so an Upstream_Overhead whose
 	   guard + type-1 + type-2 bits exceed the 72 bits the 96-bit burst overhead leaves beside the
@@ -719,7 +719,7 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 	gtc_random_delay_set(ploam_ctx->rand_delay);
 	gtc_preassigned_delay_set(ploam_ctx->padelay);
 	optic_ll_tx_laserdelay_set( 0 );
-	/* #FAITHFUL-PORT (#152 A2, patch 999f): the oracle zeroes the SERIAL-NUMBER REQUEST
+	/*@ #FAITHFUL-PORT (#152 A2, patch 999f): the oracle zeroes the SERIAL-NUMBER REQUEST
 	   COUNT here, and never touches fine_ranged_delay anywhere in O2.
 	   ORACLE @0x6AFEC `sw $zero, 0x72c($16)` — and it is in the DELAY SLOT of
 	   `jal onu_random_get` @0x6AFE8, so it is UNCONDITIONAL, not part of any branch.
@@ -736,7 +736,7 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 
 	gtc_ranged_delay_enable(false);
 
-	/* #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: 7.5.1's Upstream_Overhead handler (@0x6ae7c) announces no
+	/*@ #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: 7.5.1's Upstream_Overhead handler (@0x6ae7c) announces no
 	   power-level mode; the four MSG/WRN lines that stood in these arms were ours. The mapping is unchanged. */
 	ploam_ctx->powerlevel = 0;
 	switch (msg->up_overhead.flags & PLOAM_POWER_LEVEL_MODE_MASK) {
@@ -751,7 +751,7 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 	case PLOAM_POWER_LEVEL_MODE_NORMAL_RES:
 		break;
 	}
-	/* #FAITHFUL-PORT (#152 A2, patch 999f): CALL ONLY FOR POWER LEVEL 1 OR 2.
+	/*@ #FAITHFUL-PORT (#152 A2, patch 999f): CALL ONLY FOR POWER LEVEL 1 OR 2.
 	   ORACLE @0x6B03C-@0x6B060, and the branch structure matters:
 	       6b03c  lbu  $4, 0x9($17)        ; pl = msg byte 9
 	       6b044  andi $4, $4, 0x3
@@ -769,15 +769,15 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 	   wrote laser power level 0 to the optic on essentially every activation where stock
 	   writes nothing at all. That is a laser-adjacent write with no fiber-less symptom. */
 	if (ploam_ctx->powerlevel != 0) {
-		sn_pl_olt_level();	/* #FAITHFUL-DEVIATION(sn power cycling) — B51 */
+		sn_pl_olt_level();	/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51 */
 		optic_powerlevel_set( ploam_ctx->powerlevel );
 	} else if (sn_pl_moved) {
-		/* #FAITHFUL-DEVIATION(sn power cycling) — B51: the index is 0 and 7.5.1 makes no optic call here, but the
+		/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51: the index is 0 and 7.5.1 makes no optic call here, but the
 		   cycling left the optic at -3 / -6 dB: give it level 0, so the SN_ONU's P bits say what it transmits */
 		sn_pl_moved = false;
 		optic_powerlevel_set(0);
 	}
-	if (sn_pl_pending)		/* #FAITHFUL-DEVIATION(sn power cycling) — B51: the OLT's mode is the new start */
+	if (sn_pl_pending)		/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51: the OLT's mode is the new start */
 		sn_pl_pending = false;
 
 	gtc_threshold_set(ploam_ctx->sf_threshold, ploam_ctx->sd_threshold);
@@ -787,7 +787,7 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 	octrlg_tcont_set(OMCI_TCIX, 0xFE);
 	gtc_tcont_set(OMCI_TCIX, 0xFE);
 
-	/* #FAITHFUL-PORT (#152 A2, patch 999f): stop BER measurement and zero the BIP counter
+	/*@ #FAITHFUL-PORT (#152 A2, patch 999f): stop BER measurement and zero the BIP counter
 	   on re-entry to O2. ORACLE @0x6B09C `gtc_bip_interval_set` with `move $4,$zero`
 	   @0x6B094 (a0 = 0), then @0x6B0A4 `gtc_bip_value_reset` with no arguments. Both sit
 	   between gtc_tcont_set @0x6B08C and gtc_tx_control @0x6B0B0, which is where they are
@@ -800,13 +800,13 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 	(void)gtc_bip_interval_set(0);
 	gtc_bip_value_reset();
 
-	/* ORACLE @0x6B098 / @0x6B0A0: two 16-bit zero stores to ctx+0x6E6 and ctx+0x6E8,
+	/*@ ORACLE @0x6B098 / @0x6B0A0: two 16-bit zero stores to ctx+0x6E6 and ctx+0x6E8,
 	   the second in gtc_bip_interval_set's DELAY SLOT. Those are the two offset shadows
 	   our next two lines already clear. */
 	ploam_ctx->offset_curr = 0;
 	ploam_ctx->offset_corr = 0;
 
-	gtc_tx_control(false, 1);		/* ORACLE fsm_o2 @0x6B0B0 */
+	gtc_tx_control(false, 1);		/*@ ORACLE fsm_o2 @0x6B0B0 */
 
 	if (gtc_upstream_header_create(ploam_ctx->guard_bits,
 				       ploam_ctx->t1_bits,
@@ -818,22 +818,22 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 		return -1;
 	}
 
-	/* ORACLE fsm_o2 @0x6B0FC: (guard + t1 + t2 + t3_pre_ranged + 0x30) >> 3,
+	/*@ ORACLE fsm_o2 @0x6B0FC: (guard + t1 + t2 + t3_pre_ranged + 0x30) >> 3,
 	   passed through to gtc_offset_set with no sstart_min correction. */
-	gtc_offset_set(ploam_start_offset(ploam_ctx,	/* #FAITHFUL-FIX(burst overhead bound) */
+	gtc_offset_set(ploam_start_offset(ploam_ctx,	/*@ #FAITHFUL-FIX(burst overhead bound) */
 					  ploam_ctx->t3_pre_ranged_bits),
 		       &ploam_ctx->offset_curr);
 
-	/* ORACLE @0x6B134: pre-ranging state, so ranged_delay is 0 here. */
+	/*@ ORACLE @0x6B134: pre-ranging state, so ranged_delay is 0 here. */
 	gtc_delay_adjust(false, 0, (uint32_t)ploam_ctx->offset_curr << 3);
 
-	/* #FAITHFUL-PORT (#152 A2, patch 999f): ORACLE @0x6B13C, immediately after
+	/*@ #FAITHFUL-PORT (#152 A2, patch 999f): ORACLE @0x6B13C, immediately after
 	   gtc_delay_adjust @0x6B134. Discards anything still queued in the upstream PLOAM
 	   FIFO before the serial number goes out — the burst timing has just been rewritten,
 	   so a message queued under the OLD offset would be transmitted at the wrong moment. */
 	gtc_ploam_flush();
 
-	/* 🔴 #158 DEFECT 1, FIXED (patch 999n): these used to be two calls IN THE WRONG ORDER —
+	/*@ 🔴 #158 DEFECT 1, FIXED (patch 999n): these used to be two calls IN THE WRONG ORDER —
 	   gtc_ploam_request_only_enable(true) came FIRST. The oracle's gtc_tx_control sets
 	   USCON.USEN (@0x56E84) and THEN forwards a1 to gtc_ploam_request_only_enable
 	   (@0x56E8C); two different registers, opposite sequence. ORACLE @0x6B148:
@@ -846,7 +846,7 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 	onu_timer_start(ONU_TIMER_TO1, ploam_ctx->ploam_timeout_1);
 	ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O3);
 
-	/* #FAITHFUL-PORT (#152 BUNDLE A, patch 996): CLEAR the DACT alarm.
+	/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 996): CLEAR the DACT alarm.
 	   ORACLE @0x6b17c `lw $3,0x734($16)` / `addiu $2,$zero,-0x101` (= ~0x100)
 	   / `and` / @0x6b18c `sw` in the delay slot of `j 0x6b228`. Reached only
 	   after gtc_upstream_header_create() returned 0, i.e. on the successful
@@ -877,7 +877,7 @@ STATIC INLINE int fsm_o2_dis_ser_num_handle(struct ploam_context *ploam_ctx,
 
 		ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O7);
 
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 996): the O2 DIS latch.
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 996): the O2 DIS latch.
 		   ORACLE @0x6b1dc `lw $2,0x734($16)` / `ori 0x200` / @0x6b1e8 `sw`
 		   in the `j` delay slot. ⚠ GUARDED by a SECOND, independent
 		   `msg[2] == 0xFF` test @0x6b1cc-0x6b1d4 performed AFTER the
@@ -900,11 +900,11 @@ STATIC INLINE int fsm_o2_dis_ser_num_handle(struct ploam_context *ploam_ctx,
    \return -1 If message was not handled
    \return 0 If message was handled
 */
-/* #FAITHFUL-PORT(513 fsm_o3 inline): 7.5.1 has this arm inlined in fsm_o3; GCC outlined ours (.isra.0) once W307 grew it. */
+/*@ #FAITHFUL-PORT(513 fsm_o3 inline): 7.5.1 has this arm inlined in fsm_o3; GCC outlined ours (.isra.0) once W307 grew it. */
 STATIC __always_inline int fsm_o3_assign_onu_id_handle(struct ploam_context *ploam_ctx,
 					      union ploam_dn_msg *msg)
 {
-	/* #FAITHFUL-PORT(999zzzzx2), W403 LL-01: ds_msg_repeat — the count ploam_fsm publishes for the
+	/*@ #FAITHFUL-PORT(999zzzzx2), W403 LL-01: ds_msg_repeat — the count ploam_fsm publishes for the
 	   message being dispatched (oracle ctx+0x6BC, 8 readers incl. this one); ds_repeat_count (4.5.0's
 	   single-slot field) has no writer since the ring port, so every retransmission ran as fresh. */
 	if (ploam_ctx->ds_msg_repeat) {
@@ -939,7 +939,7 @@ STATIC __always_inline int fsm_o3_assign_onu_id_handle(struct ploam_context *plo
 	gtc_onu_id_set(ploam_ctx->onu_id);
 
 	ploam_ctx->rand_delay = 0;
-	/* #FAITHFUL-PORT(999zzzzr6) W307 §2.1/§5 — CUT UPSTREAM BEFORE CHANGING THE BURST OFFSET, and bring
+	/*@ #FAITHFUL-PORT(999zzzzr6) W307 §2.1/§5 — CUT UPSTREAM BEFORE CHANGING THE BURST OFFSET, and bring
 	   it back after. ORACLE fsm_o3 (the inlined assign_onu_id handler), verified 2026-09-10:
 	     6acec  addiu $5,$zero,0x1          ; a1 = 1
 	     6acf4  jal   gtc_tx_control        [slot 6acf8 `move $4,$zero`]     -> (0, 1)
@@ -952,9 +952,9 @@ STATIC __always_inline int fsm_o3_assign_onu_id_handle(struct ploam_context *plo
 	   (a mistimed burst). ⚠ a1 is 1 on BOTH calls (PLOAM-only in O3); the O4 twin re-enables with
 	   a1 = 0 -- not copied. gtc_tx_control(false,..) costs onu_udelay(1000): the oracle's own
 	   (addiu $4,$zero,0x3e8 @0x56eb8), not trimmed. */
-	gtc_tx_control(false, 1);		/* ORACLE @0x6ACF4 */
+	gtc_tx_control(false, 1);		/*@ ORACLE @0x6ACF4 */
 	gtc_random_delay_set(0);
-	gtc_tx_control(true, 1);		/* ORACLE @0x6AD08 */
+	gtc_tx_control(true, 1);		/*@ ORACLE @0x6AD08 */
 
 	onu_serial_number_send(ploam_ctx, 1);
 
@@ -963,10 +963,10 @@ STATIC __always_inline int fsm_o3_assign_onu_id_handle(struct ploam_context *plo
 
 	octrlg_w32_table(ploam_ctx->onu_id, gpixtable, OMCI_GPIX);
 
-	/* ORACLE fsm_o3 @0x6AD4C-0x6AD70. Note there is deliberately NO
+	/*@ ORACLE fsm_o3 @0x6AD4C-0x6AD70. Note there is deliberately NO
 	   gtc_delay_adjust() after this one - the oracle's second fsm_o3
 	   offset_set has no adjust either, matching our structure exactly. */
-	gtc_offset_set(ploam_start_offset(ploam_ctx,	/* #FAITHFUL-FIX(burst overhead bound) */
+	gtc_offset_set(ploam_start_offset(ploam_ctx,	/*@ #FAITHFUL-FIX(burst overhead bound) */
 					  ploam_ctx->t3_pre_ranged_bits),
 		       &ploam_ctx->offset_curr);
 
@@ -1000,7 +1000,7 @@ STATIC INLINE int fsm_o3_dis_ser_num_handle(struct ploam_context *ploam_ctx,
 		onu_timer_stop(ONU_TIMER_TO1);
 		ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O7);
 
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 996): the O3 DIS latch.
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 996): the O3 DIS latch.
 		   ORACLE @0x6ae1c `lw $2,0x734($16)` / @0x6ae20 `ori 0x200` — raw
 		   bytes `34 42 02 00`, read the encoding: 0x200, not 0x2000 —
 		   / @0x6ae28 `sw` in the `j` delay slot; guarded by the second
@@ -1045,7 +1045,7 @@ STATIC INLINE int fsm_o3_ext_burst_len_handle(struct ploam_context *ploam_ctx,
 				       ploam_ctx->t3_pattern,
 				       ploam_ctx->delimiter) != 0) {
 
-		/* #FAITHFUL-PORT (#152 A3, patch 995): the oracle returns 0 here.
+		/*@ #FAITHFUL-PORT (#152 A3, patch 995): the oracle returns 0 here.
 		   @0x6abd8 `beqz $2,0x6abf8`; on failure it prints at level 2
 		   ($LC89, so ONU_DEBUG_ERR is right) and takes `j 0x6ae68`, which
 		   falls into the single epilogue whose value is `move $2,$zero`
@@ -1060,7 +1060,7 @@ STATIC INLINE int fsm_o3_ext_burst_len_handle(struct ploam_context *ploam_ctx,
 		return 0;
 	}
 
-	/* #FAITHFUL-PORT (#152 A3, patch 995) 🔴 PON-CRITICAL. The 4th summand is
+	/*@ #FAITHFUL-PORT (#152 A3, patch 995) 🔴 PON-CRITICAL. The 4th summand is
 	   `t3_pre_ranged_bits`, NOT max(pre, ranged). ORACLE fsm_o3 @0x6abf8-0x6ac20:
 	     0x6abf8 lhu $5,0x20  0x6abfc lhu $4,0x22  0x6ac00 lhu $3,0x24
 	     0x6ac04 lhu $2,0x26   <<< +0x26 == t3_PRE_ranged, never +0x28
@@ -1079,13 +1079,13 @@ STATIC INLINE int fsm_o3_ext_burst_len_handle(struct ploam_context *ploam_ctx,
 	   ⚠ DO NOT "FIX" the shift form. `(S + 0x30) >> 3` (oracle) and `(S >> 3) + 6`
 	   are identical for every S >= 0 because 0x30 == 6*8, and all four summands are
 	   uint16 so sra == srl. Both spellings appear in our tree; both are correct. */
-	gtc_offset_set(ploam_start_offset(ploam_ctx,	/* #FAITHFUL-FIX(burst overhead bound) */
+	gtc_offset_set(ploam_start_offset(ploam_ctx,	/*@ #FAITHFUL-FIX(burst overhead bound) */
 					  ploam_ctx->t3_pre_ranged_bits),
 		       &ploam_ctx->offset_curr);
 
-	/* ORACLE @0x6AC30: pre-ranging state, ranged_delay is 0 here. */
+	/*@ ORACLE @0x6AC30: pre-ranging state, ranged_delay is 0 here. */
 	gtc_delay_adjust(false, 0, (uint32_t)ploam_ctx->offset_curr << 3);
-	/* 🔴 #158 DEFECT 2, FIXED (patch 999n): this was a bare gtc_tx_enable(true) with NO
+	/*@ 🔴 #158 DEFECT 2, FIXED (patch 999n): this was a bare gtc_tx_enable(true) with NO
 	   request-only forward at all, so this path allowed FULL upstream where stock allows
 	   PLOAM requests only — wire-visible, and the same defect class patch 998 fixed at the
 	   POPUP site. ORACLE @0x6AC3C: a0 = 1 (`addiu $4,$zero,0x1` @0x6AC38), a1 = **1**
@@ -1116,11 +1116,11 @@ STATIC INLINE int fsm_o4_rng_time_handle(struct ploam_context *ploam_ctx,
 	    msg->ranging_time.delay[1] << 16 |
 	    msg->ranging_time.delay[2] << 8 | msg->ranging_time.delay[3];
 
-	/* ORACLE @0x6A938-0x6A960: RTIME_2 and RANGED_DELAY_ENABLE are programmed
+	/*@ ORACLE @0x6A938-0x6A960: RTIME_2 and RANGED_DELAY_ENABLE are programmed
 	   at the END of this handler, AFTER the start offset has been recomputed,
 	   because gtc_delay_adjust() needs the new offset. Moved down. */
 	ploam_ctx->sn_mode = false;
-	/* #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: $LC79 @0x6a87c, the raw value, before the O4->O5 line. */
+	/*@ #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: $LC79 @0x6a87c, the raw value, before the O4->O5 line. */
 	ONU_DEBUG_MSG("FSM O4 using RangedDelay=0x%x", ploam_ctx->ranged_delay);
 
 	ONU_DEBUG_MSG("FSM O4->O5 enable upstream transmission");
@@ -1140,14 +1140,14 @@ STATIC INLINE int fsm_o4_rng_time_handle(struct ploam_context *ploam_ctx,
 			    ("FSM O4 - creation of Upstream Header failed");
 			return -1;
 		}
-		/* gtc_delay_adjust() moved to the tail - the oracle's single O4
+		/*@ gtc_delay_adjust() moved to the tail - the oracle's single O4
 		   call (@0x6A954) happens AFTER the offset recompute, so calling
 		   it here would have used a stale ploam_ctx->offset_curr. */
 	}
 
 	tmp_off = ploam_ctx->offset_curr;
 
-	/* ORACLE @0x6A8E8-0x6A930. The arm is selected by start_offset_enable; 7.5.1 has NO
+	/*@ ORACLE @0x6A8E8-0x6A930. The arm is selected by start_offset_enable; 7.5.1 has NO
 	   "forced offset" concept and never writes gtc+0x14C outside gtc_offset_set().
 	   ⚠ NOTE THE POLARITY: the DEFAULT after ploam_context_init (latch == 0) is
 	   START_OFFSET = 0. The header-derived value is used only once the OLT's BWMAP has
@@ -1159,12 +1159,12 @@ STATIC INLINE int fsm_o4_rng_time_handle(struct ploam_context *ploam_ctx,
 	if (ploam_soe_ranging_flag(ploam_ctx) == 0) {
 		gtc_offset_set(0, &ploam_ctx->offset_curr);
 	} else {
-		gtc_offset_set(ploam_start_offset(ploam_ctx,	/* #FAITHFUL-FIX(burst overhead bound) */
+		gtc_offset_set(ploam_start_offset(ploam_ctx,	/*@ #FAITHFUL-FIX(burst overhead bound) */
 						  ploam_ctx->t3_ranged_bits),
 			       &ploam_ctx->offset_curr);
 	}
 
-	/* ORACLE @0x6A938-0x6A960, transcribed. Three things differ from the
+	/*@ ORACLE @0x6A938-0x6A960, transcribed. Three things differ from the
 	   4.5.0 code this replaces (spec PLOAM-7):
 	     - offset_corr is stored in BYTES, not bits (no "* 8"). The oracle
 	       does `sh` here and reads it back with `lh`, so it is signed 16-bit;
@@ -1181,15 +1181,15 @@ STATIC INLINE int fsm_o4_rng_time_handle(struct ploam_context *ploam_ctx,
 			 (uint32_t)ploam_ctx->offset_curr << 3);
 	gtc_ranged_delay_enable(true);
 
-	/* #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: $LC82 @0x6a97c, (offset_corr << 3) + ranged_delay and offset_corr. */
+	/*@ #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: $LC82 @0x6a97c, (offset_corr << 3) + ranged_delay and offset_corr. */
 	ONU_DEBUG_MSG("FSM O4 using corrected RangedDelay=%u (offs_corr %d)\n",
 		      ploam_ctx->ranged_delay + ((int32_t)ploam_ctx->offset_corr << 3),
 		      (int)ploam_ctx->offset_corr);
 
-	/* ORACLE @0x6A984-0x6A998: clear the latched BWMAP status and reset all four
+	/*@ ORACLE @0x6A984-0x6A998: clear the latched BWMAP status and reset all four
 	   burst-timing event counters as we enter O5, so the sliding sum that decides the NEXT
 	   ranging cannot carry stale events across an O5 period. */
-	gtc_ll_alarm_latch_reset();	/* #FAITHFUL-DEVIATION(gtc alarm view) — B39: a blind clear (W653 §2.1 latch_resets) */
+	gtc_ll_alarm_latch_reset();	/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39: a blind clear (W653 §2.1 latch_resets) */
 	gtc_ll_bwmstat_set(0xFFFFFFFF);
 	ploam_ctx->bwm_early_cur = 0;
 	ploam_ctx->bwm_late_cur = 0;
@@ -1199,7 +1199,7 @@ STATIC INLINE int fsm_o4_rng_time_handle(struct ploam_context *ploam_ctx,
 	gtc_tx_control(true, 0);		/* ORACLE fsm_o4: gtc_tx_control(1, 0) */
 
 
-	/* #FAITHFUL-PORT (#152 BUNDLE A, patch 999a) 🔴 INIT ORDER — the transition is the
+	/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 999a) 🔴 INIT ORDER — the transition is the
 	   LAST action, not the first. ORACLE fsm_o4 @0x6a9ac: ploam_fsm_state_set(ctx, 5) is
 	   the final call of the Ranging_Time block, AFTER gtc_ploam_flush, the EqD capture,
 	   gtc_upstream_header_create, gtc_offset_set, gtc_ranged_delay_set/_enable,
@@ -1231,7 +1231,7 @@ STATIC INLINE int fsm_o4_deact_onu_id_handle(struct ploam_context *ploam_ctx,
 	onu_timer_stop(ONU_TIMER_TO1);
 	ONU_DEBUG_WRN("FSM O4->O2 received Deactivate_ONUID message");
 	ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O2);
-	/* #FAITHFUL-PORT (#152 S3): oracle @0x6a9ec `ori 0x100` — the DACT
+	/*@ #FAITHFUL-PORT (#152 S3): oracle @0x6a9ec `ori 0x100` — the DACT
 	   alarm, exported as gtc_alarm.ploam_dact. UNGUARDED, unlike the
 	   DIS latches. */
 	ploam_ctx->alarm |= PLOAM_ALARM_DACT;
@@ -1257,7 +1257,7 @@ STATIC INLINE int fsm_o4_dis_ser_num_handle(struct ploam_context *ploam_ctx,
 		onu_timer_stop(ONU_TIMER_TO1);
 		ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O7);
 
-		/* #FAITHFUL-PORT (#152 S3): oracle @0x6aa54 `ori 0x200` = the DIS
+		/*@ #FAITHFUL-PORT (#152 S3): oracle @0x6aa54 `ori 0x200` = the DIS
 		   alarm (gtc_alarm.ploam_dis). ⚠⚠ GUARDED — @0x6aa40 the oracle
 		   re-reads the ctrl byte and `bne $3,$2` SKIPS the latch unless it
 		   is 0xFF, so a DISABLE_ALL (0xF0) reaches O7 WITHOUT raising
@@ -1297,7 +1297,7 @@ STATIC INLINE int fsm_o4_change_pwr_lvl_handle(struct ploam_context *ploam_ctx,
 		return 0;
 	}
 
-	sn_pl_olt_level();	/* #FAITHFUL-DEVIATION(sn power cycling) — B51 */
+	sn_pl_olt_level();	/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51 */
 	optic_powerlevel_set ( ploam_ctx->powerlevel );
 
 	return 0;
@@ -1316,7 +1316,7 @@ STATIC INLINE int fsm_o4_change_pwr_lvl_handle(struct ploam_context *ploam_ctx,
 STATIC INLINE int fsm_o5_rng_time_handle(struct ploam_context *ploam_ctx,
 					 union ploam_dn_msg *msg)
 {
-	/* 7.5.1 ORACLE @0x68850, transcribed in full - seven statements. 7.5.1
+	/*@ 7.5.1 ORACLE @0x68850, transcribed in full - seven statements. 7.5.1
 	   REWROTE this handler; what follows is the oracle's version, not an
 	   edit of 4.5.0's. Spec: PLOAM-8.
 
@@ -1338,7 +1338,7 @@ STATIC INLINE int fsm_o5_rng_time_handle(struct ploam_context *ploam_ctx,
 
 	ploam_ctx->ranged_delay = eqd;
 
-	/* #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: $LC0 @0x688a0 carries ONLY the corrected value. */
+	/*@ #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: $LC0 @0x688a0 carries ONLY the corrected value. */
 	ONU_DEBUG_MSG("FSM O5 using RangedDelay=0x%x",
 		      eqd + ((int32_t)ploam_ctx->offset_corr << 3));
 
@@ -1347,7 +1347,7 @@ STATIC INLINE int fsm_o5_rng_time_handle(struct ploam_context *ploam_ctx,
 			 (uint32_t)ploam_ctx->offset_curr << 3);
 	gtc_ranged_delay_enable(true);
 
-	/* ✅ #152 D1 CLOSED (patch 999m, #153). ORACLE @0x688D0: stock reloads the ToD
+	/*@ ✅ #152 D1 CLOSED (patch 999m, #153). ORACLE @0x688D0: stock reloads the ToD
 	   counter on EVERY equalisation-delay change, and until now our tree had no
 	   tod_reload_update at all to call. a0 = NULL (`move $4,$zero` @0x688D4, the delay
 	   slot) means "reuse the last sync values"; a1 = ctx+0x34 (`lw $5,0x34($16)`
@@ -1375,13 +1375,13 @@ STATIC INLINE int fsm_o5_deact_onu_id_handle(struct ploam_context *ploam_ctx,
 	(void)msg;
 	ONU_DEBUG_MSG("FSM O5->O2 received Deactivate_ONUID message");
 
-	/* ORACLE @0x68904-0x68968: before leaving O5, decide which start-offset policy the NEXT
+	/*@ ORACLE @0x68904-0x68968: before leaving O5, decide which start-offset policy the NEXT
 	   ranging should use, from a TWO-INTERVAL SLIDING SUM of the BWMAP-status classes
 	   accumulated in gtc_us_handle. Both tests use `>= 2` (the oracle codes them as
 	   `sltiu sum, 2` + `bnez`), and both arms are evaluated in this order, so when both fire
 	   in the same call the second wins. Reproduced exactly.
 	   See port_scoping/PLOAM_RANGING_ORACLE_SPEC.md. */
-	/* #FAITHFUL-999zzzzhi: THE LOGIC WAS ALREADY EXACT; ONLY THE TEXT WAS OURS. Both arms
+	/*@ #FAITHFUL-999zzzzhi: THE LOGIC WAS ALREADY EXACT; ONLY THE TEXT WAS OURS. Both arms
 	   now carry 7.5.1's own wording, and the mapping was verified store-for-store rather
 	   than inferred from the English:
 	     arm 1  ctx[0x6f4] + ctx[0x6ec] >= 2  -> `sb $2,0x6ea' (flag := 1) -> $LC3
@@ -1407,7 +1407,7 @@ STATIC INLINE int fsm_o5_deact_onu_id_handle(struct ploam_context *ploam_ctx,
 	}
 
 	ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O2);
-	/* #FAITHFUL-PORT (#152 S3): oracle @0x68988 `ori 0x100` — DACT,
+	/*@ #FAITHFUL-PORT (#152 S3): oracle @0x68988 `ori 0x100` — DACT,
 	   UNGUARDED (no 0xFF test precedes it). */
 	ploam_ctx->alarm |= PLOAM_ALARM_DACT;
 	return 0;
@@ -1431,7 +1431,7 @@ STATIC INLINE int fsm_o5_dis_ser_num_handle(struct ploam_context *ploam_ctx,
 
 		ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O7);
 
-		/* #FAITHFUL-PORT (#152 S3): oracle @0x68a0c `ori 0x200` = the DIS
+		/*@ #FAITHFUL-PORT (#152 S3): oracle @0x68a0c `ori 0x200` = the DIS
 		   alarm (gtc_alarm.ploam_dis). ⚠⚠ GUARDED — @0x689fc the oracle
 		   re-reads the ctrl byte and `bne $3,$2` SKIPS the latch unless it
 		   is 0xFF, so a DISABLE_ALL (0xF0) reaches O7 WITHOUT raising
@@ -1515,7 +1515,7 @@ STATIC INLINE int fsm_o5_req_pwd_handle(struct ploam_context *ploam_ctx,
 	memcpy(&msg_up.password.data[0], &ploam_ctx->password[0],
 	       PLOAM_FIELD_PASSWORD_LEN);
 
-	/* ORACLE: the log lives INSIDE ploam_msg_send (@0x69D58); routing through it also
+	/*@ ORACLE: the log lives INSIDE ploam_msg_send (@0x69D58); routing through it also
 	   serialises the PLOAM TX FIFO. See patch 740.
 	   #FAITHFUL-PORT (patch 999c): THREE CALLS AT REPEAT 1, not one call at repeat 3.
 	   Oracle @0x68B94 / @0x68BA4 / @0x68BB4, each with `addiu $6,$zero,0x1`. The third
@@ -1611,7 +1611,7 @@ STATIC INLINE int fsm_o5_assign_alloc_id_handle(struct ploam_context *ploam_ctx,
 			}
 
 			if (tmp == alloc_id) {
-				/* #FAITHFUL-DEVIATION(print level info) (W684, B44): ERR in 7.5.1; the Alloc-ID is already on a T-CONT, nothing to do
+				/*@ #FAITHFUL-DEVIATION(print level info) (W684, B44): ERR in 7.5.1; the Alloc-ID is already on a T-CONT, nothing to do
 				   (the new-T-CONT arm below logs at MSG) */
 				ONU_DEBUG_ERR_INFO("FSM O5 - re-use Alloc-Id 0x%03x /"
 				" Tcont Idx 0x%03x", alloc_id, tcont);
@@ -1658,7 +1658,7 @@ STATIC INLINE int fsm_o5_assign_alloc_id_handle(struct ploam_context *ploam_ctx,
 		gpe_enqueue_enable(ploam_ctx->ctrl, repn, false);
 		gtc_tcont_alloc_id_remove(alloc_id);
 		octrlg_tcont_alloc_id_delete(alloc_id);
-		/* 🔴 #149's gtc_key_switching_time_invalidate() call USED TO BE HERE AND WAS IN THE
+		/*@ 🔴 #149's gtc_key_switching_time_invalidate() call USED TO BE HERE AND WAS IN THE
 		   WRONG HANDLER — corrected by patch 999c. The address 0x68efc it cited is real and
 		   is the module's ONLY relocation to that function, but it lies inside the O5
 		   Request_Key handler (ploam_o5_handlers[13] = .text+0x68ED0, running to 0x69064),
@@ -1691,7 +1691,7 @@ STATIC INLINE int fsm_o5_req_key_handle(struct ploam_context *ploam_ctx,
 					union ploam_dn_msg *msg)
 {
 	union ploam_up_msg msg_up;
-	/* #FAITHFUL-FIX(request_key repeat) — DEVIATIONS §C (W410 §6 / W417, TASKS #421 D9,
+	/*@ #FAITHFUL-FIX(request_key repeat) — DEVIATIONS §C (W410 §6 / W417, TASKS #421 D9,
 	   W423). The oracle's handler (0x68ed0-0x69064) has NO test of ctx+0x6bc, the repeat count
 	   ploam_fsm publishes (0 loads in the span), so every copy of a Request_Key the OLT repeats
 	   generates a FRESH key, bumps the key index and queues six more Encryption_Key messages:
@@ -1709,7 +1709,7 @@ STATIC INLINE int fsm_o5_req_key_handle(struct ploam_context *ploam_ctx,
 
 	ONU_DEBUG_MSG("FSM O5 received Request_Key message");
 
-	/* #FAITHFUL-PORT (patch 999c): CANCEL ANY PENDING KEY SWITCHOVER FIRST.
+	/*@ #FAITHFUL-PORT (patch 999c): CANCEL ANY PENDING KEY SWITCHOVER FIRST.
 	   ORACLE @0x68EFC — the module's one and only relocation to this function, and it is
 	   the FIRST call after the debug print, with the key-buffer address computed in its
 	   DELAY SLOT (`addiu $19,$17,0x71c`). A new Request_Key supersedes whatever switching
@@ -1717,13 +1717,13 @@ STATIC INLINE int fsm_o5_req_key_handle(struct ploam_context *ploam_ctx,
 	   GTC to a key we are in the middle of replacing.
 	   ⚠ This call previously sat in fsm_o5_assign_alloc_id_handle's de-assign branch — see
 	   the retraction comment there. */
-	if (!repeat)	/* #FAITHFUL-FIX(request_key repeat): once per key */
+	if (!repeat)	/*@ #FAITHFUL-FIX(request_key repeat): once per key */
 		gtc_key_switching_time_invalidate();
 
 	memset(&msg_up, 0, sizeof(union ploam_up_msg));
 	msg_up.encrypt_key.msg_id = PLOAM_UP_ENCRYPTION_KEY;
 	msg_up.encrypt_key.onu_id = ploam_ctx->onu_id;
-	/* ORACLE @0x68F08-0x68F30: POST-increment — the message carries the OLD value.
+	/*@ ORACLE @0x68F08-0x68F30: POST-increment — the message carries the OLD value.
 	   #FAITHFUL-FIX(request_key repeat): a repeat re-sends the index of the key it
 	   re-sends, i.e. the value the fresh request carried. */
 	msg_up.encrypt_key.key_index = repeat ? (uint8_t)(ploam_key_index - 1) :
@@ -1731,7 +1731,7 @@ STATIC INLINE int fsm_o5_req_key_handle(struct ploam_context *ploam_ctx,
 
 	msg_up.encrypt_key.frag_index = 0;
 
-	/* #FAITHFUL-PORT (patch 999c): THE KEY LIVES IN THE CONTEXT, NOT ON THE STACK.
+	/*@ #FAITHFUL-PORT (patch 999c): THE KEY LIVES IN THE CONTEXT, NOT ON THE STACK.
 	   ORACLE @0x68F3C-0x68F54 writes the four words straight to ploam_ctx+0x71C..0x72B
 	   (`sw $2,0($3)` with $3 = ctx+0x71c + i*4), and the Key_Switching_Time handler reads
 	   them back from there at @0x694A8-0x694B8. Our stack array meant the key was gone by
@@ -1745,7 +1745,7 @@ STATIC INLINE int fsm_o5_req_key_handle(struct ploam_context *ploam_ctx,
 	if (!repeat)
 		onu_random_bytes_get(ploam_ctx->aes_key, sizeof(ploam_ctx->aes_key));
 
-	/* Wire order: key[0] is the MOST significant byte of word 0. ORACLE @0x68F64-0x68FA0
+	/*@ Wire order: key[0] is the MOST significant byte of word 0. ORACLE @0x68F64-0x68FA0
 	   emits srl 24/16/8/0 into msg bytes 4,5,6,7 in that order. */
 	msg_up.encrypt_key.key[3] = ploam_ctx->aes_key[0] & 0xFF;
 	msg_up.encrypt_key.key[2] = (ploam_ctx->aes_key[0] >> 8) & 0xFF;
@@ -1758,7 +1758,7 @@ STATIC INLINE int fsm_o5_req_key_handle(struct ploam_context *ploam_ctx,
 
 	msg_up.encrypt_key.frag_index = 0;
 
-	/* ORACLE: the log lives INSIDE ploam_msg_send (@0x69D58); routing through it also
+	/*@ ORACLE: the log lives INSIDE ploam_msg_send (@0x69D58); routing through it also
 	   serialises the PLOAM TX FIFO. See patch 740.
 	   #FAITHFUL-PORT (patch 999c): three calls at repeat 1 — oracle @0x68FA4 / @0x68FB4 /
 	   @0x68FC4, each `addiu $6,$zero,0x1`. Rationale in fsm_o5_req_pwd_handle. */
@@ -1777,12 +1777,12 @@ STATIC INLINE int fsm_o5_req_key_handle(struct ploam_context *ploam_ctx,
 
 	msg_up.encrypt_key.frag_index = 1;
 
-	/* ORACLE @0x6901C / @0x6902C / @0x6903C, again repeat 1 each. */
+	/*@ ORACLE @0x6901C / @0x6902C / @0x6903C, again repeat 1 each. */
 	ploam_msg_send(ploam_ctx, &msg_up, 1);
 	ploam_msg_send(ploam_ctx, &msg_up, 1);
 	ploam_msg_send(ploam_ctx, &msg_up, 1);
 
-	/* 🔴 #FAITHFUL-PORT (patch 999c): THERE IS DELIBERATELY NO gtc_key_set() HERE.
+	/*@ 🔴 #FAITHFUL-PORT (patch 999c): THERE IS DELIBERATELY NO gtc_key_set() HERE.
 	   The oracle's Request_Key handler runs from 0x68ED0 to 0x69064 and contains exactly
 	   four distinct callees — onu_debug_print, gtc_key_switching_time_invalidate,
 	   onu_random_get and ploam_msg_send. gtc_key_set has ONE relocation in the entire
@@ -1853,7 +1853,7 @@ STATIC INLINE int fsm_o5_cfg_port_id_handle(struct ploam_context *ploam_ctx,
 		ONU_DEBUG_MSG("FSM O5 set new OMCI connection %d",
 			      ploam_ctx->omci_port_id);
 
-		/* #FAITHFUL-PORT (patch 999h) S4-D6: ORACLE @0x69188, `lw $4,0x718($16)` in the
+		/*@ #FAITHFUL-PORT (patch 999h) S4-D6: ORACLE @0x69188, `lw $4,0x718($16)` in the
 		   delay slot -> gpe_dbg_channel_activate(ctrl). ⚠ ITS RETURN IS *NOT* FOLDED INTO
 		   `error`: @0x69190 `beqz $2` only guards a log line, and the handler's own error
 		   word ($17) is untouched on this leg. So a failed debug channel must NOT make
@@ -1863,7 +1863,7 @@ STATIC INLINE int fsm_o5_cfg_port_id_handle(struct ploam_context *ploam_ctx,
 			ONU_DEBUG_ERR("Debug Channel activate failed");
 	} else { /* deactivate */
 		ONU_DEBUG_MSG("FSM O5 deactivate OMCI connection");
-		/* #FAITHFUL-FIX(cfg_port_id deactivate guard) — DEVIATIONS §C (W403 LL-10,
+		/*@ #FAITHFUL-FIX(cfg_port_id deactivate guard) — DEVIATIONS §C (W403 LL-10,
 		   TASKS #421 D9, W423). The oracle calls gem_port_remove(ctx+0x38) unconditionally
 		   here (@0x691bc, `lhu $4,0x38($16)' in the delay slot) although 0xFF is its own
 		   "no OMCI port" sentinel, tested before the same call in the activate arm
@@ -1874,14 +1874,14 @@ STATIC INLINE int fsm_o5_cfg_port_id_handle(struct ploam_context *ploam_ctx,
 		   with an OMCI port configured this is the oracle's path. */
 		if (ploam_ctx->omci_port_id != ONU_ID_VALUE_BROADCAST)
 			error |= gem_port_remove(ploam_ctx->omci_port_id);
-		/* Emits nothing. Without it GCC jump-threads the known-zero `error' of the 0xFF path
+		/*@ Emits nothing. Without it GCC jump-threads the known-zero `error' of the 0xFF path
 		   past the final test and duplicates the deactivate tail below — two
 		   gpe_dbg_channel_deactivate call sites where the oracle (@0x691d0) and gate 2at have
 		   one (measured, W423). */
 		OPTIMIZER_HIDE_VAR(error);
 		ploam_ctx->omci_port_id = ONU_ID_VALUE_BROADCAST;
 
-		/* #FAITHFUL-PORT (patch 999h) S4-D6: ORACLE @0x691d0, with the
+		/*@ #FAITHFUL-PORT (patch 999h) S4-D6: ORACLE @0x691d0, with the
 		   `sh $2,0x38($16)` that clears omci_port_id to 0xFF in its DELAY SLOT -- which is
 		   why the order above (remove, then clear, then deactivate) is the oracle's and not
 		   an arrangement of mine. Return ignored here as well (@0x691d8 guards a log only,
@@ -1938,7 +1938,7 @@ STATIC INLINE int fsm_o5_phy_eqpmnt_err_handle(struct ploam_context *ploam_ctx,
 STATIC INLINE int fsm_o5_change_pwr_lvl_handle(struct ploam_context *ploam_ctx,
 					       union ploam_dn_msg *msg)
 {
-	/* #FAITHFUL-PORT (#152 BUNDLE A, patch 997) 🔴 THE TWO ARMS WERE INVERTED.
+	/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 997) 🔴 THE TWO ARMS WERE INVERTED.
 	   ORACLE O5 @0x69268:
 	     ctrl == 2 (PLOAM_CPL_INCREASE): print "increasing" then
 	         lbu $4,0x6fd @0x69294 ; beqz $4 @0x69298 ; addiu $2,$4,-0x1 @0x6929c
@@ -1986,7 +1986,7 @@ STATIC INLINE int fsm_o5_change_pwr_lvl_handle(struct ploam_context *ploam_ctx,
 		return 0;
 	}
 
-	sn_pl_olt_level();	/* #FAITHFUL-DEVIATION(sn power cycling) — B51 */
+	sn_pl_olt_level();	/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51 */
 	optic_powerlevel_set ( ploam_ctx->powerlevel );
 
 	return 0;
@@ -2015,11 +2015,11 @@ STATIC INLINE int onu_fsm_o5_psthandle(struct ploam_context *ploam_ctx,
 	msg_up.pst.k1_byte = msg->pst.k1_byte;
 	msg_up.pst.k2_byte = msg->pst.k2_byte;
 
-	/* ORACLE: the log lives INSIDE ploam_msg_send (@0x69D58); routing through it also
+	/*@ ORACLE: the log lives INSIDE ploam_msg_send (@0x69D58); routing through it also
 	   serialises the PLOAM TX FIFO. See patch 740. */
 	ploam_msg_send(ploam_ctx, &msg_up, 1);
 
-	/* #FAITHFUL-PORT (#152 BUNDLE A, patch 996): the LINK-MISMATCH (MIS)
+	/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 996): the LINK-MISMATCH (MIS)
 	   alarm — the LAST of the five software PLOAM alarms to get a writer, and
 	   the ONLY one whose CLEAR also exists in the oracle.
 	     0x69378 lbu $3,0x12($sp)   ; byte 2 of the UPSTREAM buffer just built
@@ -2084,7 +2084,7 @@ STATIC INLINE int fsm_o5_ber_interval_handle(struct ploam_context *ploam_ctx,
 
 	gtc_bip_interval_set(val);
 
-	/* #FAITHFUL-PORT (patch 999g): THE MISSING PRODUCER OF THE REI ONE-SHOT SUPPRESSOR.
+	/*@ #FAITHFUL-PORT (patch 999g): THE MISSING PRODUCER OF THE REI ONE-SHOT SUPPRESSOR.
 	   ORACLE @0x69444 `sb $3, 0x6d1($16)` with $3 = 1 loaded @0x69440 — the store sits
 	   between the dsimask load @0x6943C and the `ori 0x8000` @0x69448, i.e. inside the same
 	   three-instruction tail, unconditional on this leg.
@@ -2098,7 +2098,7 @@ STATIC INLINE int fsm_o5_ber_interval_handle(struct ploam_context *ploam_ctx,
 	   re-arm reports a window the OLT never asked for; stock swallows exactly one REI. */
 	ploam_ctx->rei_suppress_once = 1;
 
-	/* #FAITHFUL-PORT (patch 999g): SHADOW ONLY — the oracle does NOT push the mask here.
+	/*@ #FAITHFUL-PORT (patch 999g): SHADOW ONLY — the oracle does NOT push the mask here.
 	   ORACLE @0x6943C `lw $2,0x6d4($16)` / @0x69448 `ori $2,$2,0x8000` / @0x6944C
 	   `sw $2,0x6d4($16)`, then straight into the epilogue @0x69450.
 	   `gtc_downstream_imask_set` IS a named oracle symbol (0x56F48) and it does not appear
@@ -2141,7 +2141,7 @@ STATIC INLINE int fsm_o5_key_switch_time_handle(struct ploam_context *ploam_ctx,
 	if (ploam_ctx->ds_msg_repeat)
 		return 0;
 
-	/* #FAITHFUL-PORT (patch 999c): LOAD THE KEY, THEN ARM THE SWITCHOVER.
+	/*@ #FAITHFUL-PORT (patch 999c): LOAD THE KEY, THEN ARM THE SWITCHOVER.
 	   ORACLE @0x694A8-0x694B8: the four arguments are loaded from ploam_ctx+0x728, +0x724,
 	   +0x720, +0x71C into a0..a3 — i.e. the key words IN REVERSE. That is not a mistake to
 	   correct: gtc_key_set writes a0 to GTC+0x040 = aes_dekey[0] and a3 to GTC+0x04C =
@@ -2180,7 +2180,7 @@ STATIC INLINE int fsm_o6_deact_onu_id_handle(struct ploam_context *ploam_ctx,
 	onu_timer_stop(ONU_TIMER_TO2);
 	ONU_DEBUG_MSG("FSM O6->O2 received Deactivate_ONUID message");
 	ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O2);
-	/* #FAITHFUL-PORT (#152 S3): oracle @0x6a2a4 `ori 0x100` — the DACT
+	/*@ #FAITHFUL-PORT (#152 S3): oracle @0x6a2a4 `ori 0x100` — the DACT
 	   alarm, exported as gtc_alarm.ploam_dact. UNGUARDED, unlike the
 	   DIS latches. */
 	ploam_ctx->alarm |= PLOAM_ALARM_DACT;
@@ -2207,7 +2207,7 @@ STATIC INLINE int fsm_o6_dis_ser_num_handle(struct ploam_context *ploam_ctx,
 		onu_timer_stop(ONU_TIMER_TO2);
 		ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O7);
 
-		/* #FAITHFUL-PORT (#152 S3): oracle @0x6a488 `ori 0x200` = the DIS
+		/*@ #FAITHFUL-PORT (#152 S3): oracle @0x6a488 `ori 0x200` = the DIS
 		   alarm (gtc_alarm.ploam_dis). ⚠⚠ GUARDED — @0x6a478 the oracle
 		   re-reads the ctrl byte and `bne $3,$2` SKIPS the latch unless it
 		   is 0xFF, so a DISABLE_ALL (0xF0) reaches O7 WITHOUT raising
@@ -2248,7 +2248,7 @@ STATIC INLINE int fsm_o6_popup_handle(struct ploam_context *ploam_ctx,
 
 			ONU_DEBUG_ERR
 			    ("FSM O6 - creation of Upstream Header failed");
-			/* #FAITHFUL-FIX(o6 popup timer restore) — DEVIATIONS §C (W403 LL-03,
+			/*@ #FAITHFUL-FIX(o6 popup timer restore) — DEVIATIONS §C (W403 LL-03,
 			   TASKS #421 D9, W423). The oracle (@0x6a2c8 stop TO2, @0x6a2d4 start TO1,
 			   @0x6a2f8 header create, failure -> print @0x6a310 -> `j 0x6a41c', still O6)
 			   leaves TO1 armed in a state whose handler has no TO1 arm (fsm_o6 tests
@@ -2263,7 +2263,7 @@ STATIC INLINE int fsm_o6_popup_handle(struct ploam_context *ploam_ctx,
 			onu_timer_start(ONU_TIMER_TO2, ploam_ctx->ploam_timeout_2);
 			return -1;
 		}
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 999): the BROADCAST arm was
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 999): the BROADCAST arm was
 		   missing four calls and had two arguments wrong. Oracle sequence
 		   @0x6a344-0x6a38c, in order:
 		     sh $zero,0x6e6 @0x6a348 · gtc_offset_set(sum>>3,&offset_curr)
@@ -2292,7 +2292,7 @@ STATIC INLINE int fsm_o6_popup_handle(struct ploam_context *ploam_ctx,
 		   real two-argument gtc_tx_control, so the spelling no longer has a
 		   wrong way to be written. */
 		ploam_ctx->offset_curr = 0;
-		gtc_offset_set(ploam_start_offset(ploam_ctx,	/* #FAITHFUL-FIX(burst overhead bound) */
+		gtc_offset_set(ploam_start_offset(ploam_ctx,	/*@ #FAITHFUL-FIX(burst overhead bound) */
 						  ploam_ctx->t3_pre_ranged_bits),
 			       &ploam_ctx->offset_curr);
 		ploam_ctx->offset_corr = 0;
@@ -2301,8 +2301,8 @@ STATIC INLINE int fsm_o6_popup_handle(struct ploam_context *ploam_ctx,
 				 (uint32_t)ploam_ctx->offset_curr << 3);
 		onu_serial_number_send(ploam_ctx, 1);
 		gtc_ranged_delay_enable(false);
-		gtc_tx_control(true, 1);	/* ORACLE @0x6A388, a1 = 1 @0x6A38C */
-		/* #FAITHFUL-PORT(473 D-1) — 999zzzzzzzzz3, W544 D-1 = W545 F1: RE-ARM THE SERIAL-NUMBER
+		gtc_tx_control(true, 1);	/*@ ORACLE @0x6A388, a1 = 1 @0x6A38C */
+		/*@ #FAITHFUL-PORT(473 D-1) — 999zzzzzzzzz3, W544 D-1 = W545 F1: RE-ARM THE SERIAL-NUMBER
 		   RESPONSES. Oracle `sb $2,0x6fc($16)` @0x6a3a4 with $2 = 1 (@0x6a390), in the delay slot of
 		   the print's jal: after gtc_tx_control(1,1), before ploam_fsm_state_set(O4), unconditional.
 		   ctx+0x6fc is our sn_mode, the flag gtc_us_handle tests before it answers a Serial_Number /
@@ -2316,7 +2316,7 @@ STATIC INLINE int fsm_o6_popup_handle(struct ploam_context *ploam_ctx,
 		return 0;
 	} else { /* Directed POPUP message (PLOAMd = POPUP;
 		    with ONU-ID = ID of ONU) is received */
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 999): the DIRECTED arm was
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 999): the DIRECTED arm was
 		   missing gtc_ranged_delay_set() and ran its calls out of order.
 		   Oracle @0x6a3bc-0x6a3e8: onu_timer_stop(2) · gtc_ranged_delay_set(
 		   ctx->0x34) @0x6a3c4 (a0 in the delay slot @0x6a3c8) ·
@@ -2334,7 +2334,7 @@ STATIC INLINE int fsm_o6_popup_handle(struct ploam_context *ploam_ctx,
 		gtc_ranged_delay_set(ploam_ctx->ranged_delay);
 		gtc_delay_adjust(false, ploam_ctx->ranged_delay,
 				 (uint32_t)ploam_ctx->offset_curr << 3);
-		gtc_tx_control(true, 0);	/* ORACLE @0x6A3E4, a1 = 0 @0x6A3E8 */
+		gtc_tx_control(true, 0);	/*@ ORACLE @0x6A3E4, a1 = 0 @0x6A3E8 */
 		ONU_DEBUG_MSG("FSM O5 enable upstream transmission");
 		ONU_DEBUG_MSG("FSM O6->O5 received directed POPUP message");
 		ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O5);
@@ -2342,7 +2342,7 @@ STATIC INLINE int fsm_o6_popup_handle(struct ploam_context *ploam_ctx,
 	}
 }
 
-/**
+/*@*
    Swift_POPUP handler for O6.
 
    #FAITHFUL-PORT (#152 BUNDLE A, patch 999) 🔴 THIS MESSAGE WAS DROPPED ENTIRELY.
@@ -2384,8 +2384,8 @@ STATIC INLINE int fsm_o6_swift_popup_handle(struct ploam_context *ploam_ctx,
 	gtc_ranged_delay_set(ploam_ctx->ranged_delay);
 	gtc_delay_adjust(false, ploam_ctx->ranged_delay,
 			 (uint32_t)ploam_ctx->offset_curr << 3);
-	gtc_tx_control(true, 0);		/* ORACLE @0x6A4D4, a1 = 0 @0x6A4D8 */
-	/* #FAITHFUL-999zzzzw0 (W382 O6): the oracle's text, $LC70 @0x6a4dc/0x6a4e0, level 0 (`move $4,$zero' @0x6a4e8). */
+	gtc_tx_control(true, 0);		/*@ ORACLE @0x6A4D4, a1 = 0 @0x6A4D8 */
+	/*@ #FAITHFUL-999zzzzw0 (W382 O6): the oracle's text, $LC70 @0x6a4dc/0x6a4e0, level 0 (`move $4,$zero' @0x6a4e8). */
 	ONU_DEBUG_MSG("FSM O6->O5 received swift POPUP message");
 	ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O5);
 
@@ -2409,11 +2409,11 @@ STATIC INLINE int fsm_o7_dis_ser_num_handle(struct ploam_context *ploam_ctx,
 	     onu_sn_equal(ploam_ctx->vendor_sn,
 				      msg->disable_sn.serial_number) == true)
 	    || (msg->disable_sn.ctrl == PLOAM_DSN_ENABLE_ALL)) {
-		/* oracle @0x6a148, BEFORE the transition -- see the note below. */
+		/*@ oracle @0x6a148, BEFORE the transition -- see the note below. */
 		gtc_tx_control_optic(1);
 		ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O2);
 
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 996): CLEAR the DIS alarm.
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 996): CLEAR the DIS alarm.
 		   ORACLE @0x6a15c `lw $3,0x734($16)` / @0x6a160
 		   `addiu $2,$zero,-0x201` (= ~0x200) / @0x6a164 `and` / @0x6a16c
 		   `sw $2,0x734($16)` in the delay slot of `j 0x6a180`.
@@ -2466,7 +2466,7 @@ STATIC INLINE int fsm_o5_incorrect_msg_handle(struct ploam_context *ploam_ctx,
 	return -1;
 }
 
-/* #FAITHFUL-PORT (#118 / #152 S2, patch 992): the oracle's PSM event codes for
+/*@ #FAITHFUL-PORT (#118 / #152 S2, patch 992): the oracle's PSM event codes for
    the O5 Sleep_Allow message, read off the `movz` at @0x69670:
        lbu   $5, 0x2($16)          ; $5 = msg[2]
        addiu $2, $zero, 0x20
@@ -2481,7 +2481,7 @@ STATIC INLINE int fsm_o5_incorrect_msg_handle(struct ploam_context *ploam_ctx,
 #define PSM_EVENT_SLEEP_ALLOW_ON            0x20
 #define PSM_EVENT_SLEEP_ALLOW_OFF           0x40
 
-/**
+/*@*
    O5 Sleep_Allow message handler — oracle ANONYMOUS@0x69614, 184 B.
 
    #FAITHFUL-PORT (#118 / #152 S2, patch 992). Index 0x18 of ploam_o5_handlers,
@@ -2510,7 +2510,7 @@ STATIC INLINE int fsm_o5_sleep_allow_handle(struct ploam_context *ploam_ctx,
 
 	(void)ploam_ctx;
 
-	/* oracle @0x69688-0x696a0 picks $LC42 "ON" / $LC43 "OFF" from msg[2] */
+	/*@ oracle @0x69688-0x696a0 picks $LC42 "ON" / $LC43 "OFF" from msg[2] */
 	state_str = msg->message.content[0] ? "ON" : "OFF";
 
 	ONU_DEBUG_MSG("FSM O5 received Sleep Allow (%s) message", state_str);
@@ -2519,7 +2519,7 @@ STATIC INLINE int fsm_o5_sleep_allow_handle(struct ploam_context *ploam_ctx,
 				       : PSM_EVENT_SLEEP_ALLOW_OFF;
 
 	if (psm_event_set(event) != ONU_STATUS_OK) {
-		/* oracle @0x696ac, level 2 (= ERR), $LC45 */
+		/*@ oracle @0x696ac, level 2 (= ERR), $LC45 */
 		ONU_DEBUG_ERR("PLOAM failed to set PSM SA%s event", state_str);
 	}
 
@@ -2527,7 +2527,7 @@ STATIC INLINE int fsm_o5_sleep_allow_handle(struct ploam_context *ploam_ctx,
 	return 0;
 }
 
-/**
+/*@*
    O5 Ranging_Adjustment handler — index 0x17.
 
    ✅ PORTED (patch 999m, #153). ORACLE @0x69500, 276 B — a name-stripped static, so
@@ -2566,12 +2566,12 @@ STATIC INLINE int fsm_o5_rng_adj(struct ploam_context *ploam_ctx,
 {
 	uint32_t adj, cur;
 
-	/* ORACLE @0x69518-@0x6952C: the ONLY O5 handler that gates its ACK on the
+	/*@ ORACLE @0x69518-@0x6952C: the ONLY O5 handler that gates its ACK on the
 	   broadcast ONU-ID. `beq $3,$2,0x69534` skips ploam_ack_send when msg[0] == 0xFF. */
 	if (msg->ranging_adj.onu_id != 0xFF)
 		ploam_ack_send(ploam_ctx, msg);
 
-	/* #FAITHFUL-FIX(rng_adj repeat guard) — DEVIATIONS §C (W403 LL-04, TASKS #421 D9,
+	/*@ #FAITHFUL-FIX(rng_adj repeat guard) — DEVIATIONS §C (W403 LL-04, TASKS #421 D9,
 	   W423). The oracle's handler (0x69500-0x69614) never loads ctx+0x6bc, the repeat count
 	   ploam_fsm publishes (its 8 readers all lie outside the span), so every copy of a
 	   Ranging_Adjustment the OLT repeats adds the RELATIVE delta to the EqD again — the burst
@@ -2582,34 +2582,34 @@ STATIC INLINE int fsm_o5_rng_adj(struct ploam_context *ploam_ctx,
 	if (ploam_ctx->ds_msg_repeat)
 		return 0;
 
-	/* ORACLE @0x69534-@0x6955C: big-endian magnitude out of bytes 3..6 */
+	/*@ ORACLE @0x69534-@0x6955C: big-endian magnitude out of bytes 3..6 */
 	adj = (uint32_t)msg->ranging_adj.delay[0] << 24 |
 	      (uint32_t)msg->ranging_adj.delay[1] << 16 |
 	      (uint32_t)msg->ranging_adj.delay[2] << 8 |
 	      (uint32_t)msg->ranging_adj.delay[3];
 
-	cur = gtc_ranged_delay_get();			/* ORACLE @0x69558 -> $19 */
+	cur = gtc_ranged_delay_get();			/*@ ORACLE @0x69558 -> $19 */
 
-	/* ORACLE @0x69564-@0x695A4. Bit 1 of byte 2 selects SUBTRACT; the underflow clamp
+	/*@ ORACLE @0x69564-@0x695A4. Bit 1 of byte 2 selects SUBTRACT; the underflow clamp
 	   is `sltu $2,$19,$18` @0x69570 -> gtc_ranged_delay_set(0) @0x6958C. */
 	if (msg->ranging_adj.direction & 0x2)
 		gtc_ranged_delay_set(cur < adj ? 0 : cur - adj);
 	else
 		gtc_ranged_delay_set(cur + adj);
 
-	/* ORACLE @0x695A8-@0x695B4: `adj + shadow`, WITHOUT the direction flag — see the
+	/*@ ORACLE @0x695A8-@0x695B4: `adj + shadow`, WITHOUT the direction flag — see the
 	   quirk note above. offset_curr is ctx+0x6E6, the same field fsm_o5_rng_time_handle
 	   feeds gtc_delay_adjust. */
 	gtc_delay_adjust(false, adj + ploam_ctx->ranged_delay,
 			 (uint32_t)ploam_ctx->offset_curr << 3);
 
-	/* ORACLE @0x695BC-@0x695D0: shadow recomputed from ctx+0x34 a SECOND time (the
+	/*@ ORACLE @0x695BC-@0x695D0: shadow recomputed from ctx+0x34 a SECOND time (the
 	   oracle re-loads it rather than reusing the value it just passed), committed in
 	   the jal's delay slot, then the ToD reload with a0 = NULL. */
 	ploam_ctx->ranged_delay += adj;
 	tod_reload_update(NULL, ploam_ctx->ranged_delay);
 
-	/* ORACLE @0x695D4-@0x695EC: re-reads the register so the print shows what the
+	/*@ ORACLE @0x695D4-@0x695EC: re-reads the register so the print shows what the
 	   HARDWARE ended up with, which after a subtract is NOT ploam_ctx->ranged_delay. */
 	ONU_DEBUG_MSG("FSM O5 Ranging Adjustment: old EqD 0x%x, new EqD 0x%x",
 		      cur, gtc_ranged_delay_get());
@@ -2642,7 +2642,7 @@ typedef int (*ploam_handler_t) (struct ploam_context *ploam_ctx,
 /**
    O5 state PLOAMd Handler array
 */
-/* #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: oracle `ploam_o5_handlers' is a LOCAL .rodata OBJECT. */
+/*@ #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: oracle `ploam_o5_handlers' is a LOCAL .rodata OBJECT. */
 static const ploam_handler_t ploam_o5_handlers[0x18 + 1] = {
 	/* 0x00 .. 0x03 not allowed in the O5 state */
 	fsm_o5_incorrect_msg_handle,
@@ -2684,7 +2684,7 @@ static const ploam_handler_t ploam_o5_handlers[0x18 + 1] = {
 	/* 0x14 not allowed in the O5 state */
 	fsm_o5_incorrect_msg_handle,
 
-	/* ─────────────────────────────────────────────────────────────────────
+	/*@ ─────────────────────────────────────────────────────────────────────
 	   #FAITHFUL-PORT (#118 / #152 S2, patch 992): 21 → 25 ENTRIES.
 
 	   The oracle's `ploam_o5_handlers` is `3883: 0001e578 100 OBJECT LOCAL
@@ -2706,9 +2706,9 @@ static const ploam_handler_t ploam_o5_handlers[0x18 + 1] = {
 	fsm_o5_incorrect_msg_handle,
 	/* 0x16 not allowed in the O5 state (oracle aliases) */
 	fsm_o5_incorrect_msg_handle,
-	/* 0x17 Ranging_Adjustment — oracle @0x69500, 276 B; PORTED FAITHFULLY */
+	/*@ 0x17 Ranging_Adjustment — oracle @0x69500, 276 B; PORTED FAITHFULLY */
 	fsm_o5_rng_adj,
-	/* 0x18 Sleep_Allow — oracle @0x69614, 184 B; PORTED FAITHFULLY */
+	/*@ 0x18 Sleep_Allow — oracle @0x69614, 184 B; PORTED FAITHFULLY */
 	fsm_o5_sleep_allow_handle
 };
 
@@ -2748,7 +2748,7 @@ STATIC onu_fsm_handler_t ploam_fsm_handler[8] = {
    then goto state O7 else to state O1.
    \see 10.2.4 ONU Functional Transitions
 */
-/* ─────────────────────────────────────────────────────────────────────────────
+/*@ ─────────────────────────────────────────────────────────────────────────────
    #FAITHFUL-PORT (#152 S3, patch 993): THE PLOAM ALARM LATCH LAYER.
 
    Patch 991 built the alarm word (`ploam_ctx->alarm`), its `gtc_alarm_get`
@@ -2779,7 +2779,7 @@ STATIC onu_fsm_handler_t ploam_fsm_handler[8] = {
 STATIC int fsm_o0(struct ploam_context *ploam_ctx,
 			 union ploam_dn_msg *msg)
 {
-	/* #FAITHFUL-PORT (#152 S3): oracle @0x6b2e8-0x6b2fc raises the START-UP
+	/*@ #FAITHFUL-PORT (#152 S3): oracle @0x6b2e8-0x6b2fc raises the START-UP
 	   FAILURE alarm here. ⚠⚠ ITS STORE IS IN THE `beqz` DELAY SLOT
 	   (`sw $3,0x734($4)` @0x6b2fc is the delay slot of `beqz $2,0x6b334`
 	   @0x6b2f8), so it executes on BOTH arms. Reading it as part of the
@@ -2821,7 +2821,7 @@ STATIC int fsm_o0(struct ploam_context *ploam_ctx,
 	ploam_ctx->alarm |= PLOAM_ALARM_SUF;
 
 	if (ploam_ctx->emergency_stop_state) {
-		/* #FAITHFUL-999zzzzw0 (W382 O0): ORACLE O0 0x6b2dc, the ctx+0x714 != 0 arm, in order:
+		/*@ #FAITHFUL-999zzzzw0 (W382 O0): ORACLE O0 0x6b2dc, the ctx+0x714 != 0 arm, in order:
 		   gtc_delay_adjust(1, 0, 0) @0x6b308 (a2 `move $6,$zero' @0x6b300, a0 `addiu $4,$zero,1' @0x6b304,
 		   a1 `move $5,$zero' in the jal delay slot @0x6b30c), THEN the print with a0 = `addiu $4,$zero,0x1'
 		   in ITS delay slot @0x6b31c, i.e. LEVEL 1 (WRN), THEN state_set(ctx, 7) @0x6b324. Ours had no
@@ -2832,7 +2832,7 @@ STATIC int fsm_o0(struct ploam_context *ploam_ctx,
 		ploam_fsm_state_set(ploam_ctx, PLOAM_STATE_O7);
 	} else {
 		ONU_DEBUG_MSG("FSM O0->O1 prev state was not O7");
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 998): the timer arming that
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 998): the timer arming that
 		   used to be HERE has moved into ploam_fsm_state_set's O1 ENTRY
 		   ACTION, where the oracle keeps it. Measured: the oracle's fsm_o0
 		   @0x6b2dc has NO timer callee at all — its complete R_MIPS_26 set
@@ -2852,7 +2852,7 @@ STATIC int fsm_o0(struct ploam_context *ploam_ctx,
 STATIC int fsm_o1(struct ploam_context *ploam_ctx,
 			 union ploam_dn_msg *msg)
 {
-	/* #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
+	/*@ #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
 	   alarm is a STATE-ENTRY POLICY, not an event latch. Every oracle
 	   state handler O0..O4 opens by SETTING it and O5/O6 by CLEARING it;
 	   fsm_o7 leaves the SUF BIT alone. See the block comment above fsm_o0.
@@ -2866,12 +2866,12 @@ STATIC int fsm_o1(struct ploam_context *ploam_ctx,
 	onu_timer_stop(ONU_TIMER_TO1);
 	onu_timer_stop(ONU_TIMER_TO2);
 
-	/* ORACLE @0x6B274 / 0x6B308: the reset calls pass (1, 0, 0). */
+	/*@ ORACLE @0x6B274 / 0x6B308: the reset calls pass (1, 0, 0). */
 	gtc_delay_adjust(true, 0, 0);
 
 	/* ONU achieves PSync synchronization */
 	if (ploam_ctx->event & PLOAM_GTC_FRAME_SYNC) {
-		/* #FAITHFUL-999zzzzw0 (W382 O1): ORACLE O1 0x6b240. The clear comes FIRST: `addiu $3,$zero,-0x62' (= ~0x61, i.e.
+		/*@ #FAITHFUL-999zzzzw0 (W382 O1): ORACLE O1 0x6b240. The clear comes FIRST: `addiu $3,$zero,-0x62' (= ~0x61, i.e.
 		   FRAME_SYNC|LOS|LOF) @0x6b288, `and' @0x6b28c, and the store `sw $2,0x10($16)' @0x6b2a0 sits in the
 		   DELAY SLOT of the print's jal @0x6b29c -- so it executes before the print and before
 		   ploam_fsm_state_set(ctx, 2) @0x6b2a8. Ours cleared after the transition (equivalent single-
@@ -2914,7 +2914,7 @@ STATIC void fsm_los_lof_print(struct ploam_context *ploam_ctx)
 STATIC int fsm_o2(struct ploam_context *ploam_ctx,
 			 union ploam_dn_msg *msg)
 {
-	/* #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
+	/*@ #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
 	   alarm is a STATE-ENTRY POLICY, not an event latch. Every oracle
 	   state handler O0..O4 opens by SETTING it and O5/O6 by CLEARING it;
 	   fsm_o7 leaves the SUF BIT alone. See the block comment above fsm_o0.
@@ -2955,7 +2955,7 @@ STATIC int fsm_o2(struct ploam_context *ploam_ctx,
 			return 0;
 
 		default:
-			/* #FAITHFUL-PORT (#152 A2, patch 995): LEVEL 0, not 2.
+			/*@ #FAITHFUL-PORT (#152 A2, patch 995): LEVEL 0, not 2.
 			   ORACLE @0x6b218 `move $4,$zero` (a0 = level) then
 			   @0x6b21c `jal onu_debug_print` with $LC104. An
 			   unrecognised message id in O2 is informational in
@@ -2965,7 +2965,7 @@ STATIC int fsm_o2(struct ploam_context *ploam_ctx,
 		}
 	}
 
-	/* #FAITHFUL-PORT (#152 A2, patch 995): RETURN 0, not -1. ⚠ BEHAVIOURAL.
+	/*@ #FAITHFUL-PORT (#152 A2, patch 995): RETURN 0, not -1. ⚠ BEHAVIOURAL.
 	   The oracle's fsm_o2 has ONE exit (`jr $ra` @0x6b238, value `$17`) and the
 	   only path that sets $17 non-zero is a failed gtc_upstream_header_create
 	   (@0x6b0f8 `addiu $17,$zero,-0x1`). Every other path — msg == NULL
@@ -2994,7 +2994,7 @@ STATIC int fsm_o2(struct ploam_context *ploam_ctx,
 STATIC int fsm_o3(struct ploam_context *ploam_ctx,
 			 union ploam_dn_msg *msg)
 {
-	/* #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
+	/*@ #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
 	   alarm is a STATE-ENTRY POLICY, not an event latch. Every oracle
 	   state handler O0..O4 opens by SETTING it and O5/O6 by CLEARING it;
 	   fsm_o7 leaves the SUF BIT alone. See the block comment above fsm_o0.
@@ -3048,7 +3048,7 @@ STATIC int fsm_o3(struct ploam_context *ploam_ctx,
 			ONU_DEBUG_MSG("FSM O3 PLOAM_DN_NO_MESSAGE ignored");
 	}
 
-	/* #FAITHFUL-999zzzzw0 (W382 O3): NO leftover-event print. The oracle's O3 handler 0x6aab0 (single exit `move $2,$zero' @0x6ae70) has no read of
+	/*@ #FAITHFUL-999zzzzw0 (W382 O3): NO leftover-event print. The oracle's O3 handler 0x6aab0 (single exit `move $2,$zero' @0x6ae70) has no read of
 	   the event word after its last arm and no 'state handle failed' literal of its own (see fsm_o1).
 	   A residual bit is ploam_fsm's to report, and on the state-unchanged path stock reports nothing. */
 	return 0;
@@ -3061,7 +3061,7 @@ STATIC int fsm_o3(struct ploam_context *ploam_ctx,
 STATIC int fsm_o4(struct ploam_context *ploam_ctx,
 			 union ploam_dn_msg *msg)
 {
-	/* #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
+	/*@ #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
 	   alarm is a STATE-ENTRY POLICY, not an event latch. Every oracle
 	   state handler O0..O4 opens by SETTING it and O5/O6 by CLEARING it;
 	   fsm_o7 leaves the SUF BIT alone. See the block comment above fsm_o0.
@@ -3089,7 +3089,7 @@ STATIC int fsm_o4(struct ploam_context *ploam_ctx,
 
 	/* BER expired */
 	if (ploam_ctx->event & PLOAM_BER_EXPIRED) {
-		/* #FAITHFUL-999zzzzw0 (W382 O4): NO UPSTREAM REI IN O4. ORACLE O4 0x6a6a0, BER arm @0x6a738-0x6a760, complete:
+		/*@ #FAITHFUL-999zzzzw0 (W382 O4): NO UPSTREAM REI IN O4. ORACLE O4 0x6a6a0, BER arm @0x6a738-0x6a760, complete:
 		   `&= ~0x400' (store @0x6a758 in the print's delay slot), print(0, "FSM O4 REI") @0x6a754,
 		   gtc_refresh_rdi() @0x6a75c -- and the next instruction is the msg NULL test @0x6a764. The
 		   handler's whole callee closure has no ploam_msg_send and no gtc_bip_value_get; only O5 builds
@@ -3143,7 +3143,7 @@ STATIC int fsm_o4(struct ploam_context *ploam_ctx,
 			ONU_DEBUG_MSG("FSM O4 PLOAM_DN_ASSIGN_ONU_ID ignored");
 			break;
 
-		/* #FAITHFUL-999zzzzw0 (W382 O4): Ranging_Adjustment (0x17) has its OWN arm in the oracle. The O4 switch is
+		/*@ #FAITHFUL-999zzzzw0 (W382 O4): Ranging_Adjustment (0x17) has its OWN arm in the oracle. The O4 switch is
 		   `(msg_id - 3) & 0xff' bounded by `sltiu $3,$2,0x15' @0x6a778 over the table .rodata+0x1e3d0;
 		   entry 20 (= 0x17) -> 0x6aa70: print(a0 `move $4,$zero' @0x6aa74 = LEVEL 0, $LC85) and out.
 		   The shared default @0x6aa88 prints at level 1 (`addiu $4,$zero,1' @0x6aa8c). Same outcome
@@ -3160,7 +3160,7 @@ STATIC int fsm_o4(struct ploam_context *ploam_ctx,
 		}
 	}
 
-	/* #FAITHFUL-999zzzzw0 (W382 O4): NO leftover-event print. The oracle's O4 handler 0x6a6a0 (single exit `move $2,$zero' @0x6aaa4) has no read of
+	/*@ #FAITHFUL-999zzzzw0 (W382 O4): NO leftover-event print. The oracle's O4 handler 0x6a6a0 (single exit `move $2,$zero' @0x6aaa4) has no read of
 	   the event word after its last arm and no 'state handle failed' literal of its own (see fsm_o1).
 	   A residual bit is ploam_fsm's to report, and on the state-unchanged path stock reports nothing. */
 	return 0;
@@ -3173,7 +3173,7 @@ STATIC int fsm_o4(struct ploam_context *ploam_ctx,
 STATIC int fsm_o5(struct ploam_context *ploam_ctx,
 			 union ploam_dn_msg *msg)
 {
-	/* #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
+	/*@ #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
 	   alarm is a STATE-ENTRY POLICY, not an event latch. Every oracle
 	   state handler O0..O4 opens by SETTING it and O5/O6 by CLEARING it;
 	   fsm_o7 leaves the SUF BIT alone. See the block comment above fsm_o0.
@@ -3188,7 +3188,7 @@ STATIC int fsm_o5(struct ploam_context *ploam_ctx,
 	if (ploam_ctx->event & PLOAM_LOS || ploam_ctx->event & PLOAM_LOF) {
 		gtc_tx_control(false, 1);
 		onu_timer_start(ONU_TIMER_TO2, ploam_ctx->ploam_timeout_2);
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 999b): the SECOND timer.
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 999b): the SECOND timer.
 		   ORACLE @0x6a55c `jal onu_timer_start`, a0 = `move $4,$zero` @0x6a558,
 		   a1 = `addiu $5,$zero,0xa` @0x6a560 (delay slot) => onu_timer_start(0, 10).
 		   It arms timer 0 at 10 ms IN ADDITION to timer 2 above, on the O5 -> O6
@@ -3197,7 +3197,7 @@ STATIC int fsm_o5(struct ploam_context *ploam_ctx,
 		   far longer TO2 expiry. */
 		onu_timer_start(ONU_TIMER_TO0, 10);
 		ONU_DEBUG_MSG("FSM O5 disable upstream transmission");
-		/* #FAITHFUL-999zzzzu8 (W356 §1 F3): the frame-sync latch is cleared here, `sb $zero,0x738(...)` @0x6a574 in
+		/*@ #FAITHFUL-999zzzzu8 (W356 §1 F3): the frame-sync latch is cleared here, `sb $zero,0x738(...)` @0x6a574 in
 		   the delay slot of the print above, before the LOS/LOF print helper and state_set(O6). */
 		ploam_ctx->sync_latch = 0;
 		fsm_los_lof_print(ploam_ctx);
@@ -3211,7 +3211,7 @@ STATIC int fsm_o5(struct ploam_context *ploam_ctx,
 		ploam_ctx->event &= ~PLOAM_BER_EXPIRED;
 		ONU_DEBUG_MSG("FSM O5 REI");
 		gtc_refresh_rdi();
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 999b): CONSUME THE ONE-SHOT.
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 999b): CONSUME THE ONE-SHOT.
 		   ORACLE @0x6a5d8 `lbu $3,0x6d1($16)` / @0x6a5dc `beqz $3,0x6a5ec` — if
 		   ZERO fall through and send; if NON-ZERO `j 0x6a63c` skips the whole
 		   message build.
@@ -3254,7 +3254,7 @@ STATIC int fsm_o5(struct ploam_context *ploam_ctx,
          - Key switching Time message
          - Disable message (PLOAMd = Disable_Serial_Number) with Disable */
 
-		/* #FAITHFUL-PORT (#118 / #152 S2, patch 992): THE DISPATCH BOUND.
+		/*@ #FAITHFUL-PORT (#118 / #152 S2, patch 992): THE DISPATCH BOUND.
 
 		   Oracle `fsm_o5` @0x6a654-0x6a660:
 		       lbu   $2, 0x1($17)        ; msg_id
@@ -3283,7 +3283,7 @@ STATIC int fsm_o5(struct ploam_context *ploam_ctx,
 		}
 	}
 
-	/* #FAITHFUL-999zzzzw0 (W382 O5): NO leftover-event print. The oracle's O5 handler 0x6a510 (single exit @0x6a694) has no read of
+	/*@ #FAITHFUL-999zzzzw0 (W382 O5): NO leftover-event print. The oracle's O5 handler 0x6a510 (single exit @0x6a694) has no read of
 	   the event word after its last arm and no 'state handle failed' literal of its own (see fsm_o1).
 	   A residual bit is ploam_fsm's to report, and on the state-unchanged path stock reports nothing. */
 	return 0;
@@ -3296,7 +3296,7 @@ STATIC int fsm_o5(struct ploam_context *ploam_ctx,
 STATIC int fsm_o6(struct ploam_context *ploam_ctx,
 			 union ploam_dn_msg *msg)
 {
-	/* #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
+	/*@ #FAITHFUL-PORT (#152 S3, patch 994): the SUF (Start-Up Failure)
 	   alarm is a STATE-ENTRY POLICY, not an event latch. Every oracle
 	   state handler O0..O4 opens by SETTING it and O5/O6 by CLEARING it;
 	   fsm_o7 leaves the SUF BIT alone. See the block comment above fsm_o0.
@@ -3313,7 +3313,7 @@ STATIC int fsm_o6(struct ploam_context *ploam_ctx,
 
 	/* Timer TO2 expires */
 	if (ploam_ctx->event & PLOAM_TO2_EXPIRED) {
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 999): FLUSH THE DS PLOAM RING.
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 999): FLUSH THE DS PLOAM RING.
 		   ORACLE @0x6a200 `lbu` producer / @0x6a218 `sb` consumer — it sets
 		   cons := prod before leaving for O1, i.e. every message queued
 		   during the intermittent-LOS episode is DISCARDED rather than
@@ -3322,11 +3322,11 @@ STATIC int fsm_o6(struct ploam_context *ploam_ctx,
 		   ⭐ Verified with `ctx_access.py 0x6bb` that ploam_fsm_state_set
 		   does NOT do this either — the flush is state-specific, so it
 		   genuinely had no equivalent anywhere in our tree. */
-		/* #FAITHFUL-999zzzzw0 (W382 O6): the TO2 clear comes FIRST -- `addiu $4,$zero,-0x11' @0x6a204, `and' @0x6a208,
+		/*@ #FAITHFUL-999zzzzw0 (W382 O6): the TO2 clear comes FIRST -- `addiu $4,$zero,-0x11' @0x6a204, `and' @0x6a208,
 		   `sw $2,0x10($16)' @0x6a214, then the ring flush @0x6a218, the print @0x6a21c and
 		   ploam_fsm_state_set(ctx, 1) @0x6a228. Ours cleared after the transition. */
 		ploam_ctx->event &= ~PLOAM_TO2_EXPIRED;
-		{	/* #FAITHFUL-FIX(ploam ring reset exclusion): see ploam_ds_ring_consume */
+		{	/*@ #FAITHFUL-FIX(ploam ring reset exclusion): see ploam_ds_ring_consume */
 			unsigned long irqf;
 
 			local_irq_save(irqf);
@@ -3340,7 +3340,7 @@ STATIC int fsm_o6(struct ploam_context *ploam_ctx,
 
 	/* BER expired */
 	if (ploam_ctx->event & PLOAM_BER_EXPIRED) {
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 999): the upstream REI send
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 999): the upstream REI send
 		   is OURS-EXTRA and is removed. The oracle's O6 REI arm does only
 		   three things — clear the bit, print, and call gtc_refresh_rdi()
 		   (@0x6a238-0x6a25c; its complete callee set between the REI print
@@ -3355,7 +3355,7 @@ STATIC int fsm_o6(struct ploam_context *ploam_ctx,
 
 	/* PLOAMd message received */
 	if (msg != NULL) {
-		/* #FAITHFUL-999zzzzu8 (W356 §1 F2): ANY PLOAM message received in O6 clears the frame-sync latch
+		/*@ #FAITHFUL-999zzzzu8 (W356 §1 F2): ANY PLOAM message received in O6 clears the frame-sync latch
 		   (@0x6a268, before the message-id tests). */
 		ploam_ctx->sync_latch = 0;
 
@@ -3383,7 +3383,7 @@ STATIC int fsm_o6(struct ploam_context *ploam_ctx,
 							msg);
 		}
 
-		/* Swift_POPUP (PLOAMd = Swift_POPUP) is received — see patch 999 */
+		/*@ Swift_POPUP (PLOAMd = Swift_POPUP) is received — see patch 999 */
 		if (msg->message.msg_id == PLOAM_DN_SWIFT_POPUP) {
 			fsm_o6_swift_popup_handle(ploam_ctx,
 						  (union ploam_dn_msg *)
@@ -3391,7 +3391,7 @@ STATIC int fsm_o6(struct ploam_context *ploam_ctx,
 		}
 	}
 
-	/* #FAITHFUL-999zzzzw0 (W382 O6): NO leftover-event print. The oracle's O6 handler 0x6a1b4 (single exit @0x6a504) has no read of
+	/*@ #FAITHFUL-999zzzzw0 (W382 O6): NO leftover-event print. The oracle's O6 handler 0x6a1b4 (single exit @0x6a504) has no read of
 	   the event word after its last arm and no 'state handle failed' literal of its own (see fsm_o1).
 	   A residual bit is ploam_fsm's to report, and on the state-unchanged path stock reports nothing. */
 	return 0;
@@ -3442,7 +3442,7 @@ int ploam_context_init(void *onu_ctrl)
 	ctrl->ploam_ctx.ctrl = ctrl;
 
 
-	/* #FAITHFUL-PORT (patch 999d): 8192, and the name is "irq".
+	/*@ #FAITHFUL-PORT (patch 999d): 8192, and the name is "irq".
 	   ORACLE @0x699A0-0x699B4: a0 = ploam_ctx_base + 0xF0DC, a1 = $LC49 = "irq" (resolved by
 	   SYMBOL INDEX, not by name — $LC labels repeat once per translation unit), a2 =
 	   `addiu $6,$zero,0x2000`. Ours passed the shared 4096 ONU_FIFO_SIZE and called it
@@ -3478,7 +3478,7 @@ int ploam_context_free(void *onu_ctrl)
 	return 0;
 }
 
-/**
+/*@*
    #FAITHFUL-PORT (#152, patch 991): advance the ring consumer by one slot.
 
    Oracle: this exact 6-instruction sequence appears TWICE — @0x69ba4-0x69bc0
@@ -3496,7 +3496,7 @@ STATIC INLINE void ploam_ds_ring_consume(struct ploam_context *ploam_ctx)
 {
 	unsigned long irqf;
 
-	/* #FAITHFUL-FIX(ploam ring reset exclusion) — DEVIATIONS §C (W400 ONU-18, W419): the
+	/*@ #FAITHFUL-FIX(ploam ring reset exclusion) — DEVIATIONS §C (W400 ONU-18, W419): the
 	   gtc_ds HARD-IRQ primary zeroes cons/prod on a ring overflow (oracle @0x1fd80/@0x1fd84);
 	   a reset between this check's loads and the store left cons = old+1, prod = 0 and
 	   replayed 127-cons stale slots. Same check, same increment, IRQ-atomic. */
@@ -3507,7 +3507,7 @@ STATIC INLINE void ploam_ds_ring_consume(struct ploam_context *ploam_ctx)
 	local_irq_restore(irqf);
 }
 
-/*
+/*@
    #FAITHFUL-PORT (#152, patch 991): ploam_fsm rewritten onto the oracle's
    MESSAGE-RING model. Oracle @0x69ae8, 584 B. This replaces 4.5.0's
    single-slot + PLOAM_MSG_RECEIVED-event model wholesale.
@@ -3554,7 +3554,7 @@ int ploam_fsm(struct ploam_context *ploam_ctx)
 	uint8_t slot = 0;
 
 	for (;;) {
-		/* peek the next slot WITHOUT consuming it (oracle
+		/*@ peek the next slot WITHOUT consuming it (oracle
 		   @0x69b04-0x69b34; `msg = NULL` when the ring is empty) */
 		if (ploam_ctx->ds_ring_prod == ploam_ctx->ds_ring_cons) {
 			msg = NULL;
@@ -3564,23 +3564,23 @@ int ploam_fsm(struct ploam_context *ploam_ctx)
 			msg = (union ploam_dn_msg *)&ploam_ctx->ds_ring[slot];
 		}
 
-		/* oracle `lw $18,0x0($16)` @0x69b38 — sampled BEFORE the
+		/*@ oracle `lw $18,0x0($16)` @0x69b38 — sampled BEFORE the
 		   handler runs, and re-compared after */
 		old_state = ploam_ctx->curr_state;
 
 		if (msg == NULL) {
-			/* oracle @0x69ce0: handler(ctx, NULL). Nothing to
+			/*@ oracle @0x69ce0: handler(ctx, NULL). Nothing to
 			   consume, so the consume step is skipped entirely. */
 			ret = ploam_fsm_handler[ploam_ctx->curr_state]
 							(ploam_ctx, NULL);
 		} else {
-			/* oracle @0x69b5c with $6 = 0xc — the whole 12-byte
+			/*@ oracle @0x69b5c with $6 = 0xc — the whole 12-byte
 			   message, logged before any interpretation */
 			onu_ploam_log(ONU_EVENT_PLOAM_DS, msg,
 				      sizeof(struct ploam_msg));
 
 			if (msg->message.msg_id == PLOAM_DN_PON_ID) {
-				/* oracle @0x69b70-0x69bc4: capture, consume,
+				/*@ oracle @0x69b70-0x69bc4: capture, consume,
 				   and jump to the tail — the state handler is
 				   NOT invoked for a PON-ID message. */
 				fsm_pon_id_handle(ploam_ctx, msg);
@@ -3592,11 +3592,11 @@ int ploam_fsm(struct ploam_context *ploam_ctx)
 				continue;
 			}
 
-			/* oracle @0x69bcc-0x69be0 */
+			/*@ oracle @0x69bcc-0x69be0 */
 			if ((uint32_t)(msg->message.msg_id - 1) >= 23)
 				ploam_ctx->alarm |= PLOAM_ALARM_MEM;
 
-			/* oracle @0x69bfc + the `jalr` delay slot @0x69c08:
+			/*@ oracle @0x69bfc + the `jalr` delay slot @0x69c08:
 			   publish THIS message's repeat count before the
 			   handler body runs. 8 oracle handlers read it, and
 			   that is how they tell a fresh message from an OLT
@@ -3607,12 +3607,12 @@ int ploam_fsm(struct ploam_context *ploam_ctx)
 			ret = ploam_fsm_handler[ploam_ctx->curr_state]
 							(ploam_ctx, msg);
 
-			/* oracle @0x69c0c-0x69c20 — AFTER the handler */
+			/*@ oracle @0x69c0c-0x69c20 — AFTER the handler */
 			ploam_ds_ring_consume(ploam_ctx);
 		}
 
 		if (ret != 0) {
-			/* oracle @0x69c24-0x69c4c: always -1.
+			/*@ oracle @0x69c24-0x69c4c: always -1.
 			   #FAITHFUL-999zzzzv5 (W376 §2B): the print is the oracle's $LC53 "FSM O%d state handle failed %x"
 			   @0x69c38-0x69c44, level 2, a2 = the entry state (`move $6,$18' in the delay slot @0x69c48)
 			   and a3 = the EVENT word (`lw $7,0x10($16)' @0x69c2c). Ours printed an ours-only
@@ -3624,14 +3624,14 @@ int ploam_fsm(struct ploam_context *ploam_ctx)
 		}
 
 		if (old_state != ploam_ctx->curr_state) {
-			/* oracle @0x69c5c-0x69c80 and @0x69cc4-0x69cdc */
+			/*@ oracle @0x69c5c-0x69c80 and @0x69cc4-0x69cdc */
 			ONU_DEBUG_MSG("PLOAM_FSM_STATE_CHANGED from %d to %d",
 				      old_state, ploam_ctx->curr_state);
 
 			if (ploam_ctx->event == 0)
 				return PLOAM_FSM_STATE_CHANGED;
 
-			/* #FAITHFUL-999zzzzv5 (W376 §2B): LEVEL 2 -- `addiu $4,$zero,0x2' @0x69c78 in the delay slot of
+			/*@ #FAITHFUL-999zzzzv5 (W376 §2B): LEVEL 2 -- `addiu $4,$zero,0x2' @0x69c78 in the delay slot of
 			   `bnez $6,0x69cc4', then onu_debug_print @0x69ccc. Ours was WRN (level 1), silent under
 			   onu_debug_lvl = ERR, so an unconsumed PLOAM event on a state change printed on stock only. */
 			ONU_DEBUG_ERR("ploam_fsm: event not handled - %x "
@@ -3642,7 +3642,7 @@ int ploam_fsm(struct ploam_context *ploam_ctx)
 			       PLOAM_FSM_ERROR_EVENT_NOT_HANDLED;
 		}
 
-		/* oracle @0x69c84-0x69cbc: keep going only while something is
+		/*@ oracle @0x69c84-0x69cbc: keep going only while something is
 		   still pending; no iteration cap.
 
 		   ⛔⛔ #W204-FIXPOINT — THE ABSENT CAP IS FAITHFUL, AND SO IS THE
@@ -3695,7 +3695,7 @@ STATIC void ploam_fsm_cleanup(struct ploam_context *ploam_ctx)
 	bool forceO0 = gtc_trace_enabled();
 	uint32_t repn, pepn;
 
-	/* #FAITHFUL-PORT (#152, patch 991): discarding pending downstream PLOAM
+	/*@ #FAITHFUL-PORT (#152, patch 991): discarding pending downstream PLOAM
 	   now means EMPTYING THE RING, not clearing an event bit.
 
 	   ⚠ This line used to be `event &= ~PLOAM_MSG_RECEIVED`. Under the ring
@@ -3705,27 +3705,27 @@ STATIC void ploam_fsm_cleanup(struct ploam_context *ploam_ctx)
 	   exactly the kind of "compiles, boots, wrong on fiber" residue the
 	   single-slot→ring conversion invites. Setting cons := prod is the
 	   ring's own expression of "empty" (oracle @0x69b0c). */
-	{	/* #FAITHFUL-FIX(ploam ring reset exclusion): see ploam_ds_ring_consume */
+	{	/*@ #FAITHFUL-FIX(ploam ring reset exclusion): see ploam_ds_ring_consume */
 		unsigned long irqf;
 
 		local_irq_save(irqf);
 		ploam_ctx->ds_ring_cons = ploam_ctx->ds_ring_prod;
 		local_irq_restore(irqf);
 	}
-	/* #FAITHFUL-PORT(473 D-4) — 999zzzzzzzzz3, W544 D-4: the `ds_msg_repeat = 0` that stood here is
+	/*@ #FAITHFUL-PORT(473 D-4) — 999zzzzzzzzz3, W544 D-4: the `ds_msg_repeat = 0` that stood here is
 	   DELETED. 7.5.1 has exactly ONE store to ctx+0x6bc, ploam_fsm's `sb $3,0x6bc($16)` @0x69c08 (the
 	   jalr delay slot that publishes each message's count before its handler runs), and eight readers
 	   (./ctx_access.py 0x6bc; the ctrl-relative form -0xfa4 has no access). ploam_deactivate
 	   @0x69754-0x69908 stores 0x10, 0x6d4, 0x6bb (cons := prod), 0x0, 0x6fc and 0x734, nothing else. */
 	ploam_ctx->event &= ~PLOAM_BER_EXPIRED;
 	ploam_ctx->dsimask &= ~GTC_DSIMASK_1_BERINTV;
-	/* #FAITHFUL-999zzzzu8 (W354 row 3, W352 §1.2): the oracle updates only the dsimask SHADOW here
+	/*@ #FAITHFUL-999zzzzu8 (W354 row 3, W352 §1.2): the oracle updates only the dsimask SHADOW here
 	   (@0x69784/@0x6979C/@0x697A8, `and` with 0xFFFF7FFF) and never calls gtc_downstream_imask_set in this
 	   function. What re-syncs the hardware is the handler's callers: the gtc_ds thread and the timer body
 	   both commit IMASKC to the hardware after onu_gtc_ds_handle returns. The ours-only push that stood here
 	   re-widened the hardware mask mid-thread, before that pass's ACK. Removed. */
 
-	/* #FAITHFUL-PORT (patch 999e): three callees this function never had. ORACLE order,
+	/*@ #FAITHFUL-PORT (patch 999e): three callees this function never had. ORACLE order,
 	   @0x697B0 / @0x697B8 / @0x697C0, all three between the mask work and the tx gate:
 	     gtc_bip_interval_set(0)      a0 = 0 in the jal's delay slot @0x697B4's neighbour
 	     gtc_bip_value_reset()        no arguments
@@ -3779,7 +3779,7 @@ STATIC void ploam_fsm_cleanup(struct ploam_context *ploam_ctx)
 	ploam_ctx->sn_mode = false;
 	gtc_ploam_flush();
 
-	/* #FAITHFUL-PORT (patch 999e): THE LAST OF THE 21 ALARM STORES — A1 is now 21/21.
+	/*@ #FAITHFUL-PORT (patch 999e): THE LAST OF THE 21 ALARM STORES — A1 is now 21/21.
 	   ORACLE @0x698D8-@0x698E0, `lw/ori 0x40/sw` on ploam_ctx+0x734, the final three
 	   instructions before the epilogue. Tearing the O5 association down IS a startup
 	   failure from the OLT's point of view, so stock raises SUF as the closing act.
@@ -3803,7 +3803,7 @@ void link_data_request(const uint8_t idx);
 void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 			 enum ploam_state new_state)
 {
-	/* 🔴 #FAITHFUL-DEVIATION(ploam state bound) — ONE SITE, and it removes an
+	/*@ 🔴 #FAITHFUL-DEVIATION(ploam state bound) — ONE SITE, and it removes an
 	   ATTACKER-REACHABLE OUT-OF-BOUNDS FUNCTION-POINTER CALL from an unprivileged
 	   ioctl. Same family as the six sanctioned memory-safety deviations CLAUDE.md
 	   already records; this is the seventh.
@@ -3874,7 +3874,7 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 	    (ploam_ctx->curr_state != PLOAM_STATE_O5 &&
 		ploam_ctx->previous_state == PLOAM_STATE_O5))
 		ploam_ctx->o5_change_elapsed_sec = onu_elapsed_time_sec_get(0);
-	/* #FAITHFUL-PORT (#152 BUNDLE A, patch 998) 🔴 THE OURS-ONLY LASER ENABLE
+	/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 998) 🔴 THE OURS-ONLY LASER ENABLE
 	   IS GONE. We used to call optic_tx_enable(true) on ANY transition out of
 	   O7. The oracle's ploam_fsm_state_set contains NO optic_tx_enable and no
 	   gtc_tx_control_optic(1) relocation whatsoever — its only optic call is
@@ -3895,7 +3895,7 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 		link_data_request(1);
 		break;
 	case PLOAM_STATE_O7:
-		/* #FAITHFUL-PORT (patch 998): ORDER — the oracle kills the LASER
+		/*@ #FAITHFUL-PORT (patch 998): ORDER — the oracle kills the LASER
 		   FIRST (@0x6a03c gtc_tx_control_optic(0)), then the GTC transmitter
 		   (@0x6a048 gtc_tx_control(0,1)), then clears the SN flag (@0x6a050),
 		   then tail-jumps to gtc_ploam_flush (@0x6a060). O7 is Emergency
@@ -3909,7 +3909,7 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 		   binary and the note stands — see gtc_tx_control's body comment for
 		   why the disable arm was equivalent all along. The call is now the
 		   real two-argument function, so the question cannot recur. */
-		/* #FAITHFUL-PORT (999zp): through the wrapper now, as the oracle
+		/*@ #FAITHFUL-PORT (999zp): through the wrapper now, as the oracle
 		   does at @0x6a03c -- gtc_tx_control_optic(0), not a bare
 		   optic_tx_enable(0). Transitively identical (the wrapper's disable
 		   arm IS optic_tx_enable(0)); this makes the call SHAPE match too,
@@ -3920,7 +3920,7 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 		gtc_ploam_flush();
 		break;
 	case PLOAM_STATE_O1:
-		/* #FAITHFUL-PORT (#152 BUNDLE A, patch 998): THE O1 ENTRY ACTION.
+		/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 998): THE O1 ENTRY ACTION.
 		   ORACLE jump-table index 1 @0x6a068: onu_timer_stop(0) (a0 in the
 		   delay slot @0x6a06c) · onu_timer_start(0, 0x3E8 = 1000) (a1 in the
 		   delay slot @0x6a078) · sb $zero,0x738($16) @0x6a07c · and then it
@@ -3943,13 +3943,13 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 		   reads and sets it, and it now lives in ploam_ctx->sync_latch.) */
 		onu_timer_stop(ONU_TIMER_TO0);
 		onu_timer_start(ONU_TIMER_TO0, ONU_TIMER_SYNC_VALUE);
-		ploam_ctx->sync_latch = 0;		/* @0x6a07c */
-		/* FALLTHROUGH — oracle 0x6a07c is a plain sb, not a branch */
-		/* #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
+		ploam_ctx->sync_latch = 0;		/*@ @0x6a07c */
+		/*@ FALLTHROUGH — oracle 0x6a07c is a plain sb, not a branch */
+		/*@ #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
 		fallthrough;
 	case PLOAM_STATE_O0:
 	case PLOAM_STATE_O2:
-		/* #FAITHFUL-PORT (patch 998): `sstart_min = 0xFFFF` REMOVED — it was
+		/*@ #FAITHFUL-PORT (patch 998): `sstart_min = 0xFFFF` REMOVED — it was
 		   OURS-ONLY. Bounded check: across the oracle's entire PLOAM region
 		   (0x696d4 `ploam_state_get` .. 0x6b390 `tse_link32`) there are ZERO
 		   `ori/addiu ...,0xffff` immediates, so no oracle function there
@@ -4012,7 +4012,7 @@ enum onu_errorcode ploam_init (struct onu_device *p_dev)
 		return ONU_STATUS_ERR;
 	}
 #ifndef ONU_LIBRARY
-	/* #FAITHFUL-FIX(ploam_init wakeup race) W441 (2026-09-24): the oracle raises run_worker FIRST —
+	/*@ #FAITHFUL-FIX(ploam_init wakeup race) W441 (2026-09-24): the oracle raises run_worker FIRST —
 	   `sb $3(=1),-0x16b7(ctrl+0x10000)` @0x69a58, then `jal event_queue_init` @0x69a5c — but its
 	   event_queue_wakeup (@0x4e030, 16 B) is a bare `j complete` that never reads the flag, so there the order
 	   is inert. Ours gates event_queue_wakeup on run_worker (drv_onu_linux.c) because an event_add before

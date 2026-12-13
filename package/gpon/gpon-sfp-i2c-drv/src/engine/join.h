@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-/*
+/*@
  * The LATE-JOIN decision of sfp_i2c_sw, as a pure function (no I/O) so the kernel module and the host test (join_test.c)
  * run the same code.
  *
@@ -38,10 +38,10 @@ static JOIN_CONST unsigned char JP[9] = { 0, 1, 0, 1, 0, 0, 0, JOIN_WILD, JOIN_W
 struct join {
 	unsigned char obs[10];
 	unsigned int n, own, late;	/* own / late: bitmasks of alignments still consistent */
-	unsigned int bits;		/* the symbols seen, the latest in bit 0 (W1298: the address byte without a loop) */
+	unsigned int bits;		/*@ the symbols seen, the latest in bit 0 (W1298: the address byte without a loop) */
 };
 
-/* W1298 (B1): the decision is INCREMENTAL. jt_own[i][v] / jt_late[i][v] = the alignments s that still fit when the symbol seen at
+/*@ W1298 (B1): the decision is INCREMENTAL. jt_own[i][v] / jt_late[i][v] = the alignments s that still fit when the symbol seen at
  * position i is v (own: JP[s+i] matches; late: also the unanswered ACK slot, read 1, at s + i == 9) — built once from JP by
  * join_tables() (the engine's data_init; join_test after it mutates JP), so a fed symbol costs two ANDs and a few compares
  * instead of re-fitting every alignment over every symbol seen (305-507 instructions between two looks on the target, nine

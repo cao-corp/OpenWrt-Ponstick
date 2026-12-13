@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_fwver.h — the VERSION of an OLT-pushed software image, read from a format stock2's store does not know (TASKS #622
+/*@ omcid_fwver.h — the VERSION of an OLT-pushed software image, read from a format stock2's store does not know (TASKS #622
  * follow-up 2026-10-17, DECISIONS D36: "allow the download to run, to analize the firmware sent and for instance fake the
  * firmware version on the next boot"). PURE tier (host + mips): no file, no syscall — every byte comes through a read callback:
  * the STREAM's (omcid_fwver_stream_*, below: the bytes held as the download passes, W850 2026-10-22) or the daemon's read-only
@@ -39,7 +39,7 @@
 #define OMCID_FWVER_FMT_UIMAGE  1u   /* "uimage": a MIPS uImage, stock2's store check passes */
 #define OMCID_FWVER_FMT_CRAMFS  2u   /* "cramfs": a cramfs superblock (magic + "Compressed ROMFS") in the first 4 KiB */
 #define OMCID_FWVER_FMT_UNKNOWN 3u   /* "unknown": no format below (a uImage of another arch included: its header is in `uimage`) */
-/* W1451 FWB: the container formats omcid_fwfmt.c reads (one table; measured on the vendor images, W1451_parts/FWP.md §2) */
+/*@ W1451 FWB: the container formats omcid_fwfmt.c reads (one table; measured on the vendor images, W1451_parts/FWP.md §2) */
 #define OMCID_FWVER_FMT_HWNP      4u   /* "hwnp": a Huawei HWNP package (its item table's release string) */
 #define OMCID_FWVER_FMT_ZTE       5u   /* "zte_header": ZTE's 99999999 44444444 upgrade header */
 #define OMCID_FWVER_FMT_COPYRIGHT 6u   /* "copyright_header": the 1 KiB "Copyright" header (ALU/ZTE .upf, Pace) */
@@ -98,7 +98,7 @@ typedef long (*omcid_fwver_read_fn)(void *user, u32 off, u8 *buf, u32 n);
  * UNKNOWN, source CRAMFS_SYSCFG with the version, or the why); true when a version was read. rd NULL = WHY_NOT_KEPT. */
 bool omcid_fwver_cramfs(omcid_fwver_read_fn rd, void *user, u32 size, struct omcid_fwver *r);
 
-/* ================================================================================ reader 2 ON THE STREAM (W850, 2026-10-22)
+/*@ ================================================================================ reader 2 ON THE STREAM (W850, 2026-10-22)
  * The version is read while the download runs, from a bounded window — not from the kept copy, which the memory rule may refuse
  * at the Start or drop mid-way (omcid_swimage.h): the same reader as omcid_fwver_cramfs (byte for byte the same checks and
  * bounds), its reads served from
@@ -136,7 +136,7 @@ void omcid_fwver_stream_init(struct omcid_fwver_stream *s, u32 size);
 void omcid_fwver_stream_feed(struct omcid_fwver_stream *s, const u8 *p, u32 n);
 /* at the End: fills *r as omcid_fwver_cramfs does over the same bytes; true when a version was read */
 bool omcid_fwver_stream_result(struct omcid_fwver_stream *s, struct omcid_fwver *r);
-/* the image's first bytes the stream holds (W1451 FWB: the container table reads its headers there): *n = min(fed, HEAD) */
+/*@ the image's first bytes the stream holds (W1451 FWB: the container table reads its headers there): *n = min(fed, HEAD) */
 const u8 *omcid_fwver_stream_head(const struct omcid_fwver_stream *s, u32 *n);
 
 /* the format / source / why as the document's words (NULL for NONE) and the why in words for a log line */

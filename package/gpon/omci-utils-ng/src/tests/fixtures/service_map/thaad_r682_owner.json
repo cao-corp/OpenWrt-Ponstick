@@ -415,7 +415,8 @@
     "placed": true,
     "why": "in force; service bp:0x0001 carries VLAN 10 to the OLT",
     "reason": "in_force",
-    "carried": "yes"
+    "carried": "yes",
+    "olt_outer": null
    },
    {
     "router_vid": 20,
@@ -426,7 +427,8 @@
     "placed": true,
     "why": "in force; service bp:0x0002 carries VLAN 20 to the OLT",
     "reason": "in_force",
-    "carried": "yes"
+    "carried": "yes",
+    "olt_outer": null
    },
    {
     "router_vid": 30,
@@ -437,7 +439,8 @@
     "placed": true,
     "why": "in force; service bp:0x0003 carries VLAN 30 to the OLT",
     "reason": "in_force",
-    "carried": "yes"
+    "carried": "yes",
+    "olt_outer": null
    }
   ],
   "mgmt_vid": null,

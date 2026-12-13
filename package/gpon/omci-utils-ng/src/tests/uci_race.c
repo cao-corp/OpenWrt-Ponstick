@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* uci_race.c — ONE ucf_commit_ops transaction on package "gpon" (confdir ./cfg, savedir ./save), for
+/*@ uci_race.c — ONE ucf_commit_ops transaction on package "gpon" (confdir ./cfg, savedir ./save), for
  * tests/uci_race.sh (REVIEW_RT_ENV U1 regression, after W487's u1/uci_race.c). argv: <section> <option> <value> */
 #include "base/base.h"
 #include "arena/arena.h"

@@ -15,11 +15,11 @@
 #include "drv_onu_ll_octrlg.h"
 #include "drv_onu_gtc_api.h"
 #include "drv_onu_register.h"
-#include "drv_onu_pon_load.h"	/* #FAITHFUL-DEVIATION(pon shared load): the fold in gtc_frm_reset */
+#include "drv_onu_pon_load.h"	/*@ #FAITHFUL-DEVIATION(pon shared load): the fold in gtc_frm_reset */
 #include "ifxos_memory_alloc.h"	/* 999zzzzw4: gtc_dump's per-call BWmap buffer */
-#include <linux/delay.h>		/* #FAITHFUL-DEVIATION(tcont grant view): usleep_range */
-#include <linux/ktime.h>		/* #FAITHFUL-DEVIATION(tcont grant view): ktime_get */
-#include <linux/jiffies.h>		/* #FAITHFUL-DEVIATION(frame range latch): jiffies, jiffies_to_msecs */
+#include <linux/delay.h>		/*@ #FAITHFUL-DEVIATION(tcont grant view): usleep_range */
+#include <linux/ktime.h>		/*@ #FAITHFUL-DEVIATION(tcont grant view): ktime_get */
+#include <linux/jiffies.h>		/*@ #FAITHFUL-DEVIATION(frame range latch): jiffies, jiffies_to_msecs */
 
 
 
@@ -30,10 +30,10 @@ int optic_ll_tx_fifo_get(uint16_t *delay_enable,
 			 uint16_t *delay_disable,
 			 uint16_t *size_fifo );
 int optic_ll_tx_laserdelay_set(const uint8_t bitdelay );
-/* 7.5.1 parity: oracle mod_optic.ko optic_ll_gtc_dsdly_get @0x19760 - the
+/*@ 7.5.1 parity: oracle mod_optic.ko optic_ll_gtc_dsdly_get @0x19760 - the
    GTC_PMA.DRC DSDLY field, bits [18:16]. Consumed by gtc_delay_adjust(). */
 int optic_ll_gtc_dsdly_get(uint8_t *dsdly );
-/* 7.5.1 parity (patch 999k, #153): oracle mod_optic.ko optic_ll_tx_laserdelay_get
+/*@ 7.5.1 parity (patch 999k, #153): oracle mod_optic.ko optic_ll_tx_laserdelay_get
    @0x15ED4, 32 B - `lw $2,0x210($2)` on the pma base then `sb`, i.e. the
    GPON_TX_SLICE_PDI.LASER_BITDELAY field at pma+0x210. Ours is 76 B (a NULL guard the
    oracle does not have) and reads pma_r32(gpon_tx_slice_pdi_laser_bitdelay), the same
@@ -50,13 +50,13 @@ struct ploam_fifo_entry {
 	uint8_t repeat_factor;
 };
 
-static struct ploam_fifo_entry tx_fifo[MAX_PLOAM_TX_FIFO];	/* LOCAL, as the oracle's (W410 G-07) */
+static struct ploam_fifo_entry tx_fifo[MAX_PLOAM_TX_FIFO];	/*@ LOCAL, as the oracle's (W410 G-07) */
 
 static uint8_t tx_num = 0;
 static uint8_t rx_num = 0;
 static uint8_t tx_full = 0;
 
-/* #FAITHFUL-DEVIATION(gtc latch shadow) — DEVIATIONS §B, user decision 2026-09-24 (TASKS #421 D4,
+/*@ #FAITHFUL-DEVIATION(gtc latch shadow) — DEVIATIONS §B, user decision 2026-09-24 (TASKS #421 D4,
    W410 G-03, W423). GTC_USSTAT (+0x10c: FSTART/BWM_RDY/PLOAMU "cleared by reading the register"),
    GTC_USESTAT (+0x110: every bit "cleared by reading") and GTC_DSCNTRSTAT (+0x078: "All bits are
    cleared upon read access") are hardware read-to-clear latches (drv_onu_reg_gtc.h). The oracle
@@ -99,7 +99,7 @@ static uint32_t gtc_dscntrstat_rd(void)
 	return val;
 }
 
-/* #FAITHFUL-DEVIATION(gtc latch shadow): the raw FIO_ONU_REGISTER_GET (onu_register_get,
+/*@ #FAITHFUL-DEVIATION(gtc latch shadow): the raw FIO_ONU_REGISTER_GET (onu_register_get,
    drv_onu_common.c) reads any KSEG1 address; a read that hits one of the three latches is folded
    into its shadow too, so a `onu onurg 32 0xBDC0010c` no longer hides the bits from /proc. */
 void gtc_ll_latch_note(const unsigned long addr, const uint32_t val)
@@ -123,7 +123,7 @@ void gtc_ll_latch_note(const unsigned long addr, const uint32_t val)
    @{
 */
 
-/* GPON_GTC_GTC_INIT gtc_init Hardware Programming Details
+/*@ GPON_GTC_GTC_INIT gtc_init Hardware Programming Details
       Set the thresholds with gtc_threshold_set(5, 9) = SF 10E-5/10E-6, SD 10E-9/10E-10,
       from threshold_value[] (byte-identical to the oracle's table at .rodata+0x1db20);
       the FEC-on/off column is chosen from GTC_DSSTAT_1.DSFEC:
@@ -193,7 +193,7 @@ int gtc_ll_init(struct ploam_context *ploam_ctx,
 	ploam_ctx->sd_threshold = 9;
 	gtc_threshold_set(5, 9);
 
-	/* #FAITHFUL-999zzzzr9 (#381, W312 row 1) -- 7.5.1 LEAVES THE BIP ERROR
+	/*@ #FAITHFUL-999zzzzr9 (#381, W312 row 1) -- 7.5.1 LEAVES THE BIP ERROR
 	   INTERVAL AT ZERO HERE. 4.5.0 preloaded 0x0036EE80 ("1 h") and we carried
 	   it; the oracle's gtc_ll_init @0x56824 sets the value register to $zero
 	   (`move $5,$zero` @0x568f8) and writes gtc+0x1c in the very next jal
@@ -229,7 +229,7 @@ int gtc_ll_init(struct ploam_context *ploam_ctx,
 	gtc_w32((0x2 << 10) | (0x2 << 7) | (0x2 << 3) | (0x2),
 		downstr_gtc_scon);
 
-	/* Port-ID configuration - Clear all Port IDs
+	/*@ Port-ID configuration - Clear all Port IDs
 	   - GTC_DSTEST_1.PID_SEL    = NONE (0b000)
 	   - GTC_DSTEST_1.PID_STB_INIT = INIT (0b1)
 	   - wait until GTC_DSTEST_2 indicates that the RAM has been
@@ -266,7 +266,7 @@ int gtc_ll_init(struct ploam_context *ploam_ctx,
 	/* Clear all interrupt status registers
 	   - GTC_DSISTAT_1 = 0xFFFF FFFF
 	   - GTC_USISTAT = 0xFFFF FFFF */
-	gtc_ll_alarm_latch_reset();	/* #FAITHFUL-DEVIATION(gtc alarm view) — B39: a blind clear (W653 §2.1 latch_resets) */
+	gtc_ll_alarm_latch_reset();	/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39: a blind clear (W653 §2.1 latch_resets) */
 	gtc_w32(0xFFFFFFFF, downstr_gtc_dsistat_1);
 	gtc_w32(0xFFFFFFFF, upstr_gtc_usistat);
 
@@ -274,7 +274,7 @@ int gtc_ll_init(struct ploam_context *ploam_ctx,
 	   - GTC_DSCNTRSTAT = 0xFFFF FFFF */
 	gtc_w32(0xFFFFFFFF, downstr_gtc_dscntrstat);
 
-	/* Minimum response time.
+	/*@ Minimum response time.
 	   ⚠ THE VALUE IS 0xA2, NOT 0xAA — corrected in patch 690 after being MEASURED, and the
 	   4.5.0 comment claiming "the default value of 35E-06 s" for 0xAA is what made the wrong
 	   value look right for years.
@@ -294,7 +294,7 @@ int gtc_ll_init(struct ploam_context *ploam_ctx,
 	   retracted while writing 680. Read the register. */
 	gtc_w32(0x000000A2, upstr_gtc_rtime_3);
 
-	/* Clear status registers that are clear-on-read by reading each once
+	/*@ Clear status registers that are clear-on-read by reading each once
 	   - GTC_USESTAT
 	   - GTC_USSTAT
 	   #FAITHFUL-DEVIATION(gtc latch shadow): same two reads, same order (oracle @0x56a24 +0x110,
@@ -336,7 +336,7 @@ int gtc_ll_init(struct ploam_context *ploam_ctx,
 
 	ploam_ctx->sstart_min = 0xFFFF;
 	ploam_ctx->offset_curr = 0;
-	/* #FAITHFUL-PORT(646 write-only removed) — TASKS #646, W864 §4.2 (b): 7.5.1 stores sstart_min, offset_curr and offset_corr
+	/*@ #FAITHFUL-PORT(646 write-only removed) — TASKS #646, W864 §4.2 (b): 7.5.1 stores sstart_min, offset_curr and offset_corr
 	   with three `sh` (@0x56aa4 / 0x56ab4 / 0x56abc) and nothing else here. Ours also stored
 	   `offset_o5 = 0xFFFF`, which GCC fused with offset_corr into ONE word store over both — a field
 	   nothing reads and 7.5.1 does not have. offset_corr is now written alone, as a halfword. */
@@ -346,7 +346,7 @@ int gtc_ll_init(struct ploam_context *ploam_ctx,
 	    GTC_USIMASK_RANGE | GTC_USIMASK_EMPTY | GTC_USIMASK_REQE;
 	gtc_w32(ploam_ctx->usimask, upstr_gtc_usimask);
 
-	/* #FAITHFUL-PORT(999zzzzr7) W307 §5 — ORACLE gtc_ll_init: `addiu $2,$zero,0xd0` @.text+0x56ac4, shadow
+	/*@ #FAITHFUL-PORT(999zzzzr7) W307 §5 — ORACLE gtc_ll_init: `addiu $2,$zero,0xd0` @.text+0x56ac4, shadow
 	   `sw $2,0x6e0($18)` @0x56ac8, register write @0x56ad0 with `addiu $5,$zero,0xd0` in the delay slot
 	   (verified 2026-09-10). 0xd0 = TCOVLP | PLOGAP | STOP. Ours wrote 0x10 (STOP only), masking the two
 	   BW-map trace conditions gtc_us_handle tests as `== both` to raise bwm_early_cur -- so our
@@ -355,7 +355,7 @@ int gtc_ll_init(struct ploam_context *ploam_ctx,
 	ploam_ctx->bwmmask = GTC_BWMMASK_TCOVLP | GTC_BWMMASK_PLOGAP | GTC_BWMMASK_STOP;
 	gtc_w32(ploam_ctx->bwmmask, upstr_gtc_bwmmask);
 
-	/* GTC_DSIMASK_1 = 0x18C1, byte-exact with stock's fiber-less init.
+	/*@ GTC_DSIMASK_1 = 0x18C1, byte-exact with stock's fiber-less init.
 	   ⛔ RXFUL (bit1, 0x0002) and RXOFL (bit2, 0x0004) DELETED by patch 710 — 4.5.0 unmasked
 	   them and 7.5.1 does not. THREE INDEPENDENT CONFIRMATIONS, in increasing order of force:
 	     1. MEASURED: stock 7.5.1 on this very spare, freshly booted and fiber-less, reads
@@ -392,7 +392,7 @@ int gtc_ll_init(struct ploam_context *ploam_ctx,
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ploam_flush @0x54ea4, 128 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_ploam_flush @0x54ea4, 128 B.
 	   Two read-modify-writes of GTC_MTX_CTRL (gtc+0x128, base held as *(gtc) via
 	   R_MIPS_HI16/LO16 `gtc` @0x54eac/0x54eb4 + `addiu $17,$17,0x128` @0x54ebc):
 	   `ori $5,$2,0xf` @0x54ec8 SETS FLUSH|REPEAT (bits 3..0), then
@@ -429,7 +429,7 @@ union ploam_msg_u {
 	} data;
 };
 
-	/* #FAITHFUL-PORT: oracle gtc_ploam_rd @0x54f88, 516 B (ours 408 B, -108).
+	/*@ #FAITHFUL-PORT: oracle gtc_ploam_rd @0x54f88, 516 B (ours 408 B, -108).
 	   Reads GTC_DSSTAT_1 (gtc+0x000) @0x54fb8, then GTC_MRX_1/2/3 (gtc+0x060/0x064/0x068,
 	   `addiu $4,$4,0x60/0x64/0x68` @0x54ff4/0x55004/0x55014) into a stack triple, copies 12 B
 	   to msg_curr, compares the three words against msg_prev to bump (@0x550fc `addiu $2,$2,1`)
@@ -472,12 +472,12 @@ int gtc_ploam_rd(struct ploam_msg *msg_curr, struct ploam_msg *msg_prev,
 	/* while FIFO is not empty */
 	reg = gtc_r32(downstr_gtc_dsstat_1);
 
-	/* #FAITHFUL-PORT (#149): the oracle tests RXDAT **FIRST** (`andi $3,$2,0x1` @0x54fc0),
+	/*@ #FAITHFUL-PORT (#149): the oracle tests RXDAT **FIRST** (`andi $3,$2,0x1` @0x54fc0),
 	   logs "PLOAM Rx - No data?! " at LEVEL 2 = ERR, and only then returns -2 (@0x54fdc).
 	   Ours tested RXOFL first and returned -2 SILENTLY, which loses the one log line that
 	   distinguishes "polled an empty FIFO" from "never polled". */
 	if ((reg & GTC_DSSTAT_1_RXDAT) == 0) {
-		/* #FAITHFUL-PORT(print level): `addiu $4,$zero,0x2` @0x54fcc, `jal onu_debug_print` @0x54fd0,
+		/*@ #FAITHFUL-PORT(print level): `addiu $4,$zero,0x2` @0x54fcc, `jal onu_debug_print` @0x54fd0,
 		   $LC2 in the delay slot — ERR, VISIBLE at the default onu_debug_lvl (2); ours had MSG, silent.
 		   The oracle's only caller is onu_gtc_ds_ploam_handle (re_callees --callers: 1 site), and so is
 		   ours since W1393 deleted gtc_ploam_receive with the never-dispatched gtc_func_tbl_dead450. */
@@ -487,7 +487,7 @@ int gtc_ploam_rd(struct ploam_msg *msg_curr, struct ploam_msg *msg_prev,
 
 	if (reg & GTC_DSSTAT_1_RXOFL) {
 		ONU_DEBUG_ERR("PLOAM Rx - message lost");
-		/* #FAITHFUL-PORT (#149): on overflow the oracle ABANDONS the message and returns
+		/*@ #FAITHFUL-PORT (#149): on overflow the oracle ABANDONS the message and returns
 		   literal **-3** (@0x55038, in the delay slot of `bnez $20,0x54fec` @0x55034)
 		   UNLESS its 4th argument is set. That argument is onu_control+0x2565E, which the
 		   caller loads in the DELAY SLOT of its own `jal gtc_ploam_rd` (`lbu $7,0x565e($8)`
@@ -507,7 +507,7 @@ int gtc_ploam_rd(struct ploam_msg *msg_curr, struct ploam_msg *msg_prev,
 	dest.data.data0 = gtc_r32(downstr_gtc_mrx_1);
 	dest.data.data1 = gtc_r32(downstr_gtc_mrx_2);
 	dest.data.data2 = gtc_r32(downstr_gtc_mrx_3);
-	/* #FAITHFUL-PORT (#149): the oracle NULL-guards msg_curr (`bnez $17,0x55044` @0x55018,
+	/*@ #FAITHFUL-PORT (#149): the oracle NULL-guards msg_curr (`bnez $17,0x55044` @0x55018,
 	   skipping the 12-B copy); ours dereferenced it unconditionally. Latent rather than live
 	   — our two callers both pass a real pointer — but the guard is free and the oracle has it. */
 	if (msg_curr)
@@ -515,7 +515,7 @@ int gtc_ploam_rd(struct ploam_msg *msg_curr, struct ploam_msg *msg_prev,
 
 	/* ONU_DEBUG_ERR("PLOAM Rx: message %d", msg_curr->msg_id); */
 
-	/* #FAITHFUL-PORT(999zzzzw8), W400 ONU-19: msg_prev is READ ONLY, as in the oracle (no store
+	/*@ #FAITHFUL-PORT(999zzzzw8), W400 ONU-19: msg_prev is READ ONLY, as in the oracle (no store
 	   in [0x54f88,0x5518c) uses $18 = msg_prev as a base). The caller passes &ds_ring[oldprod],
 	   the previous message itself (patch 991, #152). Until r547 this block ended in
 	   `*msg_prev = dest.msg;` — right for the old 1-deep ds_msg_previous slot, and a message-loss
@@ -549,7 +549,7 @@ int gtc_ploam_rd(struct ploam_msg *msg_curr, struct ploam_msg *msg_prev,
 	gtc_w32(0, downstr_gtc_mrx_3);
 #endif
 
-	/* #FAITHFUL-PORT(473 ploam rd onu id) — 999zzzzzzzzz88993, W589: 7.5.1 tests byte 0 of its STACK copy
+	/*@ #FAITHFUL-PORT(473 ploam rd onu id) — 999zzzzzzzzz88993, W589: 7.5.1 tests byte 0 of its STACK copy
 	   (`lbu $17,0x24($sp)' @0x5510c; the ERR print re-reads it @0x55154), never msg_curr, which may be NULL here
 	   (the copy above is guarded). */
 	if ((dest.msg.onu_id == 0xFF) ||
@@ -585,7 +585,7 @@ int gtc_ploam_wr(union ploam_up_msg *msg, uint8_t repeat_factor)
 				     tx_fifo[rx_num].repeat_factor,
 				     upstr_gtc_mtx_ctrl);
 			rx_num++;
-			/* #FAITHFUL-PORT: oracle gtc_ploam_wr @0x5518c wraps the DRAIN index here,
+			/*@ #FAITHFUL-PORT: oracle gtc_ploam_wr @0x5518c wraps the DRAIN index here,
 			   not only on the enqueue side — @0x55290-0x552ac is
 			   `addiu`/`andi 0xff`/`seb`/`bltz` -> `sb $zero`, i.e. increment, truncate to
 			   8 bits, sign-extend, and zero it once it goes negative (>= 128).
@@ -654,7 +654,7 @@ err:
 	return ret;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_no_message_set @0x554a8, 164 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_no_message_set @0x554a8, 164 B.
 	   Writes GTC_MTX_3/MTX_2/MTX_1 (0xBDC00134/130/12c) from msg->data[2]/[1]/[0]
 	   (lw $5,0x8/0x4/0x0($17) @0x554c4/0x554d4/0x554e4), then a two-step RMW on
 	   GTC_MTX_CTRL (0xBDC00128): clear REPEAT[2:0]+NM_WR and set NM_WR
@@ -666,7 +666,7 @@ int gtc_no_message_set(union ploam_up_msg *msg)
 	gtc_w32(msg->data[2], upstr_gtc_mtx_3);
 	gtc_w32(msg->data[1], upstr_gtc_mtx_2);
 	gtc_w32(msg->data[0], upstr_gtc_mtx_1);
-	/* #FAITHFUL-999zzzzt3 (W325 salvage wave), CORRECTING 999zzzi's reading of the same instructions:
+	/*@ #FAITHFUL-999zzzzt3 (W325 salvage wave), CORRECTING 999zzzi's reading of the same instructions:
 	   gtc_no_message_set @0x554f0..0x55510 does `addiu $3,$zero,-0x1008; and $2,$2,$3;
 	   ori $5,$2,0x1000'. -0x1008 is 0xFFFFEFF8, which CLEARS bits 0..2 (REPEAT_MASK 0x7)
 	   and bit 12 (NM_WR 0x1000) and KEEPS bit 3 (FLUSH 0x8). 999zzzi read the negative
@@ -675,7 +675,7 @@ int gtc_no_message_set(union ploam_up_msg *msg)
 	   ours kept whatever gtc_ploam_wr/gtc_ploam_repeat_set last programmed and cleared a
 	   pending FLUSH. Verified by arithmetic on both immediates and by re-disassembly. */
 	gtc_w32_mask(GTC_MTX_CTRL_REPEAT_MASK | GTC_MTX_CTRL_NM_WR, GTC_MTX_CTRL_NM_WR,
-		     upstr_gtc_mtx_ctrl);		/* @0x55500 -0x1008, @0x55510 ori 0x1000 */
+		     upstr_gtc_mtx_ctrl);		/*@ @0x55500 -0x1008, @0x55510 ori 0x1000 */
 	gtc_w32_mask(GTC_MTX_CTRL_NM_WR, 0, upstr_gtc_mtx_ctrl);
 
 	return 0;
@@ -683,7 +683,7 @@ int gtc_no_message_set(union ploam_up_msg *msg)
 
 int gtc_dying_gasp_message_set(const struct gtc_dgasp_msg *msg)
 {
-	/* #FAITHFUL 999zzzi -- THREE separate corrections, all from
+	/*@ #FAITHFUL 999zzzi -- THREE separate corrections, all from
 	   gtc_dying_gasp_message_set@0x5554c, whose caller passes
 	   `param + 8` (= &dying_gasp_msg[0]) as its 1st arg and
 	   `sltu $5,$zero,$5` (= dying_gasp_enable != 0) as its 2nd.
@@ -708,8 +708,8 @@ int gtc_dying_gasp_message_set(const struct gtc_dgasp_msg *msg)
 	gtc_w32(msg->dying_gasp_msg[4], upstr_gtc_mtx_2);
 	gtc_w32(msg->dying_gasp_msg[0], upstr_gtc_mtx_1);
 	gtc_w32_mask(GTC_MTX_CTRL_REPEAT_MASK | GTC_MTX_CTRL_DG_WR, GTC_MTX_CTRL_DG_WR,
-		     upstr_gtc_mtx_ctrl);		/* @0x555ac -0x108, @0x555bc ori 0x100 */
-	/* #FAITHFUL-PORT(473 dgasp mtx clear) — 999zzzzzzzzz879, checked because W581 said otherwise: the
+		     upstr_gtc_mtx_ctrl);		/*@ @0x555ac -0x108, @0x555bc ori 0x100 */
+	/*@ #FAITHFUL-PORT(473 dgasp mtx clear) — 999zzzzzzzzz879, checked because W581 said otherwise: the
 	   second RMW's mask is `addiu $5,$zero,-0x101' @0x555d0 / `and' @0x555dc, and -0x101 is 0xFFFFFEFF — it
 	   clears DG_WR (bit 8) ONLY. (0xFFFFFEFE, "bits 8 and 0", would print as -0x102; W581's cross-region note
 	   read the signed immediate as ~0x101.) Our bit-8-only clear is the oracle's; unchanged. */
@@ -756,7 +756,7 @@ int gtc_onu_id_set(const uint32_t onu_id)
     and made available to the OMCI software for further configuration of the
     GPE.
 */
-	/* #FAITHFUL-PORT: oracle gtc_tcont_set @0x5568c, 172 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_tcont_set @0x5568c, 172 B.
 	   Writes GTC upstr_gtc_tcont[tcont_idx] (struct +0x158+4*idx, phys 0xBDC00158..
 	   0xBDC001D4) with alloc_id | USED(bit12): `addiu $17,$17,0x56` @0x556e8 and
 	   `sll $17,$17,0x2` @0x55710 build the word offset, `ori $5,$16,0x1000` @0x5571c
@@ -783,7 +783,7 @@ int gtc_tcont_set(const uint32_t tcont_idx, const uint32_t alloc_id)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_tcont_alloc_id_add @0x55738, 244 B (ours 224 B --
+	/*@ #FAITHFUL-PORT: oracle gtc_tcont_alloc_id_add @0x55738, 244 B (ours 224 B --
 	   codegen: the oracle recomputes (i+0x56)<<2 per iteration @0x557a8/0x557ac and
 	   saves one more callee-saved reg).  Scans GTC +0x158+4*i, i<0x20 (bound @0x557a0),
 	   for USED clear (`andi $2,$2,0x1000` @0x557b8, `beqz` @0x557bc), writes
@@ -817,7 +817,7 @@ int gtc_tcont_alloc_id_add(const uint32_t alloc_id, uint32_t *tcont)
 	return -2;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_tcont_alloc_id_find @0x5582c, 128 B (ours 124 B,
+	/*@ #FAITHFUL-PORT: oracle gtc_tcont_alloc_id_find @0x5582c, 128 B (ours 124 B,
 	   one instruction of epilogue duplication).  Despite the name it returns the first
 	   FREE slot: reads GTC +0x158+4*i for i<0x20 (`addiu $18,$zero,0x20` @0x55850),
 	   tests `andi $2,$2,0x1000` @0x55868 and on bit12==0 (`beqz` @0x55870) stores
@@ -841,7 +841,7 @@ int gtc_tcont_alloc_id_find(uint32_t *tcont)
 	return -1;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_tcont_alloc_id_remove @0x558ac, 240 B (ours 268 B:
+	/*@ #FAITHFUL-PORT: oracle gtc_tcont_alloc_id_remove @0x558ac, 240 B (ours 268 B:
 	   our -2 path carries its own epilogue where the oracle shares one via `j`).
 	   Skips slots with USED clear (`andi $3,$2,0x1000` @0x55924, `beqz` @0x55928),
 	   compares `andi $2,$2,0xfff` @0x5592c with alloc_id (`bne` @0x55930), then undoes
@@ -873,7 +873,7 @@ int gtc_tcont_alloc_id_remove(const uint32_t alloc_id)
 
 	return -2;
 }
-	/* #FAITHFUL-PORT: oracle gtc_tcont_get @0x5599c, 108 B, instruction-for-instruction.
+	/*@ #FAITHFUL-PORT: oracle gtc_tcont_get @0x5599c, 108 B, instruction-for-instruction.
 	   Reads GTC +0x158+4*idx (`addiu $4,$4,0x56` @0x559a4, `sll` @0x559a8) and splits
 	   it: `andi $3,$2,0xfff` @0x559cc -> `sw $3,0x0($16)` (alloc_id, 32-bit) and
 	   `ext $2,$2,0xc,0x1` @0x559d0 -> `sb $2,0x0($17)` (used, ONE byte, bit 12).
@@ -890,7 +890,7 @@ int gtc_tcont_get(const uint32_t tcont_idx, uint32_t *alloc_id, bool *used)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_tcont_delete @0x55a08, 128 B, instruction-identical.
+	/*@ #FAITHFUL-PORT: oracle gtc_tcont_delete @0x55a08, 128 B, instruction-identical.
 	   Reads GTC +0x158+4*idx (`addiu $17,$16,0x56` @0x55a24, `sll` @0x55a28); if USED
 	   is already clear (`andi $3,$2,0x1000` @0x55a38, `beqz` @0x55a3c) it returns -1
 	   @0x55a6c WITHOUT writing.  Otherwise it writes back `andi $5,$2,0xfff` @0x55a44
@@ -908,7 +908,7 @@ int gtc_tcont_delete(const uint32_t tcont_idx)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_tcont_clean @0x55a88, 140 B (ours 124 B, codegen).
+	/*@ #FAITHFUL-PORT: oracle gtc_tcont_clean @0x55a88, 140 B (ours 124 B, codegen).
 	   Unconditional read-modify-write of all 32 slots, GTC +0x158..+0x1D4, clearing
 	   USED(bit12) only: the oracle masks with `addiu $19,$zero,-0x1001` (0xFFFFEFFF)
 	   @0x55abc + `and $5,$2,$19` @0x55ae8 (write-jal delay slot), loop bound 0x20
@@ -922,7 +922,7 @@ void gtc_tcont_clean(void)
 	for (i = 0; i < ONU_GPE_MAX_TCONT; i++)
 		gtc_w32_mask(GTC_TCONT_USED, 0, upstr_gtc_tcont[i]);
 }
-	/* #FAITHFUL-PORT: oracle gtc_random_delay_set @0x55b14, 92 B (ours 84 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_random_delay_set @0x55b14, 92 B (ours 84 B).
 	   Read-modify-write of GTC_RTIME_1 (gtc+0x100 = 0xBDC00100). The oracle clears
 	   RANDEL with `lui $3,0xfe00 / ori $3,0xffff / and $2,$2,$3` @0x55b3c-0x55b44
 	   (= AND ~0x01FF0000, i.e. a 9-bit field at bit 16), then ORs `sll $5,$17,0x10`
@@ -939,7 +939,7 @@ int gtc_random_delay_set(const uint32_t delay)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_random_delay_get @0x55b70, 40 B (ours 40 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_random_delay_get @0x55b70, 40 B (ours 40 B).
 	   Reads GTC_RTIME_1 (gtc+0x100 = 0xBDC00100) via onu_register_read (a0 set in the
 	   jal delay slot, `addiu $4,$4,0x100` @0x55b84) and returns RANDEL with
 	   `ext $2,$2,0x10,0x9` @0x55b8c -- a 9-bit field at bit 16, the exact inverse of
@@ -951,7 +951,7 @@ uint32_t gtc_random_delay_get(void)
 	    GTC_RTIME_1_RANDEL_OFFSET;
 }
 
-/**
+/*@*
    Program the ranged (equalisation) delay into GTC_RTIME_2.
 
    7.5.1 ORACLE: gtc_ranged_delay_set @0x55B98 is the whole function -
@@ -983,7 +983,7 @@ uint8_t gtc_psync_delay_get(void)
 						GTC_DSDELSTAT_PSDEL_MASK);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ranged_delay_enable @0x55bfc, 108 B (ours 116 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_ranged_delay_enable @0x55bfc, 108 B (ours 116 B).
 	   Read-modify-write of GTC_RTIME_1 bit 28 = USE_PRE (gtc+0x100 = 0xBDC00100), and
 	   the polarity is INVERTED on purpose: `bnez $4` @0x55c10 sends enable!=0 to the
 	   CLEAR arm (`lui $5,0xefff / ori $5,0xffff / and` @0x55c40-0x55c50 = AND
@@ -1002,7 +1002,7 @@ int gtc_ranged_delay_enable(const uint32_t enable)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ranged_delay_is_enable @0x55c68, 48 B (ours 44 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_ranged_delay_is_enable @0x55c68, 48 B (ours 44 B).
 	   Reads GTC_RTIME_1 (gtc+0x100 = 0xBDC00100) and returns the INVERSE of bit 28
 	   (USE_PRE): `srl $2,$2,0x1c / xori $2,$2,0x1 / andi $2,$2,0x1` @0x55c84-0x55c8c.
 	   Ours is `ext $2,$2,0x1c,0x1 / xori $2,$2,0x1` @0x464a0-0x464a4 -- the `ext`
@@ -1013,7 +1013,7 @@ int gtc_ranged_delay_is_enable(void)
 	return gtc_r32(upstr_gtc_rtime_1) & GTC_RTIME_1_USE_PRE ? false : true;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_preassigned_delay_set @0x55c98, 104 B (ours 104 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_preassigned_delay_set @0x55c98, 104 B (ours 104 B).
 	   Bound check first: `lui $2,0x1 / sltu $2,$4,$2 / beqz` @0x55c98-0x55cb0 rejects
 	   delay >= 0x10000 with LITERAL -1 (`addiu $2,$zero,-0x1` @0x55ce8) -- NOT -5, so
 	   ONU751_VALUE_RANGE_ERR does not apply here. Then read-modify-write of PADEL =
@@ -1031,7 +1031,7 @@ int gtc_preassigned_delay_set(const uint32_t delay)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_preassigned_delay_get @0x55d00, 40 B (ours 40 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_preassigned_delay_get @0x55d00, 40 B (ours 40 B).
 	   Reads GTC_RTIME_1 (gtc+0x100 = 0xBDC00100; a0 set in the jal delay slot,
 	   `addiu $4,$4,0x100` @0x55d14) and returns PADEL = bits [15:0] via
 	   `andi $2,$2,0xffff` @0x55d1c. Ours is byte-identical (`andi $2,$2,0xffff`
@@ -1042,7 +1042,7 @@ uint32_t gtc_preassigned_delay_get(void)
 	return gtc_r32(upstr_gtc_rtime_1) & GTC_RTIME_1_PADEL_MASK;
 }
 
-	/* #FAITHFUL-PORT: the oracle INLINES this into gtc_upstream_header_create @0x55d50 -
+	/*@ #FAITHFUL-PORT: the oracle INLINES this into gtc_upstream_header_create @0x55d50 -
 	   the loop at 0x55e5c..0x55ea8. It is this function beyond doubt: the inlined body still
 	   calls onu_debug_print with .rodata.str1.4+0x15e48 = "gtc_buffer_bit_set bit_start %d,
 	   bit_length %d, bit_pos %d" (@0x55e40 HI16/$LC23, call @0x55e54), args (0, t1_bits, 0).
@@ -1073,7 +1073,7 @@ STATIC void gtc_buffer_bit_set(uint8_t *buf, const uint32_t bit_start,
 	}
 }
 
-	/* #FAITHFUL-PORT: the oracle keeps this as a NAME-STRIPPED local static at 0x54d70,
+	/*@ #FAITHFUL-PORT: the oracle keeps this as a NAME-STRIPPED local static at 0x54d70,
 	   244 B (0x54d70..0x54e64); it is this function beyond doubt because it prints
 	   .rodata.str1.4+0x15b04 = "gtc_buffer_value_set - Invalid start position" (HI16 $LC0
 	   @0x54dbc, level 2 via `addiu $4,$zero,0x2` @0x54dc0, gated on `andi $20,$5,0x7`
@@ -1109,7 +1109,7 @@ STATIC void gtc_buffer_value_set(uint8_t *buf, const uint32_t bit_start,
 		memcpy(&buf[byte_pos], &value[0], byte_len);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_upstream_header_len_get @0x55d28, 40 B (ours 40 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_upstream_header_len_get @0x55d28, 40 B (ours 40 B).
 	   Reads GTC_USHDL (gtc+0x118 = 0xBDC00118; `addiu $4,$4,0x118` @0x55d3c in the jal
 	   delay slot) and returns `andi $2,$2,0xff` @0x55d44 -- the header length in BYTES,
 	   i.e. the read-back of the `srl $5,$20,0x3` (pos/8) that
@@ -1124,7 +1124,7 @@ uint8_t gtc_upstream_header_len_get(void)
 							GTC_USHDL_LEN_OFFSET);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_upstream_header_create @0x55d50, 528 B (ours 524 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_upstream_header_create @0x55d50, 528 B (ours 524 B).
 	   Args a0..a3 = guard/t1/t2/t3 bits, 5th = t3_pattern (oracle `lw $2,0xd8($sp)`
 	   @0x55d5c on a -0xc8 frame), 6th = delimiter (`lw $17,0xdc($sp)` @0x55d58).
 	   Sum guard+t1+t2+t3 @0x55dc8-0x55dd0; sum==0 -> print + LITERAL -1
@@ -1211,7 +1211,7 @@ int gtc_upstream_header_create(const uint32_t guard_bits,
 	return 0;
 }
 
-/**
+/*@*
    Program GTC_START_OFFSET and echo the applied value back to the caller.
 
    7.5.1 ORACLE: gtc_offset_set @0x55F60 is the whole function -
@@ -1248,7 +1248,7 @@ void gtc_offset_set(const uint32_t offset, uint16_t *offset_curr)
 	*offset_curr = val;
 }
 
-/* #FAITHFUL-PORT (patch 999n, #158): ORACLE gtc_tx_control @0x56E3C, 192 B. REPLACES our
+/*@ #FAITHFUL-PORT (patch 999n, #158): ORACLE gtc_tx_control @0x56E3C, 192 B. REPLACES our
    4.5.0 gtc_tx_enable, which had no second parameter. The rename is not cosmetic — read on.
 
    🔴🔴 #158 AS RECORDED WAS WRONG IN BOTH OF ITS CLAIMS, AND THE TRANSITIVE-COMPARISON RULE
@@ -1305,12 +1305,12 @@ void gtc_offset_set(const uint32_t offset, uint16_t *offset_curr)
    ⚠ The disable arm IGNORES ploam_request_only (`beqz $4,0x56E9C` @0x56E48 skips the
    forward). Every oracle disable site nevertheless passes 1, and so do ours — matching the
    call shape costs nothing and keeps the sites diffable against the binary. */
-/* the laser driver lives in mod_optic; mod_onu already imports this symbol (verified in the
+/*@ the laser driver lives in mod_optic; mod_onu already imports this symbol (verified in the
    symtab -- it is the ONE optic call our ploam layer already makes). It returns the backend's status
    (#FAITHFUL-PORT(473 tx enable status), 999zzzzzzzzz86 / mod_optic 999zzzzzzzzzzl5). */
 extern int optic_tx_enable(bool enable);
 
-/** Drive the transmit optic. Oracle gtc_tx_control_optic @0x55ff8 (52 B) -- see the header
+/*@* Drive the transmit optic. Oracle gtc_tx_control_optic @0x55ff8 (52 B) -- see the header
     for the instruction-level decode. Normalises to exactly 0/1 and always returns 0. */
 int gtc_tx_control_optic(const uint32_t enable)
 {
@@ -1318,8 +1318,8 @@ int gtc_tx_control_optic(const uint32_t enable)
 	   jal delay slot, so a caller passing 2 still reaches optic_tx_enable(1). Reproduce
 	   that rather than passing `enable` through -- the values are not observably different
 	   for a bool caller today, but the oracle's contract is 0/1 and the ONE caller that
-	   matters (#106) may not stay a bool. */
-	/* W538 E4: 7.5.1 DISCARDS the import's status here and returns 0 (only the PSM handlers test it). */
+	   matters may not stay a bool. */ /*@ #106 */
+	/*@ W538 E4: 7.5.1 DISCARDS the import's status here and returns 0 (only the PSM handlers test it). */
 	(void)optic_tx_enable(enable ? true : false);
 	return 0;
 }
@@ -1332,7 +1332,7 @@ int gtc_tx_control(const uint32_t enable, const uint32_t ploam_request_only)
 		gtc_w32_mask(0, GTC_USCON_USEN_RUN, upstr_gtc_uscon);
 		gtc_ploam_request_only_enable(ploam_request_only);
 	} else {
-		/* the oracle's anon @0x54E64, reached here through the wrapper whose
+		/*@ the oracle's anon @0x54E64, reached here through the wrapper whose
 		   enable arm tail-calls it -- see the transitive note above */
 		gtc_ploam_request_only_enable(true);
 		onu_udelay(1000);
@@ -1342,7 +1342,7 @@ int gtc_tx_control(const uint32_t enable, const uint32_t ploam_request_only)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_tx_is_enable @0x5602c, 40 B (ours 40 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_tx_is_enable @0x5602c, 40 B (ours 40 B).
 	   Reads GTC_USCON (0xBDC00114 — a0 built in the jal DELAY SLOT, `addiu $4,$4,0x114`
 	   @0x56040) and returns bit 0 = USEN via `andi $2,$2,0x1` @0x56048: no ext, no compare,
 	   so the raw bit IS the boolean. Ours: identical `andi $2,$2,0x1` @0x468b0.
@@ -1352,7 +1352,7 @@ int gtc_tx_is_enable(void)
 	return gtc_r32(upstr_gtc_uscon) & GTC_USCON_USEN_RUN ? true : false;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_dozing_enable @0x56054, 100 B (ours 112 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_dozing_enable @0x56054, 100 B (ours 112 B).
 	   Read-modify-write of GTC_USCON (0xBDC00114) bit 9 = DOZE_EN (0x200). Enable path
 	   `ori $5,$2,0x200` @0x56078; disable path ANDs with 0xFFFFFDFF
 	   (`addiu $5,$zero,-0x201` @0x56094 + `and $5,$2,$5` @0x560a0) = clears bit 9 ONLY.
@@ -1369,7 +1369,7 @@ int gtc_dozing_enable(const uint32_t enable)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_dozing_is_enable @0x560b8, 40 B (ours 40 B, same
+	/*@ #FAITHFUL-PORT: oracle gtc_dozing_is_enable @0x560b8, 40 B (ours 40 B, same
 	   instruction sequence). Reads GTC_USCON (0xBDC00114 — a0 built in the jal DELAY SLOT,
 	   `addiu $4,$4,0x114` @0x560cc) and returns bit 9 via `ext $2,$2,0x9,0x1` @0x560d4,
 	   i.e. pos 9 / size 1 = DOZE_EN normalised to 0/1, NOT the raw 0x200 mask.
@@ -1396,7 +1396,7 @@ int gtc_dozing_is_enable(void)
                               YES, it's enabled
        x = gem_port_id mod 8
 */
-	/* #FAITHFUL-PORT: oracle gtc_port_id_get @0x560e0, 164 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_port_id_get @0x560e0, 164 B.
 	   Writes group = port_id>>3 to GTC+0x054 (RXPID_ADDR) then reads GTC+0x05c
 	   (RXPID_RD); oracle 0x56108 `srl $5,$4,0x3`, 0x56120 jal onu_register_write
 	   with a0 = gtc+0x54. Per-Port-ID nibble at shift (port_id&7)*4 (0x560f0 andi
@@ -1430,7 +1430,7 @@ int gtc_port_id_get(const uint16_t port_id, uint32_t *valid,
 	return ret;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_port_id_enable @0x56184, 260 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_port_id_enable @0x56184, 260 B.
 	   VAL bit = 0x8 << (port_id&7)*4 (0x56208 `addiu $5,$zero,0x8`, 0x56214 sllv).
 	   Sequence: group -> GTC+0x054; spin on GTC+0x030 (DSTEST_2) & 0x2 (0x561e4-
 	   0x561f4 `andi $2,$2,0x2` / `beqz`); read GTC+0x05c; OR when act==1 (0x56210
@@ -1439,14 +1439,14 @@ int gtc_port_id_get(const uint16_t port_id, uint32_t *valid,
 	   re-write group; spin on GTC+0x030 & 0x2 again. Returns 0 in the branch DELAY
 	   SLOT @0x56268; literal -1 @0x561c8 after ONU_DEBUG_ERR level 2 with
 	   'invalid Port-ID=0x%x' ($LC24 = .rodata.str1.4+0x15e84). No lock taken. */
-/** Bounded wait for GTC_DSTEST_2's ready bit — the helper both
+/*@* Bounded wait for GTC_DSTEST_2's ready bit — the helper both
     #FAITHFUL-DEVIATION(port_id_enable bound) sites use. Returns 0 ready, -1 timeout.
     ⚠ The limit is the ORACLE'S OWN busy-wait constant for this register (0x186A1 =
     100001, gtc_ll_init @0x568c8/@0x568fc), deliberately reused so this file introduces
     no new magic number. See the block comment in gtc_port_id_enable for the evidence. */
 #define GTC_DSTEST2_WAIT_MAX 100001U
 
-/* One wait and one bound for every Port-ID RAM access that polls (static again since W1436 part PK6: since PK5 the
+/*@ One wait and one bound for every Port-ID RAM access that polls (static again since W1436 part PK6: since PK5 the
    sweep reaches it only through gtc_rxpid_row_get / _set, here). What it waits for is an EVENT (W1436 part PK5, measured on the bench spare 2026-11-30): GTC_DSTEST_2 bit 1 is set when
    the read an address write asked for (a select, or a write's re-select — never the strobe) has completed, and READING
    GTC_DSTEST_2 CLEARS IT (reading RD does not); one flag, not a count. So a wait is right only directly after the caller's
@@ -1467,7 +1467,7 @@ static int gtc_dstest2_wait_ready(void)
 	return 0;
 }
 
-/* #FAITHFUL-DEVIATION(pon shared load sweep) — DEVIATIONS §B: a whole Port-ID RAM row (the eight 4-bit Port-ID entries of
+/*@ #FAITHFUL-DEVIATION(pon shared load sweep) — DEVIATIONS §B: a whole Port-ID RAM row (the eight 4-bit Port-ID entries of
    group = Port-ID / 8), read and written with 7.5.1's gtc_port_id_enable protocol, each access self-contained (W1436 part
    PK5: the ready bit is an event a status read clears, see gtc_dstest2_wait_ready):
    READ  = drop a flag an earlier access left (one status read: 7.5.1's getters and its other setters never consume
@@ -1521,11 +1521,11 @@ int gtc_port_id_enable(const uint16_t port_id, const uint32_t act)
 		return -1;
 	}
 
-	/* #FAITHFUL-DEVIATION(pon shared load sweep): rows the shared-fibre sweep holds open are restored before any change
+	/*@ #FAITHFUL-DEVIATION(pon shared load sweep): rows the shared-fibre sweep holds open are restored before any change
 	   (a no-op test of one flag when no sweep runs) */
 	onu_pon_load_before_pid_write();
 	gtc_w32(group, downstr_gtc_rxpid_addr);
-	/* 🔴 #FAITHFUL-DEVIATION(port_id_enable bound) — TWO SITES in this function, and
+	/*@ 🔴 #FAITHFUL-DEVIATION(port_id_enable bound) — TWO SITES in this function, and
 	   they close an UNPRIVILEGED-IOCTL HANG THAT TAKES THE WHOLE DEVICE WITH IT.
 	   Same family as the gtc_ploam_rd_flush bound below in this file: a wedged
 	   hardware bit must not spin a kernel context forever.
@@ -1579,14 +1579,14 @@ int gtc_port_id_enable(const uint16_t port_id, const uint32_t act)
 	gtc_w32(gtc_rxpid_rd, downstr_gtc_rxpid_wr);
 	gtc_w32(group | GTC_RXPID_ADDR_WRITE_WR, downstr_gtc_rxpid_addr);
 	gtc_w32(group, downstr_gtc_rxpid_addr);
-	/* second of the two #FAITHFUL-DEVIATION(port_id_enable bound) sites — see above */
+	/*@ second of the two #FAITHFUL-DEVIATION(port_id_enable bound) sites — see above */
 	if (gtc_dstest2_wait_ready() != 0)
 		return -1;
 
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_port_id_is_active @0x56288, 148 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_port_id_is_active @0x56288, 148 B.
 	   group -> GTC+0x054 (0x562d8), read GTC+0x05c (0x562e4), *valid =
 	   !!(val & (0x8 << (port_id&7)*4)) - oracle 0x562ec `addiu $3,$zero,0x8`,
 	   0x562f0 sllv, 0x562f8 `sltu $18,$zero,$2`, 0x562fc `sw $18,0x0($17)`.
@@ -1615,7 +1615,7 @@ int gtc_port_id_is_active(const uint16_t port_id, uint32_t *valid)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_port_id_type_set @0x5631c, 252 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_port_id_type_set @0x5631c, 252 B.
 	   FT field = 2 bits, mask 0x3 << (port_id&7)*4 (0x563b4 `addiu $3,$zero,0x3`,
 	   0x563bc nor, 0x563c4 sllv; type pre-masked by 0x5638c `andi $19,$19,0x3`).
 	   Then strobe group|0x200 -> GTC+0x054 (0x563d8 ori 0x200) and re-write group.
@@ -1656,7 +1656,7 @@ int gtc_port_id_type_set(const uint16_t port_id, const uint8_t type)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_port_id_encryption_set @0x56418, 320 B (ours 300).
+	/*@ #FAITHFUL-PORT: oracle gtc_port_id_encryption_set @0x56418, 320 B (ours 300).
 	   CR bit = 0x4 << (port_id&7)*4 - oracle 0x564c8 `addiu $3,$zero,0x4` + 0x564cc
 	   sllv + 0x564d8 `or` (decryption_en==1) / 0x56520+0x56524+0x56528 `nor` +
 	   0x56534 `and` (else). Polarity fixed by 0x56460 `bne $5,$2` with $2=1
@@ -1683,7 +1683,7 @@ int gtc_port_id_encryption_set(const uint16_t port_id,
 	ONU_DEBUG_MSG("Port-ID[%d] decryption: %s", port_id,
 		      (decryption_en == true) ? "yes" : "no");
 
-	onu_pon_load_before_pid_write();	/* #FAITHFUL-DEVIATION(pon shared load sweep): open rows restored first */
+	onu_pon_load_before_pid_write();	/*@ #FAITHFUL-DEVIATION(pon shared load sweep): open rows restored first */
 	gtc_w32(group, downstr_gtc_rxpid_addr);
 	gtc_rxpid_rd = gtc_r32(downstr_gtc_rxpid_rd);
 
@@ -1701,7 +1701,7 @@ int gtc_port_id_encryption_set(const uint16_t port_id,
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_switching_time_set @0x56558, 44 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_switching_time_set @0x56558, 44 B.
 	   One write: AES key switchover superframe count -> GTC+0x050, masked to 30
 	   bits by `ext $5,$4,0x0,0x1e` @0x56564 (bytes 7c 85 e8 00, identical in ours)
 	   i.e. & ~0xC0000000. a0 = gtc+0x50 is set in the jal DELAY SLOT @0x56570
@@ -1716,7 +1716,7 @@ int gtc_switching_time_set(const uint32_t frame_cnt)
 	return 0;
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_key_set @0x56584, 140 B (ours 136).
+	/*@ #FAITHFUL-PORT: oracle gtc_key_set @0x56584, 140 B (ours 136).
 	   Four unmasked 32-bit writes in argument order: a0 -> GTC+0x040 (0x5659c
 	   `addiu $4,$3,0x40`, jal @0x565b8), a1 -> +0x044 (0x565c8), a2 -> +0x048
 	   (0x565d8), a3 -> +0x04c (0x565e8; a1 loaded from $17 whose value was set in
@@ -1737,7 +1737,7 @@ int gtc_key_set(const uint32_t key1, const uint32_t key2,
 	return 0;
 }
 
-/* GTC_BERRINTV clamp range, recovered from the oracle's own immediates rather than from any
+/*@ GTC_BERRINTV clamp range, recovered from the oracle's own immediates rather than from any
    header: LOWER 0xfff from `sltiu $2,$4,0xfff` @0x56650 (programmed by @0x56684), UPPER
    0x01FFFFFF from `lui $16,0x200` @0x56664 + `addiu $16,$16,-0x1` @0x5668c, i.e. exactly the
    25-bit GTC_BERRINTV field maximum — which is what corroborates the upper value independently
@@ -1755,7 +1755,7 @@ int gtc_bip_interval_set(const uint32_t err_interval)
 	   If a value larger than 0x0036EE80 = 3600000 ms = 1 h is received,
 	   an warning message (value out of range) shall be returned and this
 	   maximum value shall be programmed. */
-	/* #FAITHFUL-PORT: oracle gtc_bip_interval_set @0x5664c, 132 B. It clamps into
+	/*@ #FAITHFUL-PORT: oracle gtc_bip_interval_set @0x5664c, 132 B. It clamps into
 	   [0xfff, 0x01FFFFFF] — the 25-bit GTC_BERRINTV field range — and returns 0 in range,
 	   literal -1 if too large, literal -2 if too small. Three divergences, all fixed here:
 	   (1) NO LOWER BOUND AT ALL in ours. The oracle tests `sltiu $2,$4,0xfff` @0x56650 and
@@ -1770,7 +1770,7 @@ int gtc_bip_interval_set(const uint32_t err_interval)
 	       the same "BIP interval = 0x%x" format; ours logged the raw argument.
 	   ⚠ Userland-visible: bip_error_interval is a gtc_cfg_set wire field (oracle caller
 	   `jal` @0x3d72c), so both bound errors were reachable from an ioctl. */
-	/* Shaped like the oracle: clamp into a local, then ONE log of the CLAMPED value, ONE
+	/*@ Shaped like the oracle: clamp into a local, then ONE log of the CLAMPED value, ONE
 	   register write and one return. The oracle emits a single `move $6,$16` @0x56694 AFTER
 	   the clamp, so a per-branch log would be both unfaithful and larger (measured: three
 	   log calls cost +64 B over the oracle where this costs a few). */
@@ -1778,10 +1778,10 @@ int gtc_bip_interval_set(const uint32_t err_interval)
 	int ret = 0;
 
 	if (err_interval < GTC_BERRINTV_MIN) {
-		val = GTC_BERRINTV_MIN;		/* oracle @0x56684 */
-		ret = -2;			/* oracle @0x5667c */
+		val = GTC_BERRINTV_MIN;		/*@ oracle @0x56684 */
+		ret = -2;			/*@ oracle @0x5667c */
 	} else if (err_interval > GTC_BERRINTV_MAX) {
-		val = GTC_BERRINTV_MAX;		/* oracle @0x5668c */
+		val = GTC_BERRINTV_MAX;		/*@ oracle @0x5668c */
 		ret = -1;
 	}
 
@@ -1790,7 +1790,7 @@ int gtc_bip_interval_set(const uint32_t err_interval)
 	return ret;
 }
 
-/* #FAITHFUL-PORT (patch 999e): ORACLE gtc_bip_value_reset @0x56EFC, 20 B.
+/*@ #FAITHFUL-PORT (patch 999e): ORACLE gtc_bip_value_reset @0x56EFC, 20 B.
      lui/lw   -> a0 = the mapped GTC base
      move $5, $zero                                  -> a1 = 0
      j onu_register_write ; addiu $4,$4,0x7c         (tail call, +0x7C in the DELAY SLOT)
@@ -1801,7 +1801,7 @@ void gtc_bip_value_reset(void)
 	gtc_w32(0, downstr_gtc_berrcnt);
 }
 
-/* #FAITHFUL-PORT (patch 999e): ORACLE gtc_ll_sw_bwmode_enable @0x57588, 96 B.
+/*@ #FAITHFUL-PORT (patch 999e): ORACLE gtc_ll_sw_bwmode_enable @0x57588, 96 B.
      reg = gtc + 0x144                               @0x575A0 `addiu $16,$16,0x144`
      val = onu_register_read(reg)                    @0x575A8
      if (arg & 0xff)  onu_register_write(reg, val | 0x00100000)   @0x575B8/@0x575CC/@0x575D0
@@ -1840,7 +1840,7 @@ int gtc_threshold_set(const uint8_t sf_thrhld, const uint8_t sd_thrhld)
 {
 	uint32_t detect, clear, interval;
 	uint32_t fec_enable =
-	/* #FAITHFUL-PORT: oracle gtc_threshold_set @0x566d0 reads GTC offset 0x000
+	/*@ #FAITHFUL-PORT: oracle gtc_threshold_set @0x566d0 reads GTC offset 0x000
 	   (GTC_DSSTAT_1) with NO displacement — `lw $4,0($16)` then `jal onu_register_read`
 	   @0x566f8 — and tests DSFEC (bit 14) @0x56710 to choose the FEC-on vs FEC-off
 	   threshold columns.
@@ -1856,7 +1856,7 @@ int gtc_threshold_set(const uint8_t sf_thrhld, const uint8_t sd_thrhld)
 	   the ones that then fail their range check, destroyed latched upstream status. The
 	   oracle touches GTC_USSTAT nowhere in this function. */
 	    gtc_r32(downstr_gtc_dsstat_1) & GTC_DSSTAT_1_DSFEC ? true : false;
-	/*
+	/*@
 	   - sf_thrhld
 	   This variable defines the error threshold that is used to
 	   declare a Signal Fail alarm. The value is given as the negative
@@ -1929,7 +1929,7 @@ int gtc_threshold_set(const uint8_t sf_thrhld, const uint8_t sd_thrhld)
 	return 0;
 }
 
-/* ===== #FAITHFUL-PORT (patch 999k, #153): the ONU response-time chain =====
+/*@ ===== #FAITHFUL-PORT (patch 999k, #153): the ONU response-time chain =====
 
    Three oracle functions that sit consecutively at 0x56B18/0x56B48/0x56C34, immediately
    before gtc_ll_ds_sf_state_get and gtc_ll_status_get. All three were ABSENT from our tree.
@@ -1937,7 +1937,7 @@ int gtc_threshold_set(const uint8_t sf_thrhld, const uint8_t sd_thrhld)
    "units diverge and are NOT yet resolved" hole left open in gtc_ll_status_get by patch 680
    (task #115) -- see the note at its call site below. */
 
-/* #FAITHFUL-PORT: ORACLE gtc_pma_dsdly_get @0x56B18, 48 B.
+/*@ #FAITHFUL-PORT: ORACLE gtc_pma_dsdly_get @0x56B18, 48 B.
 
    THE WHOLE REASON THIS 48-BYTE FUNCTION NEEDED READING IS ONE CONDITIONAL MOVE:
 
@@ -1962,12 +1962,12 @@ int gtc_pma_dsdly_get(void)
 {
 	uint8_t dsdly = 0;
 
-	(void)optic_ll_gtc_dsdly_get(&dsdly);		/* oracle @0x56B20 */
+	(void)optic_ll_gtc_dsdly_get(&dsdly);		/*@ oracle @0x56B20 */
 
 	return (dsdly == 3) ? -4 : ((int)dsdly << 2);
 }
 
-/* #FAITHFUL-PORT: ORACLE gtc_onu_resp_time_ds_bit_get @0x56B48, 236 B.
+/*@ #FAITHFUL-PORT: ORACLE gtc_onu_resp_time_ds_bit_get @0x56B48, 236 B.
 
    Returns the ONU response time expressed in DOWNSTREAM BITS. Four GTC register reads and
    three mod_optic imports, no hardware WRITES anywhere (proven, not assumed: the complete
@@ -1996,36 +1996,36 @@ int gtc_pma_dsdly_get(void)
    pattern, which is exactly what `addu` sees. */
 uint32_t gtc_onu_resp_time_ds_bit_get(void)
 {
-	uint16_t tx_fifo = 0;			/* oracle sp+0x10, pre-zeroed @0x56B74 */
-	uint8_t dsdly = 0, laser_bitdelay = 0;	/* oracle sp+0x12, REUSED for both */
+	uint16_t tx_fifo = 0;			/*@ oracle sp+0x10, pre-zeroed @0x56B74 */
+	uint8_t dsdly = 0, laser_bitdelay = 0;	/*@ oracle sp+0x12, REUSED for both */
 	uint32_t psdel, rtime_2, start_offset, rtime_3, sum;
 	uint32_t dsdly_adj;
 
-	/* oracle @0x56B70 read, masked in the @0x56B80 delay slot */
+	/*@ oracle @0x56B70 read, masked in the @0x56B80 delay slot */
 	psdel = gtc_r32(downstr_gtc_dsdelstat) & GTC_DSDELSTAT_PSDEL_MASK;
 
-	(void)optic_ll_gtc_dsdly_get(&dsdly);			/* oracle @0x56B7C */
-	(void)optic_ll_tx_fifo_get(NULL, NULL, &tx_fifo);	/* oracle @0x56BA0, 3rd out */
-	(void)optic_ll_tx_laserdelay_get(&laser_bitdelay);	/* oracle @0x56BA8 */
+	(void)optic_ll_gtc_dsdly_get(&dsdly);			/*@ oracle @0x56B7C */
+	(void)optic_ll_tx_fifo_get(NULL, NULL, &tx_fifo);	/*@ oracle @0x56BA0, 3rd out */
+	(void)optic_ll_tx_laserdelay_get(&laser_bitdelay);	/*@ oracle @0x56BA8 */
 
-	rtime_2      = gtc_r32(upstr_gtc_rtime_2);		/* oracle @0x56BB4 */
-	start_offset = gtc_r32(upstr_gtc_start_offset);		/* oracle @0x56BC8 */
-	rtime_3      = gtc_r32(upstr_gtc_rtime_3);		/* oracle @0x56BD8 */
+	rtime_2      = gtc_r32(upstr_gtc_rtime_2);		/*@ oracle @0x56BB4 */
+	start_offset = gtc_r32(upstr_gtc_start_offset);		/*@ oracle @0x56BC8 */
+	rtime_3      = gtc_r32(upstr_gtc_rtime_3);		/*@ oracle @0x56BD8 */
 
-	/* oracle @0x56B90-@0x56BA4: the same (b == 3) ? -4 : b*4 as gtc_pma_dsdly_get */
+	/*@ oracle @0x56B90-@0x56BA4: the same (b == 3) ? -4 : b*4 as gtc_pma_dsdly_get */
 	dsdly_adj = (dsdly == 3) ? (uint32_t)-4 : ((uint32_t)dsdly << 2);
 
-	/* oracle @0x56BE8-@0x56C04, in this exact order */
-	sum  = (uint32_t)laser_bitdelay + (uint32_t)tx_fifo;	/* @0x56BF0 */
-	sum += dsdly_adj;					/* @0x56BF4 */
-	sum -= (rtime_2 & 0x3);					/* @0x56BF8 */
-	sum += ((rtime_3 << 5) + start_offset) << 3;		/* @0x56BEC/@0x56BFC/@0x56C04 */
+	/*@ oracle @0x56BE8-@0x56C04, in this exact order */
+	sum  = (uint32_t)laser_bitdelay + (uint32_t)tx_fifo;	/*@ @0x56BF0 */
+	sum += dsdly_adj;					/*@ @0x56BF4 */
+	sum -= (rtime_2 & 0x3);					/*@ @0x56BF8 */
+	sum += ((rtime_3 << 5) + start_offset) << 3;		/*@ @0x56BEC/@0x56BFC/@0x56C04 */
 
-	/* oracle @0x56C08-@0x56C14: (32 - psdel) + 2*sum */
+	/*@ oracle @0x56C08-@0x56C14: (32 - psdel) + 2*sum */
 	return (32u - psdel) + 2u * sum;
 }
 
-/* #FAITHFUL-PORT: ORACLE gtc_onu_resp_time_ns_get @0x56C34, 64 B. Converts the downstream-bit
+/*@ #FAITHFUL-PORT: ORACLE gtc_onu_resp_time_ns_get @0x56C34, 64 B. Converts the downstream-bit
    count above into NANOSECONDS at the 2.48832 Gbit/s downstream line rate:
 
        56c3c  jal   gtc_onu_resp_time_ds_bit_get
@@ -2054,12 +2054,12 @@ uint32_t gtc_onu_resp_time_ns_get(void)
 void gtc_ll_status_get(struct gtc_status *param)
 {
 	uint32_t stat = gtc_r32(downstr_gtc_dsstat_1);
-	/* #FAITHFUL-PORT(473 sf state read) — 999zzzzzzzzz6: USSTAT is read right after DSSTAT_1 and BEFORE the
+	/*@ #FAITHFUL-PORT(473 sf state read) — 999zzzzzzzzz6: USSTAT is read right after DSSTAT_1 and BEFORE the
 	   response-time computation, as 7.5.1 does (@0x56cf0, then gtc_onu_resp_time_ns_get @0x56d14); ours read it
 	   after (order_trace). A read-to-clear register, so its read goes where stock's is. */
 	const uint32_t usstat = gtc_usstat_rd();
 
-	/* #FAITHFUL D61/D65a (patch 680): 7.5.1 moved `onu_response_time` OUT of the
+	/*@ #FAITHFUL D61/D65a (patch 680): 7.5.1 moved `onu_response_time` OUT of the
 	   settable struct gtc_cfg and into READ-ONLY struct gtc_status at offset 36, where
 	   the oracle populates it — gtc_ll_status_get@0x56cbc does
 	   `jal gtc_onu_resp_time_ns_get` (@0x56d14) then `swl/swr $2,0x24($16)`.
@@ -2077,9 +2077,9 @@ void gtc_ll_status_get(struct gtc_status *param)
 	   the 205.7613 numerology that 680 correctly retracted.
 	   ⇒ This field is now wire-faithful and IS comparable against a stock unit's
 	   `onu gtcsg`. That comparison is the in-band probe for this whole patch series. */
-	param->onu_response_time = gtc_onu_resp_time_ns_get();	/* oracle @0x56D14 */
+	param->onu_response_time = gtc_onu_resp_time_ns_get();	/*@ oracle @0x56D14 */
 
-	/* #FAITHFUL-DEVIATION(gtc latch shadow): the oracle's read (+0x10c @0x56cf4); the FRESH value
+	/*@ #FAITHFUL-DEVIATION(gtc latch shadow): the oracle's read (+0x10c @0x56cf4); the FRESH value
 	   feeds us_fec_enable, the shadow keeps the latched bits this read clears. */
 	param->us_fec_enable =
 	    usstat & GTC_USSTAT_USFEC ? true : false;
@@ -2103,7 +2103,7 @@ void gtc_ll_status_get(struct gtc_status *param)
 		break;
 	}
 
-	/* #FAITHFUL-PORT(473 sf state read) — 999zzzzzzzzz6, W551 D2: 7.5.1 takes ds_sf_state from a SECOND DSSTAT_1
+	/*@ #FAITHFUL-PORT(473 sf state read) — 999zzzzzzzzz6, W551 D2: 7.5.1 takes ds_sf_state from a SECOND DSSTAT_1
 	   read, gtc_ll_ds_sf_state_get() @0x56d8c, placed here (after the ds_state decode, before the ONU-ID read). */
 	switch (gtc_r32(downstr_gtc_dsstat_1) & GTC_DSSTAT_1_SFSTATE_MASK) {
 		/* (default) searching for preamble. */
@@ -2132,7 +2132,7 @@ void gtc_ll_status_get(struct gtc_status *param)
 	param->gtc_ds_delay = gtc_psync_delay_get();
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ploam_request_only_enable @0x56df4, 72 B (ours 100 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_ploam_request_only_enable @0x56df4, 72 B (ours 100 B).
 	   One bit of GTC_RTIME_1 (gtc+0x100, `addiu $16,$16,0x100` @0x56e14). enable==0 falls
 	   through `beqz $4,0x56e04` @0x56df4 and SETS bit 29: `lui $5,0x2000` + `or $5,$2,$5`
 	   @0x56e2c/0x56e30, then a tail `j onu_register_write` @0x56e34. enable!=0 tail-jumps
@@ -2151,7 +2151,7 @@ void gtc_ploam_request_only_enable(const uint32_t enable)
 		gtc_w32_mask(0, GTC_RTIME_1_O5_POST, upstr_gtc_rtime_1);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_bip_value_get @0x56f10, 16 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_bip_value_get @0x56f10, 16 B.
 	   Tail-call `j onu_register_read` @0x56f18 with a0 = GTC_BERRCNT (0xBDC0007C)
 	   set in the jump's delay slot (`addiu $4,$4,0x7c` @0x56f1c). No masking, no
 	   shift, no stack frame — the callee's return value IS the result. */
@@ -2160,7 +2160,7 @@ uint32_t gtc_bip_value_get(void)
 	return gtc_r32(downstr_gtc_berrcnt);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_trace_enabled @0x56f20, 40 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_trace_enabled @0x56f20, 40 B.
 	   Reads GTC_BWMT_CTRL (0xBDC002DC, `addiu $4,$4,0x2dc` @0x56f34 in the jal delay
 	   slot) and returns TRACE_EN, bit 0, as 0/1 (`andi $2,$2,0x1` @0x56f3c). The mask
 	   is already 0/1 so the ?true:false in the C source costs no extra instruction. */
@@ -2172,7 +2172,7 @@ uint32_t gtc_trace_enabled(void)
 
 /** Enable / disable downstream GTC interrupts
 */
-	/* #FAITHFUL-PORT: oracle gtc_downstream_imask_set @0x56f48, 20 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_downstream_imask_set @0x56f48, 20 B.
 	   Tail-call `j onu_register_write` @0x56f54 with a0 = GTC_DSIMASK_1 (0xBDC00074,
 	   `addiu $4,$2,0x74` @0x56f58 in the delay slot) and a1 = the argument verbatim
 	   (`move $5,$4` @0x56f50). Whole-register write: no RMW, no masking, so the
@@ -2183,7 +2183,7 @@ void gtc_downstream_imask_set(const uint32_t dsimask)
 	gtc_w32(dsimask, downstr_gtc_dsimask_1);
 }
 
-/**
+/*@*
    Read the 12-bit flag field of one BWMAP entry.
 
    ORACLE gtc_ll_bwmap_flags_get @0x5761C, transcribed:
@@ -2207,7 +2207,7 @@ uint32_t gtc_ll_bwmap_flags_get(const uint8_t idx)
 	return gtc_r32(upstr_gtc_bwmaprh[idx]) & 0xFFF;
 }
 
-/**
+/*@*
    Recompute the upstream TX FIFO size and the laser bit-delay.
 
    This is THE function that positions our upstream burst inside the OLT's grant,
@@ -2281,7 +2281,7 @@ void gtc_delay_adjust(uint32_t reset, uint32_t ranged_delay, uint32_t tod_off)
 
 		optic_ll_gtc_dsdly_get(&dsdly);
 
-		/* Oracle @0x56FDC-0x56FF8: dsdly == 3 is special-cased to -4;
+		/*@ Oracle @0x56FDC-0x56FF8: dsdly == 3 is special-cased to -4;
 		   otherwise the value is (dsdly << 2) sign-extended from a byte.
 		   dsdly is a 3-bit field (max 7 -> 28), so the sign extension
 		   can never actually trigger - reproduced for exactness. */
@@ -2293,7 +2293,7 @@ void gtc_delay_adjust(uint32_t reset, uint32_t ranged_delay, uint32_t tod_off)
 		size_fifo = (uint16_t)((size_fifo_mean - tod_off +
 					(psdel >> 1) - adj) & 0xFFFF);
 
-		/* #FAITHFUL-PORT(473 delay adjust prints) — 999zzzzzzzzz88993, W590: 7.5.1's four level-1 (WRN) prints,
+		/*@ #FAITHFUL-PORT(473 delay adjust prints) — 999zzzzzzzzz88993, W590: 7.5.1's four level-1 (WRN) prints,
 		   at its positions: @0x5702c (adj — not dsdly —, psdel UNSHIFTED, size_fifo, tod_off), @0x57044 (sf & 3),
 		   then the bit delay, @0x57070 and @0x57088. Silent at the default ERR level, as on stock. */
 		ONU_DEBUG_WRN("dsdly %d, psdel %u, size_fifo %u, offset_corr %u",
@@ -2313,7 +2313,7 @@ void gtc_delay_adjust(uint32_t reset, uint32_t ranged_delay, uint32_t tod_off)
 	optic_ll_tx_laserdelay_set(bitdelay);
 }
 
-/* #FAITHFUL-DEVIATION(pon shared load compensation) — DEVIATIONS §B: GEM_RXBCNT / GEM_RXFCNT minus what the shared-fibre
+/*@ #FAITHFUL-DEVIATION(pon shared load compensation) — DEVIATIONS §B: GEM_RXBCNT / GEM_RXFCNT minus what the shared-fibre
    sweep let in from other homes' Port-IDs (committed when a slice closes, never more than the counter moved meanwhile, so
    the difference between two reads never goes back); while rows are open, the value the slice started with (PL2). Never
    run: the bias is 0 and the value is the register's. */
@@ -2327,7 +2327,7 @@ uint32_t gtc_gem_rxfcnt_get(void)
 	return onu_pon_load_comp_frames(gtc_r32(downstr_gem_rxfcnt));
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_gem_fuerrcnt_get @0x570e4, 40 B.
+	/*@ #FAITHFUL-PORT: oracle gtc_gem_fuerrcnt_get @0x570e4, 40 B.
 	   Reads GTC_FUERRCNT (0xBDC0009C, `addiu $4,$4,0x9c` @0x570f8 in the jal delay
 	   slot) and returns the 24-bit UERR field, bits [23:0], via
 	   `ext $2,$2,0x0,0x18` @0x57100 — mask 0x00FFFFFF, shift 0. */
@@ -2337,7 +2337,7 @@ uint32_t gtc_gem_fuerrcnt_get(void)
 						GTC_FUERRCNT_UERR_OFFSET;
 }
 
-/* #FAITHFUL-DEVIATION(rdi follows sf) — DEVIATIONS §B (W677 item 6, TASKS #526; evidence W672 §3.4, W675 §G10.4).
+/*@ #FAITHFUL-DEVIATION(rdi follows sf) — DEVIATIONS §B (W677 item 6, TASKS #526; evidence W672 §3.4, W675 §G10.4).
    The DSSTAT_1 bit that drives the upstream RDI indication. 7.5.1 tests bit 11 = Signal DEGRADE (`andi $2,$2,0x800'
    @0x5712c); ours tests bit 12 = Signal FAIL. Bit names from 7.5.1's own gtc_alarm_get (`ext dsstat,0xc,1' -> sig_fail
    @0x3de2c, `ext dsstat,0xb,1' -> sig_degrade @0x3de38). A DECISION ON VENDOR EVIDENCE (orchestrator, 2026-10-04): the
@@ -2349,7 +2349,7 @@ uint32_t gtc_gem_fuerrcnt_get(void)
 
 void gtc_refresh_rdi(void)
 {
-	/* #FAITHFUL-PORT: oracle gtc_refresh_rdi @0x5710c, 116 B. Reads GTC_DSSTAT_1 (gtc+0x000)
+	/*@ #FAITHFUL-PORT: oracle gtc_refresh_rdi @0x5710c, 116 B. Reads GTC_DSSTAT_1 (gtc+0x000)
 	   and sets/clears GTC_USCON.IND5 (gtc+0x114, bit 6) — the RDI the ONU signals upstream.
 	   #FAITHFUL-DEVIATION(rdi follows sf): the ONE difference from 7.5.1 is the tested bit —
 	   GTC_RDI_DSSTAT_TRIGGER above (bit 12, SF) where the oracle tests bit 11 (SD, @0x5712c).
@@ -2363,7 +2363,7 @@ void gtc_refresh_rdi(void)
 		gtc_w32_mask(GTC_USCON_IND5_YES, 0, upstr_gtc_uscon);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_cnt_get @0x57180, 284 B, 11 out-pointers.
+	/*@ #FAITHFUL-PORT: oracle gtc_cnt_get @0x57180, 284 B, 11 out-pointers.
 	   Eleven onu_register_read calls stored in ARGUMENT order to GTC offsets
 	   0x080 GEM_HERR_1, 0x084 GEM_HERR_2, 0x088 GEM_BWMCERR, 0x08c GEM_BWMUERR,
 	   0x0a4 GTC_FRCBCNT, 0x098 GTC_FCERRCNT, 0x09c GTC_FUERRCNT, 0x0a0 GTC_FRCNT,
@@ -2400,7 +2400,7 @@ void gtc_cnt_get(uint32_t *gem_herr_1,
 	*alloc_lost = gtc_r32(upstr_gtc_rej_tc);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ll_us_header_cfg_get @0x57418, 132 B (ours 112 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_ll_us_header_cfg_get @0x57418, 132 B (ours 112 B).
 	   Writes GTC_USHDRC_AD (0xBDC0011C) = 0 ONCE — a1 = $zero @0x5742c, a0 = gtc+0x11c
 	   @0x57434 — then reads GTC_USHDRC_RD (0xBDC00124) 32x into data[0..31] (loop
 	   0x57450..0x57468, counter 0 -> 0x80 step 4; the read address auto-increments in
@@ -2418,7 +2418,7 @@ uint8_t gtc_ll_us_header_cfg_get(uint32_t data[32])
 	return gtc_r32(upstr_gtc_ushdl);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ll_alarm_get @0x5749c, 160 B (ours 160 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_ll_alarm_get @0x5749c, 160 B (ours 160 B).
 	   Four independently NULL-guarded reads, in this order: a0 -> GTC_DSSTAT_1
 	   (0xBDC00000, a0 loaded in the jal DELAY SLOT `lw $4,LO(gtc)($2)` @0x574d0),
 	   a1 -> GTC_DSISTAT_1 (+0x070 @0x574e8), a2 -> GTC_USSTAT (+0x10c @0x57500),
@@ -2433,13 +2433,13 @@ void gtc_ll_alarm_get(uint32_t *dsstat, uint32_t *dsistat,
 	if (dsistat)
 		*dsistat = gtc_r32(downstr_gtc_dsistat_1);
 
-	if (usstat)	/* #FAITHFUL-DEVIATION(gtc latch shadow): folded into the shadow */
+	if (usstat)	/*@ #FAITHFUL-DEVIATION(gtc latch shadow): folded into the shadow */
 		*usstat = gtc_usstat_rd();
 	if (usistat)
 		*usistat = gtc_r32(upstr_gtc_usistat);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ll_dsistat_set @0x5753c, 20 B (ours 20 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_ll_dsistat_set @0x5753c, 20 B (ours 20 B).
 	   One write of the argument to GTC_DSISTAT_1 (0xBDC00070): a1 <- a0 (`move $5,$4`
 	   @0x57544) and a0 <- gtc+0x70 in the DELAY SLOT @0x5754c of a TAIL-JUMP
 	   `j onu_register_write` @0x57548 — no read-modify-write, no mask.
@@ -2449,7 +2449,7 @@ void gtc_ll_dsistat_set(uint32_t val)
 	gtc_w32(val, downstr_gtc_dsistat_1);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ll_usistat_set @0x57550, 20 B (ours 20 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_ll_usistat_set @0x57550, 20 B (ours 20 B).
 	   One write of the argument to GTC_USISTAT (0xBDC00138): a1 <- a0 (`move $5,$4`
 	   @0x57558) and a0 <- gtc+0x138 in the DELAY SLOT @0x57560 of a TAIL-JUMP
 	   `j onu_register_write` @0x5755c. GTC_USISTAT is write-1-to-clear (header: "all
@@ -2460,7 +2460,7 @@ void gtc_ll_usistat_set(uint32_t val)
 	gtc_w32(val, upstr_gtc_usistat);
 }
 
-/**
+/*@*
    Reset the upstream BW-map SSTART-min / SSTOP-max trackers.
 
    #FAITHFUL-PORT of the 7.5.1 oracle `gtc_frm_reset` @0x57660 (56 B), decoded personally
@@ -2510,7 +2510,7 @@ static struct {
 
 void gtc_frm_reset(void)
 {
-	/* #FAITHFUL-DEVIATION(frame range latch) — B55: the finished period, read before the reset and folded with the
+	/*@ #FAITHFUL-DEVIATION(frame range latch) — B55: the finished period, read before the reset and folded with the
 	   short windows the shared-fibre engine cut out of it (#FAITHFUL-DEVIATION(pon shared load)) */
 	WRITE_ONCE(gtc_frm_latch.range, onu_pon_load_take_frm_period(gtc_r32(upstr_gtc_frm_range)));
 	WRITE_ONCE(gtc_frm_latch.at, jiffies);
@@ -2519,7 +2519,7 @@ void gtc_frm_reset(void)
 		     upstr_gtc_bwmt_ctrl);
 }
 
-/**
+/*@*
    Enable or disable the upstream transmitter (GTC_USCON.USEN).
 
    #FAITHFUL-PORT of the 7.5.1 oracle `gtc_us_tx_control` @0x55fa4 (84 B), decoded personally
@@ -2556,7 +2556,7 @@ void gtc_us_tx_control(const int enable)
 		     upstr_gtc_uscon);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ll_bwmstat_get @0x57564, 16 B (ours 16 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_ll_bwmstat_get @0x57564, 16 B (ours 16 B).
 	   One read of GTC_BWMSTAT (0xBDC002E0) returned RAW: a0 <- gtc+0x2e0 in the DELAY
 	   SLOT @0x57570 of `j onu_register_read` @0x5756c — no mask, no shift, so
 	   onu_register_read's $2 is the return value directly. */
@@ -2565,7 +2565,7 @@ uint32_t gtc_ll_bwmstat_get(void)
 	return gtc_r32(upstr_gtc_bwmstat);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ll_bwmstat_set @0x57574, 20 B (ours 20 B).
+	/*@ #FAITHFUL-PORT: oracle gtc_ll_bwmstat_set @0x57574, 20 B (ours 20 B).
 	   Writes the argument to GTC_BWMSTAT (0xBDC002E0): `move $5,$4` @0x5757c, a0 <-
 	   gtc+0x2e0 in the DELAY SLOT @0x57584 of `j onu_register_write` @0x57580.
 	   GTC_BWMSTAT is write-1-to-clear (header: bits "cleared upon writing a 1B"), so
@@ -2575,7 +2575,7 @@ void gtc_ll_bwmstat_set(uint32_t val)
 	gtc_w32(val, upstr_gtc_bwmstat);
 }
 
-/* #FAITHFUL-DEVIATION(gtc alarm view) — DEVIATIONS §B B39, TASKS #546 (W638 §7, W653 §2).
+/*@ #FAITHFUL-DEVIATION(gtc alarm view) — DEVIATIONS §B B39, TASKS #546 (W638 §7, W653 §2).
    The gtcag (gtc_alarm_get) hardware fields that have an interrupt LATCH, in gtcag's reply order (physical_equipment_error,
    which has no source, is skipped). Per field: its latch register + bit(s) and, for a LEVEL field, the DSSTAT_1 test gtcag
    applies ((dsstat & lvl_mask) == lvl_val); lvl_mask 0 = gtcag reports the latch itself. Bit names: drv_onu_reg_gtc.h. */
@@ -2605,7 +2605,7 @@ static const struct gtc_alarm_latch gtc_alarm_latch_tbl[] = {
 /* index = row of gtc_alarm_latch_tbl (only ever walked by a loop bounded by ARRAY_SIZE of that table) */
 static atomic_t gtc_alarm_latch_acks[ARRAY_SIZE(gtc_alarm_latch_tbl)];
 static atomic_t gtc_alarm_latch_resets;
-/* #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626: the BWMSTAT acknowledges BY BIT. loss_of_allocation_acks counts an
+/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626: the BWMSTAT acknowledges BY BIT. loss_of_allocation_acks counts an
    acknowledge of ANY bit, so a run where it climbs by thousands a second (anime4000's OLT stick, r653: 49.7 M by 8443 s,
    every other OLT 0) cannot say WHICH BW-map check failed — and gtc_us_handle's start-offset scheme detector counts only
    STOP (bit 4) and TCOVLP+PLOGAP together (bits 7:6, oracle @0x3f44c-0x3f480). Index = the bit; the ten defined bits of
@@ -2614,7 +2614,7 @@ static const char *const gtc_bwmstat_bit_name[] = {
 	"ovh_sz", "dat_sz", "par_sz", "start", "stop", "min_tc", "plogap", "tcovlp", "no_gem", "swt"
 };
 static atomic_t gtc_bwmstat_bit_acks[ARRAY_SIZE(gtc_bwmstat_bit_name)];
-/* #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626: gtc_us_handle's acknowledges of USISTAT MINSST (bit 10; 7.5.1
+/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626: gtc_us_handle's acknowledges of USISTAT MINSST (bit 10; 7.5.1
    only debug-prints it). FRM_RANGE's MIN is sticky over EVERY BW map seen, so MINSST also fires on a working OLT (the live
    Huawei, 2026-10-18): a diagnostic count only, never a decision input (B50, r656, withdrawn in r657). */
 static atomic_t gtc_usistat_minsst_acks;
@@ -2629,11 +2629,11 @@ void gtc_ll_alarm_latch_acked(const unsigned int reg, const uint32_t acked)
 	for (i = 0; i < ARRAY_SIZE(gtc_alarm_latch_tbl); i++)
 		if (gtc_alarm_latch_tbl[i].reg == reg && (acked & gtc_alarm_latch_tbl[i].latch))
 			atomic_inc(&gtc_alarm_latch_acks[i]);
-	if (reg == GTC_ALARM_LATCH_BWMSTAT)	/* #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626 */
+	if (reg == GTC_ALARM_LATCH_BWMSTAT)	/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626 */
 		for (i = 0; i < ARRAY_SIZE(gtc_bwmstat_bit_acks); i++)
 			if (acked & (1U << i))
 				atomic_inc(&gtc_bwmstat_bit_acks[i]);
-	if (reg == GTC_ALARM_LATCH_USISTAT && (acked & GTC_USISTAT_MINSST))	/* #FAITHFUL-DEVIATION(gtc alarm view) — B39 */
+	if (reg == GTC_ALARM_LATCH_USISTAT && (acked & GTC_USISTAT_MINSST))	/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39 */
 		atomic_inc(&gtc_usistat_minsst_acks);
 }
 
@@ -2643,13 +2643,13 @@ void gtc_ll_alarm_latch_reset(void)
 	atomic_inc(&gtc_alarm_latch_resets);
 }
 
-	/* #FAITHFUL-PORT: oracle gtc_ll_cfg_get @0x575e8, 52 B — ONE argument, ONE read:
+	/*@ #FAITHFUL-PORT: oracle gtc_ll_cfg_get @0x575e8, 52 B — ONE argument, ONE read:
 	   *a0 = GTC_BERRINTV (0xBDC0001C), `addiu $4,$2,0x1c` @0x57604 in the jal DELAY SLOT,
 	   `sw $2,0x0($16)` @0x57608. Its SINGLE oracle caller gtc_cfg_get @0x3d8c8 passes only
 	   the struct base ($16, delay slot @0x3d8f4) after `memset(param,0,0x3a)` @0x3d8e8, so
 	   bip_error_interval sits at struct gtc_cfg offset 0 — which ours matches. Ours is the
 	   same shape and the same 52 B since #149 (see the note in the body). */
-/** Drain the downstream PLOAM FIFO.
+/*@* Drain the downstream PLOAM FIFO.
 
     #FAITHFUL-PORT (#149): oracle gtc_ploam_rd_flush @0x54f24, 100 B. Structure is a
     while-loop with the test at the TOP (the oracle jumps straight to it: `j 0x54f64`
@@ -2686,7 +2686,7 @@ void gtc_ploam_rd_flush(void)
 	}
 }
 
-/** Invalidate a pending AES key switchover.
+/*@* Invalidate a pending AES key switchover.
 
     #FAITHFUL-PORT (#149): oracle gtc_key_switching_time_invalidate @0x56610, 60 B, decoded
     instruction by instruction: read GTC_SFCNT (gtc+0x03c, `addiu $4,$4,0x3c` @0x56628 in the
@@ -2710,7 +2710,7 @@ void gtc_key_switching_time_invalidate(void)
 
 void gtc_ll_cfg_get(uint32_t *berrintv)
 {
-	/* #FAITHFUL-PORT (#149): ONE read, matching the oracle @0x575e8 (52 B, one argument):
+	/*@ #FAITHFUL-PORT (#149): ONE read, matching the oracle @0x575e8 (52 B, one argument):
 	   GTC_BERRINTV (gtc+0x01c, `addiu $4,$2,0x1c` @0x57604, store @0x57608). Ours was 2-arg
 	   and ALSO read GTC_RTIME_3 (gtc+0x108) — that extra read plus the extra saved register
 	   was the entire +36 B, and the oracle's gtc_ll_cfg_get never references +0x108. Harmless
@@ -2720,7 +2720,7 @@ void gtc_ll_cfg_get(uint32_t *berrintv)
 	*berrintv = gtc_r32(downstr_gtc_berrintv);
 }
 
-/* GTC_RST_ROGUE packs TWO independent rogue-message triggers (divergence D61):
+/*@ GTC_RST_ROGUE packs TWO independent rogue-message triggers (divergence D61):
      bits  0-7  MSG_USRST  upstream-reset message id
      bits  8-10 RPT_USRST  upstream-reset repeat count
      bits 16-23 MSG_RST    device-reset message id      <- 7.5.1, unused before patch 680
@@ -2730,7 +2730,7 @@ void gtc_ll_cfg_get(uint32_t *berrintv)
    (:1456-1462) and referenced by nothing, which is the strongest kind of corroboration
    that the oracle's 5-argument gtc_rogue_set is the right shape: the register map was
    annotated for it all along and only the 4.5.0 caller was short. */
-/* ⚠ THE REPEAT COUNT IS NOT STORED RAW (patch 690). The oracle maps the API's repeat count
+/*@ ⚠ THE REPEAT COUNT IS NOT STORED RAW (patch 690). The oracle maps the API's repeat count
    1/2/3 onto the 3-bit register field as 0x1/0x4/0x7 — i.e. "after 1, 4 or 7 repeats" — and
    decodes it back the same way. Evidence, gtc_rogue_set @0x57698: the upstream field is built
    from the literals 0x100 / 0x400 / 0x700 (0x576b8, 0x576c8, 0x576cc) and the device field from
@@ -2805,10 +2805,10 @@ struct bwm_entry {
 	uint32_t addr, read, ptr;
 };
 
-#define MAX_BWM_ENTRIES 1024	/* x 12 B = 0x3000, the oracle's IFXOS_MemAlloc size @0x57f5c */
+#define MAX_BWM_ENTRIES 1024	/*@ x 12 B = 0x3000, the oracle's IFXOS_MemAlloc size @0x57f5c */
 #endif
 
-/* #FAITHFUL-DEVIATION(gtc latch shadow): what a view prints for a latch — the shadow (which the
+/*@ #FAITHFUL-DEVIATION(gtc latch shadow): what a view prints for a latch — the shadow (which the
    caller has just refreshed with a fresh read), zeroed afterwards only by the clearing view. */
 static uint32_t gtc_latch_take(uint32_t *shadow, const bool clear)
 {
@@ -2819,7 +2819,7 @@ static uint32_t gtc_latch_take(uint32_t *shadow, const bool clear)
 	return val;
 }
 
-/* #FAITHFUL-DEVIATION(gtc latch shadow) — DEVIATIONS §B, user D4 (W410 G-03). The oracle's gtc_dump
+/*@ #FAITHFUL-DEVIATION(gtc latch shadow) — DEVIATIONS §B, user D4 (W410 G-03). The oracle's gtc_dump
    @0x57828 is ONE destructive view. It is now two, sharing this body:
      /proc/driver/onu/gtc        (gtc_dump,       clear = false) — prints the three latch shadows and
                                  does NOT drain the bandwidth-map trace buffer;
@@ -2890,7 +2890,7 @@ static __always_inline void gtc_dump_view(struct seq_file *s, const bool clear)
 	seq_printf(s, "%08x,", gtc_r32(downstr_gtc_id));
 	seq_printf(s, "%08x,", gtc_r32(downstr_gtc_dsistat_1));
 	seq_printf(s, "%08x,", gtc_r32(downstr_gtc_dsimask_1));
-	(void)gtc_dscntrstat_rd();	/* #FAITHFUL-DEVIATION(gtc latch shadow) */
+	(void)gtc_dscntrstat_rd();	/*@ #FAITHFUL-DEVIATION(gtc latch shadow) */
 	seq_printf(s, "%08x\n", gtc_latch_take(&gtc_dscntrstat_shadow, clear));
 
 	seq_printf(s, "gtc_berrcnt,"
@@ -2927,7 +2927,7 @@ static __always_inline void gtc_dump_view(struct seq_file *s, const bool clear)
 	seq_printf(s, "%08x,", gtc_r32(upstr_gtc_rtime_1));
 	seq_printf(s, "%08x,", gtc_r32(upstr_gtc_rtime_2));
 	seq_printf(s, "%08x,", gtc_r32(upstr_gtc_rtime_3));
-	(void)gtc_usstat_rd();		/* #FAITHFUL-DEVIATION(gtc latch shadow) */
+	(void)gtc_usstat_rd();		/*@ #FAITHFUL-DEVIATION(gtc latch shadow) */
 	seq_printf(s, "%08x\n", gtc_latch_take(&gtc_usstat_shadow, clear));
 
 	seq_printf(s, "gtc_usestat,"
@@ -2935,7 +2935,7 @@ static __always_inline void gtc_dump_view(struct seq_file *s, const bool clear)
 			"gtc_ushdl,"
 			"gtc_usistat,"
 			"gtc_usimask\n");
-	(void)gtc_usestat_rd();		/* #FAITHFUL-DEVIATION(gtc latch shadow) */
+	(void)gtc_usestat_rd();		/*@ #FAITHFUL-DEVIATION(gtc latch shadow) */
 	seq_printf(s, "%08x,", gtc_latch_take(&gtc_usestat_shadow, clear));
 	seq_printf(s, "%08x,", gtc_r32(upstr_gtc_uscon));
 	seq_printf(s, "%08x,", gtc_r32(upstr_gtc_ushdl));
@@ -2965,7 +2965,7 @@ static __always_inline void gtc_dump_view(struct seq_file *s, const bool clear)
 		seq_printf(s, "%08x\n", gtc_r32(upstr_gtc_bwmaprl[i]));
 	}
 
-	/* #FAITHFUL-DEVIATION(gtc latch shadow): each GTC_BWMB_RD read below advances GTC_BWMB_AD
+	/*@ #FAITHFUL-DEVIATION(gtc latch shadow): each GTC_BWMB_RD read below advances GTC_BWMB_AD
 	   ("After read access the GTC_BWMB_AD register is incremented", drv_onu_reg_gtc.h), i.e. the
 	   capture consumes the trace. The non-draining view prints the two pointers (plain reads, as
 	   the loop's own) and leaves the entries for gtc_clear. */
@@ -2977,7 +2977,7 @@ static __always_inline void gtc_dump_view(struct seq_file *s, const bool clear)
 		return;
 	}
 
-	/* #FAITHFUL-999zzzzw4 (W390 §gtc_dump): 7.5.1 allocates the capture per call — IFXOS_MemAlloc(0x3000) @0x57f58
+	/*@ #FAITHFUL-999zzzzw4 (W390 §gtc_dump): 7.5.1 allocates the capture per call — IFXOS_MemAlloc(0x3000) @0x57f58
 	   BEFORE the two pointer reads, skips the section when that fails (`beqz' @0x57f80), captures only when
 	   addr != ptr and frees it @0x58058. Ours kept a file-static buffer and re-printed the previous capture
 	   when nothing new had arrived. */
@@ -3020,19 +3020,19 @@ static __always_inline void gtc_dump_view(struct seq_file *s, const bool clear)
 #endif
 }
 
-/* #FAITHFUL-DEVIATION(gtc latch shadow): /proc/driver/onu/gtc — non-destructive */
+/*@ #FAITHFUL-DEVIATION(gtc latch shadow): /proc/driver/onu/gtc — non-destructive */
 void gtc_dump(struct seq_file *s)
 {
 	gtc_dump_view(s, false);
 }
 
-/* #FAITHFUL-DEVIATION(gtc latch shadow): /proc/driver/onu/gtc_clear — the oracle's one-shot view */
+/*@ #FAITHFUL-DEVIATION(gtc latch shadow): /proc/driver/onu/gtc_clear — the oracle's one-shot view */
 void gtc_dump_clear(struct seq_file *s)
 {
 	gtc_dump_view(s, true);
 }
 
-/* #FAITHFUL-DEVIATION(frame range latch) — DEVIATIONS §B B55, W1282: the latch gtc_frm_reset keeps, and the register now
+/*@ #FAITHFUL-DEVIATION(frame range latch) — DEVIATIONS §B B55, W1282: the latch gtc_frm_reset keeps, and the register now
    (one read of GTC_FRM_RANGE, not clear-on-read). Called on the CPU0 island, as is the only writer (see gtc_frm_reset). */
 static void gtc_ll_frm_range_get(struct gtc_frm_range *r)
 {
@@ -3042,7 +3042,7 @@ static void gtc_ll_frm_range_get(struct gtc_frm_range *r)
 	r->now = gtc_r32(upstr_gtc_frm_range);
 }
 
-/* #FAITHFUL-DEVIATION(gtc alarm view) — DEVIATIONS §B B39, TASKS #546 (W638 §7, W653 §2.1 = the format).
+/*@ #FAITHFUL-DEVIATION(gtc alarm view) — DEVIATIONS §B B39, TASKS #546 (W638 §7, W653 §2.1 = the format).
    /proc/driver/onu/gtc_alarm. READ-ONLY: four direct status reads, none clear-on-read (W653 §2.3) — USSTAT, USESTAT,
    DSCNTRSTAT, MRX3 and BWMB_RD are NOT read, and gtc_ll_alarm_get is not called; no write, no lock, no sleep.
    The current values use gtc_alarm_get's own formulas (drv_onu_gtc.c), WITHOUT its acknowledge. A fifth read,
@@ -3097,13 +3097,13 @@ void gtc_ll_alarm_view(struct seq_file *s, const uint32_t ploam_alarm)
 			   t->name, (uint32_t)atomic_read(&gtc_alarm_latch_acks[i]));
 	}
 	seq_printf(s, "latch_resets=%u\n", (uint32_t)atomic_read(&gtc_alarm_latch_resets));
-	/* #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626: the BWMSTAT acknowledges by bit (see gtc_bwmstat_bit_acks) */
+	/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626: the BWMSTAT acknowledges by bit (see gtc_bwmstat_bit_acks) */
 	for (i = 0; i < ARRAY_SIZE(gtc_bwmstat_bit_acks); i++)
 		seq_printf(s, "bwmstat_%s_acks=%u\n", gtc_bwmstat_bit_name[i],
 			   (uint32_t)atomic_read(&gtc_bwmstat_bit_acks[i]));
-	/* #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626: the USISTAT MINSST acknowledges */
+	/*@ #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626: the USISTAT MINSST acknowledges */
 	seq_printf(s, "usistat_minsst_acks=%u\n", (uint32_t)atomic_read(&gtc_usistat_minsst_acks));
-	/* #FAITHFUL-DEVIATION(frame range latch) — B55, W1282: the last finished FRM_RANGE period (its age in ms) and the
+	/*@ #FAITHFUL-DEVIATION(frame range latch) — B55, W1282: the last finished FRM_RANGE period (its age in ms) and the
 	   running one; frm_range_last / _last_age_ms only once gtc_frm_reset has run */
 	gtc_ll_frm_range_get(&frm);
 	seq_printf(s, "frm_range_resets=%u\n", frm.resets);
@@ -3112,7 +3112,7 @@ void gtc_ll_alarm_view(struct seq_file *s, const uint32_t ploam_alarm)
 	seq_printf(s, "frm_range_now=0x%08x\n", frm.now);
 }
 
-/* #FAITHFUL-DEVIATION(tcont grant view) — DEVIATIONS §B B41, TASKS #546 (W638 §6, W654, W653 §6 = the format).
+/*@ #FAITHFUL-DEVIATION(tcont grant view) — DEVIATIONS §B B41, TASKS #546 (W638 §6, W654, W653 §6 = the format).
    /proc/driver/onu/tcont_grant: the received upstream BW map, sampled. HEADER (drv_onu_reg_gtc.h): BWMAPRH[n]/RL[n]
    (gtc+0x1D8/0x258+4n) are "updated by hardware for every 125 microseconds and read-only by software for test
    purposes" — RH 23:12 Alloc-ID, 11:0 flags; RL 31:16 SSTART, 15:0 SSTOP (7.5.1's write twin gtc_forced_alloc_set
@@ -3139,7 +3139,7 @@ void gtc_ll_alarm_view(struct seq_file *s, const uint32_t ploam_alarm)
 
 struct gtc_tcg_rec {
 	uint32_t alloc, slot, hits, bytes, idx_mask, flags_or;
-	uint32_t sstart_min, sstart_max, sstop_min, sstop_max;	/* over the hits; set on the first hit (W1179) */
+	uint32_t sstart_min, sstart_max, sstop_min, sstop_max;	/* over the hits; set on the first hit */ /*@ W1179 */
 };
 
 struct gtc_tcg {
@@ -3258,7 +3258,7 @@ void gtc_ll_tcont_grant_view(struct seq_file *s)
 		if (r->hits)	/* a record seen only in GTC_TCONT has no range */
 			seq_printf(s, " sstart_min=%u sstart_max=%u sstop_min=%u sstop_max=%u",
 				   r->sstart_min, r->sstart_max, r->sstop_min, r->sstop_max);
-		seq_printf(s, "\n");	/* seq_printf, not seq_puts: the view's callee set stays gate 2jf P7's */
+		seq_printf(s, "\n");	/*@ seq_printf, not seq_puts: the view's callee set stays gate 2jf P7's */
 	}
 	IFXOS_MemFree(t);
 }

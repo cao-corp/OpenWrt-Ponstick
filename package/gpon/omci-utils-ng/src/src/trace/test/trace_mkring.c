@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* trace_mkring.c — TEST ONLY: writes a recording file for trace_cli_test.py / trace_equiv.py / agent_test.py: OUR omcid's log
+/*@ trace_mkring.c — TEST ONLY: writes a recording file for trace_cli_test.py / trace_equiv.py / agent_test.py: OUR omcid's log
  * (TASKS #632 N2.6) with omcid's own writer (src/common/omci_log.h olog_put; the EXT flag and the origin set as omcid_sys_log.c
  * sets them). Built for MIPS (native big-endian, as omcid writes it) and run under qemu. (W1352: the version-2 ring of the old
  * hook library — this tool's default until then — went with omci_trace's reader of it.)
@@ -48,9 +48,9 @@ static u32 clk;                                          /* the records' CLOCK_M
 static u8 lg[OLOG_FILE_BYTES] __attribute__((aligned(8)));
 static u8 *dst = lg;                                     /* the log put() writes: lg, or (grow) a log mapped shared */
 
-/* ---- `keep` (TASKS #737, W1157): a recording replayed through omcid's KEPT-log machine (src/common/omci_keep.h) as
+/* ---- `keep`: a recording replayed through omcid's KEPT-log machine (src/common/omci_keep.h) as
  * omcid_sys_log.c drives it — every record into omci.log (lg), then okeep_record — into DIR/omci.log and the kept logs it made.
- * One line per kept log on stdout: what it holds and what it costs (its bytes, and the 16-KiB pages tmpfs gives it on the unit). */
+ * One line per kept log on stdout: what it holds and what it costs (its bytes, and the 16-KiB pages tmpfs gives it on the unit). */ /*@ TASKS #737, W1157 */
 static u8 kept_buf[OKEEP_N][OLOG_KEEP_PIN_BYTES] __attribute__((aligned(8)));
 static u32 kept_made[OKEEP_N];
 static void *kept_fresh(void *u, u32 which, u32 now_s)
@@ -196,7 +196,7 @@ static void golden(void)
 	put(D, e, 48, 0, NULL, 0);
 }
 
-/* TASKS #632 N2.6: the records format 3 adds information to (see the header) */
+/*@ TASKS #632 N2.6: the records format 3 adds information to (see the header) */
 static void changed(void)
 {
 	u8 m[300], b[48];
@@ -259,7 +259,7 @@ int main(int argc, char **argv, char **envp)
 	long w;
 	(void)envp;
 	if (argc == 5 && str_eq(argv[1], "keep")) {
-		/* trace_mkring keep DIR FILE FILL: the recording through omci.log and the kept-log machine; DIR gets omci.log and
+		/*@ trace_mkring keep DIR FILE FILL: the recording through omci.log and the kept-log machine; DIR gets omci.log and
 		 * every kept log the machine made; stdout one line per kept log (W1157's measurement) */
 		static const char *const name[OKEEP_N] = { "omci_first.log", "omci_latest.log", "omci_refused.log" };
 		char p[512];
@@ -290,7 +290,7 @@ int main(int argc, char **argv, char **envp)
 		return 0;
 	}
 	if (argc == 4 && str_eq(argv[2], "grow")) {
-		/* W1451 SM: the writer `omci_trace --follow` is tested against — omcid's two ways with the file (omcid_sys_log.c) */
+		/*@ W1451 SM: the writer `omci_trace --follow` is tested against — omcid's two ways with the file (omcid_sys_log.c) */
 		char tmp[512];
 		struct stat st;
 		u32 n = 0;

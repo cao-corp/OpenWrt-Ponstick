@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* vh_test.c — unit tests of vh.c, vlan_hw's pure tier (TASKS #542). Host x86_64 + ASan/UBSan and MIPS under qemu.
+/*@ vh_test.c — unit tests of vh.c, vlan_hw's pure tier (TASKS #542). Host x86_64 + ASan/UBSan and MIPS under qemu.
  * Every assertion name starts with "vh:"; the mutation runner (test/vh_mutate.py) keys on them.
  *
  *   vh_test                run every test
@@ -40,13 +40,13 @@ static void expect(int cond, const char *name)
 #define BIT(b) (1u << (b))
 /* rule w0: zero/one/two [0..2], outer prio en [8] prio [11:9], vid en [12] vid [24:13], input tpid [25], de en [27] de [28];
  * w1: inner prio en [0] prio [3:1], vid en [4] vid [16:5], input tpid [17], de en [19] de [20], ethertype n at [20+n],
- * def [29], end [30], valid [31] (W642 §1.2) */
+ * def [29], end [30], valid [31] */ /*@ W642 §1.2 */
 #define R_OVID(v) (BIT(12) | ((u32)(v) << 13))
 #define R_OPRIO(p) (BIT(8) | ((u32)(p) << 9))
 #define R_IVID(v) (BIT(4) | ((u32)(v) << 5))
 #define R_IPRIO(p) (BIT(0) | ((u32)(p) << 1))
 /* treatment w1: taga treatment [3:0] vid [16:4] tpid [19:17], discard [24], outer not generate [25], inner not generate [26],
- * valid [31]; w0: tagb at the same positions (W642 §1.3) */
+ * valid [31]; w0: tagb at the same positions */ /*@ W642 §1.3 */
 #define TAG(tr, vid, tpid) ((u32)(tr) | ((u32)(vid) << 4) | ((u32)(tpid) << 17))
 #define NONE_TAG TAG(15, 0, 0)
 
@@ -88,7 +88,7 @@ static bool model_row(u32 table, u32 row, u32 *d)
 		if (row == 3) { d[0] = 1; d[2] = BIT(20) | (3u << 13) | (2u << 10); d[3] = BIT(31) | (0u << 17); }
 		if (row == 0) { d[0] = 4 | (5u << 8); d[3] = BIT(31) | (1u << 12) | (1u << 17); }
 		return true;
-	case 67:   /* LAN port (W642 §1.6) */
+	case 67:   /*@ LAN port (W642 §1.6) */
 		if (row == 0) {
 			d[0] = BIT(31);
 			d[2] = (5u << 6);                                            /* mc ingress index 5 */
@@ -99,7 +99,7 @@ static bool model_row(u32 table, u32 row, u32 *d)
 		if (row == 4) d[0] = BIT(31);
 		if (row == 6) { d[3] = BIT(7) | 11u; }                           /* not valid: its pointer is never followed */
 		return true;
-	case 65:   /* bridge port (W642 §1.5): w0[31] valid */
+	case 65:   /* bridge port: w0[31] valid */ /*@ W642 §1.5 */
 		if (row == 0) { d[0] = BIT(31) | (1u << 8) | 3u; d[1] = 7; d[2] = 7u << 16; d[3] = BIT(1) | BIT(6) | BIT(2) | (2u << 16) | (3u << 19); }
 		if (row == 1) { d[0] = BIT(31) | 4u; }
 		if (row == 87) { d[0] = BIT(31); d[2] = 9u << 16; d[3] = BIT(1); }
@@ -120,7 +120,7 @@ static bool model_row(u32 table, u32 row, u32 *d)
 			if (table == 42) { d[0] = x->r0; d[1] = x->r1 & (FK.rule_end_never ? ~BIT(30) : ~0u); }
 			else { d[0] = x->t0; d[1] = x->t1; }
 		} else if (row == 64 && table == 42) {
-			d[1] = BIT(30);                                              /* an empty set: slot 0 invalid + end (§3) */
+			d[1] = BIT(30);                                              /* an empty set: slot 0 invalid + end */ /*@ §3 */
 		} else if (row >= 128 && row < 192 && table == 42) {
 			d[0] = BIT(1); d[1] = BIT(31);                               /* 64 valid rules, no end bit */
 		} else if (row >= 128 && row < 192) {

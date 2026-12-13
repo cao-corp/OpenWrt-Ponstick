@@ -2,7 +2,7 @@
 /* omng_mibtok.h — HOW omcid's TEMPLATE LOADER READS A MIB TEMPLATE'S TEXT: its line reader, its line cut, its tokenizer and its
  * escape decoder (src/omcid/omcid_mibfile.c load_text / line_image; stock2's fgets loop 0x4037b4, its line parser 0x403cf4, its
  * tokenizer 0x403c70 and its inline escape decoder 0x403ea0-0x403f6e), in ONE home so the profile applet's credential scan
- * (src/profile/pf_scan.c) reads a template's text exactly as the loader does (W1334 parts P1c, P1d). PURE: no syscall,
+ * (src/profile/pf_scan.c) reads a template's text exactly as the loader does. PURE: no syscall,
  * host-testable. omcid includes it and calls each at its own site: its code is the same bytes as when these were its own.
  *
  * A LINE (omng_mibtok_getline): the text up to and with its '\n', at most OMNG_MIBTOK_LINE_CAP - 1 bytes (a longer line is read as
@@ -15,17 +15,17 @@
  * state persists across one load's lines, as stock2's statics do. A line opening with '[' is a section header, read by the loader
  * without the tokenizer (omcid_mibfile.c omcid_mibfile_section).
  * A TOKEN is decoded here (omng_mibtok_decode), in place:
- *   \0        one 0x00 byte
- *   \s        one blank (0x20)
- *   \xHH      one byte, its two hex digits (either case); a first character that is no hex digit gives 0x00, a second that is
- *             none gives the first digit's value alone (stock2's strtoul("0xHH") stopping at it) — the four characters consumed
- *             either way; a \x with fewer than two characters after it ends the token there
- *   \         as the token's last character ends it
- *   \c        any other character after a backslash: the token cannot be parsed (-1: the loader says "Can't parse token" and the
- *             load fails)
- *   any other byte stands for itself; a decoded length reaching OMNG_MIBTOK_MAX is refused too (-1).
+ * \0 one 0x00 byte
+ * \s one blank (0x20)
+ * \xHH one byte, its two hex digits (either case); a first character that is no hex digit gives 0x00, a second that is
+ * none gives the first digit's value alone (stock2's strtoul("0xHH") stopping at it) — the four characters consumed
+ * either way; a \x with fewer than two characters after it ends the token there
+ * \ as the token's last character ends it
+ * \c any other character after a backslash: the token cannot be parsed (-1: the loader says "Can't parse token" and the
+ * load fails)
+ * any other byte stands for itself; a decoded length reaching OMNG_MIBTOK_MAX is refused too (-1).
  * A NUMBER token (an attribute of 1, 2, 4 or 8 bytes) is not read here: the loader reads it with strtoul base 0 (decimal, 0x hex, 0
- * octal) into the class's attribute size, big-endian. */
+ * octal) into the class's attribute size, big-endian. */ /*@ W1334 parts P1c, P1d */
 #ifndef OMNG_MIBTOK_H
 #define OMNG_MIBTOK_H
 
@@ -35,7 +35,7 @@
 #define OMNG_MIBTOK_MAX 255u   /* the decoder's tmp[255]: a decoded length reaching 255 is an error (0x403ec8) */
 #define OMNG_MIBTOK_LINE_CAP 1024u   /* stock2's fgets size (0x403810: li a1,1024): a line is at most 1023 bytes */
 
-/* the tokenizer's state across the lines of one load (stock2's statics @0x4a32f0 / @0x4a32f4) */
+/*@ the tokenizer's state across the lines of one load (stock2's statics @0x4a32f0 / @0x4a32f4) */
 struct omng_mibtok_state {
 	char *end;        /* the end of the last token */
 	char *real_end;   /* the last character of the line */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* pol_det.c — TASKS #632 N2.7: the engine's detectors inside OUR omcid (pol_det.h has the contract). PURE tier.
+/*@ pol_det.c — TASKS #632 N2.7: the engine's detectors inside OUR omcid (pol_det.h has the contract). PURE tier.
  * Each rule is ngd_eng_page's (src/omci_ngd/ngd_pure.c until N2.7), its input moved from the stats page to omcid's frames. */
 #include "pol_det.h"
 #include "str/str.h"
@@ -33,7 +33,7 @@ u32 pol_det_rx(struct pol_det *d, const u8 *m, u32 len, u64 now)
 	d->down_ms = now;
 	d->down_seen = true;
 	d->stall_fired = false;
-	d->o5_armed = false;                         /* W713 P1b: the provider talked after the O5 entry */
+	d->o5_armed = false;                         /*@ W713 P1b: the provider talked after the O5 entry */
 	/* the counts (fb_act's actions, any message type; the MIB upload REQUESTS of ME 2; downstream upload next) */
 	if (act == OMIO_ACT_CREATE || act == OMIO_ACT_DELETE || act == OMIO_ACT_SET || act == 29u ||
 	    act == OMIO_ACT_MIB_UPLOAD || act == OMIO_ACT_MIB_UPLOAD_NEXT || act == OMIO_ACT_RESET)

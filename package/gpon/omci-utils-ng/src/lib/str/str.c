@@ -6,7 +6,7 @@
 #include <string.h>
 #include "base/base.h"
 
-/* one out-of-line copy (W1355, TASKS #792 O2): as a static inline in str.h, GCC -Os kept 53 out-of-line copies in omng */
+/*@ one out-of-line copy (W1355, TASKS #792 O2): as a static inline in str.h, GCC -Os kept 53 out-of-line copies in omng */
 bool str_eq(const char *a, const char *b) { return (a && b) ? strcmp(a, b) == 0 : a == b; }
 bool str_startswith(const char *s, const char *p) { return strncmp(s, p, strlen(p)) == 0; }
 
@@ -93,7 +93,7 @@ void sb_printf(strbuf *sb, const char *fmt, ...)
 	va_end(ap);
 }
 
-/* r626 (W713 P5): an unsigned number in decimal — what sb_printf(sb, "%u" / "%llu", v) appends, byte for byte, without the
+/*@ r626 (W713 P5): an unsigned number in decimal — what sb_printf(sb, "%u" / "%llu", v) appends, byte for byte, without the
  * formatter (the documents' renderers write thousands of counters) */
 void sb_putu(strbuf *sb, u32 v)
 {

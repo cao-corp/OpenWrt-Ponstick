@@ -88,7 +88,7 @@ struct optic_fcsi_config {
 */
 #define FIO_FCSI_CFG_GET _IOR(OPTIC_FCSI_MAGIC, 1, struct optic_fcsi_config )
 
-/**
+/*@*
 	BFD TIA gain setting.
 	Used by \ref FIO_FCSI_TIA_GAIN_SET.
 

@@ -61,15 +61,41 @@ right sums (mkimg.py); post= puts a wrong one in on purpose. Every expectation i
   cc_default     no stored image -> the built-in defaults with right sums (A0 0x2c / 0xc6, A2 0x2e), no line, 0 writes
   cc_hup_factory a stored A0 (byte 12 = 12) with CC_BASE wrong, a derived boot, then the daemon's SIGHUP to a0_br_nominal
                  `factory` -> byte 12 back AND a right CC_BASE (never the stored wrong one), 0 writes
+TASKS #893 b — the a0_* fields written into the board's OWN chip where it answers the router at A0h (sfp_chipw.c), on the fake
+chip of sfp_io_fake.c (the driver's rules, a control file for the next outcome, a log of every write call with the journal as it
+lay at that moment). The serials (the chip's SERIALQZ3CANARY1, the configured NEWSERQZ9) must appear in no log and no status:
+  cw_all_six     chip_write 1, all six fields, SIGHUP -> the chip = this test's target (10 pages), the journal whole at the write
+                 and gone after, chip_a0.original = the chip before, one line naming the six options, status chip_write, the
+                 document stripped without consent (status_check AND build/host/omng_strip) clean, the emulated A0h untouched
+  cw_some        a refused value + an empty option + one field -> only that field (and the sums); an original already kept stays
+  cw_nothing     three SIGHUPs: chip_write absent (one line), the chip's own values, a refused value only -> no write call at all
+  cw_emulated    A0h emulated (census free) with chip_write 1 and the driver's write -> the emulated path as before, no chip write
+  cw_power       the power cut after 3 pages (the process ends) -> the mix, the journal = this test's bytes; the monitor's next
+                 start completes it
+  cw_roll        a planted journal over every mix 0..10 pages, `-d yes` -> chip = target, no journal (10: removed, no write)
+  cw_roll_off    the same with chip_write absent -> reported, journal and chip untouched; the monitor publishes journal pending
+  cw_bad_journal a damaged journal (CRC bit, cut short, magic) -> moved aside byte for byte, never used; status journal bad
+  cw_errno       every refusal / failure word of the driver -> status state + reason, THE sentence (sfp_chip.c's table) in the
+                 line, the journal removed after a refusal, kept whole after a failure
+  cw_chiptest    `--chip-test`: all four steps / the driver refusing step 1 / failing step 1 (put back anyway) / not armed
+Amendment 2 of the contract (2026-12-08):
+  cw_tear        each of the five pages holding bytes outside the fields (16 32 56 64 88) torn by a cut inside its write cycle
+                 (the fake leaves a byte outside the fields wrong, the copy's sums wrong) -> next start with chip_write off:
+                 reported, journal and chip untouched; with chip_write 1: the JOURNAL's target rolled forward (REPAIR), no journal
+  cw_tear_gap    the accepted gap: a tear that keeps the copy's sums right -> refused target, journal kept, status says so
+  cw_unread      a write with no read-back (0 / 1 page): the copy gone, the journal kept (reason unread; 0: a SIGHUP meanwhile
+                 stops at it -> status refused pending); the next start with the chip readable settles it by the ordinary rule
+  cw_stop_journal the record cannot be saved -> nothing written; status refused journal (a userland stop)
 Exit 0 all hold · 1 a property failed · 2 BROKEN PROBE (a run produced no rc or no env).
 
-  a0v_test.py --bin build/mips/sfp_i2c.sbx --work <.../build/scratch/sfp_i2c_sandbox> --sandbox <sandbox_w472> [--keep] [--only RE]
+  a0v_test.py --bin build/mips/sfp_i2c.sbx --strip build/host/omng_strip --work <.../build/scratch/sfp_i2c_sandbox>
+              --sandbox <sandbox_w472> [--keep] [--only RE]   (--strip: the C stripper cw_all_six runs; missing = BROKEN, rc 2)
   a0v_test.py ... --mutate --make-dir <omci-utils-ng> --mut-dir <scratch dir>
       builds each MUTANT (MUTANTS below: of sfp_i2c.c, sfp_daemon.c and sfp_img.c) with the exact compile command `make -n` prints
       for build/mips/sfp_i2c.sbx and runs the scenarios on it, after the UNMUTATED binary passed (else BROKEN, rc 2); rc 0 =
       every mutant is CAUGHT by the scenario(s) it names.
 """
-import argparse, base64, json, os, re, signal, subprocess, sys
+import argparse, base64, json, os, re, signal, subprocess, sys, zlib
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -89,6 +115,134 @@ PRISTINE_ENVCFG = "cp $W/fw_env.config.pristine $R/etc/fw_env.config"
 REBOOT = ("cp $R/cfg/w472/seed/inst0.bin $R/cfg/w472/state/inst0.bin; cp $R/cfg/w472/seed/inst1.bin $R/cfg/w472/state/inst1.bin; "
           "rm -f $R/tmp/run/omci-ng/sfp_i2c.*; " + PRISTINE_ENVCFG)
 SECRETS = ("ACME", "XG-99", "NEWSN99", "zz:00:11", "171332", "LEADING", "XXXXXXXXXXXXXXXXX", "FAKESN0001")
+
+
+# ---- TASKS #893 b: the a0_* fields written into the board's OWN chip (sfp_chipw.c), on the fake chip of sfp_io_fake.c. Every
+# expectation is made here: the field bytes (SFF-8472 offsets, space padding), both sums, the journal's bytes (zlib's CRC), the
+# page mixes a power cut leaves. The sentences are read from THE table in sfp_chip.c (so its wording may change freely); which
+# row each case must show is this test's.
+CHIP_SN = "SERIALQZ3CANARY1"          # the chip's own vendor serial: personal — never in a log line, never in the status document
+NEW_SN = "NEWSERQZ9"                  # the configured one: the same
+CHIP_FILES = {"chip": "cfg/w472/state/chip_a0", "chip_log": "cfg/w472/state/chip_log",
+              "journal": "etc/omci-ng/chip_a0.journal", "journal_bad": "etc/omci-ng/chip_a0.journal.bad",
+              "original": "etc/omci-ng/chip_a0.original", "noread": "cfg/w472/state/chip_noread"}
+CW_FIELDS = {"a0_vendor_name": (20, 16), "a0_vendor_oui": (37, 3), "a0_vendor_pn": (40, 16), "a0_vendor_rev": (56, 4),
+             "a0_vendor_sn": (68, 16), "a0_date_code": (84, 8)}
+CW_ORDER = list(CW_FIELDS)            # the registry's order: the order the log lines name them in
+SIX = dict(a0_vendor_name="ACME Optics", a0_vendor_oui="00:1a:2B", a0_vendor_pn="XG-99-LONGPARTNO", a0_vendor_rev="B2",
+           a0_vendor_sn=NEW_SN, a0_date_code="2403157X")
+CW_OK = "A0 vendor fields written into the module's own EEPROM chip: %s (the router reads them at its next read of the module)"
+CW_NOT = "A0 vendor fields NOT written into the module's own EEPROM chip (%s): %s"
+CW_NOTW = "A0 vendor fields not written into the module's own EEPROM chip (%s): %s"
+CW_KEPT = "; the write is completed at the next start while sfp_eeprom.default.chip_write is 1"
+CW_CANNOT = "; the module cannot complete it: the chip holds a value outside the six fields that it may not change"
+CW_ROLLED = "an unfinished write of the module's EEPROM chip was completed"
+CW_DONE = "an unfinished write of the module's EEPROM chip had finished: its journal is removed"
+CW_NOCHANGE = "an unfinished write of the module's EEPROM chip had not changed the chip: its journal is removed"
+CW_LEFT = "an unfinished write of the module's EEPROM chip is left as it is: %s"
+CW_BAD = "the journal of an unfinished write of the module's EEPROM chip is damaged: moved aside to /etc/omci-ng/chip_a0.journal.bad"
+
+
+def chip_say():
+    """THE sentence table, from sfp_chip.c's SAY[] block (word -> sentence)"""
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sfp_chip.c")).read()
+    block = src[src.index("SAY[] = {"):]
+    block = block[:block.index("\n};")]
+    return dict(re.findall(r'\{ "(\w+)",\s+"([^"]+)" \}', block))
+
+
+def cw_field_bytes(opt, text):
+    off, n = CW_FIELDS[opt]
+    if opt == "a0_vendor_oui":
+        return bytes(int(x, 16) for x in text.split(":"))
+    return text.rstrip(" ").encode().ljust(n, b" ")
+
+
+def cw_sums(b):
+    b[63] = sum(b[0:63]) & 0xff
+    b[95] = sum(b[64:95]) & 0xff
+    return b
+
+
+def chip_img():
+    b = bytearray(256)
+    b[0], b[1], b[2] = 3, 4, 7
+    b[20:36] = b"CHIPVEND".ljust(16)
+    b[37:40] = bytes([0, 0xaa, 0xbb])
+    b[40:56] = b"CHIPPN".ljust(16)
+    b[56:60] = b"A1  "
+    b[68:84] = CHIP_SN.encode()
+    b[84:92] = b"200101  "
+    b[255] = 0x5a
+    return bytes(cw_sums(b))
+
+
+def cw_target(chip, **opts):
+    """the chip with each field put in and both sums added up again — or the chip itself when no byte moved"""
+    b = bytearray(chip)
+    for k, v in opts.items():
+        off, n = CW_FIELDS[k]
+        b[off:off + n] = cw_field_bytes(k, v)
+    return bytes(cw_sums(b)) if b != bytearray(chip) else bytes(chip)
+
+
+def cw_pages(a, b):
+    return sorted({i // 8 for i in range(256) if a[i] != b[i]})
+
+
+def cw_mix(before, target, n):
+    """what a power cut after n of the differing pages leaves (the pages in ascending order, whole)"""
+    b = bytearray(before)
+    for p in cw_pages(before, target)[:n]:
+        b[p * 8:p * 8 + 8] = target[p * 8:p * 8 + 8]
+    return bytes(b)
+
+
+def cw_journal(before, target):
+    b = b"SFPCJRN1" + bytes(before) + bytes(target)
+    return b + (zlib.crc32(b) & 0xffffffff).to_bytes(4, "big")
+
+
+def cw_printf(data, rel):
+    return "printf '%s' > $R/%s" % ("".join("\\%03o" % x for x in data), rel)
+
+
+def chip_board(chip=None, rw=True, nxt=None, journal=None, original=None, a0="occupied", a2="free", bank="ff 51",
+               loaded="0 1", cfg=None):
+    """a board whose own chip answers the router at A0h: the census (0x50 occupied, 0x51 free), the engine's A0h bank off, the chip's
+    bytes, the driver with the write (chip_rw), the next write's outcome (chip_next), a journal / an original planted"""
+    rows = ["engine: tc", "state: present", "host_census: ran", "host_a0: %s acks 1 naks 0" % a0, "host_a2: %s acks 0 naks 3" % a2,
+            "loaded: %s" % loaded, "bank: %s" % bank]
+    s = [FRESH, "rm -f $R/cfg/w472/state/chip_*", "mkdir -p $R/cfg/w472/state $R/etc/omci-ng",
+         "printf '%%s\\n' %s > $R/cfg/w472/state/vpe1_stats" % " ".join("'%s'" % r for r in rows),
+         cw_printf(chip if chip is not None else chip_img(), CHIP_FILES["chip"])]
+    if rw:
+        s.append(": > $R/cfg/w472/state/chip_rw")
+    if nxt:
+        s.append("echo '%s' > $R/cfg/w472/state/chip_next" % nxt)
+    if journal is not None:
+        s.append(cw_printf(journal, CHIP_FILES["journal"]))
+    if original is not None:
+        s.append(cw_printf(original, CHIP_FILES["original"]))
+    if cfg is not None:
+        s.append(cfg_setup(**cfg))
+    return "; ".join(s)
+
+
+def chip_log(r):
+    """the fake's write log: one dict per write call"""
+    out = []
+    for l in (r.get("chip_log") or b"").decode(errors="replace").splitlines():
+        m = re.match(r"write len=(\d+) journal=(\S+) diff=(\S*) pages=(\d+) outcome=(\S+) (\S+)$", l)
+        out.append({"len": int(m.group(1)), "journal": m.group(2), "diff": m.group(3), "pages": int(m.group(4)),
+                    "state": m.group(5), "reason": m.group(6)} if m else {"raw": l})
+    return out
+
+
+def cw_secret_free(r):
+    text = r["stderr"] + r["syslog"] + r["stdout"] + (r.get("status") or "")
+    leaked = [s for s in (CHIP_SN, NEW_SN) if s in text]
+    return not leaked, leaked
 
 
 def cfg_text(**opts):
@@ -186,10 +340,10 @@ MUTANTS = [
     ("sfp_img.c", "br_no_checksum", "\ta0[63] = same63(a0, base) ? base[63] : sum63(a0);\n",
      "\ta0[63] = same63(a0, base) ? base[63] : (u8)(sum63(a0) * 0 + a0[63]);\n", ("br_lane_unset", "br_lane_5")),
     ("sfp_i2c.c", "br_store_live", "\t\tif (sfp_br_unapply(view)) img = view;\n", "\t\t(void)view;\n", ("br_saves",)),
-    ("sfp_daemon.c", "br_flush_live", "\t\t\tsfp_br_unapply(img[0]);             /* SFP-BR-LANE (#623): the stored A0 keeps its own byte 12 */\n",
+    ("sfp_daemon.c", "br_flush_live", "\t\t\tsfp_br_unapply(img[0]);",
      "", ("br_hostwrite",)),
-    ("sfp_daemon.c", "br_no_hup", "\t\tbr_live();                                                /* SFP-BR-LANE (#623) */\n",
-     "\t\tif (0) br_live();\n",
+    ("sfp_daemon.c", "br_no_hup", "\t\tbr_live();",
+     "\t\tif (0) br_live();",
      ("br_hup_factory", "br_hup_13")),
     ("sfp_i2c.c", "br_no_boot", "\tbr_boot(addr[0] == SFP_OFF);", "\tif (0) br_boot(addr[0] == SFP_OFF);",
      ("br_lane_unset", "br_saves", "br_status")),
@@ -228,7 +382,11 @@ def main():
     ap.add_argument("--make-dir")
     ap.add_argument("--mut-dir")
     ap.add_argument("--only")
+    ap.add_argument("--strip", required=True, help="the C stripper build/host/omng_strip (cw_all_six runs it on the status document)")
     a = ap.parse_args()
+    if not os.access(a.strip, os.X_OK):                     # a missing input is a BROKEN PROBE, never a failed scenario
+        print("a0v_test: BROKEN — the C stripper %s is missing (make build/host/omng_strip)" % a.strip)
+        sys.exit(2)
     lk = sd.lock_workdir(a.work, "av")                      # noqa: F841 (held until exit; <work>/av is this tool's)
     if a.mutate:
         sys.exit(mutate(a))
@@ -240,8 +398,18 @@ def run_all(a, binary, keep, only=None, verbose=True):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common"))
     import status_check
 
+    def fresh_chip(sb):
+        """a scenario's first step starts with no fake chip (sfp_io_fake.c's cfg/w472/state/chip_*): run_sfp.sh resets only the
+        EEPROM instances and the stats view, and a sandbox is reused across scenarios (and across the mutate harness's runs), so a
+        chip-write scenario's files must never reach the next scenario, whatever the order"""
+        d = os.path.join(sb.R, "cfg", "w472", "state")
+        for f in os.listdir(d) if os.path.isdir(d) else ():
+            if f.startswith("chip_"):
+                os.unlink(os.path.join(d, f))
+
     def run(sb, name, steps, events=(), timeout=25):
         chained, out = False, []
+        fresh_chip(sb)
         for i, (args, setup) in enumerate(steps):
             sb.install("ours")
             ev = [(n, ("tool", [x.replace("%A0%", sb.R + "/cfg/w472/state/inst0.bin").replace(
@@ -252,6 +420,23 @@ def run_all(a, binary, keep, only=None, verbose=True):
                 r["record"] = open(os.path.join(sb.R, RECORD)).read()
             except OSError:
                 r["record"] = None
+            out.append(r)
+            chained = True
+        return out
+
+    def crun(sb, name, steps):
+        """TASKS #893 b: steps of (args, setup, events, timeout) — each step its own events (run() gives them to the last only);
+        after each, the fake chip's files and the feature's files on the unit are read into the result"""
+        chained, out = False, []
+        fresh_chip(sb)
+        for i, (args, setup, events, timeout) in enumerate(steps):
+            sb.install("ours")
+            r = sb.run("av_%s_%d" % (name, i), args, setup, chained, timeout, events)
+            for k, rel in CHIP_FILES.items():
+                try:
+                    r[k] = open(os.path.join(sb.R, rel), "rb").read()
+                except OSError:
+                    r[k] = None
             out.append(r)
             chained = True
         return out
@@ -786,6 +971,459 @@ def run_all(a, binary, keep, only=None, verbose=True):
 
     if want("cc_hup_factory"):
         groups.append((14, g_cc_hup_factory))
+
+    # ------------------------------------------------------------------ TASKS #893 b: writing the board's own chip
+    SAY = chip_say()
+    HUP_TERM = [(2, ("sig", signal.SIGHUP)), (5, ("sig", signal.SIGTERM))]
+    START_TERM = [(3, ("sig", signal.SIGTERM))]
+    strip_bin = os.path.abspath(a.strip)      # named by the caller: a mutant's binary lives in the mutant directory, not in build/
+    schema = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common", "status_schema_v1.json")
+
+    def cw_status(r):
+        return (sd.status_of(r) or {}).get("chip_write") or {}
+
+    def cw_schema(r):
+        return status_check.validate_text(r["status"], "sfp_i2c", ()) if r.get("status") else ["no status file"]
+
+    def daemon_step(setup, events=HUP_TERM, timeout=30):
+        return (["-a"], sd.CANNED + "; " + setup if setup else sd.CANNED, events, timeout)
+
+    def g_cw_all_six(sb):
+        """all six fields, chip_write 1 written before the SIGHUP (absent at the start, so the start makes no attempt): the
+        SIGHUP path writes; the chip = the target this test builds; the journal was whole at the write and is
+        gone after; the original = the chip before; one line naming the six options; no serial anywhere; the status object; the
+        document stripped without consent holds neither serial (status_check AND the C stripper omng_strip)"""
+        ev = [(2, ("file", "etc/config/sfp_eeprom", cfg_text(**dict(SIX, chip_write="1")).encode())), (3, ("sig", signal.SIGHUP)),
+              (6, ("sig", signal.SIGTERM))]
+        r = crun(sb, "cw_all_six", [daemon_step(chip_board(cfg=dict(SIX)), ev)])[0]
+        want_t = cw_target(chip_img(), **SIX)
+        lg, st, errs = chip_log(r), cw_status(r), cw_schema(r)
+        line = CW_OK % ", ".join(CW_ORDER)
+        nv, leaked = cw_secret_free(r)
+        stripped_ok, why_s = False, "no status"
+        if r.get("status"):
+            doc = json.loads(r["status"])
+            nc = json.dumps(status_check.strip_personal(json.loads(r["status"]), "sfp_i2c", keep_personal=False))
+            f = os.path.join(sb.W, "cw_all_six_status.json")
+            open(f, "w").write(r["status"])
+            if os.path.exists(strip_bin):
+                q = subprocess.run([strip_bin, schema, "sfp_i2c", f], capture_output=True, text=True, timeout=60)
+                cs = q.stdout if q.returncode == 0 else None
+            else:
+                cs = None
+            stripped_ok = (cs is not None and not any(s in nc + cs for s in (CHIP_SN, NEW_SN)) and
+                           (json.loads(cs).get("sfp_i2c") or {}).get("chip_write") == doc["sfp_i2c"]["chip_write"])
+            why_s = "C stripper %s" % ("ran" if cs is not None else "MISSING or failed: " + strip_bin)
+        ok = (r["chip"] == want_t and r["journal"] is None and r["original"] == chip_img() and len(lg) == 1 and
+              lg[0].get("journal") == "whole,b=copy,t=img" and lg[0].get("state") == "ok" and line in r["syslog"] and nv and
+              st.get("supported") is True and st.get("why_not") is None and st.get("armed") is True and st.get("state") == "ok" and
+              st.get("reason") is None and st.get("pages") == len(cw_pages(chip_img(), want_t)) and
+              isinstance(st.get("at"), int) and st.get("journal") == "none" and not errs and stripped_ok and
+              bytes(r["inst0"][1:97]) == bytes(96))
+        return [("cw_all_six", "daemon", ok, "chip = target %s, journal gone %s, original = chip before %s, writes %s, line %s, "
+                 "serial in logs/status %s, status %r, schema %s, stripped clean %s (%s), emulated A0 untouched %s" % (
+                     r["chip"] == want_t, r["journal"] is None, r["original"] == chip_img(), lg, line in r["syslog"], leaked, st,
+                     errs[:2], stripped_ok, why_s, bytes(r["inst0"][1:97]) == bytes(96)), r)]
+
+    if want("cw_all_six"):
+        groups.append((8, g_cw_all_six))
+
+    def g_cw_some(sb):
+        """a refused value, an empty option and one good field: only the good one (and both sums) changes; the refusal is named
+        without its value; an original already kept is never replaced"""
+        old = bytes(range(256))
+        cfg = dict(chip_write="1", a0_vendor_oui="zz:00:11", a0_vendor_name="", a0_vendor_pn="XG-99")
+        r = crun(sb, "cw_some", [daemon_step(chip_board(original=old, cfg=cfg))])[0]
+        want_t = cw_target(chip_img(), a0_vendor_pn="XG-99")
+        lg = chip_log(r)
+        ok = (r["chip"] == want_t and r["original"] == old and len(lg) == 1 and lg[0].get("journal") == "whole,b=copy,t=img" and
+              CW_OK % "a0_vendor_pn" in r["syslog"] and "sfp_eeprom.default.a0_vendor_oui not applied:" in r["syslog"] and
+              "zz:00:11" not in r["syslog"] and r["journal"] is None)
+        return [("cw_some", "daemon", ok, "chip = copy + pn %s, original kept %s, writes %s, line %s, refusal named %s" % (
+            r["chip"] == want_t, r["original"] == old, lg, CW_OK % "a0_vendor_pn" in r["syslog"],
+            "a0_vendor_oui not applied" in r["syslog"]), r)]
+
+    if want("cw_some"):
+        groups.append((8, g_cw_some))
+
+    def g_cw_nothing(sb):
+        """three SIGHUPs that must write nothing: chip_write absent (one line: switched off); chip_write 1 with the chip's own values
+        (silent); chip_write 1 with a refused value only — no write call, no journal, no original, the chip untouched"""
+        same = cfg_text(chip_write="1", a0_vendor_name="CHIPVEND", a0_vendor_pn="CHIPPN", a0_vendor_rev="A1").encode()
+        bad = cfg_text(chip_write="1", a0_vendor_oui="zz:00:11").encode()
+        ev = [(2, ("sig", signal.SIGHUP)), (3, ("file", "etc/config/sfp_eeprom", same)), (4, ("sig", signal.SIGHUP)),
+              (5, ("file", "etc/config/sfp_eeprom", bad)), (6, ("sig", signal.SIGHUP)), (8, ("sig", signal.SIGTERM))]
+        r = crun(sb, "cw_nothing", [daemon_step(chip_board(cfg=dict(a0_vendor_pn="XG-99")), ev, 35)])[0]
+        st = cw_status(r)
+        off = CW_NOTW % ("a0_vendor_pn", SAY["not_armed"])
+        ok = (r["chip_log"] is None and r["chip"] == chip_img() and r["journal"] is None and r["original"] is None and
+              r["syslog"].count(off) == 1 and r["syslog"].count("own EEPROM chip") == 1 and r["events_done"] == len(ev) and
+              st.get("armed") is True and st.get("state") == "never" and st.get("journal") == "none")
+        return [("cw_nothing", "daemon", ok, "write calls %r, chip untouched %s, journal %s, original %s, the switched-off line x%d, "
+                 "chip lines x%d, events %d/%d, status %r" % (r["chip_log"], r["chip"] == chip_img(), r["journal"] is not None,
+                                                             r["original"] is not None, r["syslog"].count(off),
+                                                             r["syslog"].count("own EEPROM chip"), r["events_done"], len(ev), st), r)]
+
+    if want("cw_nothing"):
+        groups.append((10, g_cw_nothing))
+
+    def g_cw_emulated(sb):
+        """A0h is the EMULATED one (census free/free, bank served) with chip_write 1 and the driver's write present: the field goes
+        into the emulated A0h as before, the chip is never written, no journal; status supported false, why_not no_chip"""
+        prep = chip_board(a0="free", bank="50 51", loaded="1 1", cfg=dict(chip_write="1", a0_vendor_pn="XG-99")) + "; " + A2N + "; " + A0M
+        rs = crun(sb, "cw_emulated", [(["-d", "yes"], prep, (), 25), daemon_step("")])
+        r = rs[-1]
+        st = cw_status(r)
+        ok = (a0_drv(r)[40:56] == pad("XG-99", 16) and r["chip_log"] is None and r["chip"] == chip_img() and r["journal"] is None and
+              "own EEPROM chip" not in r["syslog"] and st.get("supported") is False and st.get("why_not") == "no_chip")
+        return [("cw_emulated", "daemon", ok, "emulated A0 pn %s, chip write calls %r, chip untouched %s, status %r" % (
+            a0_drv(r)[40:56] == pad("XG-99", 16), r["chip_log"], r["chip"] == chip_img(), st), r)]
+
+    if want("cw_emulated"):
+        groups.append((10, g_cw_emulated))
+
+    def g_cw_power(sb):
+        """the monitor's start attempt (chip_write 1) is cut by the power after 3 of the 10 pages (the process ends at once): the chip holds the mix, the journal is whole (this
+        test's own encoding of it), the original kept; the monitor's next start completes the write: chip = target, no journal"""
+        want_t = cw_target(chip_img(), **SIX)
+        rs = crun(sb, "cw_power", [daemon_step(chip_board(nxt="power 3", cfg=dict(SIX, chip_write="1")), [(4, ("sig", signal.SIGTERM))]),
+                                   daemon_step("", START_TERM)])
+        r1, r2 = rs
+        lg = chip_log(r2)
+        mix = cw_mix(chip_img(), want_t, 3)
+        nv1, l1 = cw_secret_free(r1)
+        nv2, l2 = cw_secret_free(r2)
+        ok1 = (r1["rc"] == 137 and r1["chip"] == mix and r1["journal"] == cw_journal(chip_img(), want_t) and
+               r1["original"] == chip_img() and nv1)
+        ok2 = (r2["chip"] == want_t and r2["journal"] is None and CW_ROLLED in r2["syslog"] and len(lg) == 2 and
+               lg[1].get("journal") == "whole,b=other,t=img" and lg[1].get("state") == "ok" and nv2 and
+               cw_status(r2).get("journal") == "none" and cw_status(r2).get("state") == "ok")
+        return [("cw_power", "cut after 3 pages", ok1, "rc %s, chip = the mix %s, journal = before + target %s, original %s, serial "
+                 "logged %s" % (r1["rc"], r1["chip"] == mix, r1["journal"] == cw_journal(chip_img(), want_t),
+                                r1["original"] == chip_img(), l1), r1),
+                ("cw_power", "next start", ok2, "chip = target %s, journal gone %s, line %s, writes %s, status %r, serial logged %s" % (
+                    r2["chip"] == want_t, r2["journal"] is None, CW_ROLLED in r2["syslog"], lg, cw_status(r2), l2), r2)]
+
+    def g_cw_power0(sb):
+        """the power cut before the first page (the journal written, the chip untouched): the next start finds the chip holding its
+        old content — no roll-forward, the journal removed — and the monitor's one ordinary attempt at its start writes the target"""
+        want_t = cw_target(chip_img(), **SIX)
+        rs = crun(sb, "cw_power0", [daemon_step(chip_board(nxt="power 0", cfg=dict(SIX, chip_write="1")), [(4, ("sig", signal.SIGTERM))]),
+                                    daemon_step("", START_TERM)])
+        r1, r2 = rs
+        lg = chip_log(r2)
+        ok1 = r1["rc"] == 137 and r1["chip"] == chip_img() and r1["journal"] == cw_journal(chip_img(), want_t)
+        ok2 = (r2["chip"] == want_t and r2["journal"] is None and CW_NOCHANGE in r2["syslog"] and CW_ROLLED not in r2["syslog"] and
+               len(lg) == 2 and lg[1].get("journal") == "whole,b=copy,t=img" and lg[1].get("state") == "ok" and
+               CW_OK % ", ".join(CW_ORDER) in r2["syslog"] and cw_status(r2).get("journal") == "none")
+        return [("cw_power0", "cut before page 1", ok1, "rc %s, chip untouched %s, journal = before + target %s" % (
+            r1["rc"], r1["chip"] == chip_img(), r1["journal"] == cw_journal(chip_img(), want_t)), r1),
+                ("cw_power0", "next start", ok2, "chip = target %s, journal gone %s, not-changed line %s, no roll-forward %s, writes %s, "
+                 "ordinary line %s" % (r2["chip"] == want_t, r2["journal"] is None, CW_NOCHANGE in r2["syslog"],
+                                       CW_ROLLED not in r2["syslog"], lg, CW_OK % ", ".join(CW_ORDER) in r2["syslog"]), r2)]
+
+    if want("cw_power0"):
+        groups.append((10, g_cw_power0))
+
+    if want("cw_power"):
+        groups.append((10, g_cw_power))
+
+    def g_cw_roll(sb):
+        """a planted journal (this test's bytes) over every mix a power cut can leave — 0 to 10 of the 10 pages — and `-d yes`.
+        The amended rule: the journal matters only while the chip holds NEITHER image — 0 pages (the chip = its old content) and
+        10 (= the target) remove it without a write; 1-9 are written to the target; no journal is left in any case"""
+        want_t = cw_target(chip_img(), **SIX)
+        npg = len(cw_pages(chip_img(), want_t))
+        rows = [("cw_roll", "fixture", npg == 10, "the six fields change %d pages (want all 10 the driver admits)" % npg,
+                 None)] if npg != 10 else []
+        for n in range(npg + 1):
+            mix = cw_mix(chip_img(), want_t, n)
+            r = crun(sb, "cw_roll_%d" % n, [(["-d", "yes"], chip_board(chip=mix, journal=cw_journal(chip_img(), want_t),
+                                                                         cfg=dict(chip_write="1")), (), 25)])[0]
+            lg = chip_log(r)
+            line = CW_DONE if n == npg else CW_NOCHANGE if n == 0 else CW_ROLLED
+            ok = r["journal"] is None and line in r["syslog"] and line in r["stderr"]
+            if n in (0, npg):
+                ok = ok and not lg and r["chip"] == mix
+            else:
+                ok = (ok and r["chip"] == want_t and len(lg) == 1 and lg[0].get("state") == "ok" and r["original"] == chip_img() and
+                      lg[0].get("journal") == "whole,b=other,t=img")
+            rows.append(("cw_roll", "%d of %d pages" % (n, npg), ok, "chip %s, journal gone %s, line %s, writes %s" % (
+                "= target" if r["chip"] == want_t else "= old content" if r["chip"] == chip_img() else "a mix", r["journal"] is None,
+                line in r["syslog"], lg), r))
+        return rows
+
+    if want("cw_roll"):
+        groups.append((12, g_cw_roll))
+
+    def g_cw_roll_off(sb):
+        """the same journal with chip_write absent at the start: reported, the journal kept byte for byte, the chip untouched; the
+        monitor then publishes journal pending, armed false"""
+        want_t = cw_target(chip_img(), **SIX)
+        mix, j = cw_mix(chip_img(), want_t, 4), cw_journal(chip_img(), want_t)
+        rs = crun(sb, "cw_roll_off", [(["-d", "yes"], chip_board(chip=mix, journal=j), (), 25), daemon_step("", START_TERM)])
+        r1, r2 = rs
+        st = cw_status(r2)
+        line = CW_LEFT % SAY["not_armed"]
+        ok = (r1["chip"] == mix and r1["journal"] == j and r1["chip_log"] is None and line in r1["syslog"] and line in r1["stderr"] and
+              r2["chip"] == mix and r2["journal"] == j and st.get("journal") == "pending" and st.get("armed") is False)
+        return [("cw_roll_off", "-d yes + monitor", ok, "chip untouched %s/%s, journal kept %s/%s, writes %r, line %s, status %r" % (
+            r1["chip"] == mix, r2["chip"] == mix, r1["journal"] == j, r2["journal"] == j, r1["chip_log"], line in r1["syslog"], st), r2)]
+
+    if want("cw_roll_off"):
+        groups.append((8, g_cw_roll_off))
+
+    def g_cw_bad_journal(sb):
+        """a damaged journal — one bit of the CRC, cut short, another magic — is moved aside byte for byte and never used: no write,
+        the chip untouched; the monitor publishes journal bad"""
+        want_t = cw_target(chip_img(), **SIX)
+        good = cw_journal(chip_img(), want_t)
+        rows = []
+        for name, j in (("crc", good[:-1] + bytes([good[-1] ^ 1])), ("short", good[:300]), ("magic", b"SFPCJRN2" + good[8:])):
+            steps = [(["-d", "yes"], chip_board(journal=j, cfg=dict(chip_write="1")), (), 25)]
+            if name == "crc":
+                steps.append(daemon_step("", START_TERM))
+            rs = crun(sb, "cw_bad_%s" % name, steps)
+            r = rs[0]
+            ok = (r["journal"] is None and r["journal_bad"] == j and r["chip_log"] is None and r["chip"] == chip_img() and
+                  CW_BAD in r["syslog"] and CW_BAD in r["stderr"])
+            if name == "crc":
+                ok = ok and cw_status(rs[1]).get("journal") == "bad" and rs[1]["chip_log"] is None
+            rows.append(("cw_bad_journal", name, ok, "journal gone %s, moved aside byte for byte %s, writes %r, chip untouched %s, "
+                         "line %s%s" % (r["journal"] is None, r["journal_bad"] == j, r["chip_log"], r["chip"] == chip_img(),
+                                        CW_BAD in r["syslog"], (", status %r" % cw_status(rs[1])) if name == "crc" else ""), r))
+        return rows
+
+    if want("cw_bad_journal"):
+        groups.append((8, g_cw_bad_journal))
+
+    # (state, word, pages the fake writes before the failure — None = its default) for every refusal / failure word of the driver
+    CW_ERRNO = [("refused", w, None) for w in ("target", "no_chip", "second_device", "engine", "router_unlocked", "in_progress",
+                                               "bus_busy", "wp_control")] + \
+        [("failed", w, None) for w in ("not_ready", "verify", "bus_busy", "nak", "unchanged")] + [("failed", "nak", 1)]
+
+    def g_cw_errno(state, word, npages):
+        def f(sb):
+            """the driver answers <state> <word>: the status shows it, the log line carries THE sentence of that word, and the
+            journal follows the amended rule — it stays (whole) ONLY when the chip ends holding neither its old content nor the
+            target; `unchanged` (the chip kept what it held) leaves none, and the monitor's next start makes one ordinary
+            attempt that writes it"""
+            fields = dict(a0_vendor_name="ZNAME", a0_vendor_rev="Z9")          # 2 pages or more: a part-way failure is a mix
+            want_t = cw_target(chip_img(), **fields)
+            nd = len(cw_pages(chip_img(), want_t))
+            n = npages if npages is not None else (0 if state == "refused" else nd - 1 if word == "verify" else
+                                                    0 if word in ("nak", "unchanged") else 1)
+            after = cw_mix(chip_img(), want_t, n)
+            kept = after not in (chip_img(), want_t)
+            nxt = "%s %s%s" % (state, word, "" if npages is None else " %d" % npages)
+            steps = [daemon_step(chip_board(nxt=nxt, cfg=dict(fields, chip_write="1")), START_TERM)]   # the start's attempt
+            again = word in ("unchanged", "bus_busy")       # bus_busy's sentence promises the next start: proved here
+            if again:
+                steps.append(daemon_step("", START_TERM))
+            rs = crun(sb, "cw_errno_%s_%s%s" % (state, word, "" if npages is None else "_%d" % npages), steps)
+            r = rs[0]
+            st, lg = cw_status(r), chip_log(r)
+            line = CW_NOT % ("a0_vendor_name, a0_vendor_rev", SAY.get(word, "?")) + \
+                (CW_KEPT if kept and "next start" not in SAY.get(word, "") else "")
+            jok = r["journal"] == (cw_journal(chip_img(), want_t) if kept else None) and r["chip"] == after
+            ok = (nd >= 2 and st.get("state") == state and st.get("reason") == word and line in r["syslog"] and jok and
+                  len(lg) == 1 and lg[0].get("journal") == "whole,b=copy,t=img" and not cw_schema(r) and
+                  st.get("journal") == ("pending" if kept else "none"))
+            rows = [("cw_errno", nxt, ok, "pages %d of %d written, status %r, line %s, journal %s (want %s), chip as expected %s, "
+                     "writes %s" % (n, nd, st, line in r["syslog"], "gone" if r["journal"] is None else "kept whole" if r["journal"] ==
+                                     cw_journal(chip_img(), want_t) else "other", "kept" if kept else "none", r["chip"] == after, lg), r)]
+            if again:
+                r2 = rs[1]
+                lg2 = chip_log(r2)
+                # no journal (the chip still held its old content): the start's ordinary attempt; kept (part-way): the roll-forward
+                line2 = CW_ROLLED if kept else CW_OK % "a0_vendor_name, a0_vendor_rev"
+                ok2 = (r2["chip"] == want_t and r2["journal"] is None and len(lg2) == 2 and lg2[1].get("state") == "ok" and
+                       lg2[1].get("journal") == ("whole,b=other,t=img" if kept else "whole,b=copy,t=img") and line2 in r2["syslog"] and
+                       cw_status(r2).get("state") == "ok")
+                rows.append(("cw_errno", nxt + " -> next start", ok2, "%s: chip = target %s, journal gone %s, writes %s, line %s" % (
+                    "the roll-forward" if kept else "one ordinary attempt", r2["chip"] == want_t, r2["journal"] is None, lg2,
+                    line2 in r2["syslog"]), r2))
+            return rows
+        return f
+
+    for state, word, npages in CW_ERRNO:
+        if want("cw_errno"):
+            groups.append((8, g_cw_errno(state, word, npages)))
+
+    # ---- amendment 2 (§7 A, B, D): a page torn by a power cut, a write with no read-back, the userland's own stops
+    MIXED = {16: (16,), 32: (36,), 56: (60,), 64: (64,), 88: (92,)}       # the five pages holding bytes outside the six fields
+
+    def tear_case(page):
+        """(N, garbage, torn chip, target): the cut tears `page` — the pages before it written whole, this one holding the
+        target's bytes with its byte(s) outside the fields wrong; the copy's checksums then wrong (checked: the fixture)"""
+        want_t = cw_target(chip_img(), **SIX)
+        pages = cw_pages(chip_img(), want_t)
+        n = pages.index(page // 8)
+        g = bytearray(want_t[page:page + 8])
+        for b in MIXED[page]:
+            g[b - page] ^= 0x5A
+        torn = bytearray(cw_mix(chip_img(), want_t, n))
+        torn[page:page + 8] = g
+        return n, bytes(g), bytes(torn), want_t
+
+    def cc_right(b):
+        return b[63] == sum(b[0:63]) & 0xff and b[95] == sum(b[64:95]) & 0xff
+
+    def g_cw_tear(page):
+        def f(sb):
+            """a power cut INSIDE page %d's write cycle (the fake tears it: a byte outside the six fields wrong, the copy's sums
+            wrong) during the start's attempt; the next start with chip_write off: reported, journal kept, chip untouched; the
+            start after with chip_write 1: the JOURNAL's target rolled forward (the driver's REPAIR rule), chip = target, no
+            journal""" % page
+            n, g, torn, want_t = tear_case(page)
+            j = cw_journal(chip_img(), want_t)
+            rs = crun(sb, "cw_tear_%d" % page, [
+                daemon_step(chip_board(nxt="tear %d %s" % (n, g.hex()), cfg=dict(SIX, chip_write="1")), [(4, ("sig", signal.SIGTERM))]),
+                (["-d", "yes"], "uciset sfp_eeprom.default.chip_write=0", (), 25),
+                (["-d", "yes"], "uciset sfp_eeprom.default.chip_write=1", (), 25)])
+            r1, r2, r3 = rs
+            fixture = not cc_right(torn) and any(torn[b] != want_t[b] for b in MIXED[page])
+            lg = chip_log(r3)
+            # the precondition asserted, never left to chance (1 in 256 of a tear keeps the sums right): every row needs it
+            ok1 = fixture and r1["rc"] == 137 and r1["chip"] == torn and r1["journal"] == j
+            ok2 = fixture and (r2["chip"] == torn and r2["journal"] == j and (CW_LEFT % SAY["not_armed"]) in r2["syslog"] and
+                   len(chip_log(r2)) == 1)
+            ok3 = fixture and (r3["chip"] == want_t and r3["journal"] is None and CW_ROLLED in r3["syslog"] and len(lg) == 2 and
+                   lg[1].get("state") == "ok" and lg[1].get("journal") == "whole,b=other,t=img")
+            return [("cw_tear", "page %d torn" % page, ok1, "fixture (sums wrong, a byte outside the fields wrong) %s, rc %s, chip = "
+                     "the torn chip %s, journal %s" % (fixture, r1["rc"], r1["chip"] == torn, r1["journal"] == j), r1),
+                    ("cw_tear", "page %d, chip_write off" % page, ok2, "chip untouched %s, journal kept %s, line %s" % (
+                        r2["chip"] == torn, r2["journal"] == j, (CW_LEFT % SAY["not_armed"]) in r2["syslog"]), r2),
+                    ("cw_tear", "page %d, chip_write 1" % page, ok3, "chip = target %s, journal gone %s, line %s, writes %s" % (
+                        r3["chip"] == want_t, r3["journal"] is None, CW_ROLLED in r3["syslog"], lg), r3)]
+        return f
+
+    for page in MIXED:
+        if want("cw_tear"):
+            groups.append((10, g_cw_tear(page)))
+
+    def g_cw_tear_gap(sb):
+        """the accepted gap: a tear of page 16 whose garbage keeps the copy's sums right (byte 16 up by d, byte 20 down by d) — the
+        driver judges by the strict rule and refuses `target` (byte 16 is outside the fields); the journal stays, and the status says
+        so: refused target, journal pending. The line never promises a completion: "the module cannot complete it …" — at this
+        start and again at the next one (one refused driver write per start, never the old "completed at the next start")"""
+        want_t = cw_target(chip_img(), **SIX)
+        old = chip_img()
+        g = bytearray(old[16:24])
+        g[0] = (g[0] + 0x11) & 0xff
+        g[4] = (g[4] - 0x11) & 0xff
+        torn = old[:16] + bytes(g) + old[24:]
+        j = cw_journal(old, want_t)
+        rs = crun(sb, "cw_tear_gap", [
+            daemon_step(chip_board(nxt="tear 0 %s" % bytes(g).hex(), cfg=dict(SIX, chip_write="1")), [(4, ("sig", signal.SIGTERM))]),
+            daemon_step("", START_TERM), daemon_step("", START_TERM)])
+        r1, r2, r3 = rs
+        st, lg = cw_status(r2), chip_log(r2)
+        line = "could NOT be completed: " + SAY["target"] + CW_CANNOT + "\n"
+        ok3 = (r3["chip"] == torn and r3["journal"] == j and len(chip_log(r3)) == 3 and r3["syslog"].count(line) == 1 and
+               CW_KEPT not in r3["syslog"])
+        fixture = cc_right(torn) and torn != old and torn != want_t
+        ok = (fixture and r1["chip"] == torn and r2["chip"] == torn and r2["journal"] == j and len(lg) == 2 and
+              lg[1].get("state") == "refused" and lg[1].get("reason") == "target" and st.get("state") == "refused" and
+              st.get("reason") == "target" and st.get("journal") == "pending" and
+              r2["syslog"].count(line) == 1 and CW_KEPT not in r2["syslog"] and not cw_schema(r2))
+        return [("cw_tear_gap", "sums kept right", ok, "fixture %s, chip untouched %s, journal kept %s, writes %s, status %r, the "
+                 "cannot-complete line %s" % (fixture, r2["chip"] == torn, r2["journal"] == j, lg, st, line in r2["syslog"]), r2),
+                ("cw_tear_gap", "the next start", fixture and ok3, "chip untouched %s, journal kept %s, writes %d, the same line x%d, "
+                 "no promise %s" % (r3["chip"] == torn, r3["journal"] == j, len(chip_log(r3)), r3["syslog"].count(line),
+                                    CW_KEPT not in r3["syslog"]), r3)]
+
+    if want("cw_tear_gap"):
+        groups.append((10, g_cw_tear_gap))
+
+    def g_cw_unread(npages):
+        def f(sb):
+            """the write's read-back fails after %d page(s): the driver holds no copy (the proc file empty, a further write refused
+            no_chip); the journal stays (journal pending, reason unread with its sentence); %s. Then the module starts again (the
+            chip readable: the fake's chip_hold put back) and the journal is settled by the ordinary rule""" % (
+                npages, "a SIGHUP's attempt meanwhile stops at the pending journal (status: refused pending)" if npages == 0 else
+                "status failed unread")
+            fields = dict(a0_vendor_name="ZNAME", a0_vendor_rev="Z9")
+            want_t = cw_target(chip_img(), **fields)
+            mix = cw_mix(chip_img(), want_t, npages)
+            ev = ([(2, ("sig", signal.SIGHUP)), (4, ("sig", signal.SIGTERM))] if npages == 0 else START_TERM)
+            rs = crun(sb, "cw_unread_%d" % npages, [
+                daemon_step(chip_board(nxt="failed unread %d" % npages, cfg=dict(fields, chip_write="1")), ev),
+                daemon_step("mv $R/cfg/w472/state/chip_hold $R/cfg/w472/state/chip_a0; rm -f $R/cfg/w472/state/chip_noread",
+                            START_TERM)])
+            r1, r2 = rs
+            st1, lg1, lg2 = cw_status(r1), chip_log(r1), chip_log(r2)
+            j = cw_journal(chip_img(), want_t)
+            line = CW_NOT % ("a0_vendor_name, a0_vendor_rev", SAY["unread"])
+            if npages == 0:
+                stat_ok = st1.get("state") == "refused" and st1.get("reason") == "pending" and \
+                    CW_NOTW % ("a0_vendor_name, a0_vendor_rev", SAY["pending"]) in r1["syslog"] and len(lg1) == 1
+            else:
+                stat_ok = st1.get("state") == "failed" and st1.get("reason") == "unread" and len(lg1) == 1
+            ok1 = (r1["chip"] == b"" and r1["noread"] is not None and r1["journal"] == j and st1.get("journal") == "pending" and
+                   line in r1["syslog"] and st1.get("why_not") == "no_chip" and
+                   lg1[0].get("reason") == "unread" and stat_ok and not cw_schema(r1))
+            settle = CW_NOCHANGE if npages == 0 else CW_ROLLED
+            ok2 = (r2["chip"] == want_t and r2["journal"] is None and settle in r2["syslog"] and lg2[-1].get("state") == "ok" and
+                   cw_status(r2).get("journal") == "none")
+            return [("cw_unread", "%d page(s), no read-back" % npages, ok1, "copy gone %s, journal kept %s, line %s, status %r, writes %s" % (
+                r1["chip"] == b"", r1["journal"] == j, line in r1["syslog"], st1, lg1), r1),
+                    ("cw_unread", "%d page(s), next start" % npages, ok2, "chip = target %s, journal gone %s, %s %s, writes %s" % (
+                        r2["chip"] == want_t, r2["journal"] is None, "not-changed line" if npages == 0 else "rolled line",
+                        settle in r2["syslog"], lg2), r2)]
+        return f
+
+    for npages in (0, 1):
+        if want("cw_unread"):
+            groups.append((10, g_cw_unread(npages)))
+
+    def g_cw_stop_journal(sb):
+        """the record before a write cannot be saved (/etc/omci-ng is a file, not a directory): nothing goes to the driver; the
+        status carries the userland's own stop — refused journal, counters 0"""
+        r = crun(sb, "cw_stop_journal", [daemon_step(chip_board(cfg=dict(chip_write="1", a0_vendor_rev="Z9")) +
+                                                     "; rm -rf $R/etc/omci-ng; : > $R/etc/omci-ng", START_TERM)])[0]
+        st = cw_status(r)
+        ok = (r["chip_log"] is None and r["chip"] == chip_img() and st.get("state") == "refused" and st.get("reason") == "journal" and
+              st.get("pages") == 0 and isinstance(st.get("at"), int) and
+              CW_NOTW % ("a0_vendor_rev", SAY["journal"]) in r["syslog"] and not cw_schema(r))
+        return [("cw_stop_journal", "daemon", ok, "write calls %r, chip untouched %s, status %r" % (r["chip_log"], r["chip"] == chip_img(), st), r)]
+
+    if want("cw_stop_journal"):
+        groups.append((8, g_cw_stop_journal))
+
+    def g_cw_chiptest(part):
+        def f(sb):
+            """`sfp_i2c --chip-test`: four steps, each followed by the driver's two lines; the chip ends as it began; the journal
+            (whose target is the chip as it was) is gone at the end"""
+            nxt = {"pass": None, "refused": "refused bus_busy", "failed": "failed not_ready", "off": None}[part]
+            cfg = {} if part == "off" else dict(chip_write="1")
+            r = crun(sb, "cw_chiptest_%s" % part, [(["--chip-test"], chip_board(nxt=nxt, cfg=cfg), (), 25)])[0]
+            o, lg = r["stdout"], chip_log(r)
+            steps = re.findall(r"^chip test: step (\d) of 4: .*?: (ok|FAILED.*|not run.*)$", o, re.M)
+            stats = o.count("\n    chip_write: ")
+            base = r["chip"] == chip_img() and r["journal"] is None
+            if part == "pass":
+                ok = (r["rc"] == 0 and [s[1] for s in steps] == ["ok"] * 4 and stats == 4 and "chip test: passed" in o and base and
+                      len(lg) == 2 and lg[0].get("diff") == "255," and lg[0].get("journal") == "whole,b=copy,t=copy" and
+                      lg[1].get("diff") == "255," and lg[1].get("journal") == "whole,b=other,t=img" and r["original"] == chip_img()
+                      and "write byte 255 inverted (0x5a -> 0xa5)" in o)
+            elif part == "refused":
+                ok = (r["rc"] == 1 and steps and steps[0][1] == "FAILED: " + SAY["bus_busy"] and
+                      [s[1][:7] for s in steps[1:]] == ["not run"] * 3 and stats == 4 and "chip_write: refused bus_busy" in o and
+                      base and len(lg) == 1)
+            elif part == "failed":
+                ok = (r["rc"] == 1 and [s[1] for s in steps] == ["FAILED: " + SAY["not_ready"], "ok", "ok", "ok"] and base and
+                      len(lg) == 2 and "chip test: FAILED" in o)
+            else:
+                ok = (r["rc"] == 1 and "chip test: not run: " + SAY["not_armed"] in o and r["chip_log"] is None and base and
+                      r["original"] is None)
+            return [("cw_chiptest", part, ok, "rc %s, steps %r, stats lines %d, chip as before %s, journal %s, writes %s" % (
+                r["rc"], steps, stats, r["chip"] == chip_img(), r["journal"] is not None, lg), r)]
+        return f
+
+    for part in ("pass", "refused", "failed", "off"):
+        if want("cw_chiptest"):
+            groups.append((3, g_cw_chiptest(part)))
 
     import queue
     n = max(1, min(sd.test_slots.width(sd.RSS_MB), len(groups)))

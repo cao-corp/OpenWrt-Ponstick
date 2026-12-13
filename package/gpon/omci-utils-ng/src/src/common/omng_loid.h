@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_loid.h — THE LOID pair a boot registers with: ONE implementation for its two readers (W876).
+/*@ omng_loid.h — THE LOID pair a boot registers with: ONE implementation for its two readers (W876).
  *
  * WHY. Since DECISIONS D37 (W804, r658) omcid sends the OLT the CONFIGURED LOID / LOID password (gpon.onu.omci_loid / omci_lpwd)
  * and reads the U-Boot env (omci_loid / omci_lpwd, what config_onu + `sfp_i2c -g` leave there — stock2's only source) only when

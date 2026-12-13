@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gpon.h — the slice of the GPON driver ioctl ABI the utilities need, for /dev/onu0 and /dev/optic0.
+/*@ gpon.h — the slice of the GPON driver ioctl ABI the utilities need, for /dev/onu0 and /dev/optic0.
  *
  * SOURCE (attribution): our port's own 7.5.1-ABI headers in
  *   openwrt-build/openwrt/build_dir/target-mips_24kc_musl/linux-lantiq_falcon/gpon_onu_drv-4.5.0/src/include/
@@ -67,7 +67,7 @@ struct gpon_onu_version { char onu_version[80], fw_version[80], cop_version[80],
 			 chip_id[80], device_type[80]; } __attribute__((packed));
 _Static_assert(sizeof(struct gpon_onu_version) == 480, "7.5.1 onu_version_string is 480 bytes");
 
-/* ---- the CLI text (PURE, cli_join.c; host and MIPS) ----
+/*@ ---- the CLI text (PURE, cli_join.c; host and MIPS) ----
  * What `onu <words>` / `optic <words>` send, the vendor CLIs' argument join (onu main's join @0x400dc6, optic optctl_cli
  * @0x402010): every word followed by ONE space, the last included; a word is kept only while the running total (every word's
  * length + 1, kept or not) stays below the bound — the first word past it is dropped and every later one with it. No word at
@@ -89,7 +89,7 @@ void gpon_join_init(struct gpon_join *j, char *buf, u32 cap, u32 bound);
 void gpon_join_word(struct gpon_join *j, const char *w, u32 n);
 /* the CLI front ends' whole command: n words (n <= 0: "help"); returns the length sent (strlen of buf) */
 u32 gpon_cli_args(char *buf, u32 cap, u32 bound, int n, char *const *words);
-/* the PLOAM state in mod_onu's /proc/driver/onu/status text ("current state = N"): N (0..255), -1 when absent or unparsable
+/*@ the PLOAM state in mod_onu's /proc/driver/onu/status text ("current state = N"): N (0..255), -1 when absent or unparsable
  * (mgmt_probe's and us_grant's reader — W1355, TASKS #792 X6: it was one body twice) */
 int gpon_onu_status_state(const char *text);
 

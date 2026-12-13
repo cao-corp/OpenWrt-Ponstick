@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* otop_range.c — the FORMATTED `otop -b -g r` range settings group (TASKS #589, W761 §12.5), OUR musl re-derivation
+/*@ otop_range.c — the FORMATTED `otop -b -g r` range settings group (TASKS #589, W761 §12.5), OUR musl re-derivation
  * of the vendor otop's range fetch (table_get @0x401ba8) + formatter (entry_get @0x401bdc). NO live caller reads it
  * (only `gtop -b`/`otop -b` dump every group to /tmp/gtop.txt for `debug`); it is ported for parity so the vendor ELF
  * can be dropped (W761 §12 Done-when). Byte-identity with the shipped uClibc otop (ioctl stream + stdout) is proven by
@@ -22,7 +22,7 @@
 
 #define RG_BUF 512u
 
-/* the fetch ioctl map (DATA: table_get @0x401ba8 — one read, size 40, at offset 304) */
+/*@ the fetch ioctl map (DATA: table_get @0x401ba8 — one read, size 40, at offset 304) */
 static const struct otop_ioc RANGE_IOCS[] = {
 	{ 0x4028c904u, 304, 40 },   /* range block (min/max temps, currents, DCDC, optical power) */
 };

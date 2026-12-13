@@ -243,7 +243,7 @@ static int op_stat(void *fs, u64 ino, u32 *mode, u64 *size)
 	return 0;
 }
 
-/* every entry of directory dir to cb (W840: shared by lookup and readdir; squashfs stores no "." / "..") */
+/*@ every entry of directory dir to cb (W840: shared by lookup and readdir; squashfs stores no "." / "..") */
 static int dir_walk(struct sqfs *q, u64 dir, si_dirent_cb cb, void *ctx)
 {
 	struct sqino d;

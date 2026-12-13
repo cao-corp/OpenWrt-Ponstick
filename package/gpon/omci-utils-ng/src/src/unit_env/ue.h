@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ue.h — `omng unit_env`: THE engine that moves a unit's U-Boot-environment settings between the env, the configuration and a
+/*@ ue.h — `omng unit_env`: THE engine that moves a unit's U-Boot-environment settings between the env, the configuration and a
  * backup (W841, TASKS #639; design port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md §4-§5, W834). Verbs:
  *   snapshot   refresh /etc/omci-ng/unit_env.snapshot (src/common/omng_unitsnap.h) with this unit's chip fingerprint
  *   plan       read-only: without --archive, every env variable with its class and what a restore does with it; with
@@ -24,7 +24,7 @@
 #include "omng_lct.h"
 #include "co_uboot.h"
 
-/* ============================================================================================== THE USER'S QUESTIONS
+/*@ ============================================================================================== THE USER'S QUESTIONS
  * Answered by the user on 2026-10-21 (port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md §11): Q1, Q2, Q3 and Q5 kept the
  * values below as built (each is ONE constant; changing it changes nothing else); Q4 changed W841's default and has no constant.
  *
@@ -41,16 +41,16 @@
  *   and /etc/config/gpon: a credential the backup's configuration holds is applied by config_onu init at the next start; one
  *   only its env held (the snapshot) is put back into the env; one it has nowhere is removed; the A2 image's identity fields
  *   are the backup's own image's (ue_a2_identity_from), or reset when the backup had no image (ue_core.c pass_identity_own). */
-/* Q2 — the LCT address of a reset to defaults (#637 reuses it; a restore never invents an address): OpenWrt's. */
-#define UE_LCT_DEFAULT_ADDR OMNG_LCT_DEFAULT_ADDR      /* src/common/omng_lct.h: the one copy (W861) */
+/*@ Q2 — the LCT address of a reset to defaults (#637 reuses it; a restore never invents an address): OpenWrt's. */
+#define UE_LCT_DEFAULT_ADDR OMNG_LCT_DEFAULT_ADDR      /* src/common/omng_lct.h: the one copy */ /*@ W861 */
 #define UE_LCT_DEFAULT_MASK OMNG_LCT_DEFAULT_MASK
-/* Q1 — the reset's scope (W844, TASKS #637): EVERYTHING — the settings (the overlay erased), the GPON identity (serial := the
- *   factory serial, the credentials and the EEPROM's identity fields removed) and the LCT address (Q2); there is no
- *   "settings only" verb here (OpenWrt's own `firstboot` is that). */
+/* Q1 — the reset's scope: EVERYTHING — the settings (the overlay erased), the GPON identity (serial:= the
+ * factory serial, the credentials and the EEPROM's identity fields removed) and the LCT address (Q2); there is no
+ * "settings only" verb here (OpenWrt's own `firstboot` is that). */ /*@ W844, TASKS #637 */
 /* Q3 — "also erase the other slot" is an OPTION (`reset --other-slot`), OFF unless asked: it is the fallback firmware a buyer
  *   may want. 1 = on by default. */
 #define UE_RESET_OTHER_SLOT_DEFAULT 0
-/* Q5 — the EEPROM image's auth-mode byte A2[232] after a reset: 0 ("neither"). Settled from the code, not by a boot (W844
+/*@ Q5 — the EEPROM image's auth-mode byte A2[232] after a reset: 0 ("neither"). Settled from the code, not by a boot (W844
  *   report §4): until W922 `sfp_i2c -g` (the boot's onu step) mirrored the image into the env by this byte — 2 would have
  *   re-created env nPassword from the zeroed field (ten 0x00) at the first boot, undoing the reset's delete. Since W922 (TASKS #657
  *   D2) -g writes nothing and the env anchors are config_onu's, written from the configuration the reset erased, so the byte no
@@ -63,7 +63,7 @@
  * "<slot>:2" = its env half is done, the overlay erase is next (phase B). Deleted when the reset is complete. */
 #define UE_RESET_MARKER "pp_reset"
 #define UE_RESET_REPORT "/var/run/omci-ng/unit_env_reset.json"
-/* W880: phase B ran its env transaction AFTER U-Boot built this start's kernel command line, so on a slot whose boot_imageN runs
+/*@ W880: phase B ran its env transaction AFTER U-Boot built this start's kernel command line, so on a slot whose boot_imageN runs
  * `addip` the command line's ip= still holds the env's OLD address. This file (tmpfs: this start only) holds that ip= value as
  * U-Boot builds it from the env the reset left (ue_reset_boot_ip); the boot's lct step takes it in place of /proc/cmdline's
  * (#CLONE-DELTA(reset LCT this boot), DEVIATIONS §G), so the first start after a reset answers on UE_LCT_DEFAULT_ADDR on either
@@ -75,15 +75,15 @@
 /* ============================================================================================== files */
 /* THIS unit's own files: never taken from an archive, on the same unit or another (the target keeps its copy, or none). */
 static const char *const UE_KEEP_OWN[] = {
-	"/etc/config/goi_config",              /* the calibration as recover_goi.sh extracted it from the env (W834 §1.8) */
+	"/etc/config/goi_config",              /* the calibration as recover_goi.sh extracted it from the env */ /*@ W834 §1.8 */
 	"/etc/optic",                          /* the calibration's tables, goi_age and the .goi_recovered stamp (a -o archive) */
 	"/etc/omci-ng/cred_change.state",      /* the salted credential record (a restored one reports a false change) */
 	"/etc/omci-ng/sfp_a0_original",        /* this unit's original A0 vendor fields (IO4) */
 	"/etc/omci-ng/uboot_undo",             /* the U-Boot page's undo generation: OLD env values of the archive's unit */
 	"/etc/omci-ng/unit_env.snapshot",      /* the archive's is read, never installed: the file describes THIS unit */
 	"/etc/omci-ng/restore_report.json",
-	"/etc/omci-ng/ploam_emergency_stop_state",   /* TASKS #632 (b): the O7 latch THIS module's OLT set (omng_estop.h) — a
-	                                              * restore neither brings another module's stop nor lifts this one's */
+	"/etc/omci-ng/ploam_emergency_stop_state",   /* the O7 latch THIS module's OLT set (omng_estop.h) — a
+	                                              * restore neither brings another module's stop nor lifts this one's */ /*@ TASKS #632 (b) */
 	"/etc/fw_env.config",                  /* where this unit's env lies (uboot-envtools) */
 	"/etc/config/ubootenv",
 };
@@ -96,8 +96,8 @@ struct ue_unit {
 	const char *basis;                         /* "calibration" | "chip" | "factory_serial" | "none" */
 	bool conflict;                             /* two votes disagree */
 };
-/* W834 §4.3: same = the calibration matches, or the chip hash matches; the factory serial (gSerial) decides only when both are
- * unknown. Unknown everywhere = ANOTHER module (per-unit data then never moves). */
+/* same = the calibration matches, or the chip hash matches; the factory serial (gSerial) decides only when both are
+ * unknown. Unknown everywhere = ANOTHER module (per-unit data then never moves). */ /*@ W834 §4.3 */
 void ue_unit_decide(struct ue_unit *u, int calibration, int chip, int factory_serial);
 const char *ue_vote_name(int v);               /* "match" "differ" "unknown" */
 
@@ -117,7 +117,7 @@ struct ue_row {
 	const char *name;
 	u8 cls, act;
 	const char *value;                         /* SET only (points into the snapshot, the env or the plan's buffer) */
-	const char *reason;                        /* a fixed code (STATUS_SCHEMA §28 lists them) */
+	const char *reason;                        /*@ a fixed code (STATUS_SCHEMA §28 lists them) */
 };
 /* "pkg.sec.opt" -> the joined value the restore LEAVES (NULL = absent) */
 typedef const char *(*ue_get_fn)(const void *ctx, const char *key);
@@ -148,15 +148,15 @@ struct ue_plan {
 	char rs_serial[16], rs_marker[8], rs_a2[1024];
 	char rs_pool[4096];                        /* the names of the env's own variables the reset decides (copied) */
 	u32 rs_pool_n;
-	/* non-NULL = the identity cannot be made exactly the backup's (Q4, W848: another module's archive; W876: this module's own)
+	/*@ non-NULL = the identity cannot be made exactly the backup's (Q4, W848: another module's archive; W876: this module's own)
 	 * — the A2 image's ue_a2_reset / ue_a2_identity_from code; the restore is refused before any file is installed. rs_serial /
 	 * rs_a2 hold its values. */
 	const char *id_refused;
 };
-/* Every restore decision (W834 §4.1 as built; the table in this file's header comment of ue_core.c). Returns 0, or -1 when the
+/*@ Every restore decision (W834 §4.1 as built; the table in this file's header comment of ue_core.c). Returns 0, or -1 when the
  * plan overflowed (nothing may be written then). */
 int ue_plan_restore(const struct ue_in *in, struct ue_plan *p);
-/* The writer's last rule (MUTATION-TESTED): may a restore write this row? Only SET / DELETE rows of the classes it owns, never a
+/*@ The writer's last rule (MUTATION-TESTED): may a restore write this row? Only SET / DELETE rows of the classes it owns, never a
  * delete of a protected variable (omng_envguard.h), a factory value only on the same module and only where the env has none,
  * except ethaddr (the restored host MAC, same module). The identity class:
  *   ANOTHER module's archive (Q4, W848): nSerial SET to a factory-form serial, sfp_a2_info SET, nPassword / omci_loid / omci_lpwd
@@ -170,7 +170,7 @@ bool ue_write_ok(const struct ue_row *r, const struct ue_unit *u, const struct u
 /* the row of name (NULL when absent) */
 const struct ue_row *ue_plan_find(const struct ue_plan *p, const char *name);
 
-/* ============================================================================================== the reset (W844, TASKS #637)
+/*@ ============================================================================================== the reset (W844, TASKS #637)
  * Design: port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md §2 (W834), as built: port_scoping/a4_specs/W844_reset.md.
  * THE BATCH (ue_plan_reset, over the env as it is; every row "set/keep" = written only when it differs):
  *   class       variables                              action
@@ -207,23 +207,23 @@ bool ue_factory_serial(const char *gserial, char out[13]);
  * -1 (*why a fixed code) when the text is not one sfp_i2c's codec reproduces exactly (decode -> encode must give the same text
  * back), or out is too small. */
 int ue_a2_reset(const char *cur, const char *serial, u8 auth_mode, char *out, u32 cap, const char **why);
-/* W876: the stored A2 image `cur` with ITS identity fields (equipment id, vendor id, serial, LOID, LOID password / PLOAM password
+/* the stored A2 image `cur` with ITS identity fields (equipment id, vendor id, serial, LOID, LOID password / PLOAM password
  * — sfp_img.c fields 6-11 — and the auth-mode byte A2[232]) taken from `from` (this module's own image as its backup holds it);
  * every other byte stays cur's. 0 with out filled (*changed false: out = cur, the fields are already the backup's); -1 (*why a
  * fixed code) when `from` does not decode (a2_backup_not_decodable) or an edit is needed and cur is not one sfp_i2c's codec
- * reproduces exactly (ue_a2_reset's codes), or out is too small. */
+ * reproduces exactly (ue_a2_reset's codes), or out is too small. */ /*@ W876 */
 int ue_a2_identity_from(const char *cur, const char *from, char *out, u32 cap, bool *changed, const char **why);
 /* the marker's value -> *slot (0/1) and *stage (1 = committed, 2 = the env half done); false when it is not one */
 bool ue_marker_parse(const char *v, int *slot, int *stage);
-/* W880: `ip` = this start's kernel command line ip= value (the kernel's field order client-ip:server-ip:gw-ip:netmask:…, split on
+/* `ip` = this start's kernel command line ip= value (the kernel's field order client-ip:server-ip:gw-ip:netmask:…, split on
  * '':' as the lct step splits it); was[] / now[] = the env's ipaddr, gatewayip, netmask before / after the reset (NULL = absent = an
  * empty field, as U-Boot's ${name} expands it). Each of the three fields that is PRESENT in ip and equals its `was` value — U-Boot
  * built it from that variable — becomes its `now` value; every other field stays as it is. 1 = out holds the result and it differs
- * from ip; 0 = nothing differs (out = ""); -1 = more than 16 fields, or out too small (out = ""). */
+ * from ip; 0 = nothing differs (out = ""); -1 = more than 16 fields, or out too small (out = ""). */ /*@ W880 */
 enum { UE_BIP_ADDR = 0, UE_BIP_GW, UE_BIP_MASK, UE_BIP_N };
 int ue_reset_boot_ip(const char *ip, const char *const was[UE_BIP_N], const char *const now[UE_BIP_N], char *out, u32 cap);
 
-/* THE RESET'S WRITER RULE (MUTATION-TESTED, src/unit_env/test/ue_mutate.py): may a reset transaction write this row?
+/*@ THE RESET'S WRITER RULE (MUTATION-TESTED, src/unit_env/test/ue_mutate.py): may a reset transaction write this row?
  *   UE_RW_MARK    phase A: only the marker := "<running>"
  *   UE_RW_SLOT    the other slot retired (Q3): image<other>_is_valid := "0", image<other>_version deleted,
  *                 committed_image := "<running>", image<running>_is_valid := "1" — nothing else
@@ -243,7 +243,7 @@ struct ue_rw {
 };
 bool ue_reset_write_ok(const struct ue_row *r, const struct ue_rw *w, bool present_now);
 
-/* ============================================================================================== the env test + rebuild (W846)
+/*@ ============================================================================================== the env test + rebuild (W846)
  * TASKS #638 design step 7 (port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md §3.4, W834; as built:
  * port_scoping/a4_specs/W846_env_rebuild.md). The U-Boot env partition (mtd "uboot_env": 8 blocks of 64 KiB; copy 0 in block 0,
  * copy 1 in block 4; blocks 1-3 and 5-7 hold nothing — U-Boot reads 64 KiB per copy, its own reset_uboot_env erases the whole

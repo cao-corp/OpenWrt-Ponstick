@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* rec_parse.c — the OMCI recording parser (rec_parse.h; `omci_rules replay`'s until TASKS #672 deleted the rules engine, W975).
+/*@ rec_parse.c — the OMCI recording parser (rec_parse.h; `omci_rules replay`'s until TASKS #672 deleted the rules engine, W975).
  * PURE (no syscall): the host test links it with trace_dec.c and checks it against the REAL renderers
  * (src/trace/test/rec_parse_test.c: every record rendered by trc_text / trc_raw parses back to the same bytes wherever it says
  * it knows them).
@@ -98,7 +98,7 @@ struct txstate {                      /* the record whose attribute lines may fo
 	bool active;
 	u32 cls, mask, v0, v1;
 	bool values;
-	bool create;                  /* W996: a Create request — its values are the class's set-by-create layout, no mask */
+	bool create;                  /* a Create request — its values are the class's set-by-create layout, no mask */ /*@ W996 */
 	bool masked;                  /* the record was masked (masked_unknown ran) */
 	u8 map[OMIO_TRACE_MSG];       /* masked_unknown's positions */
 };
@@ -117,7 +117,7 @@ static void tx_layout(struct txstate *t, struct rp_rec *r, u32 hdr_cls, u32 acti
 	t->cls = upload ? up_cls : hdr_cls;
 	t->mask = has_mask ? mask : 0;
 	t->v0 = t->v1 = 0;
-	if (ar && !ak && action == OMIO_ACT_CREATE) {           /* W996: trace_dec's layout() — the set-by-create values */
+	if (ar && !ak && action == OMIO_ACT_CREATE) {           /* trace_dec's layout() — the set-by-create values */ /*@ W996 */
 		u32 na, sm;
 		t->create = trc_sbc_table(t->cls, &na, &sm) != NULL;
 		t->values = t->create; t->mask = sm; t->v0 = c0; t->v1 = cend;

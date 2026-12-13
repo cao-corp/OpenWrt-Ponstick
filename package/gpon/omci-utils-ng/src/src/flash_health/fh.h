@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* fh.h — `omng flash_health`: the flash part's OWN health registers, read through the kernel's read-only debugfs door
+/*@ fh.h — `omng flash_health`: the flash part's OWN health registers, read through the kernel's read-only debugfs door
  * (TASKS #607 item 2; the door: kernel patch 918, DEVIATIONS §F F-FLASH-HEALTH, port_scoping/FLASH_ECC_607_DESIGN.md §D;
  * the registers: W795 port_scoping/FLASH_TELEMETRY_INVESTIGATION.md; document: port_scoping/omci_utils/STATUS_SCHEMA.md §23).
  *
@@ -54,7 +54,7 @@
 #define FH_DIR              FH_DEBUGFS "/spi-falcon/flash_health"
 #define FH_SPI_DEVS         "/sys/bus/spi/devices"
 #define FH_ECC_MIN          0x000C0000u                  /* the door's first unit: image0 on (mtd0 + mtd1 are never addressed) */
-#define FH_DOOR_END         0x01000000u                  /* the door's eccsr window ends here (patch 918 FALCON_SFLASH_WIN_SIZE,
+#define FH_DOOR_END         0x01000000u                  /*@ the door's eccsr window ends here (patch 918 FALCON_SFLASH_WIN_SIZE,
                                                             16 MiB), whatever the part's size: never the part's end */
 #define FH_ECC_UNIT         16u
 #define FH_UNITS            ((FH_DOOR_END - FH_ECC_MIN) / FH_ECC_UNIT)    /* 999424 = the eccsr file's size */
@@ -98,7 +98,7 @@ bool fh_parse_line(const char *text, char *out, u32 cap);
 /* /proc/mounts: is a debugfs mounted at FH_DEBUGFS? */
 bool fh_debugfs_mounted(const char *mounts);
 
-/* --------------------------------------------------------------------------------------------- the sfdp file (W1129) */
+/* --------------------------------------------------------------------------------------------- the sfdp file */ /*@ W1129 */
 struct fh_sfdp_hdr { u16 id; u8 major, minor, dwords; u32 ptr; };
 struct fh_sfdp {
 	bool signature;                    /* "SFDP" at 0 (JESD216); false: every field below is unset */
@@ -133,7 +133,7 @@ bool fh_jedec_mx(const char *jedec);
  * W25Q128 and the GD25Q64 (on the S25FL128S it is 07h). 1 set · 0 clear · -1 not known */
 int fh_qe_set(const struct fh_sfdp *f, const struct fh_status *st);
 
-/* the partitions: lib/mtd's rows (/proc/mtd + each one's sysfs offset, mtd_rows_load — W908 F-E: one parser for every
+/*@ the partitions: lib/mtd's rows (/proc/mtd + each one's sysfs offset, mtd_rows_load — W908 F-E: one parser for every
  * program) */
 
 /* ---------------------------------------------------------------------------------------------------------- the scan */
@@ -185,7 +185,7 @@ static inline u32 fh_unit_addr(u32 unit) { return FH_ECC_MIN + unit * FH_ECC_UNI
 
 /* ------------------------------------------------------------------------------------------------------- the run */
 #define FH_E_DEBUGFS_NOT_MOUNTED  0x00000001u   /* reason: no debugfs at /sys/kernel/debug (the image's boot mounts it) */
-#define FH_E_NO_DOOR              0x00000002u   /* reason: debugfs mounted, no spi-falcon/flash_health (a kernel without patch 918) */
+#define FH_E_NO_DOOR              0x00000002u   /*@ reason: debugfs mounted, no spi-falcon/flash_health (a kernel without patch 918) */
 #define FH_E_NO_PERMISSION        0x00000004u   /* the door exists, we may not read it (not root) */
 #define FH_E_MOUNTS_UNREADABLE    0x00000008u
 #define FH_E_STATUS_BUSY          0x00000010u   /* -EBUSY on every retry */
@@ -206,7 +206,7 @@ static inline u32 fh_unit_addr(u32 unit) { return FH_ECC_MIN + unit * FH_ECC_UNI
 #define FH_E_SCAN_UNREADABLE_MAX  0x00080000u   /* more than FH_UNREADABLE_MAX -EIO units: stopped */
 #define FH_E_SCAN_SHORT           0x00100000u   /* eccsr ended before the range did */
 #define FH_E_SCAN_REFUSED         0x00200000u   /* eccsr -EOPNOTSUPP although status said "ecc supported" */
-#define FH_E_SFDP_BUSY            0x00400000u   /* W1129: the sfdp file -EBUSY on every retry */
+#define FH_E_SFDP_BUSY            0x00400000u   /* the sfdp file -EBUSY on every retry */ /*@ W1129 */
 #define FH_E_SFDP_READ            0x00800000u   /* … another read error, or fewer than 8 bytes */
 #define FH_E_SFDP_MISMATCH        0x01000000u   /* … its signature disagrees with the status's `sfdp present|absent` */
 /* the errors that make the exit code 2 */
@@ -238,7 +238,7 @@ struct fh_run {
 int fh_exit_code(const struct fh_run *r);
 /* the reason the door is not available ("debugfs_not_mounted" | "no_door" | "no_permission"), NULL when available */
 const char *fh_reason(const struct fh_run *r);
-/* the section's value: {"version":1,…} (STATUS_SCHEMA §23) */
+/* the section's value: {"version":1,…} */ /*@ STATUS_SCHEMA §23 */
 void fh_render(strbuf *sb, const struct fh_run *r);
 /* the human summary (no --json) */
 void fh_render_text(strbuf *sb, const struct fh_run *r);

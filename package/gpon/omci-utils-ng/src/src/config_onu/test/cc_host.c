@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* cc_host.c — TASKS #572 (W747): co_cred.c (PURE) driven from the command line, for cc_test.py (host ASan/UBSan build).
+/*@ cc_host.c — TASKS #572 (W747): co_cred.c (PURE) driven from the command line, for cc_test.py (host ASan/UBSan build).
  * A TEST tool: it prints digests on purpose (cc_test.py holds them to python's hmac); nothing on the unit does.
  *
  *   cc_host digest SALTHEX WHICH FORM VALHEX      the HMAC co_cred_digest computes (hex)

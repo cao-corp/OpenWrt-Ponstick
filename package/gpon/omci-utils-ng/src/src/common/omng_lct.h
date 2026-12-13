@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_lct.h — the LCT address every reset to defaults writes into the U-Boot env (W861).
+/*@ omng_lct.h — the LCT address every reset to defaults writes into the U-Boot env (W861).
  *
  * The user's decision (Q2 of the reset tools, port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md §11, 2026-10-21):
  * after a reset the unit answers on OpenWrt's 192.168.1.1/24, and the env carries NO gateway (`gatewayip` deleted). ONE copy,

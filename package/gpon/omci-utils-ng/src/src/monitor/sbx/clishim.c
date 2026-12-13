@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* clishim.c — TEST ONLY. libw476f.so.1: the fake GPON CLI device for stock2's REAL /opt/lantiq/bin/onu and optic
+/*@ clishim.c — TEST ONLY. libw476f.so.1: the fake GPON CLI device for stock2's REAL /opt/lantiq/bin/onu and optic
  * inside the W467 sandbox (built and injected by sbx/setup.sh; never shipped).
  *
  * stock2's uClibc ld.so has no LD_PRELOAD (W472, measured), so the sandbox COPY of each tool gets its NEEDED

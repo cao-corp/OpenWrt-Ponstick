@@ -61,7 +61,7 @@ enum optic_errorcode goi_cfg_set ( struct optic_device *p_dev,
 	if (param == NULL)
 		return OPTIC_STATUS_ERR;
 
-	/* read config parameters -- 7.5.1 wire names (patch 820, #186) */
+	/*@ read config parameters -- 7.5.1 wire names (patch 820, #186) */
 	config->temperature_check_time =    param->temp_monitor_interval;
 	config->temperature_thres_mpdcorr = param->temp_monitor_thres_mpd_corr;
 
@@ -70,7 +70,7 @@ enum optic_errorcode goi_cfg_set ( struct optic_device *p_dev,
 
 	config->delay_tx_enable =           param->tx_enable_delay;
 
-	/* #FAITHFUL-PORT(473 chip leftovers) 999zzzzzzzzzzl997, W605: 4.5.0's GPONSW-924 chip branch
+	/*@ #FAITHFUL-PORT(473 chip leftovers) 999zzzzzzzzzzl997, W605: 4.5.0's GPONSW-924 chip branch
 	   (size_tx_fifo/delay_tx_disable = 2048/0 on A2x, 436/40 otherwise) is gone. 7.5.1's goi_cfg_set
 	   @0x70cc stores neither field and tests no chip version, and optic_tx_init has taken the
 	   oracle's constants since 999zzzzzzzzzzl3, so both members are now unwritten and unread. */
@@ -79,7 +79,7 @@ enum optic_errorcode goi_cfg_set ( struct optic_device *p_dev,
 	   its zero-initialised value -- see the wire struct's comment for why that is the
 	   ANSWER to the r131 "temp_ref has no writer" note rather than a symptom. */
 
-	/* #FAITHFUL-999zzzzzzzzzzg6 (#380, W309 §2): PLAIN ASSIGNMENT, not `? true : false'.
+	/*@ #FAITHFUL-999zzzzzzzzzzg6 (#380, W309 §2): PLAIN ASSIGNMENT, not `? true : false'.
 	   The oracle stores the raw 32-bit wire word — `sw $3,0x5e4/0x5e8/0x5ec($4)`
 	   @0x7134/0x7140/0x714c, fed by `lwl/lwr` at wire 0x12/0x16/0x1a — and hands it straight
 	   back out of goi_cfg_get (`lw` @0x7268/0x7274/0x7280). Normalising here is what made
@@ -100,7 +100,7 @@ enum optic_errorcode goi_cfg_set ( struct optic_device *p_dev,
 
 	/* ready to read tables & read configs */
 	p_ctrl->state.config_read[OPTIC_CONFIGTYPE_GOI] = true;
-	/* 🔴 #FAITHFUL (W50 SELF-BLOCK): the CONFIG transition is GATED ON state == INIT in the
+	/*@ 🔴 #FAITHFUL (W50 SELF-BLOCK): the CONFIG transition is GATED ON state == INIT in the
 	   oracle, and the config_read flag is set REGARDLESS. Four of the oracle's eight `*_cfg_set'
 	   handlers carry this guard; we had it in NONE of them, so every config-set ioctl demoted the
 	   FSM out of RUN, and each demotion auto-advances CONFIG->TABLE_INIT->TABLE_CALC->CALIBRATE,
@@ -123,7 +123,7 @@ enum optic_errorcode goi_cfg_set ( struct optic_device *p_dev,
 	if (p_ctrl->state.current_state == OPTIC_STATE_INIT)
 		optic_state_set ( p_ctrl, OPTIC_STATE_CONFIG );
 
-	/* ⬜ NO "range check" HERE, AND THE ONE THAT USED TO BE IS GONE FOR TWO REASONS (#250 / 999zzv).
+	/*@ ⬜ NO "range check" HERE, AND THE ONE THAT USED TO BE IS GONE FOR TWO REASONS (#250 / 999zzv).
 	   It read:
 	       if (is_falcon_chip_a1x()) {
 	               if (config->delay_tx_disable < 28) {
@@ -209,7 +209,7 @@ enum optic_errorcode goi_range_cfg_set ( struct optic_device *p_dev,
 	uint16_t temp_diff, extcorr_min_old, extcorr_max_old,
 	         extnom_min_old, extnom_max_old;
 	uint8_t i;
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj9), W404 CAL-03: the new tables are built before anything is published */
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj9), W404 CAL-03: the new tables are built before anything is published */
 	struct optic_table_temperature_corr *corr_new = NULL, *corr_old = NULL;
 	struct optic_table_temperature_nom *nom_new = NULL, *nom_old = NULL;
 
@@ -243,7 +243,7 @@ enum optic_errorcode goi_range_cfg_set ( struct optic_device *p_dev,
 	extnom_min_old = range->tabletemp_extnom_min;
 	extnom_max_old = range->tabletemp_extnom_max;
 
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj9), W404 CAL-03 / W405 OR-04b / W418. The oracle publishes the new range
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj9), W404 CAL-03 / W405 OR-04b / W418. The oracle publishes the new range
 	   (sh 0x610..0x616 @0x75a0-0x75e8), THEN frees the old table (IFXOS_MemFree @0x776c/@0x7800) and
 	   allocates the new one (IFXOS_MemAlloc @0x7774/@0x7808 = vmalloc, may sleep): across that sleep
 	   om/0, ow/0 and the OTA worker index freed memory with the new range, and the timer-1 softirq
@@ -302,7 +302,7 @@ enum optic_errorcode goi_range_cfg_set ( struct optic_device *p_dev,
 
 	range->ibias_max             = param->ibias_max;
 	range->imod_max              = param->imod_max;
-	/* 999j: the oracle seeds the mod-saturation shadow from the SAME wire field,
+	/*@ 999j: the oracle seeds the mod-saturation shadow from the SAME wire field,
 	   here: `lbu $8,0x12($5)` / `lbu $9,0x13($5)` / `sll`+`or` / `sh $8,0x930($16)`
 	   @0x7678-0x7688 -- wire offset 0x12 IS imod_max, assembled big-endian by hand.
 	   We copy the already-decoded field rather than re-assembling the bytes. */
@@ -316,7 +316,7 @@ enum optic_errorcode goi_range_cfg_set ( struct optic_device *p_dev,
 	range->vapd_max              = param->vapd_max;
 	range->sat_min               = param->sat_min;
 	range->sat_max               = param->sat_max;
-	/* #FAITHFUL-800: vcore and vddr min/max are not on the 7.5.1 wire; they keep whatever the
+	/*@ #FAITHFUL-800: vcore and vddr min/max are not on the 7.5.1 wire; they keep whatever the
 	   internal struct holds (0) and are still read by optic_calc_* -- see the note in
 	   drv_optic_goi_interface.h. */
 	range->power_report_min      = param->power_report_min;
@@ -326,7 +326,7 @@ enum optic_errorcode goi_range_cfg_set ( struct optic_device *p_dev,
 	p_ctrl->config.monitor.oc_ibias_thr = param->oc_ibias_thr;
 	p_ctrl->config.monitor.oc_imod_thr = param->oc_imod_thr;
 	p_ctrl->config.monitor.oc_ibias_imod_thr = param->oc_ibias_imod_thr;
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj9), W404 CAL-03: swap in the tables built above (still softirq-excluded).
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj9), W404 CAL-03: swap in the tables built above (still softirq-excluded).
 	   optic_init_temptable is a leaf that fails only for a type outside its switch; the loops keep
 	   the oracle's order (corr types, then nom types) and stop at the first error as before. */
 	if (corr_new != NULL) {
@@ -369,7 +369,7 @@ enum optic_errorcode goi_range_cfg_set ( struct optic_device *p_dev,
 
 	/* ready to read tables & read configs */
 	p_ctrl->state.config_read[OPTIC_CONFIGTYPE_RANGE] = true;
-	/* 🔴 #FAITHFUL (W50 SELF-BLOCK): the CONFIG transition is GATED ON state == INIT in the
+	/*@ 🔴 #FAITHFUL (W50 SELF-BLOCK): the CONFIG transition is GATED ON state == INIT in the
 	   oracle, and the config_read flag is set REGARDLESS. Four of the oracle's eight `*_cfg_set'
 	   handlers carry this guard; we had it in NONE of them, so every config-set ioctl demoted the
 	   FSM out of RUN, and each demotion auto-advances CONFIG->TABLE_INIT->TABLE_CALC->CALIBRATE,
@@ -394,7 +394,7 @@ enum optic_errorcode goi_range_cfg_set ( struct optic_device *p_dev,
 		return ret;
 	}
 
-	/* 999zzzzg range_cfg_mpd_reinit -- THE MISSING TAIL CALL. A range-config change taken
+	/*@ 999zzzzg range_cfg_mpd_reinit -- THE MISSING TAIL CALL. A range-config change taken
 	   OUTSIDE state INIT must RE-INITIALISE THE MPD, and we never did it.
 	   ORACLE goi_range_cfg_set, re-derived from the disassembly (every line below is DATA):
 	     77dc  bne  $3, $2, 0x7844   ; $3 = ctrl[0x78c] = FSM state, $2 = 1 = INIT
@@ -452,10 +452,10 @@ enum optic_errorcode goi_range_cfg_get ( struct optic_device *p_dev,
 	param->vapd_max              = range->vapd_max;
 	param->sat_min               = range->sat_min;
 	param->sat_max               = range->sat_max;
-	/* #FAITHFUL-800: vcore/vddr left the wire; power_report_min and iavg_max joined it. */
+	/*@ #FAITHFUL-800: vcore/vddr left the wire; power_report_min and iavg_max joined it. */
 	param->power_report_min      = range->power_report_min;
 
-	/* #FAITHFUL-810: the three over-current thresholds are OUTPUT parameters of this verb in
+	/*@ #FAITHFUL-810: the three over-current thresholds are OUTPUT parameters of this verb in
 	   the oracle's own usage[] block (payload 0x20/0x22/0x24), and this getter never assigned
 	   them -- so `optic goircg` returned the memset ZERO for all three while
 	   goi_range_cfg_set (:218-220) had been storing them correctly the whole time.
@@ -610,7 +610,7 @@ enum optic_errorcode goi_status_get ( struct optic_device *p_dev,
 			break;
 	}
 
-	/* rx/tx enable
+	/*@ rx/tx enable
 	   ⭐⭐ 999zzzzzzz3 — THE MODE GUARD IS {OMU, BOSA} ONLY, AND THE BOSA TX SOURCE IS THE
 	     PREDRIVER **ALONE**. Both decoded from the oracle `goi_status_get' @0x7b28 (324 B).
 	   (A) THE GUARD EXCLUDES OPTIC_BOSA_2. @0x7b80-0x7b8c:
@@ -653,14 +653,14 @@ enum optic_errorcode goi_status_get ( struct optic_device *p_dev,
 	if ((p_ctrl->config.mode == OPTIC_OMU) ||
 	    (p_ctrl->config.mode == OPTIC_BOSA)) {
 
-		/* read rx state -- oracle module 0 @0x7b98 */
+		/*@ read rx state -- oracle module 0 @0x7b98 */
 		ret = optic_ll_pll_module_get ( OPTIC_PLL_RX, &mode );
 		if (ret != OPTIC_STATUS_OK)
 			return ret;
 
 		param->rx_enable = (mode == OPTIC_ENABLE) ? true : false;
 
-		/* read tx state -- ONE source, selected by mode (@0x7bc4) */
+		/*@ read tx state -- ONE source, selected by mode (@0x7bc4) */
 		if (p_ctrl->config.mode == OPTIC_BOSA) {
 			ret = optic_ll_fcsi_predriver_switch_get ( &predrv_mode );
 			if (ret != OPTIC_STATUS_OK)
@@ -688,7 +688,7 @@ enum optic_errorcode goi_status_get ( struct optic_device *p_dev,
 
 		param->loss_of_signal = los;
 		break;
-	/* ⭐ (D) OPTIC_BOSA_2 BELONGS IN THE DEFAULT ARM HERE TOO. The oracle's three-way at
+	/*@ ⭐ (D) OPTIC_BOSA_2 BELONGS IN THE DEFAULT ARM HERE TOO. The oracle's three-way at
 	     @0x7c08 tests only the two literals and lets everything else fall through:
 	       7c00  lw    $2, 0x5fc($17)      config.mode  (RELOADED -- 0x7c08 is a JOIN)
 	       7c04  addiu $3, $zero, 0x1
@@ -740,7 +740,7 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 	memset(param, 0x00, sizeof(struct optic_ext_status));
 
 	param->chip = chip_version;
-	/* 7.5.1 reads the fuse LIVE here rather than using the cached copy:
+	/*@ 7.5.1 reads the fuse LIVE here rather than using the cached copy:
 	   goi_ext_status_get @0x7ca4 does `jal optic_ll_fuse_format_get` and stores
 	   the result with `sb $2,0x2($16)`.  (The `sh $2,0x0($16)` at 0x7ca8 is that
 	   jal's DELAY SLOT, so it stores the PRE-call $2 = chip_version — reading it
@@ -767,7 +767,7 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 
 	param->mode = p_ctrl->config.mode;
 	param->rx_offset = p_ctrl->calibrate.rx_offset;
-	/* #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§13): ORACLE goi_ext_status_get @0x7d2c/0x7d3c and @0x7d44/0x7d4c emits the
+	/*@ #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§13): ORACLE goi_ext_status_get @0x7d2c/0x7d3c and @0x7d44/0x7d4c emits the
 	   LITERALS 78<<8 = 0x4e00 (payload +0x20) and 95<<8 = 0x5f00 (+0x1e); it never reads
 	   monitor.bias_max/mod_max. Ours read the monitor fields, which are .bss-zero until the first
 	   optic_mpd_init -- so `optic goies` reported mod_max=0 bias_max=0 for the whole insmod-to-bring-up
@@ -775,7 +775,7 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 	param->bias_max = OPTIC_CALC_BIASMAX << OPTIC_FLOAT2INTSHIFT_CURRENT;
 	param->mod_max = OPTIC_CALC_MODMAX << OPTIC_FLOAT2INTSHIFT_CURRENT;
 
-	/* 🔴🔴 #FAITHFUL-PORT(999zzzzzzzzzz5) — W173 GAP 2 — A STALE COPY OF goi_status_get, AND
+	/*@ 🔴🔴 #FAITHFUL-PORT(999zzzzzzzzzz5) — W173 GAP 2 — A STALE COPY OF goi_status_get, AND
 	   THE ORACLE DOES NOT OPEN-CODE THIS AT ALL.
 	   7.5.1's `goi_ext_status_get` CALLS `goi_status_get` and copies three words out of its
 	   reply (inner+0x04 -> out+0x24, inner+0x08 -> out+0x28, inner+0x0c -> out+0x4c); its
@@ -802,7 +802,7 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 	     bias/modulation where stock reports ZERO. Safe to reproduce here precisely because this
 	     function already does `memset(param, 0, sizeof(...))` at entry — so skipping the two
 	     reads yields the oracle's zeros rather than garbage. */
-	/* #FAITHFUL-999zzzzzzzzzzj1 C6 (W388/W394): 7.5.1 CALLS goi_status_get (@0x7d48) and DISCARDS its rc,
+	/*@ #FAITHFUL-999zzzzzzzzzzj1 C6 (W388/W394): 7.5.1 CALLS goi_status_get (@0x7d48) and DISCARDS its rc,
 	   copying inner +0x4/+0x8/+0xc (rx_enable / tx_enable / loss_of_signal) to out +0x24/+0x28/+0x4c
 	   (@0x7d50-0x7d68). The copy above used to return goi_status_get's error itself: on an FCSI predriver
 	   timeout (-0x1005) stock replies tx=0, los=0 and returns 0, ours returned -0x1005. The four fixes the
@@ -841,7 +841,7 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 
 	param->meas_voltage_1490_rssi = cal->meas_voltage_1490_rssi;
 	param->meas_current_1490_rssi = cal->meas_current_1490_rssi;
-	/* #FAITHFUL-999zzzh: is_positive is GONE from this payload — the oracle has no such member and
+	/*@ #FAITHFUL-999zzzh: is_positive is GONE from this payload — the oracle has no such member and
 	   ours displaced every field after it. (The internal calibrate sign flag is deleted too -- #446.)
 	   🔴🔴 BOTH PREMISES OF THE COMMENT BELOW WERE TRUE AND ARE NOW FALSE — REWRITTEN 999zzzzzz7.
 	   It used to read: "⬜ AND meas_voltage_ddmi IS DELIBERATELY LEFT AT ITS memset ZERO: the
@@ -878,7 +878,7 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 	param->meas_voltage_1550_rf   = cal->meas_voltage_1550_rf;
 
 	/** \todo: lol (bosa) feedback */
-	/* #FAITHFUL-999zzzzzzzzzzj1 C6: this switch sets loss_of_lock ONLY (out+0x50); loss_of_signal came
+	/*@ #FAITHFUL-999zzzzzzzzzzj1 C6: this switch sets loss_of_lock ONLY (out+0x50); loss_of_signal came
 	   from goi_status_get above. OMU: optic_omu_alarms_get's lol with its rc unread (@0x7e30/0x7e40 —
 	   the oracle's lol stack slot is not initialised; ours is 0 so an error can never publish stack). */
 	switch (p_ctrl->config.mode) {
@@ -889,7 +889,7 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 					      irq, &los, &lol );
 		param->loss_of_lock = lol;
 		break;
-	/* 🔴 999zzzzz8 (W96 §3.5) — BOSA_2 BELONGS IN THE DEFAULT ARM, NOT WITH BOSA. The oracle's
+	/*@ 🔴 999zzzzz8 (W96 §3.5) — BOSA_2 BELONGS IN THE DEFAULT ARM, NOT WITH BOSA. The oracle's
 	   switch tests the mode against **1 and 2 ONLY**, so mode 3 falls through to the default:
 	       7e04  lw    $2, 0x5fc($17)        the mode, a 32-bit field
 	       7e08  addiu $3, $zero, 0x1
@@ -932,7 +932,7 @@ enum optic_errorcode goi_ext_status_get ( struct optic_device *p_dev,
 		param->loss_of_lock = irq->rx_lock_lost;
 		break;
 	default:
-		/* NOMODE, BOSA_2, and any future mode — oracle @0x7e1c/@0x7e20 stores ONLY out+0x50. */
+		/*@ NOMODE, BOSA_2, and any future mode — oracle @0x7e1c/@0x7e20 stores ONLY out+0x50. */
 		param->loss_of_lock = true;
 		break;
 	}
@@ -960,10 +960,10 @@ enum optic_errorcode goi_lts_cfg_set ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 	struct optic_config *config = &(p_ctrl->config);
 
-	config->lts_enable = param->enable;	/* raw u32, oracle @0x7ec8 */
+	config->lts_enable = param->enable;	/*@ raw u32, oracle @0x7ec8 */
 
 	for (i=0; i<(param->pattern_length+3)/4; i++) {
-		/* #FAITHFUL-DEVIATION(lts pattern bound) — DEVIATIONS A63 (999zzzzzzzzzzl97 names it).
+		/*@ #FAITHFUL-DEVIATION(lts pattern bound) — DEVIATIONS A63 (999zzzzzzzzzzl97 names it).
 		   #FAITHFUL-999zzz -- DELIBERATE NON-FAITHFULNESS, bounded and stated, in the
 		   same class as the #110 DS-PLOAM drain bound and level_find's 512-round cap.
 		   ⛔ DO NOT REMOVE IT TO "MATCH THE ORACLE": THE ORACLE IS EXPLOITABLE HERE.
@@ -1123,7 +1123,7 @@ enum optic_errorcode goi_video_status_get ( struct optic_device *p_dev,
 	return ret;
 }
 
-/* #FAITHFUL-751 THE `#ifdef INCLUDE_DEBUG_SUPPORT` THAT USED TO WRAP THIS FUNCTION AND ITS
+/*@ #FAITHFUL-751 THE `#ifdef INCLUDE_DEBUG_SUPPORT` THAT USED TO WRAP THIS FUNCTION AND ITS
    TABLE ROW IS GONE, AND THAT IS A PRECONDITION OF THE goi SLOT 17 APPEND BELOW, not a
    tidy-up.  #192, patch 999f.
 
@@ -1156,14 +1156,14 @@ enum optic_errorcode goi_mm_interval_cfg_set ( struct optic_device *p_dev,
 {
 	if (param->measure_interval < 10)
 		return OPTIC_STATUS_INVAL;
-	/* 999zzzzzzzzzzl91: 16-bit store, oracle `sh $3,0x8f8($4)` @0x70c0 */
+	/*@ 999zzzzzzzzzzl91: 16-bit store, oracle `sh $3,0x8f8($4)` @0x70c0 */
 	((struct optic_control *)p_dev->p_ctrl)->mm_interval =
 					(uint16_t) param->measure_interval;
 
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT 7.5.1 `goi_ranges_get` @.text 0x80b8, size 0xe0 (224 B) -- goi slot 17,
+/*@ #FAITHFUL-PORT 7.5.1 `goi_ranges_get` @.text 0x80b8, size 0xe0 (224 B) -- goi slot 17,
    #192, patch 999f.  Spec: port_scoping/OPTIC_FUSES_ORACLE_SPEC_2026-08-12.md.
 
    🔴 THREE THINGS HERE ARE COUNTER-INTUITIVE AND ALL THREE ARE MEASURED.
@@ -1229,12 +1229,12 @@ enum optic_errorcode goi_ranges_get ( struct optic_device *p_dev,
 	enum optic_powerlevel level = p_ctrl->calibrate.powerlevel;
 	uint16_t v;
 
-	/* Oracle: `addiu $2,$zero,-0xfa1` @0x817c.  Per-function literal -- other optic slots
+	/*@ Oracle: `addiu $2,$zero,-0xfa1` @0x817c.  Per-function literal -- other optic slots
 	   return -1 for the same condition.  Do not unify them. */
 	if (param == NULL)
 		return OPTIC_STATUS_POOR;
 
-	/* Oracle zeroes all EIGHT payload bytes at entry (`sb $zero,0x0..0x7($5)`
+	/*@ Oracle zeroes all EIGHT payload bytes at entry (`sb $zero,0x0..0x7($5)`
 	   @0x80dc-0x80f8) and then rewrites all eight. */
 	memset(param, 0x00, sizeof(struct optic_ranges));
 
@@ -1250,7 +1250,7 @@ enum optic_errorcode goi_ranges_get ( struct optic_device *p_dev,
 				     1, &v );
 	param->ibias_min = v;
 
-	/* 999zzzzzzzzzzl97, W602 §0x80b8: NO re-zero here. 7.5.1 hands both converters the SAME
+	/*@ 999zzzzzzzzzzl97, W602 §0x80b8: NO re-zero here. 7.5.1 hands both converters the SAME
 	   stack slot (sp+0x10, @0x8130 and @0x8158); reg2mod stores nothing on a zero divisor
 	   (scalefactor_mod[powerlevel] == 0), so stock's imod_min then carries ibias_min. The
 	   `v = 0` that stood here reported 0 instead. */
@@ -1304,7 +1304,7 @@ enum optic_errorcode goi_init_ctrl ( struct optic_control *p_ctrl )
 {
 /*	struct optic_device *p_dev = p_ctrl->p_dev_head;*/
 	enum optic_errorcode ret;
-	/* #FAITHFUL-999zzzzzzzzzze4 (B13, task #345): unconditional aborts, like the
+	/*@ #FAITHFUL-999zzzzzzzzzze4 (B13, task #345): unconditional aborts, like the
 	   oracle's goi_init_ctrl @0x81b8 (668 B), which carries no run-mode load. */
 
 
@@ -1320,7 +1320,7 @@ enum optic_errorcode goi_init_ctrl ( struct optic_control *p_ctrl )
 		return OPTIC_STATUS_INIT_FAIL;
 	case OPTIC_STATE_CALIBRATE:
 	case OPTIC_STATE_RUN:
-		/* oracle @0x823c: (ctrl, 0, config.mode) — 999zzzzzzzzzzl993 */
+		/*@ oracle @0x823c: (ctrl, 0, config.mode) — 999zzzzzzzzzzl993 */
 		ret = optic_ctrl_reset ( p_ctrl, false, p_ctrl->config.mode );
 		if (ret != OPTIC_STATUS_OK) {
 	 		OPTIC_DEBUG_ERR("goi_init/optic_ctrl_reset: %d",
@@ -1346,7 +1346,7 @@ enum optic_errorcode goi_init_ctrl ( struct optic_control *p_ctrl )
 	optic_timer_stop (OPTIC_TIMER_ID_MEASURE);
 #endif
 
-	/* ✅ THE `calibrate.temperature_ext' SEED THAT SAT HERE IS GONE (task #322 / DEVIATIONS
+	/*@ ✅ THE `calibrate.temperature_ext' SEED THAT SAT HERE IS GONE (task #322 / DEVIATIONS
 	   B14), AND THE ONLY REASON IT WAS SAFE TO REMOVE IS THAT ITS LAST CONSUMER MOVED FIRST.
 	   READ THIS BEFORE RE-ADDING IT -- deleting it once already bricked the optic half.
 	   WHAT WAS HERE:  p_ctrl->calibrate.temperature_ext =
@@ -1380,7 +1380,7 @@ enum optic_errorcode goi_init_ctrl ( struct optic_control *p_ctrl )
 	   to find which codeword site read the measured field instead of config.temp_ref, because
 	   that is what the seed was hiding. #FAITHFUL-999zzzzzzzzzzd9 */
 
-	/* config FCSI bfd (init FCSI already done) — 7.5.1 does this with
+	/*@ config FCSI bfd (init FCSI already done) — 7.5.1 does this with
 	   optic_ll_fcsi_tia_gain_set(tia_gain) (same single FCSI write, W602 §0x81b8), which is why
 	   the failure text below names that function (999zzzzzzzzzzl97: the five ERR literals of
 	   this function are 7.5.1's $LC6..$LC10). */
@@ -1435,7 +1435,7 @@ enum optic_errorcode goi_init_ctrl ( struct optic_control *p_ctrl )
 		return OPTIC_STATUS_INIT_FAIL;
 	}
 
-	/* ⭐⭐ 999zzzzzz5 (a) — STEP 8 OF THE ORACLE'S ORDERED GOI-INIT SEQUENCE, AND IT WAS MISSING.
+	/*@ ⭐⭐ 999zzzzzz5 (a) — STEP 8 OF THE ORACLE'S ORDERED GOI-INIT SEQUENCE, AND IT WAS MISSING.
 	   `goi_init_ctrl' @0x839c calls `optic_bert_mode_set(p_ctrl, 2)' with a1 = 2
 	   (`OPTIC_BERT_FAST_CLOCK') set in the `jal''s DELAY SLOT @0x83a0. This is #199 / W49 §2.3
 	   step 8; every other one of W49's twelve steps is present in ours AND in the right order,
@@ -1455,9 +1455,9 @@ enum optic_errorcode goi_init_ctrl ( struct optic_control *p_ctrl )
 	   prints `OPTIC_BERT_FAST_CLOCK = 2` between CONST_ONE and CLOCK. */
 	ret = optic_bert_mode_set ( p_ctrl, OPTIC_BERT_FAST_CLOCK );
 	if (ret != OPTIC_STATUS_OK)
-		return ret;			/* VERBATIM, oracle @0x83a4 */
+		return ret;			/*@ VERBATIM, oracle @0x83a4 */
 
-	/* 🔴 999zzzzzz5 (b) — REMOVED `optic_ll_int_reset(&state.interrupts)'. IT IS OURS-ONLY, AND
+	/*@ 🔴 999zzzzzz5 (b) — REMOVED `optic_ll_int_reset(&state.interrupts)'. IT IS OURS-ONLY, AND
 	   IT MADE US LESS STICKY THAN STOCK. That call sets twelve members of `state.interrupts' to
 	   false, and `state.interrupts` IS the oracle's `ctrl+0x8f4' alarm shadow (this tree's own
 	   `drv_optic_ll_int.c' header records bits 26/25/24/23 as the four threshold alarms, with
@@ -1513,7 +1513,7 @@ enum optic_errorcode goi_init_ctrl ( struct optic_control *p_ctrl )
 	return ret;
 }
 
-/* #FAITHFUL-PORT(473 tx enable status) — 999zzzzzzzzzzl5, W563 §12: 7.5.1's optic_tx_enable @0xe3e0 ends in four TAIL
+/*@ #FAITHFUL-PORT(473 tx enable status) — 999zzzzzzzzzzl5, W563 §12: 7.5.1's optic_tx_enable @0xe3e0 ends in four TAIL
    jumps (omu_tx_enable @0xe400, omu_tx_disable @0xe408, bosa_tx_enable @0xe418, bosa_tx_disable @0xe420), so its return
    value is the backend's status (optic_ll_pll_module_set / optic_bosa_tx_enable / optic_ll_fcsi_predriver_switch).
    mod_onu's PSM handlers test it and print "PSM failed to disable/enable Tx" (@0x40afc/0x40b98/0x40764/0x40810);
@@ -1531,7 +1531,7 @@ int optic_tx_enable (bool enable)
 	}
 	else {
 		if (enable == true)
-			/* #FAITHFUL-DEVIATION(optic export no device), W418 (OR-02 sibling): the oracle's
+			/*@ #FAITHFUL-DEVIATION(optic export no device), W418 (OR-02 sibling): the oracle's
 			   `j bosa_tx_enable' @0xe418 with a0 = ctrl->p_dev_head, and bosa_tx_enable @0xf638 is
 			   `j optic_bosa_tx_enable' with a0 = `lw 0x1460($4)' (p_dev->p_ctrl) -- a NULL deref with
 			   no /dev/optic0 open. With a device open the oracle's call is kept as is; without one

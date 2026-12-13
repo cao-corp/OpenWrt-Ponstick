@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_iphost.c — ME 47 with TP type 4 (IP host): the host-MAC DA filter (TASKS #375, coverage ledger §0 item 2;
+/*@ omcid_test_iphost.c — ME 47 with TP type 4 (IP host): the host-MAC DA filter (TASKS #375, coverage ledger §0 item 2;
  * stock2 @0x41a258 / @0x41a2d4 / @0x41a544, called from the ME 47 init @0x41a522 and shutdown @0x41a68c).
  * The host seam answers SIOCGIFHWADDR "host" from g_netdev (NULL = no host netdev) and `uci -q get` from a small configuration
  * (g_cfg) the filter must NOT read; a wrapper over the capture shim answers FIO_GPE_MAC_FILTER_ADD / _DELETE with a scripted
@@ -150,7 +150,7 @@ static void t_iphost_filter(void)
 	g_cfg = NULL;
 	g_netdev = host;
 	g_add_reply = 5;
-	omcid_bridge_iphost_list_set(0xffffffffu);   /* stock2 .data @0x4a27a0 at load */
+	omcid_bridge_iphost_list_set(0xffffffffu);   /*@ stock2 .data @0x4a27a0 at load */
 	mbpcd_content(c, 1, 4, 1, 0);                /* bridge 1, TP type 4 (IP host), tp ptr 1 */
 	cap.n = cap.total = 0;
 	expect(xfer(&ctx, &mib, 0x201, OMCI_ACT_CREATE, 47, 0x0201, c, 14, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK,
@@ -175,7 +175,7 @@ static void t_iphost_filter(void)
 	expect(rowget(&cap, OMCID_GPE_TBL_BRIDGE_PORT, 0, BP_EGRESS_FILTER_MASK) == 0x3bfu,
 	       "iphost: preassign leaves only ARP (bit 6) forwarded: egress filter mask 0x3bf");
 
-	/* Delete: removes first (@0x41a68c), list 5 read once; reply 5 then -1 -> the second assigns (list 0, mode 0) */
+	/*@ Delete: removes first (@0x41a68c), list 5 read once; reply 5 then -1 -> the second assigns (list 0, mode 0) */
 	g_del_reply[0] = 5; g_del_reply[1] = 0xffffffffu; g_ndel = 0;
 	cap.n = cap.total = 0;
 	expect(xfer(&ctx, &mib, 0x202, OMCI_ACT_DELETE, 47, 0x0201, NULL, 0, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK,
@@ -193,7 +193,7 @@ static void t_iphost_filter(void)
 }
 OMCID_UTEST(t_iphost_filter);
 
-/* THE MAC (OMCID-FIX(host mac from the netdev), N3 / N5): the host netdev's own, whatever the configuration says; no netdev or a
+/*@ THE MAC (OMCID-FIX(host mac from the netdev), N3 / N5): the host netdev's own, whatever the configuration says; no netdev or a
  * netdev with no MAC -> zero (what the kernel takes as the host's own then); not TP 4 -> no filter ioctl.
  * stock2 read network.host.macaddr alone (and ac:9a:96:00:02:00 when absent or unparseable) */
 static void t_iphost_mac_read(void)
@@ -248,7 +248,7 @@ static void t_iphost_mac_read(void)
 }
 OMCID_UTEST(t_iphost_mac_read);
 
-/* OMCID-FIX(mac filter delete not found): the API's reading of the delete's reply (7.5.1 gpe_mac_filter_delete @0x3ad40) — ME 47
+/*@ OMCID-FIX(mac filter delete not found): the API's reading of the delete's reply (7.5.1 gpe_mac_filter_delete @0x3ad40) — ME 47
  * TP 4's filter and ME 49's rows both call it */
 static void t_mac_filter_delete_reply(void)
 {
@@ -277,7 +277,7 @@ static void t_mac_filter_delete_reply(void)
 }
 OMCID_UTEST(t_mac_filter_delete_reply);
 
-/* OMCID-FIX(host mac follows the netdev) (N4, N5): the host netdev's MAC changes (netifd put a Save & Apply of
+/*@ OMCID-FIX(host mac follows the netdev) (N4, N5): the host netdev's MAC changes (netifd put a Save & Apply of
  * network.host_dev.macaddr on it) with NO OLT message; netifd's `ifup` of host then makes the filter follow (omcid_ifevent_follow,
  * called by the daemon's ubus listener). MEASURED on the code before N4 (logs/N4_measure.log): no MAC_FILTER ioctl until the
  * OLT created the port again, and the port's Delete removed a MAC the list never held. */
@@ -364,7 +364,7 @@ static void t_iphost_follow(void)
 		       "iphost follow: a port created while the list holds X and the netdev carries Z -> ADD Z, DELETE X, its own ADD Z");
 	}
 
-	/* THE DELETE MOVES THE LIST (7.5.1 @0x3ae38-0x3ae50: the deleted row headed it — INFERENCE: the old host MAC, added first):
+	/*@ THE DELETE MOVES THE LIST (7.5.1 @0x3ae38-0x3ae50: the deleted row headed it — INFERENCE: the old host MAC, added first):
 	 * every IP-host port's DA filter -> the new id, mode 3 */
 	g_netdev = Y;
 	g_del_reply[0] = 7; g_del_row[0] = 5; g_ndel = 0;
@@ -455,7 +455,7 @@ static void t_iphost_follow(void)
 }
 OMCID_UTEST(t_iphost_follow);
 
-/* W1334 part K (the V2 hand-over's open inference): THE BRIDGE-PORT ROW AND A LATER ME 47 UPDATE. The IP-host port's create
+/*@ W1334 part K (the V2 hand-over's open inference): THE BRIDGE-PORT ROW AND A LATER ME 47 UPDATE. The IP-host port's create
  * puts its destination-MAC filter (pointer + mode, @0x41a2d4 -> the row RMW @0x444ebc) and the preassign egress mask
  * (@0x43ce0c -> @0x444e68) into its bridge-port row AFTER its update; every later update of its ME 47 starts from a fresh row
  * (bridge_port_add, stock2 @0x445504). Every path that re-runs the update must leave those fields as the other MEs programmed
@@ -514,7 +514,7 @@ static void t_iphost_filter_kept(void)
 }
 OMCID_UTEST(t_iphost_filter_kept);
 
-/* r684 part IH1 (TASKS #825), OMCID-FIX(one ip host): under a MIB that shows the OLT IP host 1 alone (the PTIN-family models), the
+/*@ r684 part IH1 (TASKS #825), OMCID-FIX(one ip host): under a MIB that shows the OLT IP host 1 alone (the PTIN-family models), the
  * OLT's IP-host bridge port names IP host 1 — the MAC the OLT reads from it (attribute 2) and the filter's are both the host
  * netdev's, and when netifd puts a new MAC on the netdev the host's ifup moves both */
 static void t_iphost_one(void)

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* envguard_mon.c — W523: monitor's env writer (monitor.c env_set: reads the env, runs omng_env.h 7. with its own switch — W1368
+/*@ envguard_mon.c — W523: monitor's env writer (monitor.c env_set: reads the env, runs omng_env.h 7. with its own switch — W1368
  * — then runs the INSTALLED program as `/usr/libexec/omci-ng/monitor --env-write NAME VALUE …` for what changes, which writes
  * through omng_env.h's write sequence) run on ONE batch from the command line, inside src/common/envguard_test.py's chroot,
  * which holds THIS program at the monitor's path. Test build (MONITOR_MTD_WRITE=0), linked with src/common/envtest_wrap.c.

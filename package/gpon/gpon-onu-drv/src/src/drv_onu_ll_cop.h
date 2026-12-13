@@ -117,7 +117,7 @@ struct onu_device;
 #define IF_FIDHASH_SEARCHR 	16
 #define IF_IPV4_SEARCHW 	17
 #define IF_ETHFILT_SEARCHW	18
-/* #FAITHFUL-999zzzzu7 (W348 §1.5 L1, W347 §4.3): the oracle's IF_LABEL_MAX is 26 --
+/*@ #FAITHFUL-999zzzzu7 (W348 §1.5 L1, W347 §4.3): the oracle's IF_LABEL_MAX is 26 --
    gpe_table_raw_do's emitted bound [1,25] under the string "in->label_id >= IF_LABEL_MAX ||
    in->label_id == IF_NONE". Its one code user here is gpe_cop_table_display's walk over
    labelmapping[] (26 rows, names harvested at run time from the tse blobs), which now lists labels
@@ -168,7 +168,7 @@ struct onu_device;
 #define ONU_GPE_COP_CMDSIZE_MAX 	2
 
 /* Maximum number of labels at one COP, based on COP loader toolchain */
-/* #FAITHFUL-999zzzzhs 64 -> 10 and 256 -> 26: these were 4.5.0 SCAFFOLDING. Measured from both
+/*@ #FAITHFUL-999zzzzhs 64 -> 10 and 256 -> 26: these were 4.5.0 SCAFFOLDING. Measured from both
    binaries with `readelf -sW' -- the strides agree on both sides, so only the COUNT differed:
      tse_interface[ONU_GPE_COP_LABEL_MAX]      oracle 80 B = 10 entries, ours was 64 (512 B)
      labelmapping[ONU_GPE_ALL_COP_LABEL_MAX]   oracle 1144 B = 26 entries, ours was 256 (11264 B)
@@ -188,7 +188,7 @@ struct onu_device;
 #define ONU_GPE_ALL_COP_LABEL_MAX 	26
 /* Maximum string size for one COP label */
 #define ONU_GPE_COP_LABEL_STR_SIZE_MAX  32
-/** Bytes of scratch handed to tse_load() for the label NAME table.
+/*@* Bytes of scratch handed to tse_load() for the label NAME table.
     #FAITHFUL-PORT(999zzzze8): 7.5.1 uses **320**, not
     ONU_GPE_COP_LABEL_MAX*ONU_GPE_COP_LABEL_STR_SIZE_MAX. Both oracle setup sites load the
     literal 0x140 = 320 and store it as a **u16** (`sh`, not `sw`) into both length fields:
@@ -235,7 +235,7 @@ typedef struct {
 	uint32_t func_addr;
 	/** Label name for debugging purposes */
 	char label_name[32];
-	/** #FAITHFUL-PORT(999zzzze8): a 4-byte member 7.5.1 has at +40 and we lacked, which
+	/*@* #FAITHFUL-PORT(999zzzze8): a 4-byte member 7.5.1 has at +40 and we lacked, which
 	    made our struct 40 B against the oracle's 44. THE STRIDE IS MEASURED THREE
 	    INDEPENDENT WAYS, all agreeing on 44:
 	      1. `readelf -sW` -- labelmapping is 1144 B, and 1144 = 26 * 44
@@ -281,7 +281,7 @@ enum cop_errorcode {
 	COP_STATUS_SOFT_ERR_2 = 7,
 	/** A COP result was found */
 	COP_STATUS_SUCCESS = 8,
-	/** #FAITHFUL-999zzzzhw The COP response arrived with a length other than the one the
+	/*@* #FAITHFUL-999zzzzhw The COP response arrived with a length other than the one the
 	    caller asked for. ⚠ A POSITIVE literal, like COP_STATUS_TABLE_CFG_MISMATCH's 0x10 --
 	    the oracle returns it with `addiu $2,$zero,0x200' @0x4f734, in the j's DELAY SLOT
 	    after printing $LC40 '[LNK2] expected vs. received resp len %u/%u' @0x4f728. Do NOT
@@ -290,13 +290,13 @@ enum cop_errorcode {
 	    (W337 §2.2) -- which is still AFTER the whole frame has been consumed (999zzzzs8); the
 	    oracle's receive never knows the expected length. */
 	COP_STATUS_RESP_LEN = 0x200,
-	/** #FAITHFUL-999zzzzs9 A LIST-table ADD whose NIL bit is set arrived with an entry index that is not a
+	/*@* #FAITHFUL-999zzzzs9 A LIST-table ADD whose NIL bit is set arrived with an entry index that is not a
 	    multiple of 4/nwords (tables narrower than four words only). ⚠ A POSITIVE literal like the
 	    two above: the oracle's LIST handler returns `addiu $2,$zero,0x100' @0x32f7c after
 	    `divu $zero,$4,$5 / mfhi / bnez' @0x32f70-0x32f78 (W324 section 3.2). The dispatcher maps
 	    it to -4000 - 0x100 = -4256 for userland. Do NOT "normalise" it. */
 	COP_STATUS_LIST_INDEX_ALIGN = 0x100,
-	/** #FAITHFUL-999zzzzhu Descriptor verification failed: the microcode's COP table
+	/*@* #FAITHFUL-999zzzzhu Descriptor verification failed: the microcode's COP table
 	    config disagrees with software. ⚠ A POSITIVE literal, not a negative errorcode --
 	    the oracle accumulates `err |= 0x10' per mismatching field and RETURNS THAT WORD:
 	    `beqz $2,0x4fc7c' @0x4fc4c on the accumulator, then $LC47 @0x4fc5c and
@@ -329,7 +329,7 @@ struct cop_message {
 	uint8_t request_length;
 	/** Data length, in 32-bit units */
 	uint8_t response_length;
-	/** Data, maximum size of data is 8x32 (256bit data) + header */
+	/*@* Data, maximum size of data is 8x32 (256bit data) + header */
 	uint32_t data[ONU_GPE_COP_DATASIZE_MAX];
 	/** Command fields */
 	uint32_t command[ONU_GPE_COP_CMDSIZE_MAX];
@@ -382,7 +382,7 @@ void cop_debug_server(const uint32_t stepcnt, const uint32_t cop_mask);
    \param temp0 	First data word of trace message
    \param temp1 	Second data word of trace message
 */
-/* #FAITHFUL-999zzzzs8: prints ONE 0x7e trace record that cop_message_receive has already pulled from
+/*@ #FAITHFUL-999zzzzs8: prints ONE 0x7e trace record that cop_message_receive has already pulled from
    the FIFO (oracle cop_debug_trace_print @0x4ef00). Replaces cop_debug_receive(temp0, temp1),
    which read the record's tail from the FIFO itself -- a second, count-driven reader. */
 void cop_debug_trace_print(const uint32_t *rec);
@@ -447,13 +447,13 @@ enum cop_errorcode cop_message_send(const struct cop_message *message);
    \param message	A hardware coprocessor message handle
 */
 enum cop_errorcode cop_message_receive(struct cop_message *message);
-/* #599 W773 §4.6, DEVIATIONS §B `cop pe trace ring` */
+/*@ #599 W773 §4.6, DEVIATIONS §B `cop pe trace ring` */
 struct seq_file;
 extern bool cop_trace_on;
 void cop_trace_proc_dump(struct seq_file *s);
 void cop_trace_cleanup(void);
 
-/**
+/*@*
    Table access function which writes a specific hardware coprocessor
    table entry.
 
@@ -465,7 +465,7 @@ void cop_trace_cleanup(void);
 enum cop_errorcode cop_table_entry_write(struct gpe_table_entry *table_data,
 					 uint32_t cmd);
 
-/**
+/*@*
    Table access function which writes a specific hardware coprocessor
    table entry, applying a write MASK to the row.
 
@@ -479,7 +479,7 @@ enum cop_errorcode cop_table_entry_write_masked(struct gpe_table_entry *table_da
 						uint32_t cmd,
 						uint32_t mask);
 
-/**
+/*@*
    Table access function which reads a specific table entry.
 
    \param table_data 	Table entry data
@@ -498,7 +498,7 @@ enum cop_errorcode cop_table_entry_read(struct gpe_table_entry *table_data,
 */
 enum cop_errorcode cop_table_entry_add(struct gpe_table_entry *table_data,
 				       const uint32_t key_len);
-/* #FAITHFUL-999zzzzu7 (W355 §2.1, W348 §3.6 A1): no `nil' argument -- the NIL selector is
+/*@ #FAITHFUL-999zzzzu7 (W355 §2.1, W348 §3.6 A1): no `nil' argument -- the NIL selector is
    table_data->nil (desc+0x0c), which cop_add tests itself (`bnez' @0x4ffd0), and the reply's bit 11
    comes back there. */
 /**

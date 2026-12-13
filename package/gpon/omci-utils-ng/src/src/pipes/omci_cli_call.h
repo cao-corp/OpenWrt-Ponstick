@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_cli_call.h — the front ends' half of OUR omcid's `cli` method (W914, TASKS #658 D3: omcid has ONE transport; the method's
+/*@ omci_cli_call.h — the front ends' half of OUR omcid's `cli` method (W914, TASKS #658 D3: omcid has ONE transport; the method's
  * contract is src/common/omci_cli.h). omci_pipe (a person's command line, the vendor's syntax kept) and omci_simulate (the log
  * replayer) send their requests here; the monitor calls the method with its own `ubus` argv.
  *

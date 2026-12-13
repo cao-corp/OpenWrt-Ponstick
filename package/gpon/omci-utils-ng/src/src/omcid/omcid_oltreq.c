@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_oltreq.c — the record of what the OLT asked for and this ONU never does (TASKS #622, D35 / D36). Interface and
+/* omcid_oltreq.c — the record of what the OLT asked for and this ONU never does. Interface and
  * rules: omcid_oltreq.h. PURE tier: no syscall, no heap; every effect goes through the daemon's hooks.
  *
- * ⛔ No write, exec or ioctl primitive may appear in this file: it only RENDERS (the daemon's publish hook writes). */
+ * ⛔ No write, exec or ioctl primitive may appear in this file: it only RENDERS (the daemon's publish hook writes). */ /*@ TASKS #622, D35 / D36 */
 #include "omcid_oltreq.h"
 #include "omcid_swimage.h"
 #include "omcid_equip.h"
 #include "omng_oltimg.h"
-#include "omcid_swstream.h"   /* W1451 FWC: sw_download.stream / sink / kept_as */
+#include "omcid_swstream.h"   /*@ W1451 FWC: sw_download.stream / sink / kept_as */
 #include <stdarg.h>
 #include "str/str.h"
 #include "io/io.h"
@@ -30,10 +30,10 @@ static struct omcid_oltreq_counts g_c;
 static struct omcid_swdl_status g_dl;
 static struct omcid_swdl_pretend g_pr;
 static char g_doc[OMCID_OLTREQ_DOC];
-/* TASKS #632 N2.3: the OLT's remote-control writes (omcid_oltreq_rc) */
+/*@ TASKS #632 N2.3: the OLT's remote-control writes (omcid_oltreq_rc) */
 static struct { u16 cls, inst; u8 action, have_olt; u8 olt[4]; u32 n, first_s, last_s; } g_rc[OMCID_RC_N];
 static u32 g_rc_n, g_rc_dropped;
-static struct { bool have; u8 status; u32 n, first_s, last_s; } g_loid;   /* TASKS #656: the OLT's LOID verdict */
+static struct { bool have; u8 status; u32 n, first_s, last_s; } g_loid;   /* the OLT's LOID verdict */ /*@ TASKS #656 */
 
 void omcid_oltreq_hooks_set(const struct omcid_oltreq_hooks *h)
 {
@@ -73,7 +73,7 @@ static u64 wall_s(void)
 
 u64 omcid_oltreq_wall(void) { return wall_s(); }
 
-/* the record's timestamps and the envelope's updated_s are CLOCK_MONOTONIC (STATUS_SCHEMA §3: a reader's age is the first
+/*@ the record's timestamps and the envelope's updated_s are CLOCK_MONOTONIC (STATUS_SCHEMA §3: a reader's age is the first
  * field of /proc/uptime minus it); omcid's own uptime only stands in when no hook gives that clock (the host tests) */
 u32 omcid_oltreq_mono(void)
 {
@@ -237,7 +237,7 @@ static const char *outcome_name(u8 o)
 					 "refused" };
 	return o < ARRAY_LEN(n) ? n[o] : "none";
 }
-/* the memory rule's words (STATUS_SCHEMA §25) */
+/* the memory rule's words */ /*@ STATUS_SCHEMA §25 */
 static const char *cap_name(u8 c)
 {
 	static const char *const n[] = { "none", "writing", "kept", "not_kept", "dropped", "removed" };
@@ -297,7 +297,7 @@ static void render_uimage(strbuf *sb, const u8 *h)
 	sb_putc(sb, '}');
 }
 
-/* W1451 FWC: the way the image left the module (omcid_swstream.h) — kept_as, the stream, the sink */
+/*@ W1451 FWC: the way the image left the module (omcid_swstream.h) — kept_as, the stream, the sink */
 static void render_stream(strbuf *sb, const struct omcid_swdl_status *d, bool *f)
 {
 	struct omcid_swstream_status ss;
@@ -375,7 +375,7 @@ static void render_dl(strbuf *sb)
 		render_uimage(sb, d->hdr);
 	else
 		sb_puts(sb, "null");
-	/* the End's reading of the image (omcid_fwver.h; STATUS_SCHEMA §25): the format, where the version came from or why none */
+	/*@ the End's reading of the image (omcid_fwver.h; STATUS_SCHEMA §25): the format, where the version came from or why none */
 	jtxt(sb, "image_format", omcid_fwver_format_name(d->fw.format), &f);
 	jtxt(sb, "version_source", d->have_version ? omcid_fwver_source_name(d->fw.source) : NULL, &f);
 	jtxt(sb, "version_why", d->have_version ? NULL : omcid_fwver_why_name(d->fw.why), &f);
@@ -399,7 +399,7 @@ static void render_dl(strbuf *sb)
 		jbytes(sb, "tail24", d->tail24, 24, &f);
 	else
 		jnull(sb, "tail24", &f);
-	/* W1451 FWC: a version DERIVED from what the image says (the HWNP rule), and the release string it was derived from */
+	/*@ W1451 FWC: a version DERIVED from what the image says (the HWNP rule), and the release string it was derived from */
 	jkey(sb, "version_derived", &f);
 	sb_puts(sb, d->have_version ? (d->fw.derived ? "true" : "false") : "null");
 	jtxt(sb, "release", d->fw.release[0] ? d->fw.release : NULL, &f);
@@ -451,7 +451,7 @@ static void render_pretend(strbuf *sb)
 	sb_putc(sb, '}');
 }
 
-/* ================================================================================ the OLT's remote-control writes
+/*@ ================================================================================ the OLT's remote-control writes
  * TASKS #632 N2.3 (W821; TASKS #600's record, omci_ngd's ngd.json olt_remote until N2.3): every Create / Delete / Set an OLT
  * sends on ME 245 (HSGQ factory reset) or ME 65437 (Huawei's remote command line), per (class, instance, action): how many, the
  * first and the newest (CLOCK_MONOTONIC s), and the OLT's vendor id at the newest — never an attribute value. Kept for omcid's
@@ -520,7 +520,7 @@ bool omcid_oltreq_rc(u16 cls, u16 inst, u8 action, const u8 *olt)
 	return fresh;
 }
 
-/* ================================================================================ the OLT's LOID verdict (TASKS #656) */
+/* ================================================================================ the OLT's LOID verdict */ /*@ TASKS #656 */
 const char *omcid_oltreq_loid_meaning(u8 status)
 {
 	static const char *const m[] = { "not checked yet", "accepted", "the OLT does not know this LOID",
@@ -584,7 +584,7 @@ void omcid_oltreq_render(strbuf *sb, u32 up, u32 mono)
 	bool f = true;
 	const struct omcid_oltreq_ent *last = NULL;
 	u32 i;
-	/* the envelope (STATUS_SCHEMA §3) */
+	/* the envelope */ /*@ STATUS_SCHEMA §3 */
 	sb_puts(sb, "{\"schema\":\"omci-ng/1\",\"tool\":\"" OMCID_OLTREQ_TOOL "\",\"version\":\"omci-utils-ng omcid 1\",\"pid\":");
 	sb_printf(sb, "%d", (int)g_h.pid);
 	sb_puts(sb, ",\"" OMCID_OLTREQ_TOOL "\":{");
@@ -604,7 +604,7 @@ void omcid_oltreq_render(strbuf *sb, u32 up, u32 mono)
 		jint(sb, "sw_failed", g_c.sw_failed, &g);
 		sb_putc(sb, '}');
 	}
-	/* remote debug: never executed (D35) — the newest command */
+	/* remote debug: never executed — the newest command */ /*@ D35 */
 	for (i = 0; (last = omcid_oltreq_recent(i)) != NULL; i++)
 		if (last->kind == OMCID_OLTREQ_RDEBUG)
 			break;
@@ -641,7 +641,7 @@ void omcid_oltreq_render(strbuf *sb, u32 up, u32 mono)
 	jkey(sb, "logical_id_check", &f);
 	render_loid(sb);
 	sb_putc(sb, '}');
-	/* the envelope's tail (STATUS_SCHEMA §3): omcid's uptime, then CLOCK_MONOTONIC */
+	/* the envelope's tail: omcid's uptime, then CLOCK_MONOTONIC */ /*@ STATUS_SCHEMA §3 */
 	sb_printf(sb, ",\"uptime_s\":%u,\"updated_s\":%u}\n", up, mono);
 }
 
@@ -810,7 +810,7 @@ int omcid_swdl_pretend_parse(const char *text, u32 len, struct omcid_swdl_preten
 #define KEY(s) (kl == sizeof(s) - 1u && memcmp(l, s, kl) == 0)
 		if (KEY("active"))         { ok = get_dec(eq + 1, vl, 1, &x); p->active = (u8)x; seen |= 1; }
 		else if (KEY("committed")) { ok = get_dec(eq + 1, vl, 1, &x); p->committed = (u8)x; seen |= 2; }
-		/* over 0 = the OLT activated a REAL slot (it held no image of the OLT's: pretend_make records the slots alone) —
+		/*@ over 0 = the OLT activated a REAL slot (it held no image of the OLT's: pretend_make records the slots alone) —
 		 * W868: refused until 2026-10-22, so every such record was "not a valid pretence record", the re-registration
 		 * reported the real slots and sudo's OLT activated again after every MIB upload (23 times in one report) */
 		else if (KEY("over"))      { ok = get_dec(eq + 1, vl, 3, &x); p->over = (u8)x; seen |= 4; }
@@ -827,7 +827,7 @@ int omcid_swdl_pretend_parse(const char *text, u32 len, struct omcid_swdl_preten
 		else if (KEY("basis_valid1"))    { ok = get_dec(eq + 1, vl, 1, &x); p->basis_valid[1] = (u8)x; }
 		else if (KEY("basis_ver0"))      ok = get_hex(eq + 1, vl, p->basis_ver[0], 14);
 		else if (KEY("basis_ver1"))      ok = get_hex(eq + 1, vl, p->basis_ver[1], 14);
-		else if (KEY("boot"))            ok = p->boot_set = get_hex(eq + 1, vl, p->boot, 16);   /* W1462 SW */
+		else if (KEY("boot"))            ok = p->boot_set = get_hex(eq + 1, vl, p->boot, 16);   /*@ W1462 SW */
 		else ok = true;          /* a key a later version adds: ignored */
 #undef KEY
 		if (!ok)
@@ -849,7 +849,7 @@ bool omcid_swdl_path_ok(const char *path)
 		OMCID_SWDL_CAPTURE_PART, OMCID_SWDL_CAPTURE_FILE, OMCID_SWDL_STATE_PATH, OMCID_SWDL_STATE_PATH ".tmp",
 		OMCID_OLTREQ_PATH, OMCID_OLTREQ_PATH ".tmp",
 		OMCID_YIELD_REQ, OMCID_YIELD_TMP, OMCID_YIELD_ACK,
-		OMNG_OLTIMG_SOCK,                         /* W1451 FWC: the stream's socket (bound, removed when stale) */
+		OMNG_OLTIMG_SOCK,                         /*@ W1451 FWC: the stream's socket (bound, removed when stale) */
 	};
 	if (!path)
 		return false;

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_mod.c — the module host of the supervisor (ngd_mod.h; TASKS #657 C6, W933). */
+/*@ ngd_mod.c — the module host of the supervisor (ngd_mod.h; TASKS #657 C6, W933). */
 #include "ngd_mod.h"
 #include "evloop/evloop.h"
 #include "mono/mono.h"

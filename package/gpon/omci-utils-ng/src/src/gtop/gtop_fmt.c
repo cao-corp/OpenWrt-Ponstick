@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gtop_fmt.c — the FORMATTED gtop groups (TASKS #589, W761 §6/§12.5), OUR musl re-derivation of the vendor gtop's
+/*@ gtop_fmt.c — the FORMATTED gtop groups (TASKS #589, W761 §6/§12.5), OUR musl re-derivation of the vendor gtop's
  * per-group table_get (fetch) + entry_get (formatter) pairs. gtop is the ONU/GPE "top": unlike otop (one fetch into one
  * optic struct), each gtop group's table_get issues ONE OR MORE onu ioctls via the vendor helper @0x40450c, which
  * builds the SAME exchange {s32 error; u32 length; void *p_data} otop_fetch uses and calls ioctl(fd, reqid, &exchange)
@@ -44,7 +44,7 @@ int gtop_iocmd(int fd, u32 req, void *data, u32 len)
 		dprintf(2, "ERROR: ioctl.err = %i, ex.error = %i\n", r, x.error);
 		return -1;
 	}
-	/* the vendor's one special case (req 0x400802c8 with error 1 -> "WARN: fifo overflow") is for a request gtop never
+	/*@ the vendor's one special case (req 0x400802c8 with error 1 -> "WARN: fifo overflow") is for a request gtop never
 	 * issues (DATA: 0x400802c8's only occurrence in the ELF is that compare's own literal @0x404554) */
 	return x.error;
 }
@@ -61,7 +61,7 @@ static int gfetch1(const struct top_ctx *c, unsigned char *b, u32 req, u32 off, 
 	return e;
 }
 
-/* the inner "FW register/table" fetch (vendor helper @0x40148c, reqid 0xc0540501 size 84). DATA: it builds its 84-byte
+/*@ the inner "FW register/table" fetch (vendor helper @0x40148c, reqid 0xc0540501 size 84). DATA: it builds its 84-byte
  * input from three args — a command word, an optional per-selector bitmask and a 16-bit parameter — then issues
  * ioctl(0xc0540501) with the exchange length set to (meminit + 16):
  *   dst[0..3]  = BE32(cmd)
@@ -85,7 +85,7 @@ static int gfetch_fwreg(const struct top_ctx *c, unsigned char dst[84], u32 cmd,
 	return e;
 }
 
-/* ============================= GTC alarms (prefix 't' key 'a') ============================================
+/*@ ============================= GTC alarms (prefix 't' key 'a') ============================================
  * DATA: table_get @0x402248 — ONE _IOR reqid 0x40540305 size 84 at struct offset 176 (fields at 180..256). entry_get
  * @0x402284 — a header ("%-50s %s","OPTION","VALUE") + 20 lines; 18 are "%-50s %d" (label, u32 @180+4*row), and row 14
  * ("Loss of allocation") appends a per-bit flag decode of the same u32 ("%-50s %d %s%s%s%s%s%s%s%s%s%s"). */
@@ -126,7 +126,7 @@ int gtop_fmt_gtc_alarms(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= GTC counters (prefix 't' key 'c') ==========================================
+/*@ ============================= GTC counters (prefix 't' key 'c') ==========================================
  * DATA: table_get @0x402704 — ONE _IOR reqid 0x40a8031f size 168 at struct offset 344 (fields at 344..512). entry_get
  * @0x402740 — a header + 20 lines "%-50s %llu" (label, a 64-bit counter: hi word @344+8*i, lo word @348+8*i). */
 static const char *const GTCC_LABEL[20] = {
@@ -140,14 +140,14 @@ static const char *const GTCC_LABEL[20] = {
 	"Oversized frames/packets", "Count all TCONTs of this ONU", "GTC Rejected TCONT Counter",
 };
 
-/* the per-counter HIGH-word offsets (DATA: entry_get cases @0x402798..): 344+8*i for i<9, then an 8-byte gap, so
+/*@ the per-counter HIGH-word offsets (DATA: entry_get cases @0x402798..): 344+8*i for i<9, then an 8-byte gap, so
  * 424+8*(i-9) for i>=9 (the low word is +4). */
 static const u32 GTCC_OFF[20] = {
 	344, 352, 360, 368, 376, 384, 392, 400, 408,
 	424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 504,
 };
 
-/* ============================= GPE capability (key 'w') ==================================================
+/*@ ============================= GPE capability (key 'w') ==================================================
  * DATA: table_get @0x4013d0 returns a constant 5 (NO fetch) — it reads the CAPABILITY_GET reply retained at open
  * (c->cap). entry_get @0x4012d0 — a header + 5 lines "%-50s %u" (label, be32 at cap[4*i]). */
 static const char *const GPECAP_LABEL[5] = {
@@ -165,7 +165,7 @@ int gtop_fmt_gpe_capability(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= Configuration (key 'b') ===================================================
+/*@ ============================= Configuration (key 'b') ===================================================
  * DATA: table_get @0x401eac — FOUR _IOR (0x403a0302@20/58, 0x402c0304@78/44, 0x40200402@122/32, 0x40100702@154/16)
  * then a LAN-port _IOWR LOOP (0xc0340704 size 52, input BE32(port)) for `count` ports, count = be32 @CAPABILITY+8
  * (== "Max ETH UNI"). entry_get @0x401fcc — a header + 11 top-level lines + 2 lines per LAN port.
@@ -185,7 +185,7 @@ int gtop_fmt_config(const struct top_ctx *c, int outfd)
 	snprintf(line, sizeof line, "%-50s %u", "Signal Fail threshold", (unsigned)get_be32(b + 24)); otop_emit(outfd, line);
 	snprintf(line, sizeof line, "%-50s %u", "Signal Degrade threshold", (unsigned)get_be32(b + 28)); otop_emit(outfd, line);
 	snprintf(line, sizeof line, "%-50s %u", "ONU response time", (unsigned)get_be32(b + 114)); otop_emit(outfd, line);
-	/* D12: PLOAM password, 10 hex bytes @68..77, printed faithfully */
+	/* PLOAM password, 10 hex bytes @68..77, printed faithfully */ /*@ D12 */
 	snprintf(line, sizeof line, "%-50s %02x%02x%02x%02x%02x%02x%02x%02x%02x%02x", "PLOAM password",
 		 b[68], b[69], b[70], b[71], b[72], b[73], b[74], b[75], b[76], b[77]);
 	otop_emit(outfd, line);
@@ -238,7 +238,7 @@ int gtop_fmt_gtc_counters(const struct top_ctx *c, int outfd)
 static unsigned long long gbe64(const unsigned char *b, u32 hi_off)
 { return ((unsigned long long)get_be32(b + hi_off) << 32) | get_be32(b + (hi_off + 4)); }
 
-/* ============================= Help (key '?') ===========================================================
+/*@ ============================= Help (key '?') ===========================================================
  * DATA: table_get @0x404028 returns a row count and fills a per-row string table from the group table; entry_get is the
  * shared proc line getter @0x4040a0. The rendered body is COMPILE-TIME CONSTANT (the 84-row group table never changes):
  * the interactive-UI key legend + the groups in a 2-column layout. Captured verbatim (gtop_help_body.h). NO fetch ioctl
@@ -251,7 +251,7 @@ int gtop_fmt_help(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= Alloc ID (key 'f') =======================================================
+/*@ ============================= Alloc ID (key 'f') =======================================================
  * DATA: table_get @0x4013e0 issues 32 _IOWR 0xc010041d (size 16): input word 0 = BE32(row), result words +4/+8/+12 of a
  * 12-stride table. entry_get @0x401440 — header (0x405dac) + 32 rows "%4d  %8u  %8u  %8u" (0x405dd0) of (row, +4,+8,+12).
  * §G / "fix bugs never copy them": the VENDOR issues each _IOWR from a STACK buffer whose [4..15] tail is UNINITIALISED
@@ -273,7 +273,7 @@ int gtop_fmt_alloc_id(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= Bridge port counter (key 's') ============================================
+/*@ ============================= Bridge port counter (key 's') ============================================
  * DATA: table_get @0x4016d4 issues 32 _IOWR 0xc02c046f (size 44): input word 0 = BE32(port) (from the zeroed bss result
  * slot — NO stack leak). entry_get @0x401724 — header (0x405e5c) + 32 rows "%3u  %8llu  %11llu  %16llu  %8llu  %10llu"
  * (0x405ea4): idx=reply[0]; five u64 from reply (hi,lo) at rel (12,16),(20,24),(4,8),(28,32),(36,40). */
@@ -294,7 +294,7 @@ int gtop_fmt_bridge_port(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= BWM trace (prefix 't' key 'b') ===========================================
+/*@ ============================= BWM trace (prefix 't' key 'b') ===========================================
  * DATA: table_get @0x4024f4 — two _IOR (0x4028031c@260 size40, 0x402c031a@300 size44). entry_get @0x402558 — header
  * "%-50s %s"=OPTION/VALUE + 21 "%-50s %d" rows (fmt 0x4026a8); each value is a u32 at the result offset below (jump
  * table @0x402584, label table 0x4026ac..0x4026fc). */
@@ -330,7 +330,7 @@ int gtop_fmt_bwm_trace(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= FW perfmeter (key 'x') ===================================================
+/*@ ============================= FW perfmeter (key 'x') ===================================================
  * DATA (W917; until then ours printed constants and sampled once inside the formatter): the group's on_enter (@0x402adc)
  * zeroes the meters, sets the interval to 20 and starts a THREAD (pthread_create, fw_perfmeter_update @0x4029a4) that runs
  * until on_leave (@0x402b3c: the run flag cleared, pthread_join) — cnt_select calls them when the page is entered / left,
@@ -406,7 +406,7 @@ int gtop_fmt_fw_perfmeter(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= Status (key 'a') =========================================================
+/*@ ============================= Status (key 'a') =========================================================
  * DATA: table_get @0x401ae4 — two _IOR (0x400c0604@0 size12, 0x402c0304@78 size44) then a per-GEM-port loop (count =
  * be32(CAPABILITY+8), _IOWR 0xc0140709 size 20 + _IOWR 0xc0080711 size 8). entry_get @0x401bf8 — header + 10 fixed
  * fields (jump table @0x401c28) + per-GEM rows (index>=10). The 10 fixed fields: bools/3-ways are (be16@a<<16)|be16@a+2.
@@ -443,7 +443,7 @@ int gtop_fmt_status(const struct top_ctx *c, int outfd)
 		 (unsigned)((get_be16(b + 106) << 16) | get_be16(b + 108))); otop_emit(outfd, line);
 	snprintf(line, sizeof line, "%-50s %s", "Start Offset enable", st_flag(b, 118) ? "yes" : "no");
 	otop_emit(outfd, line);
-	/* per-GEM-port rows (count = be32(CAPABILITY+8), "Max ETH UNI"). DATA: table_get GEM loop @0x401b26 — per port a
+	/*@ per-GEM-port rows (count = be32(CAPABILITY+8), "Max ETH UNI"). DATA: table_get GEM loop @0x401b26 — per port a
 	 * _IOWR 0xc0140709 (size 20, input BE32(port)) into a 20-stride sub-array (ptr @result+12) and a _IOWR 0xc0080711
 	 * (size 8, input BE32(port)) into an 8-stride sub-array (ptr @result+16). entry_get idx>=10 @0x401d84 — 4 lines/port
 	 * (fmt 0x406100 "[%u] %-46s %u"): Interface mode=be32(sub1+p*20+4) @0x401d88, PHY status=be32(sub1+p*20+12)
@@ -471,7 +471,7 @@ int gtop_fmt_status(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= Upstream flow (key 'u') ==================================================
+/*@ ============================= Upstream flow (key 'u') ==================================================
  * DATA: table_get @0x401500 — a port scan: port runs 0..4095 while the kept-row count < be32(CAPABILITY+4); per port a
  * _IOR-style _IOWR 0xc01c0406 (size 28, input BE32(port)) into a stack temp; a port whose fetch errors is SKIPPED and
  * not counted. For a kept port it builds a 32-stride result row:
@@ -520,7 +520,7 @@ int gtop_fmt_upstream_flow(const struct top_ctx *c, int outfd)
 				unsigned char t3[16];
 				memset(t3, 0, sizeof t3);   /* GTOP-UPSTREAM-LEAKZERO */
 				gfetch1(c, t3, 0xc010041du, 0, 16, (int)s);   /* input BE32(s) */
-				/* DATA @0x401614: match when EPN (0xc00c044a reply@4) equals this entry's reply@8 or reply@12;
+				/*@ DATA @0x401614: match when EPN (0xc00c044a reply@4) equals this entry's reply@8 or reply@12;
 				 * on a match row[24]=s (TCIX) and row[28]=reply@4 (ALLOC ID). The vendor does NOT break, so the
 				 * LAST matching s wins. */
 				if (epn == get_be32(t3 + 8) || epn == get_be32(t3 + 12)) {
@@ -538,7 +538,7 @@ int gtop_fmt_upstream_flow(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= FW status (prefix 't' key 's') ===========================================
+/*@ ============================= FW status (prefix 't' key 's') ===========================================
  * DATA: table_get @0x402b9c — one _IOR 0x40140403 (size 20) then a per-PE loop (count = reply word @offset 8; 12
  * reason-rows per PE via the 0x40148d sub-helper). entry_get @0x402c88 — header "PE %-25s Softthread   Virtual Machine
  * (HW Thread)" ("Reasons") then one row per (PE,reason) "%-2d %02hhx..x8   %hu            %hu". count==0 on the harness /
@@ -552,7 +552,7 @@ int gtop_fmt_fw_status(const struct top_ctx *c, int outfd)
 	char line[256];
 	snprintf(line, sizeof line, "PE %-25s Softthread   Virtual Machine (HW Thread)", "Reasons");
 	otop_emit(outfd, line);
-	/* per-PE reason rows. DATA: table_get @0x402b9c — count = be32(summary+8); for each PE 0..count-1 and reason 0..11
+	/*@ per-PE reason rows. DATA: table_get @0x402b9c — count = be32(summary+8); for each PE 0..count-1 and reason 0..11
 	 * two fwreg fetches (cmd 77, sel=PE, param=reason*2 then reason*2+1, meminit 4) build an 8-byte row = BE32(first
 	 * reply[16]) ++ BE32(second reply[16]). entry_get @0x402c88 (fmt 0x402d0c) prints "%-2d" PE, the 8 row bytes as
 	 * "%02hhx" x8, then "%hu" (reason&3 = Softthread) and "%hu" (reason>>2 = HW Thread). */
@@ -578,7 +578,7 @@ int gtop_fmt_fw_status(const struct top_ctx *c, int outfd)
 	return 0;
 }
 
-/* ============================= FW detailed status (prefix 't' key 'd') ==================================
+/*@ ============================= FW detailed status (prefix 't' key 'd') ==================================
  * DATA: table_get @0x402d10 calls FW-status' table_get (the SAME 0x40140403 summary + per-(PE,reason) fwreg fetches)
  * and returns 10 * (count*12). entry_get @0x402d24 — 10 lines per (PE,reason) fwrow, dispatched by a jump table
  * @0x402d70 (line = idx%10, fwrow = idx/10). NO page-level header. Each 8-byte fwrow is BE32(first)/BE32(second) as
@@ -596,7 +596,7 @@ int gtop_fmt_fw_status(const struct top_ctx *c, int outfd)
  * reason_lookup is the 45-entry value->string table @0x4071f0 (helper @0x402980; {str@0,key@4}, default '?' @0x406a94).
  * The parser-error decode is the bit->string table @0x407368 (" | " join, "NO ERROR" when none). */
 
-/* value->string reason lookup (DATA: the 45-entry table @0x4071f0, keyed by the byte value). */
+/*@ value->string reason lookup (DATA: the 45-entry table @0x4071f0, keyed by the byte value). */
 static const struct { u32 key; const char *s; } GTD_REASON[] = {
 	{0,"NO_ERROR"}, {1,"REASON_INGR_AUTHENTICATION"}, {2,"REASON_INGR_LAYER4_FILT"},
 	{3,"REASON_INGR_PARSER_ERROR"}, {4,"REASON_INGR_EXCEPTION"}, {5,"REASON_INGR_INTERWORKING_OPT"},
@@ -619,10 +619,10 @@ static const char *gtd_reason_lookup(u32 v)
 	for (unsigned i = 0; i < sizeof GTD_REASON / sizeof GTD_REASON[0]; i++)
 		if (GTD_REASON[i].key == v)
 			return GTD_REASON[i].s;
-	return "?";                             /* default string @0x406a94 */
+	return "?";                             /*@ default string @0x406a94 */
 }
 
-/* parser-error bit->string table. DATA: the vendor @0x402dce loops tableptr over 0x407368..0x4073a0 (stride 8), ANDs
+/*@ parser-error bit->string table. DATA: the vendor @0x402dce loops tableptr over 0x407368..0x4073a0 (stride 8), ANDs
  * `row[7] & *(tableptr)` (the mask word) and appends the string at `*(tableptr-4)` — so the string is the one that
  * PRECEDES the matched mask by 4 bytes. The resulting 7-bit map (bit 0x01..0x40): the entry stops at 0x4073a0, so bit
  * 0x80 has no entry (empty tail -> never dereferenced; NO null-pointer path). Verified instruction-by-instruction and
@@ -679,14 +679,14 @@ int gtop_fmt_fw_detailed(const struct top_ctx *c, int outfd)
 				snprintf(line, sizeof line, "%-40s %s (%u)", RLAB[k], gtd_reason_lookup(v), (unsigned)v);
 				otop_emit(outfd, line);
 			}
-			/* line9 @0x402f00 writes an EMPTY string and returns length 0; the batch writer emits a line only
+			/*@ line9 @0x402f00 writes an EMPTY string and returns length 0; the batch writer emits a line only
 			 * for a non-zero entry_get, so NO blank line is produced between blocks — we simply skip it. */
 		}
 	}
 	return 0;
 }
 
-/* ============================= Meter (prefix 't' key 'e') ===============================================
+/*@ ============================= Meter (prefix 't' key 'e') ===============================================
  * DATA: table_get @0x4017a0 — a fixed 256-iteration loop (j=0..255; meter index s0 = 0,2,..,510): per iteration a _IOWR
  * 0xc01c0413 (size 28, input word0 = BE32(index)) into a 28-byte block and a _IOWR 0xc0140414 (size 20, input word0 =
  * BE32(index)) into a 20-byte block. entry_get @0x401848 — one row per meter "%3u %9u %9u %8u %8u %8u %11u %8u %8u %8u

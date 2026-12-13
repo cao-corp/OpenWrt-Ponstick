@@ -54,7 +54,7 @@ enum onu_debug_level {
 /** Debug message prefix */
 #  define DEBUG_PREFIX        "[onu]"
 
-/* #FAITHFUL-DEVIATION(print level info) — DEVIATIONS B44 (W684, 2026-10-04): an informational line 7.5.1 logs at ERR. Passed to
+/*@ #FAITHFUL-DEVIATION(print level info) — DEVIATIONS B44 (W684, 2026-10-04): an informational line 7.5.1 logs at ERR. Passed to
    onu_debug_print in place of ONU_DBG_ERR: GATED exactly like ERR (printed whenever an ERR line would be — the default
    onu_debug_lvl — and silent at OFF), LOGGED at KERN_INFO. Outside the enum on purpose: onu_debug_lvl (the ioctl's
    0..3) can never take this value. 0x12 = ERR | 0x10. */
@@ -84,10 +84,10 @@ int onu_debug_print_msg(const char *format, ...);
 				onu_debug_print(ONU_DBG_WRN, fmt, ##args)
 #     define ONU_DEBUG_MSG(fmt, args...) \
 				onu_debug_print(ONU_DBG_MSG, fmt, ##args)
-/* #FAITHFUL-DEVIATION(print level info): see ONU_DBG_ERR_INFO */
+/*@ #FAITHFUL-DEVIATION(print level info): see ONU_DBG_ERR_INFO */
 #     define ONU_DEBUG_ERR_INFO(fmt, args...) \
 				onu_debug_print(ONU_DBG_ERR_INFO, fmt, ##args)
-/* #FAITHFUL-PORT(W33) — 999zzzzzzzzz883, TASKS #477: 7.5.1's assertion print. Every rejected argument in the
+/*@ #FAITHFUL-PORT(W33) — 999zzzzzzzzz883, TASKS #477: 7.5.1's assertion print. Every rejected argument in the
    oracle is onu_debug_print(2, "%s [%d] : %s", "<function>", <line>, "<condition>") — e.g.
    gpe_token_bucket_shaper_cfg_set @0x24558-0x24584 ($LC1 "%s [%d] : %s", line 0xb2d, then -5); the outlined
    vlan_fid helpers 0x31078 / 0x310b8 / 0x31338 use the other unit's copy, $LC13 (same bytes). `fn' and `line'

@@ -35,7 +35,7 @@
 #include "drv_optic_ll_status.h"
 
 #if defined(LINUX) && defined(__KERNEL__)
-/* #FAITHFUL-FIX(cfactor quality unaligned): put_unaligned in optic_cfactor_table_get */
+/*@ #FAITHFUL-FIX(cfactor quality unaligned): put_unaligned in optic_cfactor_table_get */
 #include <linux/unaligned.h>
 #endif
 
@@ -63,7 +63,7 @@ int optic_debug_print ( const enum optic_debug_levels level,
 	if ((level < OPTIC_DBG_OFF) && (level >= optic_debug_level)) {
 		va_start(ap, format);
 #     if defined(__KERNEL__)
-		/* #KERNEL-API-999zzzzzzzzzzj3: 7.5.1 makes three calls here (printk prefix, vprintk,
+		/*@ #KERNEL-API-999zzzzzzzzzzj3: 7.5.1 makes three calls here (printk prefix, vprintk,
 		   printk terminator) and 3.10 merged them into one line. 6.12 continues a record only on
 		   KERN_CONT, so the same calls logged "[optic]" alone at the caller's level and the message
 		   on a record of its own at the DEFAULT level. One record, level first, as stock logs it. */
@@ -142,7 +142,7 @@ const char optic_whatversion[] = OPTIC_WHAT_STR;
 /** pointer to control structures. */
 struct optic_control optic_ctrl[OPTIC_INSTANCES_MAX];
 
-/* #FAITHFUL-710: pin the 7.5.1 table geometry at COMPILE time.
+/*@ #FAITHFUL-710: pin the 7.5.1 table geometry at COMPILE time.
    These are ABI, recovered from the oracle (OPTIC_STATE_MACHINE_ORACLE_SPEC.md §2/§7) and
    corroborated by the stock userland binary's own `table_read=(%u %u %u %u %u)`. They are
    asserted rather than commented because the widths are DERIVED from the enum: a future
@@ -170,7 +170,7 @@ enum optic_errorcode optic_temptrans_size_get ( const enum optic_tabletype
 						uint8_t *size )
 {
 	switch (type) {
-	/* #FAITHFUL-710: PTH / MPDRESP / RSSI1550 / RF1550 dropped -- they are now above
+	/*@ #FAITHFUL-710: PTH / MPDRESP / RSSI1550 / RF1550 dropped -- they are now above
 	   OPTIC_TABLETYPE_INTERN_MAX and 7.5.1 has no ioctl for them. This helper sizes the
 	   ioctl layer's copy_{from,to}_user (drv_optic_linux.c set/get arms), so it must not
 	   hand back a size for a type goi_table_set will then refuse: the oracle's
@@ -319,7 +319,7 @@ enum optic_errorcode optic_init_temptable ( struct optic_control *p_ctrl,
 				tfact[OPTIC_CFACTOR_MPDRESP].corr_factor = fkt;
 				break;
 			case OPTIC_TABLETYPE_RSSI1490:
-				/* #FAITHFUL-999zzzzzzzzzzh5: slot 0 -- oracle optic_init_temptable `sh $zero,0x0($3)` @0x7d0 */
+				/*@ #FAITHFUL-999zzzzzzzzzzh5: slot 0 -- oracle optic_init_temptable `sh $zero,0x0($3)` @0x7d0 */
 				tfact[OPTIC_CFACTOR_RX1490_751].corr_factor = fkt;
 				break;
 			case OPTIC_TABLETYPE_RSSI1550:
@@ -451,7 +451,7 @@ enum optic_errorcode optic_write_temptable ( struct optic_control *p_ctrl,
 		return OPTIC_STATUS_POOR;
 	}
 
-	/* #FAITHFUL-DEVIATION(temp table null), W404 CAL-11 / W418: the store loop below writes
+	/*@ #FAITHFUL-DEVIATION(temp table null), W404 CAL-11 / W418: the store loop below writes
 	   through the selected table with no NULL test (oracle `lw 0x784'/`lw 0x788' @0x94c/@0x998;
 	   the only beqz on them, @0xc2c/@0xc54, are in the gap scan). Before the first range set the
 	   range is 0..0, so a GOI_TABLE_SET entry at temperature 0 stores through NULL. -1 is this
@@ -517,7 +517,7 @@ enum optic_errorcode optic_write_temptable ( struct optic_control *p_ctrl,
 							p_factor[i].corr_factor;
 				break;
 			case OPTIC_TABLETYPE_RSSI1490:
-				/* #FAITHFUL-999zzzzzzzzzzh5: slot 0 -- oracle optic_write_temptable `sh $5,0x0($3)` @0xafc */
+				/*@ #FAITHFUL-999zzzzzzzzzzh5: slot 0 -- oracle optic_write_temptable `sh $5,0x0($3)` @0xafc */
 				tfact[OPTIC_CFACTOR_RX1490_751].corr_factor =
 							p_factor[i].corr_factor;
 				break;
@@ -692,7 +692,7 @@ enum optic_errorcode optic_read_temptable ( struct optic_control *p_ctrl,
 				    tfact[OPTIC_CFACTOR_MPDRESP].corr_factor;
 				break;
 			case OPTIC_TABLETYPE_RSSI1490:
-				/* #FAITHFUL-999zzzzzzzzzzh5: slot 0 -- oracle optic_read_temptable @0xe90 */
+				/*@ #FAITHFUL-999zzzzzzzzzzh5: slot 0 -- oracle optic_read_temptable @0xe90 */
 				p_factor[*tabledepth].corr_factor =
 				   tfact[OPTIC_CFACTOR_RX1490_751].corr_factor;
 				break;
@@ -832,7 +832,7 @@ enum optic_errorcode optic_complete_table ( struct optic_control *p_ctrl,
 			   sizeof (t_factor[OPTIC_CFACTOR_MPDRESP].corr_factor);
 			break;
 		case OPTIC_TABLETYPE_RSSI1490:
-			/* #FAITHFUL-999zzzzzzzzzzh5: slot 0, the same word the CSV arm stores and the power path reads */
+			/*@ #FAITHFUL-999zzzzzzzzzzh5: slot 0, the same word the CSV arm stores and the power path reads */
 			offset = offsetof ( struct optic_table_temperature_corr,
 				 factor[OPTIC_CFACTOR_RX1490_751].corr_factor );
 			size =
@@ -964,11 +964,11 @@ enum optic_errorcode optic_cfactor_table_set ( struct optic_control *p_ctrl,
 	    	return OPTIC_STATUS_POOR;
 
 	temp = temperature - range->tabletemp_extcorr_min;
-	/* The store is UNCONDITIONAL and stays here, ABOVE the type gate. Oracle @0x13d0:
+	/*@ The store is UNCONDITIONAL and stays here, ABOVE the type gate. Oracle @0x13d0:
 	   `sh $7,0x0($3)` sits in the DELAY SLOT of `bnez $5,0x13ec`, so a rejected type still
 	   writes factor[type] before the -4001 return. Moving this inside the accepted branch
 	   would be tidier C and NOT faithful. */
-	/* 🔴🔴 #187b, patch 900 -- BOUNDED ON PURPOSE. THE ORACLE'S STORE HERE IS AN
+	/*@ 🔴🔴 #187b, patch 900 -- BOUNDED ON PURPOSE. THE ORACLE'S STORE HERE IS AN
 	   UNBOUNDED KERNEL WRITE REACHABLE FROM AN IOCTL, and we do not reproduce that.
 	   optic_cfactor_table_set @0x1380 range-checks EXACTLY four things -- NULL ctrl (@0x1384),
 	   temperature < extcorr_min (@0x1390), temperature > extcorr_max (@0x13a0) and corr_factor
@@ -997,14 +997,14 @@ enum optic_errorcode optic_cfactor_table_set ( struct optic_control *p_ctrl,
 	if ((unsigned int) type >= (unsigned int) OPTIC_CFACTOR_MAX)
 		return OPTIC_STATUS_POOR;
 
-	/* #FAITHFUL-DEVIATION(temp table null), W418 (CC-03 sibling): oracle @0x1398 loads 0x784
+	/*@ #FAITHFUL-DEVIATION(temp table null), W418 (CC-03 sibling): oracle @0x1398 loads 0x784
 	   into $8 and stores through it @0x13d0 with no test; before any range set 0..0 admits
 	   temperature 0. -1 is this function's NULL code (@0x13e8). Every earlier reject unchanged. */
 	if (tcorr == NULL)
 		return OPTIC_STATUS_ERR;
 	tcorr[temp].factor[type].corr_factor = corr_factor;
 
-	/* 🔴🔴 #183/#188, patch 860 — THE ACCEPT LOGIC WAS EXACTLY INVERTED, AND IT CAUSED AN
+	/*@ 🔴🔴 #183/#188, patch 860 — THE ACCEPT LOGIC WAS EXACTLY INVERTED, AND IT CAUSED AN
 	   OUT-OF-BOUNDS WRITE. What was here: a `switch (type)` with cases MPDRESP / RSSI1490 /
 	   RSSI1550 / RF1550 and `default: return OPTIC_STATUS_POOR`.
 	     * 7.5.1 accepts ONLY type 0. Oracle @0x13cc is a single `bnez $5, 0x13ec` -> -0xfa1
@@ -1024,7 +1024,7 @@ enum optic_errorcode optic_cfactor_table_set ( struct optic_control *p_ctrl,
 	if (type != OPTIC_CFACTOR_PTH)
 		return OPTIC_STATUS_POOR;
 
-	/* Oracle @0x13d8: `sb $3(=2), 0x1f($2)` — the row's LAST quality byte, at a FIXED offset
+	/*@ Oracle @0x13d8: `sb $3(=2), 0x1f($2)` — the row's LAST quality byte, at a FIXED offset
 	   with no index arithmetic. The oracle's 4-slot quality space is
 	   {IBIASIMOD, LASERREF, VAPD, CFACTOR}; ours is indexed `tabletype - TEMP_CORR_MIN`, so the
 	   last slot is what the conversion factor gets. Expressed as the last index rather than a
@@ -1058,7 +1058,7 @@ enum optic_errorcode optic_cfactor_table_get ( struct optic_control *p_ctrl,
 	    	return OPTIC_STATUS_POOR;
 
 	temp = temperature - range->tabletemp_extcorr_min;
-	/* 🔴🔴 #187b, patch 900 -- BOUNDED ON PURPOSE, and on this side the oracle's defect is
+	/*@ 🔴🔴 #187b, patch 900 -- BOUNDED ON PURPOSE, and on this side the oracle's defect is
 	   an INFORMATION LEAK rather than a write. optic_cfactor_table_get @0x13f4 loads
 	   `row + 2*type` and PUBLISHES it to the caller BEFORE any type check:
 	       1424  sll  $4, $5, 0x1      ; 2 * type, again UNCHECKED
@@ -1074,12 +1074,12 @@ enum optic_errorcode optic_cfactor_table_get ( struct optic_control *p_ctrl,
 	if ((unsigned int) type >= (unsigned int) OPTIC_CFACTOR_MAX)
 		return OPTIC_STATUS_POOR;
 
-	/* #FAITHFUL-DEVIATION(temp table null), W418: oracle @0x1414 loads 0x784, reads @0x143c. */
+	/*@ #FAITHFUL-DEVIATION(temp table null), W418: oracle @0x1414 loads 0x784, reads @0x143c. */
 	if (tcorr == NULL)
 		return OPTIC_STATUS_ERR;
 	*corr_factor = tcorr[temp].factor[type].corr_factor;
 
-	/* #183/#188, patch 860 — the getter's gate, and note WHERE it sits. Oracle @0x1440-0x145c:
+	/*@ #183/#188, patch 860 — the getter's gate, and note WHERE it sits. Oracle @0x1440-0x145c:
 	       1440  beqz $3, 0x1468     quality out-ptr NULL -> return 0
 	       1444  sh   $4, 0x0($7)    DELAY SLOT: *corr_factor written UNCONDITIONALLY
 	       1448  bnez $5, 0x1470     type != 0 -> -4001
@@ -1093,7 +1093,7 @@ enum optic_errorcode optic_cfactor_table_get ( struct optic_control *p_ctrl,
 			return OPTIC_STATUS_POOR;
 
 		t = OPTIC_TABLETYPE_TEMP_CORR_MAX - OPTIC_TABLETYPE_TEMP_CORR_MIN;
-		/* #FAITHFUL-FIX(cfactor quality unaligned) — DEVIATIONS §C, W620 §3,
+		/*@ #FAITHFUL-FIX(cfactor quality unaligned) — DEVIATIONS §C, W620 §3,
 		   999zzzzzzzzzzl9999z2. cal_corr_table_get hands us `&param_out->quality`, a
 		   2-mod-4 member of the packed 6-byte reply (7.5.1 @0x11810: out + 2), and 7.5.1
 		   stores through it with a 32-bit `sw` (@0x145c) — an AdES the kernel emulates and,
@@ -1123,7 +1123,7 @@ enum optic_errorcode optic_powersave_set ( struct optic_control *p_ctrl )
 	return ret;
 }
 
-/* #FAITHFUL-PORT(999zzzzzzzzzzg3) DEVIATIONS B11: the ring is HEAP-ALLOCATED, and the SIZE is
+/*@ #FAITHFUL-PORT(999zzzzzzzzzzg3) DEVIATIONS B11: the ring is HEAP-ALLOCATED, and the SIZE is
    an argument.  Oracle `optic_fifo_init' @.text+0x12f4c, in emission order:
      12f74..12f84  strcpy(p_fifo + 0x2c, name)          the name copy comes FIRST
      12f88         sw    $zero,0x0($4)                  p_fifo->enable = false
@@ -1167,7 +1167,7 @@ enum optic_errorcode optic_fifo_init ( struct optic_fifo *p_fifo,
 enum optic_errorcode optic_fifo_delete ( struct optic_fifo *p_fifo )
 {
 #ifndef OPTIC_LIBRARY
-	/* #FAITHFUL-PORT(999zzzzzzzzzzg3) oracle @0x13004: IFXOS_MemFree(p_fifo->buf) runs
+	/*@ #FAITHFUL-PORT(999zzzzzzzzzzg3) oracle @0x13004: IFXOS_MemFree(p_fifo->buf) runs
 	   FIRST (`lw $4,0x24($4)' in the jal's delay slot @0x13018), THEN
 	   optic_spinlock_delete(p_fifo) @0x1301c, and the return is -(rc != 0).  There is no
 	   NULL test on the pointer in stock and none is added here. */
@@ -1180,7 +1180,7 @@ enum optic_errorcode optic_fifo_delete ( struct optic_fifo *p_fifo )
 	return OPTIC_STATUS_OK;
 }
 
-/* #OPTIC-STATIC(999zzzzzzzzzzb4): functions marked `static` here had no prototype
+/*@ #OPTIC-STATIC(999zzzzzzzzzzb4): functions marked `static` here had no prototype
    anywhere (GCC 15 -Wmissing-prototypes) and are referenced from exactly ONE
    translation unit -- every apparent cross-file reference was a COMMENT. The oracle
    binds them LOCAL or has no symbol at all, so static moves us toward 7.5.1. */
@@ -1289,7 +1289,7 @@ enum optic_errorcode optic_fifo_read ( struct optic_fifo *p_fifo,
 #endif
 }
 
-/**
+/*@*
    Announce ONE alarm on the worker FIFO.
 
    #FAITHFUL-PORT of 7.5.1 oracle mod_optic.ko `optic_alarm` @0x132f4 (116 B), decoded in full:
@@ -1328,7 +1328,7 @@ enum optic_errorcode optic_alarm ( struct optic_control *p_ctrl,
 	msg[1] = val;
 
 #ifndef OPTIC_LIBRARY
-	/* #FAITHFUL-PORT the RETURN, oracle @0x13348-0x13350: the `jal optic_fifo_write' is the last
+	/*@ #FAITHFUL-PORT the RETURN, oracle @0x13348-0x13350: the `jal optic_fifo_write' is the last
 	   call and its `$2' is never touched again, so this function's status IS the ring write's.
 	   Everything else here was already byte-faithful — same "signal: alarm %d,%d" string, same
 	   level 1 (WRN, silent at the default), same FIFO id 4, same 8-byte {code, val} payload with
@@ -1349,12 +1349,12 @@ static enum optic_errorcode optic_increase_age ( struct optic_control *p_ctrl )
 	static uint8_t cycle_cnt = 0;
 	struct optic_calibrate *cal = &(p_ctrl->calibrate);
 	struct optic_config *conf = &(p_ctrl->config);
-	/* 🔴 uint32_t, NOT uint8_t (patch 840). The 7.5.1 out-parameter is FOUR bytes: the oracle
+	/*@ 🔴 uint32_t, NOT uint8_t (patch 840). The 7.5.1 out-parameter is FOUR bytes: the oracle
 	   passes `&sp+0x18` and reads the result back with `lw $3,0x18($sp)` @.text+0x4b8. Handing
 	   a `uint8_t`'s address to the registered callback would overwrite 3 bytes of stack. */
 	uint32_t sec = 0;
 
-	/* 🔴 #FAITHFUL-DEVIATION(laserage divisor) — A DIVISION BY ZERO REACHABLE FROM AN
+	/*@ 🔴 #FAITHFUL-DEVIATION(laserage divisor) — A DIVISION BY ZERO REACHABLE FROM AN
 	   UNPRIVILEGED ioctl, and it is the FIFTH sanctioned bound deviation in this tree.
 	   `conf->temperature_check_time` is assigned STRAIGHT off the wire in `goi_cfg_set`
 	   (`config->temperature_check_time = param->temp_monitor_interval;`) with no validation,
@@ -1417,7 +1417,7 @@ static enum optic_errorcode optic_increase_age ( struct optic_control *p_ctrl )
 
 	cycle_cnt = 0;
 
-	/* #FAITHFUL-PORT 7.5.1 (patch 840): the laser-age counter lives in OCTRLG, which on 7.5.1
+	/*@ #FAITHFUL-PORT 7.5.1 (patch 840): the laser-age counter lives in OCTRLG, which on 7.5.1
 	   is mod_onu's register block — so mod_optic calls UP into mod_onu through the callback
 	   mod_onu registered, instead of reading OCTRLG itself.
 	   Oracle: `lw $2,0x900($16)` @0x49c · `beqz $2, +0x284` (NULL => skip, no fallback) ·
@@ -1452,7 +1452,7 @@ static enum optic_errorcode optic_increase_age ( struct optic_control *p_ctrl )
 
 	cal->timestamp += sec;
 
-	/* #FAITHFUL-DEVIATION(laser age cycle divisor) — DEVIATIONS A76, TASKS #526, W763 §2.
+	/*@ #FAITHFUL-DEVIATION(laser age cycle divisor) — DEVIATIONS A76, TASKS #526, W763 §2.
 	   7.5.1 (optic_thread_measure @0x4b4-0x4d4) divides by `lhu ctrl+0x5d4` = update_laser_age with two bare
 	   `divu` and no zero test (mod_optic carries no `teq`); goi_cfg_set stores it straight off the ioctl
 	   (wire 8..11 truncated to 16 bits, @0x7108) with no validation. A zero cycle gives an UNPREDICTABLE
@@ -1479,12 +1479,12 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 {
 	struct optic_control *p_ctrl = (struct optic_control *) param->nArg1;
 	enum optic_errorcode ret = OPTIC_STATUS_OK;
-	/* #FAITHFUL-999zzzzzzzzzzh2 (W329 O1-§15): the oracle's three measure-cadence statics -- tick (.bss+0x940, u32),
+	/*@ #FAITHFUL-999zzzzzzzzzzh2 (W329 O1-§15): the oracle's three measure-cadence statics -- tick (.bss+0x940, u32),
 	   periodA (.bss+0x93c, u16) and periodB (.bss+0x93a, u16). `cnt_temp` is gone: it recomputed a
 	   TRUNCATED period every pass and had no second period at all. */
 	static uint32_t tick = 0;
 	static uint16_t periodA = 0, periodB = 0;
-	/* #FAITHFUL-999zzzzzzzzzzh7: the eTemp one-shot latch (.bss+0x950) moved into optic_mm_temp_ext_get, where the oracle has it. */
+	/*@ #FAITHFUL-999zzzzzzzzzzh7: the eTemp one-shot latch (.bss+0x950) moved into optic_mm_temp_ext_get, where the oracle has it. */
 	uint8_t i;
 	uint16_t check_time = p_ctrl->config.temperature_check_time;
 
@@ -1507,7 +1507,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 		if (p_ctrl->measure_run == false)
 			return 0;
 
-		/* #FAITHFUL-FIX(calibration yield) — the kthread half (W424 §1.3), same as optic_thread_worker:
+		/*@ #FAITHFUL-FIX(calibration yield) — the kthread half (W424 §1.3), same as optic_thread_worker:
 		   this tick writes the MPD saturation (bosa_avg_current_limit), the rogue-interrupt enables
 		   (optic_mm_control) and the DSM below, and posts the servo tick; none of that may land inside a
 		   calibration another thread holds, now that the calibration yields.  Uncontended: no sleep, no
@@ -1522,7 +1522,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 
 		check_time = p_ctrl->config.temperature_check_time;
 
-		/* #FAITHFUL-999zzzzzzzzzzh2 (W329 O1-§15): ORACLE optic_thread_measure @0x300, block 0x3a4-0x554.
+		/*@ #FAITHFUL-999zzzzzzzzzzh2 (W329 O1-§15): ORACLE optic_thread_measure @0x300, block 0x3a4-0x554.
 		   Outside RUN it runs one plain measurement round and nothing else (`bne $3,9` @0x3a4 ->
 		   `jal optic_mm_ctrl` @0x450). Inside RUN it keeps a tick counter and TWO periods, each
 		   latched ONCE (`bnez` @0x3c8 / @0x3fc skip the computation when the static is already set):
@@ -1539,7 +1539,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 		   ticks and we issued 399, and `optic goics ... tx_level_check_interval` had no effect. */
 		if (p_ctrl->state.current_state != OPTIC_STATE_RUN) {
 			(void) optic_mm_control ( p_ctrl );
-			continue;	/* oracle `j 0x56c` @0x458 -- straight to the loop tail */
+			continue;	/*@ oracle `j 0x56c` @0x458 -- straight to the loop tail */
 		}
 
 		if (tick == 0) {
@@ -1556,7 +1556,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 				if (ret != OPTIC_STATUS_OK)
 					periodB = 100;
 			}
-			/* #FAITHFUL-DEVIATION(measure period divisor): the oracle divides by these with a
+			/*@ #FAITHFUL-DEVIATION(measure period divisor): the oracle divides by these with a
 			   bare `divu` (@0x460, @0x538) and no `teq` anywhere in the module, so a configured
 			   interval below half of mm_interval rounds to 0 and divides by zero. Same class and
 			   same treatment as DEVIATIONS §A9 `laserage divisor`; the defaults are the oracle's
@@ -1576,7 +1576,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 		if (tick % periodA) {
 			if (tick % periodB) {
 				/* no temperature calculation -> measure all channels */
-				/* #FAITHFUL-PORT(473 pll read dsm) 999zzzzzzzzzzl9995: `jal optic_mm_ctrl` @0x548, `sw $2,0x1c`
+				/*@ #FAITHFUL-PORT(473 pll read dsm) 999zzzzzzzzzzl9995: `jal optic_mm_ctrl` @0x548, `sw $2,0x1c`
 				   @0x550, then straight on to the DSM tail @0x554 -- 7.5.1 does not branch on this return, so
 				   the `continue` that stood here (which would now skip the tail) is gone. */
 				ret = optic_mm_control ( p_ctrl );
@@ -1586,14 +1586,14 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 
 			ret = optic_increase_age ( p_ctrl );
 			if (ret != OPTIC_STATUS_OK) {
-				/* #FAITHFUL-999zzzzzzzzzzc7 oracle $LC4, printed @0x594 at
+				/*@ #FAITHFUL-999zzzzzzzzzzc7 oracle $LC4, printed @0x594 at
 				   level 2 with a2 = .rodata+0xec = __func__.  Level was
 				   already right; the literal was ours. */
 				OPTIC_DEBUG_ERR("%s: age increase failed!", __func__);
-				continue;	/* oracle `j 0x570` @0x59c: past the DSM tail too */
+				continue;	/*@ oracle `j 0x570` @0x59c: past the DSM tail too */
 			}
 
-			/* #FAITHFUL-PORT(473 pll read dsm) 999zzzzzzzzzzl9995 — FROM HERE TO THE MATCHING `} while (0);`
+			/*@ #FAITHFUL-PORT(473 pll read dsm) 999zzzzzzzzzzl9995 — FROM HERE TO THE MATCHING `} while (0);`
 			   IS 7.5.1's optic_mm_calculate (called @0x5a8), which our source inlines. Each `continue;`
 			   below is one of its early RETURNS: inside this do/while(0) it leaves the block, i.e. it
 			   returns to optic_thread_measure, which then reaches the DSM tail (@0x5b8 `j 0x558` on a
@@ -1602,7 +1602,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 			   so that every earlier patch's anchor, and gates 2ck/2cl/2cg, still see the same lines. */
 			do {
 
-			/* #FAITHFUL-740: BOTH temperature arms below were wrong in the same
+			/*@ #FAITHFUL-740: BOTH temperature arms below were wrong in the same
 			   three ways, and the third one STALLS THE MEASURE CYCLE.
 			   Oracle optic_mm_calculate, int arm @0xa28c-0xa2ec and ext arm
 			   @0xa344-0xa380:
@@ -1639,7 +1639,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 			/* get (new) internal temperature */
 			ret = optic_mm_temp_int_get ( p_ctrl );
 #if (OPTIC_INT_TEMP_REACTION == ACTIVE)
-			/* #190 / patch 850: the DISABLE arm's condition is UNCHANGED, and
+			/*@ #190 / patch 850: the DISABLE arm's condition is UNCHANGED, and
 			   the reason is worth recording because I got it wrong first.
 			   🔴 THE ORACLE'S `beqz $2, 0xa2f4` @0xa29c IS NOT "ret != 0" — the
 			   predicate is computed TWO INSTRUCTIONS EARLIER:
@@ -1656,14 +1656,14 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 			     Dump from the SYMBOL START, never from the branch. */
 			if ((ret == OPTIC_STATUS_INTTEMP_OVERFLOW) ||
 			    (ret == OPTIC_STATUS_INTTEMP_UNDERRUN)) {
-				/* oracle @0xa2a4-0xa2cc, print level $4 = 0 = MSG */
+				/*@ oracle @0xa2a4-0xa2cc, print level $4 = 0 = MSG */
 				OPTIC_DEBUG_MSG("iTemp range error (%d < %d < %d)",
 					p_ctrl->config.range.tabletemp_intnom_min <<
 						OPTIC_FLOAT2INTSHIFT_TEMPERATURE,
 					p_ctrl->calibrate.temperature_int,
 					p_ctrl->config.range.tabletemp_intnom_max <<
 						OPTIC_FLOAT2INTSHIFT_TEMPERATURE);
-				/* 🔴🔴 #FAITHFUL-PORT(999zzzzzzzzz8): THE THERMAL ARMS CALLED THE WRONG LEVEL (W164).
+				/*@ 🔴🔴 #FAITHFUL-PORT(999zzzzzzzzz8): THE THERMAL ARMS CALLED THE WRONG LEVEL (W164).
 				   This was `optic_ll_dcdc_apd_set(OPTIC_DISABLE)` — the raw LL leaf —
 				   where the oracle calls the HIGH-LEVEL verb
 				   `optic_dcdc_apd_set(p_ctrl, 0)` at @0xa2cc (a1 = 0 from
@@ -1704,7 +1704,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 				     discipline that split F5 from G2/G3. Realistic return set is {0,
 				     -4001}, and -4001 only when the shadow is corrupt, so the practical
 				     exposure is small. */
-				/* #FAITHFUL-DEVIATION(rx event counters) — W954: count the range error and, when the call below
+				/*@ #FAITHFUL-DEVIATION(rx event counters) — W954: count the range error and, when the call below
 				   switches the converter (it acts only while the shadow says ON = 0), the APD-off
 				   event. Memory reads/stores only; the call and its abort are 7.5.1's (@0xa2cc). */
 				{
@@ -1721,7 +1721,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 						optic_rx_event_note ( OPTIC_RXEV_APD_OFF,
 							p_ctrl->calibrate.temperature_int, 0, 0, 0 );
 				}
-				/* 🔴 #FAITHFUL-PORT(999zzzzzzzzz9 / W164 §Q5): W164 TICK-ABORT: the oracle returns here
+				/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzzz9 / W164 §Q5): W164 TICK-ABORT: the oracle returns here
 				   on a non-zero rc and abandons the rest of the measurement cycle.
 				   Verified in the binary personally, not taken from the spec:
 				     a2cc  jal  optic_dcdc_apd_set
@@ -1752,7 +1752,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 				if (ret != OPTIC_STATUS_OK)
 					continue;
 			} else {
-				/* 🔴🔴 THE ARM THAT WAS MISSING (oracle
+				/*@ 🔴🔴 THE ARM THAT WAS MISSING (oracle
 				   @0xa2f4-0xa334). Without it the FIRST excursion
 				   LATCHES the APD supply off for the whole boot,
 				   because nothing else ever re-enables it. Measured on
@@ -1780,19 +1780,19 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 						&(p_ctrl->config.range),
 						(uint16_t)(t_int - 1))
 				     == OPTIC_STATUS_OK)) {
-					/* ⚠ NO LOG HERE, deliberately. The oracle's OK arm is
+					/*@ ⚠ NO LOG HERE, deliberately. The oracle's OK arm is
 					   `beqz $2, 0xa2dc` @0xa334 — it checks the return and
 					   branches, with no debug_print anywhere in the arm. An
 					   OPTIC_DEBUG_ERR here would also trip gate 2ck, which
 					   forbids ERR-level logging in either temperature arm
 					   for the reason patch 740 exists: stock is SILENT here
 					   and we flooded dmesg at ~16 lines/s. */
-					/* Same level correction as the DISABLE arm above — oracle
+					/*@ Same level correction as the DISABLE arm above — oracle
 					   @0xa32c, a1 = 1 from `addiu $5,$zero,0x1` in the jal's
 					   DELAY SLOT. The re-enable MUST also go through the verb,
 					   or the shadow it maintains is only half-updated, which is
 					   worse than not updating it at all. */
-					/* #FAITHFUL-DEVIATION(rx event counters) — W954: count the APD-on event when the call below
+					/*@ #FAITHFUL-DEVIATION(rx event counters) — W954: count the APD-on event when the call below
 					   switches the converter (it acts only while the shadow says OFF = 1). */
 					{
 						const uint32_t rxev_apd_was = p_ctrl->dcdc_apd_shadow;
@@ -1802,7 +1802,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 							optic_rx_event_note ( OPTIC_RXEV_APD_ON,
 								t_int, 0, 0, 0 );
 					}
-					/* Same abort as the DISABLE arm, reached the other way round —
+					/*@ Same abort as the DISABLE arm, reached the other way round —
 					   the oracle's test here is INVERTED and the fall-through is
 					   the error path, which is easy to read backwards:
 					     a32c  jal  optic_dcdc_apd_set
@@ -1823,7 +1823,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 				   makes the band a band. */
 			}
 #endif
-			/* get external temperature
+			/*@ get external temperature
 			   #FAITHFUL-999zzzzzzzzzzi0 (W377 item 8): ONLY WHEN t_src < 2, as 7.5.1's optic_mm_calculate:
 			       a2dc  lw    $2, 0x688($16)      config.measurement.t_src, 32-bit
 			       a2e0  sltiu $2, $2, 0x2
@@ -1841,7 +1841,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 			if (p_ctrl->config.measurement.t_src < 2) {
 				ret = optic_mm_temp_ext_get ( p_ctrl );
 #if (OPTIC_EXT_TEMP_REACTION == ACTIVE)
-				/* #FAITHFUL-999zzzzzzzzzzh7 (W339 §A.6, W349 A4): optic_mm_calculate's ext arm @0xa344-0xa380 prints its OWN line,
+				/*@ #FAITHFUL-999zzzzzzzzzzh7 (W339 §A.6, W349 A4): optic_mm_calculate's ext arm @0xa344-0xa380 prints its OWN line,
 				   LEVEL 0 and UNLATCHED, for exactly {-4009,-4008} (`addiu $2,$2,0xfa9; sltiu $2,$2,0x2`, gate 2ck):
 				   'eTemp range error (%d < %d < %d)' with min<<4, the filtered temperature, max<<4. The latched
 				   LEVEL-1 line with the errorcode is optic_mm_temp_ext_get's, for any nom2corr failure. */
@@ -1855,8 +1855,8 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 							OPTIC_FLOAT2INTSHIFT_TEMPERATURE);
 				}
 #endif
-			}	/* t_src < 2 -- oracle @0xa2e4 */
-			/* ⭐⭐ 999zzzzzzz9 — FOUND BY THE r270 BOOT TEST, WHICH NO STATIC GATE COULD
+			}	/*@ t_src < 2 -- oracle @0xa2e4 */
+			/*@ ⭐⭐ 999zzzzzzz9 — FOUND BY THE r270 BOOT TEST, WHICH NO STATIC GATE COULD
 			     HAVE CAUGHT: a debug print is neither a register write nor a return code,
 			     so reg_effect, ret_set, ko_audit and byte_account are all blind to it.
 			   THE OBSERVATION: the r270 clone logged `power measurement: -4802' 8x at 1 s
@@ -1884,7 +1884,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 			     become a control-flow change. */
 			ret = optic_temperature_store ( p_ctrl );
 			if (ret != OPTIC_STATUS_OK) {
-				/* #FAITHFUL-PORT(999zzzzzzzzzzg4) W302 §4.3: the oracle passes level 2
+				/*@ #FAITHFUL-PORT(999zzzzzzzzzzg4) W302 §4.3: the oracle passes level 2
 				   here (`addiu $4,$zero,0x2' @0xa394 before $LC5) — ERR, not MSG. The
 				   opposite direction from the patch-740 demotions (2ck), which is why it
 				   was mistaken for an already-swept case. */
@@ -1895,7 +1895,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 #if (OPTIC_TEMPERATURE_ALARM == ACTIVE)
 			ret = optic_check_temperature_alarm ( p_ctrl );
 			if (ret != OPTIC_STATUS_OK) {
-				/* level 2 as well: `addiu $4,$zero,0x2' @0xa3bc before $LC6. Reachable
+				/*@ level 2 as well: `addiu $4,$zero,0x2' @0xa3bc before $LC6. Reachable
 				   again now that optic_check_temperature_alarm returns the ring's rc. */
 				OPTIC_DEBUG_ERR("temperature alarm check" );
 				continue;
@@ -1917,14 +1917,14 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 			   without external temperature */
 			ret = optic_mm_power_get ( p_ctrl );
 			if (ret < OPTIC_STATUS_OK) {
-				/* #FAITHFUL-999zzzzzzzzzzj1 D3 (W392): level 1 (`li $4,1' @0xa3f4 in the oracle's
+				/*@ #FAITHFUL-999zzzzzzzzzzj1 D3 (W392): level 1 (`li $4,1' @0xa3f4 in the oracle's
 				   optic_mm_calculate). 999zzzzzzz9 demoted it to 0 from a bench observation ("stock logs
 				   nothing here") read against the wrong function; level 1 is ALSO silent at the default
 				   optic_debug_level (ERR, .data+0x364 = 2), which is why stock logs nothing. */
 				OPTIC_DEBUG_WRN("power measurement: %d", ret);
 			}
 
-			/* #FAITHFUL-750 -- the post-power tail of optic_mm_calculate, made oracle-exact.
+			/*@ #FAITHFUL-750 -- the post-power tail of optic_mm_calculate, made oracle-exact.
 			   Oracle @0xa404-0xa468, decoded instruction by instruction:
 
 			     a404  lw    $2, 0x77c($16)       ; config.debug_mode
@@ -1994,18 +1994,18 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 					OPTIC_DEBUG_WRN("optic_dcdc_apd_update(): %d",
 							ret);
 
-				ret = optic_calc_offset ( p_ctrl );	/* @0xa43c, 999zzzzzzzzzzl7 */
+				ret = optic_calc_offset ( p_ctrl );	/*@ @0xa43c, 999zzzzzzzzzzl7 */
 				if (ret != OPTIC_STATUS_OK)
 					OPTIC_DEBUG_WRN("optic_calc_offset(): %d",
 							ret);
 			}
 #endif
 			optic_check_rx_alarm ( p_ctrl );
-			/* patch 770 -- oracle @0xa468, adjacent and in this order,
+			/*@ patch 770 -- oracle @0xa468, adjacent and in this order,
 			   both returns discarded. */
 			optic_check_tx_alarm ( p_ctrl );
 
-			/* #FAITHFUL-999zzzzzzzzzzj1 D1+D2 (W392 §2): the tail of 7.5.1's optic_mm_calculate
+			/*@ #FAITHFUL-999zzzzzzzzzzj1 D1+D2 (W392 §2): the tail of 7.5.1's optic_mm_calculate
 			   (@0xa470-0xa4c8): with temperature_ext == 0 (`lhu 0x578') or debug mode (`lw 0x77c') it
 			   RETURNS its running rc (power_get's, or calc_offset's when the APD block ran); otherwise it
 			   returns biasmod_average(ctrl, 1)'s rc, printing each failure at level 1 ($LC10 @0xa4ac).
@@ -2025,7 +2025,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 			if (ret != OPTIC_STATUS_OK)
 				continue;
 
-			/* 999j: the average-current limiter, oracle @0x500-0x514 -- it sits
+			/*@ 999j: the average-current limiter, oracle @0x500-0x514 -- it sits
 			   exactly here, after the biasmod average and BEFORE the loop-mode
 			   demux, and it runs on the MEASURE thread (the servo runs on the
 			   worker), so it is independent of the loop-control dispatch.
@@ -2036,13 +2036,13 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 			     own earlier gate accepts BOTH modes; copying that idiom here
 			     would be a real divergence, so the single-value test is
 			     deliberate. */
-			/* ⚠ #FAITHFUL-999zzzzzzzzzzj1: the fifo post below moved INSIDE this gate — the oracle's
+			/*@ ⚠ #FAITHFUL-999zzzzzzzzzzj1: the fifo post below moved INSIDE this gate — the oracle's
 			   `bne' @0x508 skips bosa_avg_current_limit AND the post together. (Unchanged on a BOSA unit;
 			   mode != BOSA already left the cycle above.) */
 			if (p_ctrl->config.mode == OPTIC_BOSA) {
 				(void) bosa_avg_current_limit ( p_ctrl );
 
-			/* #FAITHFUL-W67 F1-F5.  What stood here was, in order:
+			/*@ #FAITHFUL-W67 F1-F5.  What stood here was, in order:
 			     F1  the OPENLOOP servo, INLINE, on the MEASURE thread — the one
 			         genuine two-thread exposure, since the dualloop servo runs on
 			         the worker.  It is now bosa_openloop_ctrl(), dispatched by the
@@ -2074,7 +2074,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 			} while (0);	/* end of the inlined optic_mm_calculate (999zzzzzzzzzzl9995) */
 		}
 
-		/* #FAITHFUL-PORT(473 pll read dsm) 999zzzzzzzzzzl9995 — 7.5.1 optic_thread_measure @0x554-0x568:
+		/*@ #FAITHFUL-PORT(473 pll read dsm) 999zzzzzzzzzzl9995 — 7.5.1 optic_thread_measure @0x554-0x568:
 		   `lw $2,0x908($16)` / `beqz $2,0x570` / `jal optic_ll_pll_read_dsm` (a0 = ctrl) / `sw $2,0x1c($sp)`.
 		   Every RUN-state pass reaches it except the age-callback NULL print; the state != RUN pass does
 		   not (`j 0x56c` @0x458). The callback is registered by optic_sgmii_clk_set_register (999zzzzzzzzzzl9994),
@@ -2088,7 +2088,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 	return 0;
 }
 
-/* ===================== #FAITHFUL-PORT: the three loop-mode servos =====================
+/*@ ===================== #FAITHFUL-PORT: the three loop-mode servos =====================
    7.5.1 runs the BOSA servo on the WORKER thread, selected from `config.bosa.loop_mode`
    (`ctrl+0x730`) inside `optic_thread_worker`'s fifo-id-3 arm.  Ours ran the OPENLOOP arm
    INLINE ON THE MEASURE THREAD and dropped COMBILOOP entirely.  Restoring the oracle's shape
@@ -2099,12 +2099,12 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
    offset as lying inside exactly one function; folding them together would couple the modes.
    ⭐ And dualloop deliberately has NO last-temperature static — it runs its regulation on every
    invocation.  Do not add a fifth by symmetry. */
-static uint16_t s_openloop_last;	/* oracle .bss+0x978, u16 (`lhu`/`sh`) */
-static uint16_t s_singleloop_last;	/* oracle .bss+0x970, u16 (`lhu`/`sh`) */
-static uint32_t s_singleloop_restart;	/* oracle .bss+0x974, u32 (`lw`/`sw`)  */
-static uint32_t s_dualloop_restart;	/* oracle .bss+0x97c, u32 (`lw`/`sw`)  */
+static uint16_t s_openloop_last;	/*@ oracle .bss+0x978, u16 (`lhu`/`sh`) */
+static uint16_t s_singleloop_last;	/*@ oracle .bss+0x970, u16 (`lhu`/`sh`) */
+static uint32_t s_singleloop_restart;	/*@ oracle .bss+0x974, u32 (`lw`/`sw`)  */
+static uint32_t s_dualloop_restart;	/*@ oracle .bss+0x97c, u32 (`lw`/`sw`)  */
 
-/**
+/*@*
 	The shared RX-power hysteresis check.
 
 	#FAITHFUL-PORT 7.5.1 `anon@0xfdc8` (144 B, no FUNC symbol — llvm-objdump mis-annotates it
@@ -2165,7 +2165,7 @@ static void optic_bosa_powerlevel_hysteresis ( struct optic_control *p_ctrl )
 	(void) optic_bosa_powerlevel_set ( p_ctrl, newlevel );
 }
 
-/**
+/*@*
 	Open-loop servo.
 
 	#FAITHFUL-PORT 7.5.1 `bosa_openloop_ctrl` @0x10120 (136 B), decoded instruction by
@@ -2204,7 +2204,7 @@ void bosa_openloop_ctrl ( struct optic_control *p_ctrl )
 	s_openloop_last = p_ctrl->calibrate.temperature_int;
 }
 
-/**
+/*@*
 	Single-loop (COMBILOOP) servo.
 
 	#FAITHFUL-PORT 7.5.1 `bosa_singleloop_ctrl` @0x101a8 (500 B), decoded instruction by
@@ -2254,7 +2254,7 @@ void bosa_singleloop_ctrl ( struct optic_control *p_ctrl )
 		return;
 
 	if (s_singleloop_restart) {
-		/* @0x10220-0x10248: re-transfer the MOD DAC and only clear the restart once the
+		/*@ @0x10220-0x10248: re-transfer the MOD DAC and only clear the restart once the
 		   hardware confirms the transfer took.  ⚠ The `return' here reaches 0x10388, which
 		   SKIPS the `.bss+0x970' update — so a failed re-transfer leaves the servo
 		   re-entering on the next tick rather than latching the temperature. */
@@ -2272,7 +2272,7 @@ void bosa_singleloop_ctrl ( struct optic_control *p_ctrl )
 		drift = -drift;
 	thresh = (int32_t) (p_ctrl->config.temperature_thres_mpdcorr
 			    << OPTIC_FLOAT2INTSHIFT_TEMPERATURE);
-	/* #FAITHFUL-FIX(mpd corr threshold 0) — W404 CAL-08, user D9 2026-09-24.  Oracle @0xff40-0xff64
+	/*@ #FAITHFUL-FIX(mpd corr threshold 0) — W404 CAL-08, user D9 2026-09-24.  Oracle @0xff40-0xff64
 	   (dualloop) and @0x10250 (singleloop): `lbu 0x5d2` / `sll 4` / `slt` — calibrate when drift >= thresh, and
 	   goi_cfg_set stores the threshold unvalidated.  With TempMonitorThreshold_MPDcorrection 0 that is
 	   0 >= 0 on every tick: the OTA calibration (minutes of busy-wait) ran every tick and the regulation
@@ -2318,7 +2318,7 @@ void bosa_singleloop_ctrl ( struct optic_control *p_ctrl )
 	s_singleloop_last = p_ctrl->calibrate.temperature_int;
 }
 
-/**
+/*@*
 	Dual-loop servo.
 
 	#FAITHFUL-PORT 7.5.1 `bosa_dualloop_ctrl` @0xfe58 (712 B).  The PRELUDE is here (@0xfe84-0xfeec);
@@ -2335,7 +2335,7 @@ void bosa_singleloop_ctrl ( struct optic_control *p_ctrl )
 	           (same lo/hi/value fields 0x680/0x684/0x584, same in-band early return).
 	  then dualloop(): restart block, drift arm, temperature_ext gate, biaslowsat, channel loop.
 */
-/* #FAITHFUL-999zzzzzzzzzzi1 (W380 C4b): noipa -- one body, as the oracle's @0xfe58; see the generator note. */
+/*@ #FAITHFUL-999zzzzzzzzzzi1 (W380 C4b): noipa -- one body, as the oracle's @0xfe58; see the generator note. */
 __attribute__((noipa))
 void bosa_dualloop_ctrl ( struct optic_control *p_ctrl )
 {
@@ -2352,13 +2352,13 @@ void bosa_dualloop_ctrl ( struct optic_control *p_ctrl )
 	dualloop ( p_ctrl );
 }
 
-/* __always_inline: the oracle has ONE 712-byte bosa_dualloop_ctrl body (@0xfe58). The first r535 build left
+/*@ __always_inline: the oracle has ONE 712-byte bosa_dualloop_ctrl body (@0xfe58). The first r535 build left
    this helper out of line (124 B + 644 B), which split every callee, the 0x10dc sentinel and the restart
    block out of the symbol gates 2ec/2hn and ko_audit key on. */
 static __always_inline void dualloop ( struct optic_control *p_ctrl )
 {
 	enum optic_errorcode ret = OPTIC_STATUS_OK;
-	/* #FAITHFUL-999zzzzzzzzzzi1 (W380 C4 D1): every per-call array is a ZEROED LOCAL, as the oracle's frame is
+	/*@ #FAITHFUL-999zzzzzzzzzzi1 (W380 C4 D1): every per-call array is a ZEROED LOCAL, as the oracle's frame is
 	   (@0xfe8c-0xfeac clear sp+0x10..0x2a on entry).  `average' used to be a function static and
 	   `first_entry' a second restart flag; both are gone -- the restart state is s_dualloop_restart. */
 	bool update[2] = { false, false };
@@ -2367,14 +2367,14 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 	uint8_t i;
 	enum optic_current_type type;
 	uint16_t average[2] = {0, 0};
-	/* #FAITHFUL-999zzzzfa (D3+D4) -- the drift gate's two locals, same shape and same
+	/*@ #FAITHFUL-999zzzzfa (D3+D4) -- the drift gate's two locals, same shape and same
 	   types as the ALREADY-PORTED one in bosa_singleloop_ctrl.  The old
 	   `temp_thresh'/`temp_int'/`temp_int_old' trio is GONE: `temp_int_old' was a
 	   FILE-STATIC where 7.5.1 keeps the reference in the STRUCT (ctrl+0x576), which is the
 	   whole D3 defect -- see the arm below. */
 	int32_t drift, thresh;
 
-	/* #FAITHFUL-999zzzzzzzzzzi1 (W380 C4 D1/D2): THE ORACLE'S RESTART BLOCK, on the tick that finds the word set
+	/*@ #FAITHFUL-999zzzzzzzzzzi1 (W380 C4 D1/D2): THE ORACLE'S RESTART BLOCK, on the tick that finds the word set
 	   (@0xfee8 `lw .bss+0x97c', `beqz' -> 0xff40).  Ours used to spend an extra tick: the latch tick set
 	   s_dualloop_restart, the next call only copied it into a second static (`first_entry', initialised
 	   TRUE, so it also ran this block at insmod, where the oracle's .bss word is 0) and returned, and only
@@ -2390,7 +2390,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 			(update -> Ibias/Imod) */
 			ret = optic_mpd_biasmod_update ( p_ctrl, type );
 
-			/* 🔴🔴 FORCE THE DAC TRANSFER, PER CHANNEL, RIGHT HERE.
+			/*@ 🔴🔴 FORCE THE DAC TRANSFER, PER CHANNEL, RIGHT HERE.
 			   #200, patch 999c. This call was ABSENT and it is the
 			   reason the bias/mod servo never started.
 
@@ -2470,7 +2470,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 		ret = optic_ll_mpd_bias_check ( &update[OPTIC_BIAS] );
 		ret = optic_ll_mpd_mod_check ( &update[OPTIC_MOD] );
 
-		/* #FAITHFUL-e3 (D8): the `++cnt_first_entry > 1' third term is GONE.  The
+		/*@ #FAITHFUL-e3 (D8): the `++cnt_first_entry > 1' third term is GONE.  The
 		   oracle's restart block clears .bss+0x97c as soon as BOTH checks pass
 		   (`beqz` @0xff2c on L20, `beqz` @0xff34 on L24, then `sw $zero,0x97c'
 		   @0xff3c — no counter anywhere in the 178-instruction span).  Ours cost one
@@ -2479,13 +2479,13 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 		   stayed attributable to one change; that reason has expired. */
 		if ((update[OPTIC_BIAS] == true) &&
 		    (update[OPTIC_MOD] == true)) {
-			s_dualloop_restart = 0;	/* @0xff3c, only once BOTH transfers verified */
+			s_dualloop_restart = 0;	/*@ @0xff3c, only once BOTH transfers verified */
 		} else {
 			return;
 		}
 	}
 
-	/* #FAITHFUL-999zzzzfa (D3+D4) -- THE DRIFT TRIGGER AND ITS ARM, REPLACED AS ONE PIECE.
+	/*@ #FAITHFUL-999zzzzfa (D3+D4) -- THE DRIFT TRIGGER AND ITS ARM, REPLACED AS ONE PIECE.
 	   Decode: port_scoping/a4_specs/W79_BOSA_DUALLOOP_BODY.md SS3 (the arm, both directions,
 	   confirmed instruction-for-instruction) and SS10 (the C reconstruction).
 
@@ -2550,7 +2550,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 		drift = -drift;
 	thresh = (int32_t) (p_ctrl->config.temperature_thres_mpdcorr
 			    << OPTIC_FLOAT2INTSHIFT_TEMPERATURE);
-	/* #FAITHFUL-FIX(mpd corr threshold 0): same predicate fix as bosa_singleloop_ctrl — see there. */
+	/*@ #FAITHFUL-FIX(mpd corr threshold 0): same predicate fix as bosa_singleloop_ctrl — see there. */
 	if ((drift >= thresh) && (drift != 0)) {
 		(void) optic_mpd_ota_calibration ( p_ctrl );
 		return;				/* AND NOTHING ELSE -- never fall through */
@@ -2559,7 +2559,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 	if (p_ctrl->calibrate.temperature_ext == 0)
 		return;
 
-	/* #FAITHFUL-e3 (D2) — THE PLACEMENT WAS WRONG, NOT THE CALL.  999k had already
+	/*@ #FAITHFUL-e3 (D2) — THE PLACEMENT WAS WRONG, NOT THE CALL.  999k had already
 	   replaced the 4.5.0 `optic_mpd_biaslowsat_set(p_ctrl, 0)' with the oracle's
 	   `optic_mpd_biaslowsat_update(p_ctrl)'; what remained was that ours ran it INSIDE
 	   the temperature-drift arm, so it only ever fired on a temperature step, and only
@@ -2593,7 +2593,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 		ret = optic_mpd_regulation_get ( p_ctrl, type,
 						 &(update[i]),
 						 &(average[i]) );
-		/* #FAITHFUL-e3 — the oracle's acceptance test, not a sign test.  @0xfff0-0xfff8
+		/*@ #FAITHFUL-e3 — the oracle's acceptance test, not a sign test.  @0xfff0-0xfff8
 		   it clears bit 1 (`and $2,$22' with $22 = ~2 preloaded @0xffc8) and compares
 		   against 0x10d0 ($21 @0xffcc), so BOTH 0x10d0 AVERAGE_NOT_COMPLETE and 0x10d2
 		   NOUPDATE_TIMEOUT are accepted as normal in-progress returns, 0 is accepted,
@@ -2614,7 +2614,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 			ret = optic_mpd_stable_get ( p_ctrl, type,
 						     average[i],
 						     &(reset[i]));
-			/* #FAITHFUL-e3 — oracle @0x10308: a non-zero return prints ERR and
+			/*@ #FAITHFUL-e3 — oracle @0x10308: a non-zero return prints ERR and
 			   RETURNS; it does not continue to the next channel. */
 			if (ret != OPTIC_STATUS_OK) {
 				OPTIC_DEBUG_ERR("%s/optic_mpd_stable_get()=%d",
@@ -2623,7 +2623,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 			}
 		}
 
-		/* #FAITHFUL-999zzzzzzzzzzi1 (W380 C4 D4): THE 4.5.0 RESET ARM IS GONE.  What stood here re-ran
+		/*@ #FAITHFUL-999zzzzzzzzzzi1 (W380 C4 D4): THE 4.5.0 RESET ARM IS GONE.  What stood here re-ran
 		   optic_mpd_biasmod_update and optic_mpd_cint_set(intcoeff_init) whenever the regulation
 		   stalled (update == false with 0x10d2 NOUPDATE_TIMEOUT) or optic_mpd_stable_get asked for a
 		   reset.  The oracle's loop body (@0xffd8-0x100ec) has no such arm: regulation_get, then
@@ -2634,7 +2634,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 		   ⚠ COUPLED with optic_mpd_regulation_get, rewritten in the same patch: its stall code is
 		     now reachable as in stock, and keeping this arm would have fired it on every stall. */
 		if ((update[i] == true) && (reset[i] == false)) {
-			/* #FAITHFUL-W67 E4: this block WAS the body of the oracle's
+			/*@ #FAITHFUL-W67 E4: this block WAS the body of the oracle's
 			   optic_mpd_integration, inline.  Extracted so bosa_singleloop_ctrl can
 			   reach it too — 7.5.1 calls the one function from both servos.
 			   ⚠ #FAITHFUL-e3 — THE OUT-PARAM IS `&learn[0]' FOR BOTH CHANNELS, and
@@ -2646,7 +2646,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 			     post-loop learning block that DID read it had to go (see the patch
 			     header).  Indexing it per channel would be the unfaithful choice. */
 			ret = optic_mpd_integration ( p_ctrl, type, &learn[OPTIC_BIAS] );
-			/* oracle @0x100a4 `beq $2,$23' with $23 = 0x10dc: the LEARN_REPORTED
+			/*@ oracle @0x100a4 `beq $2,$23' with $23 = 0x10dc: the LEARN_REPORTED
 			   sentinel means "skip this channel", anything else non-zero prints ERR
 			   and aborts the tick. ⛔ bosa_singleloop_ctrl does NOT have this
 			   special case — do not "unify" the two. */
@@ -2659,7 +2659,7 @@ static __always_inline void dualloop ( struct optic_control *p_ctrl )
 			}
 		}
 	} /* end for (i=OPTIC_BIAS; i<=OPTIC_MOD; i++) */
-	/* #FAITHFUL-e3 (D6) — THE 4.5.0 POST-LOOP "MPD LEARNING" PATH IS DELETED.  The
+	/*@ #FAITHFUL-e3 (D6) — THE 4.5.0 POST-LOOP "MPD LEARNING" PATH IS DELETED.  The
 	   oracle has NOTHING after its channel loop: the back-edge `bne $17,$2,0xffd8' at
 	   0x100e8 falls straight into the epilogue (0x100f0-0x1011c is register restore +
 	   `jr $ra'), read instruction by instruction over the whole 0xfe58..0x10120 span.
@@ -2716,7 +2716,7 @@ int32_t optic_thread_worker ( IFXOS_ThreadParams_t *param )
 		    (p_ctrl->worker_run == false))
 		    	return 0;
 
-		/* #FAITHFUL-FIX(calibration yield) — the kthread half (W424 §1.3).  optic_ll_mpd_duty_measure
+		/*@ #FAITHFUL-FIX(calibration yield) — the kthread half (W424 §1.3).  optic_ll_mpd_duty_measure
 		   yields, so while ANOTHER thread (the gtc_ds IRQ thread's power-level change, the OTA work item, an
 		   ioctl, the measure thread) holds access.dac_lock for a calibration, this thread could otherwise run a
 		   servo tick (bias/mod DAC writes, a forced DAC transfer) in the middle of the level search, an
@@ -2727,7 +2727,7 @@ int32_t optic_thread_worker ( IFXOS_ThreadParams_t *param )
 		if (IFXOS_MutexGet (&p_ctrl->access.dac_lock) == IFX_SUCCESS)
 			IFXOS_MutexRelease (&p_ctrl->access.dac_lock);
 
-		/* #FAITHFUL-W67 F6 — the oracle's fifo-id-3 arm reads ctrl+0x730 and runs ONE
+		/*@ #FAITHFUL-W67 F6 — the oracle's fifo-id-3 arm reads ctrl+0x730 and runs ONE
 		   of three servos; mode 0 (NOLOOP) runs none.
 		   ⛔ IT MUST STAY ABOVE THE `p_dev_head == NULL' GATE below: the oracle's three
 		      BOSA arms jump past both that check and the whole per-context fan-out.
@@ -2757,7 +2757,7 @@ int32_t optic_thread_worker ( IFXOS_ThreadParams_t *param )
 			default:
 				break;		/* incl. OPTIC_BOSA_NOLOOP */
 			}
-			optic_fifo_read ( &p_ctrl->fifo_worker, NULL, &len );	/* @0x1d58 */
+			optic_fifo_read ( &p_ctrl->fifo_worker, NULL, &len );	/*@ @0x1d58 */
 			continue;
 		}
 		/* special handling for OPTIC_FIFO_STATE_CHANGE: HotPlug/LED */
@@ -2795,7 +2795,7 @@ int32_t optic_thread_worker ( IFXOS_ThreadParams_t *param )
 			optic_fifo_read ( &p_ctrl->fifo_worker, NULL, &len );
 			continue;
 		}
-		/* #FAITHFUL-PORT(473 worker gate) — 999zzzzzzzzzzl1, W543 Q18b (SB-2 settled 2026-09-27):
+		/*@ #FAITHFUL-PORT(473 worker gate) — 999zzzzzzzzzzl1, W543 Q18b (SB-2 settled 2026-09-27):
 		   THE THREE ARMS BELOW (ids 7, 8, 4) RUN ONLY WITH A /dev/optic HANDLE OPEN, as in 7.5.1.
 		   optic_thread_worker `lw $16,0x10($18)' @0x1c34 / `beqz $16,0x1d54' @0x1c38 precede
 		   the compares @0x1c48 (7), @0x1c6c (8) and @0x1ca0 (4); every branch whose target lies
@@ -2813,7 +2813,7 @@ int32_t optic_thread_worker ( IFXOS_ThreadParams_t *param )
 							p_src->data.pin_level );
 		}
 
-		/* ⭐⭐ 999zzzzz3 (W95 §4.8) — THE TX_FAULT ACTUATOR. Until now BOTH PRODUCERS OF
+		/*@ ⭐⭐ 999zzzzz3 (W95 §4.8) — THE TX_FAULT ACTUATOR. Until now BOTH PRODUCERS OF
 		   id 8 EXISTED IN OUR TREE AND NOTHING CONSUMED THEM, so TX_FAULT was never once
 		   asserted to the host. Oracle `optic_thread_worker` @0x1c6c:
 		       1c74  lbu   $4, 0x778($18)     the "tx_fault" pin — an 8-BIT field
@@ -2843,7 +2843,7 @@ int32_t optic_thread_worker ( IFXOS_ThreadParams_t *param )
 			}
 		}
 
-		/* ⭐⭐ 999zzzzz3 (W95 §4.4) — THE ALARM -> TX_FAULT BRIDGE. id 4 does not touch the
+		/*@ ⭐⭐ 999zzzzz3 (W95 §4.4) — THE ALARM -> TX_FAULT BRIDGE. id 4 does not touch the
 		   GPIO itself; it INJECTS a fresh id-8 element carrying the constant 1, which a
 		   LATER loop iteration consumes in the arm above. Oracle @0x1ca0:
 		       1ca8  lbu   $3, 0x778($18)     same unconfigured-pin gate, same 0xff sentinel
@@ -2876,12 +2876,12 @@ int32_t optic_thread_worker ( IFXOS_ThreadParams_t *param )
 				bool inject = false;
 
 				if ((w[0] == 1) || (w[0] == 3) || (w[0] == 7))
-					/* oracle: 1/3 @0x1cbc/@0x1ccc unconditional; 7 @0x1cdc-@0x1ce4 tests data[1].
+					/*@ oracle: 1/3 @0x1cbc/@0x1ccc unconditional; 7 @0x1cdc-@0x1ce4 tests data[1].
 					   #FAITHFUL-FIX(tx fault clear events): all three test it. */
 					inject = (len >= 8) && (w[1] != 0);
 
 				if (inject) {
-					uint32_t msg = 1;	/* the constant at sp+0x18 */
+					uint32_t msg = 1;	/*@ the constant at sp+0x18 */
 					(void) optic_fifo_write (
 						&(p_ctrl->event_worker),
 						&(p_ctrl->fifo_worker),
@@ -3005,7 +3005,7 @@ enum optic_errorcode optic_debuglevel_set ( struct optic_device *p_dev,
 
 	optic_debug_level = param->level;
 
-	/* #FAITHFUL-PORT 7.5.1 optic_debuglevel_set @0x5f0 (84 B; ours was 20 B).  After the store
+	/*@ #FAITHFUL-PORT 7.5.1 optic_debuglevel_set @0x5f0 (84 B; ours was 20 B).  After the store
 	   the oracle emits ONE ANNOUNCEMENT PER LEVEL, so whichever levels the new setting makes
 	   visible say so on the console — a self-describing verb, and the only observable this
 	   ioctl has besides the store itself.
@@ -3035,7 +3035,7 @@ enum optic_errorcode optic_debuglevel_get ( struct optic_device *p_dev,
 }
 #endif
 
-/** The chip-variant names, verbatim from the oracle's own `.rodata`.
+/*@* The chip-variant names, verbatim from the oracle's own `.rodata`.
 
     #FAITHFUL-PORT 7.5.1 keeps a 7-entry pointer table at `.rodata+0x200` (seven `R_MIPS_32`
     relocations into `.rodata.str1.4`), indexed by a small part-type code and used by
@@ -3045,7 +3045,7 @@ enum optic_errorcode optic_debuglevel_get ( struct optic_device *p_dev,
     ⚠ The index is a PART TYPE (D / V / M / S / D2 / SR), NOT a silicon stepping.  Our
     `enum optic_chip` is the stepping axis (0xA11/0xA12/0xA21/...), so it cannot select a row
     here — that mismatch is why the field is not yet populated for real. */
-/* #FAITHFUL-999zzzzzzzzzzd4 no longer file-static: optic_proc_version_get needs the same
+/*@ #FAITHFUL-999zzzzzzzzzzd4 no longer file-static: optic_proc_version_get needs the same
    table for the oracle's third /proc line. Declared in drv_optic_common.h. */
 const char * const optic_chip_name[7] = {
 	"UNKNOWN",
@@ -3057,7 +3057,7 @@ const char * const optic_chip_name[7] = {
 	"PEB/PEF 98036, FALC ON-SR",
 };
 
-/**
+/*@*
 	Report the driver version and the chip-variant name.
 
 	#FAITHFUL-PORT 7.5.1 `optic_version_get` @0x1e0 (152 B): `strlen($LC1)` then
@@ -3097,7 +3097,7 @@ enum optic_errorcode optic_version_get ( struct optic_device *p_dev,
 	    strlen(OPTIC_VER_STR) +1) == NULL)
 		return OPTIC_STATUS_ERR;
 
-	/* oracle @0x218-0x230: the part-type selector (anon@0x12c) indexes the name table
+	/*@ oracle @0x218-0x230: the part-type selector (anon@0x12c) indexes the name table
 	   (999zzzzzzzzzzl94; it was the constant row 0, "UNKNOWN").
 	   oracle @0x234-0x254: a byte copy bounded at 0x50, stopping at the NUL */
 	name = optic_chip_name[optic_ll_status_part_type_get()];
@@ -3106,14 +3106,14 @@ enum optic_errorcode optic_version_get ( struct optic_device *p_dev,
 		if (name[i] == '\0')
 			break;
 	}
-	/* 999zzzzzzzzzzl995, W599 §0x1e0: no forced NUL at chip[79] (out+0x9f) — 7.5.1 stores only
+	/*@ 999zzzzzzzzzzl995, W599 §0x1e0: no forced NUL at chip[79] (out+0x9f) — 7.5.1 stores only
 	   the bytes its bounded copy moves (@0x23c-0x254); every table name is <= 25 characters, so
 	   the copy always carries its own NUL. */
 
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-999zzzzzzzzzzh3 (W330 O2-§16): ORACLE optic_reset @0x644 (104 B, .rodata ioctl table slot 5 =
+/*@ #FAITHFUL-999zzzzzzzzzzh3 (W330 O2-§16): ORACLE optic_reset @0x644 (104 B, .rodata ioctl table slot 5 =
    FIO_OPTIC_RESET _IO(0xc8,5)) IS A PLL RELOCK THAT ALWAYS RETURNS 0:
      0x650  jal optic_ll_pll_calibrate          (void; DS `lw $16,0x1460($4)` = p_dev->p_ctrl)
      0x65c  beq $2,0x106a -> 0x674             rc == OPTIC_STATUS_PLL_LOCKED (4202) -> no print
@@ -3152,7 +3152,7 @@ enum optic_errorcode optic_reconfig ( struct optic_device *p_dev )
 	enum optic_errorcode ret = OPTIC_STATUS_OK;
 	/*OPTIC_DEBUG_ERR("optic_reconfig calls optic_ctrl_reset !");*/
 
-	/* oracle @0x2134: optic_ctrl_reset(ctrl, 1, config.mode) — 999zzzzzzzzzzl993 */
+	/*@ oracle @0x2134: optic_ctrl_reset(ctrl, 1, config.mode) — 999zzzzzzzzzzl993 */
 	ret = optic_ctrl_reset ( p_ctrl, true, p_ctrl->config.mode );
 
 	return ret;
@@ -3219,7 +3219,7 @@ enum optic_errorcode optic_state_set ( struct optic_control *p_ctrl,
 {
 	uint8_t i;
 
-	/* #FAITHFUL-620: the 4.5.0 PLL_ERROR latch is NOT in 7.5.1 -- REMOVED.
+	/*@ #FAITHFUL-620: the 4.5.0 PLL_ERROR latch is NOT in 7.5.1 -- REMOVED.
 	   Oracle optic_state_set @0x16b0 (size 0x2d4) was read end to end: its body is a
 	   10-entry jump table at .rodata+0xa8 plus the per-state gates, and the COMPLETE
 	   reloc set inside 0x16b0..0x1983 is 9 named callees + $LC16/17/18 + .rodata +
@@ -3237,7 +3237,7 @@ enum optic_errorcode optic_state_set ( struct optic_control *p_ctrl,
 				return OPTIC_STATUS_NO_STATECHANGE;
 		break;
 	case OPTIC_STATE_TABLE_INIT:
-		/* #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§14): ORACLE optic_state_set @0x175c-0x178c skips the table_read[VAPD]
+		/*@ #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§14): ORACLE optic_state_set @0x175c-0x178c skips the table_read[VAPD]
 		   requirement when config.dcdc_apd.enable == 0 (the APD converter disabled means no VAPD
 		   table is ever pushed -- our own cal_vapd_table_set refuses with +4505 in that case). Ours
 		   demanded it unconditionally, so such a configuration parked the FSM at CONFIG forever and
@@ -3257,7 +3257,7 @@ enum optic_errorcode optic_state_set ( struct optic_control *p_ctrl,
 		}
 		break;
 	case OPTIC_STATE_TABLE_CALC:
-		/* #FAITHFUL-620: this indexed config_read[] with a TABLETYPE constant --
+		/*@ #FAITHFUL-620: this indexed config_read[] with a TABLETYPE constant --
 		   OPTIC_TABLETYPE_IBIASIMOD (=1) -- which is a different enum entirely, so it
 		   was really testing config_read[1] = the RANGE slot, by coincidence of
 		   numbering. The oracle's gate for this transition is config_read[2] = FCSI:
@@ -3280,7 +3280,7 @@ enum optic_errorcode optic_state_set ( struct optic_control *p_ctrl,
 			return OPTIC_STATUS_NO_STATECHANGE;
 		break;
 	case OPTIC_STATE_RESET:
-		/* #FAITHFUL (W45): 7.5.1 optic_state_set's state-6 arm @0x18cc/0x18d0. It is the
+		/*@ #FAITHFUL (W45): 7.5.1 optic_state_set's state-6 arm @0x18cc/0x18d0. It is the
 		   only a1 == 6 site among all 21 state_set calls and it is unconditional. */
 		p_ctrl->calibrate.measurement.mode = OPTIC_MEASUREMODE_NONE;
 		break;
@@ -3289,7 +3289,7 @@ enum optic_errorcode optic_state_set ( struct optic_control *p_ctrl,
 		p_ctrl->calibrate.measurement.mode = OPTIC_MEASUREMODE_INIT;
 		break;
 	case OPTIC_STATE_RUN: {
-		/* 999zzzzn state_run_mpd_guard — THE STATE-9 ARM WAS MISSING ENTIRELY. It is the
+		/*@ 999zzzzn state_run_mpd_guard — THE STATE-9 ARM WAS MISSING ENTIRELY. It is the
 		   largest block in the oracle's optic_state_set and the only one we had no case for.
 		   Its absence meant we entered RUN without ever checking that the MPD is producing
 		   anything, and without resetting the alarm state on the way in.
@@ -3387,7 +3387,7 @@ enum optic_errorcode optic_state_set ( struct optic_control *p_ctrl,
 		break;
 	}
 
-	/* #FAITHFUL-999zzzzzzzzzzi2 (W381 item 2): 7.5.1 ANNOUNCES EVERY COMMITTED TRANSITION, AT LEVEL 0.
+	/*@ #FAITHFUL-999zzzzzzzzzzi2 (W381 item 2): 7.5.1 ANNOUNCES EVERY COMMITTED TRANSITION, AT LEVEL 0.
 	   Oracle optic_state_set, the common commit block every successful arm jumps to:
 	     18e4  lui   $5, HI16 $LC17        'optic_state_set: %d -> %d'
 	     18e8  addiu $4, $sp, 0x18         the buffer (next stack object: u16 at sp+0x36 = 30 bytes)
@@ -3481,12 +3481,12 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 	bool mode_was_unset;
 #ifdef INCLUDE_DEBUG_SUPPORT
-	/* #FAITHFUL-PORT(999zzzzzzzzzza2): `temp` is gone with the threshold bracket it
+	/*@ #FAITHFUL-PORT(999zzzzzzzzzza2): `temp` is gone with the threshold bracket it
 	   existed to restore. Keeping it would be -Wunused-but-set-variable, and gate 4c
 	   admits no bug-class warnings. */
 #endif/* INCLUDE_DEBUG_SUPPORT */
 
-	/* ⭐⭐ 999zzzzzzz4 — decoded from the oracle `optic_mode_set' @0x2144 (276 B).
+	/*@ ⭐⭐ 999zzzzzzz4 — decoded from the oracle `optic_mode_set' @0x2144 (276 B).
 	   (G) THE STATE-GUARD MESSAGE IS **TWO** PRINTS, AND THE FIRST ENDS IN A COLON.
 	     @0x2174 prints $LC26 = "optic driver not in switchable mode:" and @0x2184 prints
 	     $LC27 = "-OPTIC_STATE_RUN-", both at level 2, sequentially -- two dmesg lines. We
@@ -3503,7 +3503,7 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
 		return OPTIC_STATUS_MODESET_FAIL;
 	}
 
-	/* (E) ONLY OMU AND BOSA MAY BE SET; EVERYTHING ELSE IS -4000, SILENTLY. @0x2194:
+	/*@ (E) ONLY OMU AND BOSA MAY BE SET; EVERYTHING ELSE IS -4000, SILENTLY. @0x2194:
 	       2194  lwl/lwr $6, param->mode      (unaligned -- it is a wire field)
 	       219c  addiu   $2, $6, -0x1
 	       21a0  sltiu   $2, $2, 0x2          (unsigned)(mode-1) < 2  ==  mode in {1,2}
@@ -3519,7 +3519,7 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
 	if ((param->mode != OPTIC_OMU) && (param->mode != OPTIC_BOSA))
 		return OPTIC_STATUS_NOT_IMPLEMENTED;
 
-	/* (F) ctrl_reset's 2nd argument is (OLD config.mode == NOMODE), NOT a constant. @0x21ac:
+	/*@ (F) ctrl_reset's 2nd argument is (OLD config.mode == NOMODE), NOT a constant. @0x21ac:
 	       21ac  lw    $2, 0x5fc($17)     the mode ALREADY in config
 	       21b0  bnez  $2, 0x21c8         already set -> reset(ctrl, 0)
 	       21b8  jal   optic_ctrl_reset   not set   -> reset(ctrl, 1)
@@ -3540,10 +3540,10 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* 999zzzzzzzzzzl993, W600 §0x2144: the print comes AFTER the reset's rc test (@0x21d0 →
+	/*@ 999zzzzzzzzzzl993, W600 §0x2144: the print comes AFTER the reset's rc test (@0x21d0 →
 	   @0x2200), so a failed reset prints nothing; ours printed before the reset. */
 #ifdef INCLUDE_DEBUG_SUPPORT
-	/* 🔴 #FAITHFUL-PORT(999zzzzzzzzzza2): THE "force printout" BRACKET IS OURS-ONLY AND IS
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzzzza2): THE "force printout" BRACKET IS OURS-ONLY AND IS
 	   REMOVED. It used to read `optic_debug_level = OPTIC_DBG_MSG;` ... print ... `= temp;`,
 	   which made these two messages appear regardless of the threshold — the ONLY reason
 	   `BOSA mode activated` showed up in our dmesg where stock has no such line.
@@ -3562,7 +3562,7 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
 	   ⚠ The MESSAGES STAY, at their faithful level 0 — only the threshold override goes.
 	     Raise the level at runtime through the debug-level ioctl if you want them on a
 	     bench session; do not re-add a compile-time override. */
-	/* #FAITHFUL-999zzzzzzzzzzd5: `%s mode activated' + `OMU'/`BOSA' ARE the oracle's
+	/*@ #FAITHFUL-999zzzzzzzzzzd5: `%s mode activated' + `OMU'/`BOSA' ARE the oracle's
 	   ($LC28/$LC24/$LC25 in optic_mode_set @0x2144) and stay. The else arm is NOT: the
 	   oracle's five strings there are `optic driver not in switchable mode:',
 	   `-OPTIC_STATE_RUN-', `OMU', `BOSA' and `%s mode activated' -- it says nothing when
@@ -3573,7 +3573,7 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
 #endif/* INCLUDE_DEBUG_SUPPORT */
 
 	if (p_ctrl->state.current_state != OPTIC_STATE_BOOT) {
-		/* (I) NO_STATECHANGE IS SUCCESS HERE, NOT AN ERROR. @0x2224:
+		/*@ (I) NO_STATECHANGE IS SUCCESS HERE, NOT AN ERROR. @0x2224:
 		       221c  jal   optic_state_set
 		       2220  addiu $5, $zero, 0x7        DELAY SLOT: MODECHANGE
 		       2224  addiu $3, $zero, 0xfa5      +4005 = OPTIC_STATUS_NO_STATECHANGE
@@ -3583,7 +3583,7 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
 		   ⚠ +4005 is POSITIVE, so a caller testing `< 0' never noticed; a caller testing
 		     `!= OPTIC_STATUS_OK' -- which is what this driver does everywhere -- treats it
 		     as a hard failure and aborts the mode change. */
-		/* ⭐ 999zzzzzzz6 — THE ONLY THING THE ORACLE DOES WITH THIS STATUS IS THE +4005
+		/*@ ⭐ 999zzzzzzz6 — THE ONLY THING THE ORACLE DOES WITH THIS STATUS IS THE +4005
 		     SPECIAL CASE. Every OTHER value, including a genuine failure, is DISCARDED and
 		     the mode change proceeds. @0x2208:
 		       2208  lw    $2, 0x78c($17)      current_state
@@ -3614,21 +3614,21 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
 		ret = optic_state_set ( p_ctrl, OPTIC_STATE_MODECHANGE );
 		if (ret == OPTIC_STATUS_NO_STATECHANGE)
 			return OPTIC_STATUS_OK;
-		/* every other status is deliberately DISCARDED -- oracle @0x2228 onward */
+		/*@ every other status is deliberately DISCARDED -- oracle @0x2228 onward */
 
-		/* #FAITHFUL-999zzzzzzzzzzd5: ours-only literal, 0 in the oracle. */
+		/*@ #FAITHFUL-999zzzzzzzzzzd5: ours-only literal, 0 in the oracle. */
 		ret = goi_init_ctrl ( p_ctrl );
 	}
 
 	return ret;
 }
 
-/* #FAITHFUL-PORT(646 write-only removed) — TASKS #646: optic_isr_register (4.5.0's FIO_OPTIC_ISR_REGISTER handler) is gone.
+/*@ #FAITHFUL-PORT(646 write-only removed) — TASKS #646: optic_isr_register (4.5.0's FIO_OPTIC_ISR_REGISTER handler) is gone.
    Nothing called it (no R_MIPS_26, no table slot — ioctl slot 8 is FIO_OPTIC_UNITTEST since
    999zzzzzzzzzzl9996 — not exported; .rel.pdr was its only reference) and 7.5.1 has no such
    function: config.callback_isr was therefore always NULL. */
 
-/* #FAITHFUL-PORT 7.5.1 optic_pin_cfg_get @0x12f04 (72 B) — #192, patch 960.
+/*@ #FAITHFUL-PORT 7.5.1 optic_pin_cfg_get @0x12f04 (72 B) — #192, patch 960.
    Report the TX_DISABLE / TX_FAULT GPIO assignment. Event table slot 4, 0 in / 8 out.
 
    Oracle body, all 18 instructions:
@@ -3652,7 +3652,7 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
      `tx_disable_pin=255 tx_fault_pin=255`, which reads 940's initialiser out of live ctrl.
      ⇒ Pre-register exactly that for the bundle boot: any other pair means the reset seeding
        did not take, and a 0/0 pair specifically means the fields were zero-initialised. */
-/**
+/*@*
    Assign or release the TX_DISABLE and TX_FAULT GPIOs.
    #FAITHFUL-PORT 7.5.1 optic_pin_cfg_set @0x12dc0 (332 B) — event_function_table slot 3,
    FIO_OPTIC_PIN_CFG_SET, 8 bytes in / 0 out.
@@ -3691,7 +3691,7 @@ enum optic_errorcode optic_mode_set ( struct optic_device *p_dev,
    RETURNS: 0, or optic_gpio_init's value verbatim. Reachable literals are -4018 and -4020;
    -4019 is unreachable because both call sites pass as_output = 0.
 */
-/* #FAITHFUL-999zzzzzzzzzzf0: the `static` is dropped because 7.5.1's CLI wrapper @0x1c2a8
+/*@ #FAITHFUL-999zzzzzzzzzzf0: the `static` is dropped because 7.5.1's CLI wrapper @0x1c2a8
    calls this directly (`jal optic_pin_cfg_set` @0x1c330).  In the oracle EVERY optic function
    is LOCAL -- including the 8 siblings that are GLOBAL here -- so this makes us consistent
    with our own tree, not divergent from it (task B9: symbol binding is 33/33 divergent and
@@ -3722,7 +3722,7 @@ static enum optic_errorcode optic_pin_cfg_ctrl_set ( struct optic_control *p_ctr
 			optic_gpio_free ( p_ctrl->tx_disable_pin );
 		p_ctrl->tx_disable_pin = OPTIC_PIN_UNUSED;
 	} else if (newd != p_ctrl->tx_disable_pin) {
-		/* #FAITHFUL-FIX(pin replace release): the old pair, read before the claim
+		/*@ #FAITHFUL-FIX(pin replace release): the old pair, read before the claim
 		   overwrites the irq byte through the pointer. */
 		const uint8_t old_irq = p_ctrl->tx_disable_irq;
 		const uint8_t old_pin = p_ctrl->tx_disable_pin;
@@ -3751,7 +3751,7 @@ static enum optic_errorcode optic_pin_cfg_ctrl_set ( struct optic_control *p_ctr
 		if (ret != OPTIC_STATUS_OK)
 			return ret;
 		optic_gpio_set ( newf, 0 );
-		/* #FAITHFUL-FIX(pin replace release): release the old pin as the 0xFF arm does */
+		/*@ #FAITHFUL-FIX(pin replace release): release the old pin as the 0xFF arm does */
 		if (p_ctrl->tx_fault_pin != OPTIC_PIN_UNUSED)
 			optic_gpio_free ( p_ctrl->tx_fault_pin );
 		p_ctrl->tx_fault_pin = newf;
@@ -3781,7 +3781,7 @@ enum optic_errorcode optic_pin_cfg_get ( struct optic_device *p_dev,
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT 7.5.1 event_function_table @ .rodata+0x1710, 140 B = 5 rows — patch 960.
+/*@ #FAITHFUL-PORT 7.5.1 event_function_table @ .rodata+0x1710, 140 B = 5 rows — patch 960.
    🔴 THIS TABLE WAS ABSENT FROM OUR MODULE ENTIRELY, the only one optic_wire_check (6c)
    reported as MISSING rather than SHORT — and it took a spec nobody was pointing at to find
    out why it mattered: it holds optic_pin_cfg_set/_get, i.e. the WRITERS and READER for the
@@ -3815,21 +3815,21 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 	uint8_t i;
 	enum optic_errorcode ret;
 	uint32_t ratio_seed;
-	/* #FAITHFUL-PORT(473 ctrl reset mode protocol) — 999zzzzzzzzzzl993, W600 §0x2144 / W599 §0x1df4.
+	/*@ #FAITHFUL-PORT(473 ctrl reset mode protocol) — 999zzzzzzzzzzl993, W600 §0x2144 / W599 §0x1df4.
 	   7.5.1 passes the NEW mode in (a2 → $17 @0x1e10) and reads the OLD one from config.mode, which
 	   it commits only at @0x20cc (after fcsi_init, never on an early return). The deep block is
 	   keyed on `init' (a1 → $18) alone. Ours kept a file-static `mode_old', a `first_start' latch,
 	   and let optic_mode_set commit the new mode before calling here. */
 
-	/* #FAITHFUL-999zzzzzzzzzzj1 C3 (W388/W394): 7.5.1's FIRST call is optic_state_set(ctrl, 6 = RESET)
+	/*@ #FAITHFUL-999zzzzzzzzzzj1 C3 (W388/W394): 7.5.1's FIRST call is optic_state_set(ctrl, 6 = RESET)
 	   (a1 @0x1e00, jal @0x1e14, rc unread), before optic_timer_stop. Its RESET arm (ours @0x2288 = oracle
 	   @0x18cc) sets measurement mode NONE and records the state; a deep reset then adds INIT at the end. */
 	(void) optic_state_set ( p_ctrl, OPTIC_STATE_RESET );
 
 	optic_timer_stop (OPTIC_TIMER_ID_MEASURE);
-	if (p_ctrl->config.mode == OPTIC_OMU) {		/* the OLD mode, @0x1e24 */
+	if (p_ctrl->config.mode == OPTIC_OMU) {		/*@ the OLD mode, @0x1e24 */
 		/* cleanup omu stuff */
-		/* #FAITHFUL-999zzzzzzzzzze8: non-zero test on the widened u32 field. */
+		/*@ #FAITHFUL-999zzzzzzzzzze8: non-zero test on the widened u32 field. */
 		if (p_ctrl->config.omu.signal_detect_avail != 0) {
 			i = p_ctrl->config.omu.signal_detect_port;
 #ifndef OPTIC_LIBRARY
@@ -3839,13 +3839,13 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 						ret);
 			}
 #endif
-			/* #FAITHFUL-999zzzzzzzzzzj1 C5: `sb $zero,0x729' @0x1e4c, right after the GPIO free,
+			/*@ #FAITHFUL-999zzzzzzzzzzj1 C5: `sb $zero,0x729' @0x1e4c, right after the GPIO free,
 			   so a later omu_init cannot re-register the freed line's IRQ. */
 			p_ctrl->config.omu.signal_detect_irq = 0;
 		}
 	}
 
-	/* ⭐ 999zzzzzzz5 — BOSA ONLY, NOT BOSA_2. This closes the ⬜ item filed ~60 lines below
+	/*@ ⭐ 999zzzzzzz5 — BOSA ONLY, NOT BOSA_2. This closes the ⬜ item filed ~60 lines below
 	     ("the oracle tests `config.mode == 2' (current mode, BOSA only) where ours tests
 	     `mode_old' for BOSA or BOSA_2. Filed, not fixed."), now verified in the binary.
 	   ORACLE `optic_ctrl_reset' @0x1df4, the two-arm mode dispatch:
@@ -3870,7 +3870,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 	     for it is gone). */
 	if (p_ctrl->config.mode == OPTIC_BOSA) {
 		/* cleanup bosa stuff */
-		/* 🔴 999zzzzz — REMOVED THE `optic_ll_mpd_exit()' CALL: ITS ORACLE COPY IS DEAD CODE,
+		/*@ 🔴 999zzzzz — REMOVED THE `optic_ll_mpd_exit()' CALL: ITS ORACLE COPY IS DEAD CODE,
 		   so every register write underneath it was OURS-ONLY, on the laser dual-loop path.
 		   DEADNESS, measured on the oracle with a POSITIVE CONTROL (both halves required, per
 		   the sym_refs false-absence lesson — a FUNC symbol's referrers hide in .rel.rodata
@@ -3897,7 +3897,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		     nothing in this arm reads it at all (both rcs are discarded) — so removing the assignment cannot
 		     change any subsequent test. */
 
-		/* #FAITHFUL-999zzzzzzzzzzi1 (W380 C1): BOTH return codes in this arm are DISCARDED and NOT PRINTED, as in
+		/*@ #FAITHFUL-999zzzzzzzzzzi1 (W380 C1): BOTH return codes in this arm are DISCARDED and NOT PRINTED, as in
 		   the oracle -- @0x1e5c-0x1e98 contains no optic_debug_print; optic_ll_int_all_set's $2 is
 		   overwritten by optic_dcdc_apd_set's, which lands in the ret local and is overwritten by
 		   optic_shift_u32 @0x1fbc before anything reads it. Neither ERR string exists in 7.5.1.
@@ -3905,7 +3905,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		   straight back into the arm.) */
 		(void) optic_ll_int_all_set ( OPTIC_DISABLE );
 
-		/* 993: route through the shadow layer, exactly as the oracle's
+		/*@ 993: route through the shadow layer, exactly as the oracle's
 		   optic_ctrl_reset does @0x1e68 (`move $5,$zero` in the delay slot ⇒ mode 0).
 		   ⚠ THIS CALL IS WHAT PRIMES THE SHADOW AND IT IS NOT OPTIONAL. The struct is
 		     .bss so dcdc_apd_shadow starts 0; this call matches (0 == 0), drives the
@@ -3915,18 +3915,18 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		     FIO_DCDC_APD_ENABLE would return success having done nothing. */
 		(void) optic_dcdc_apd_set ( p_ctrl, OPTIC_DISABLE );
 
-		/* #FAITHFUL-999zzzzzzzzzzh9 (W359 §2.2): the oracle's mode-2 arm clears the MPD regulation scratch next --
+		/*@ #FAITHFUL-999zzzzzzzzzzh9 (W359 §2.2): the oracle's mode-2 arm clears the MPD regulation scratch next --
 		   memset(ctrl+0x91c, 0, 0x18) after optic_dcdc_apd_set(ctrl, 0) and before the 0x918 store.
 		   Ours is optic_mpd_regulation_reset() (999zzzzzzzzzzh0), already called at the other three
 		   sites of the same idiom (bosa_tx_cfg_set, bosa_loopmode_set, optic_bosa_init); this was the
 		   fourth, filed at drv_optic_mpd.c as not landed. */
 		optic_mpd_regulation_reset ();
-		/* #FAITHFUL-999zzzzzzzzzzj1 C2: the oracle's memset(ctrl+0x91c, 0, 0x18) (@0x1e70/0x1e78) also
+		/*@ #FAITHFUL-999zzzzzzzzzzj1 C2: the oracle's memset(ctrl+0x91c, 0, 0x18) (@0x1e70/0x1e78) also
 		   covers mod_sat_limit (ctrl+0x930); the three other memset sites already clear it
 		   (drv_optic_bosa.c), this one did not. */
 		p_ctrl->mod_sat_limit = 0;
 
-		/* #FAITHFUL-W67 F10 — oracle optic_ctrl_reset @0x1e88-0x1e94: it sets the
+		/*@ #FAITHFUL-W67 F10 — oracle optic_ctrl_reset @0x1e88-0x1e94: it sets the
 		   ctrl+0x918 latch and then calls bosa_dualloop_ctrl, which therefore takes
 		   PATH A — arm .bss+0x97c, clear the latch, RETURN.  It PRIMES the servo; it
 		   does not run it.  Ours called dualloop(p_ctrl, true) directly, which executes
@@ -3944,13 +3944,13 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		   (The `config.mode == 2' vs `mode_old' gate question this comment used to file is closed
 		   by 999zzzzzzz5 at the top of this function.) */
 		p_ctrl->loop_restart = 1;
-		p_ctrl->calibrate.temperature_int_ota = 0;	/* 0x576 @0x1e8c */
+		p_ctrl->calibrate.temperature_int_ota = 0;	/*@ 0x576 @0x1e8c */
 		bosa_dualloop_ctrl ( p_ctrl );
 	}
 
-	/* (the measurement mode is set to NONE by the unconditional optic_state_set(RESET) at the top,
+	/*@ (the measurement mode is set to NONE by the unconditional optic_state_set(RESET) at the top,
 	   as in 7.5.1 — #FAITHFUL-999zzzzzzzzzzj1 C3 replaced the inline W45 store that stood here) */
-	/* #FAITHFUL-999zzzzzzzzzze4 (B13): the macro is gone; the enum member is the same
+	/*@ #FAITHFUL-999zzzzzzzzzze4 (B13): the macro is gone; the enum member is the same
 	   value (0) and the same emitted store. Kept only so the surviving field is
 	   deterministic — nothing reads it any more. */
 	p_ctrl->config.run_mode = OPTIC_RUNMODE_STANDARD;
@@ -3961,10 +3961,10 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 
 	p_ctrl->calibrate.stable[0]              = false;
 	p_ctrl->calibrate.stable[1]              = false;
-	/* (the gain_correct seeds moved into the first_start ratio loop below — #FAITHFUL-999zzzzzzzzzzj1 C1) */
+	/*@ (the gain_correct seeds moved into the first_start ratio loop below — #FAITHFUL-999zzzzzzzzzzj1 C1) */
 	p_ctrl->calibrate.digit_codeword_p0      = 0;
 	p_ctrl->calibrate.digit_codeword_p1      = 0;
-	/* 999y — THE FIVE MPD TRIMMING FLAGS SEED TO **1**, NOT 0, AND UNCONDITIONALLY.
+	/*@ 999y — THE FIVE MPD TRIMMING FLAGS SEED TO **1**, NOT 0, AND UNCONDITIONALLY.
 	   Three of the five are read as booleans in the oracle (`beqz` @0xb534 on 0x5b8,
 	   @0xae14 on 0x5c8, @0x5728 on 0x5cc), so a .bss 0 would invert three live gates —
 	   i.e. it would silently select the NEW calibration behaviour everywhere stock selects
@@ -3976,7 +3976,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 	p_ctrl->calibrate.tia_offset_cal         = 1;
 	p_ctrl->calibrate.p1_delta_offset        = 1;
 	p_ctrl->calibrate.p0_mpdxt_cal           = 1;
-	/* 7.5.1 optic_ctrl_reset zeroes 0x5b0/0x5b2/0x5b4/0x5b6/0x548/0x54a as SIX
+	/*@ 7.5.1 optic_ctrl_reset zeroes 0x5b0/0x5b2/0x5b4/0x5b6/0x548/0x54a as SIX
 	   consecutive `sh $zero` (@0x1eb0-0x1ec4) — which is also what proves they are
 	   [2]-element arrays. The first two are digit_codeword_p0/p1 above. */
 	p_ctrl->calibrate.mpd_actual_p0          = 0;
@@ -3986,12 +3986,12 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 	p_ctrl->calibrate.dbias                  = 0;
 	p_ctrl->calibrate.dmod                   = 0;
 	p_ctrl->calibrate.vapd_target            = 0;
-	/* #FAITHFUL-PORT(999zzzzzzzz7 / F6): oracle @0x1f20 `sh $zero,0x90e($16)` — 33
+	/*@ #FAITHFUL-PORT(999zzzzzzzz7 / F6): oracle @0x1f20 `sh $zero,0x90e($16)` — 33
 	   instructions after the @0x1ed0 that zeroes 0x5ac just above. Both belong to the DC/DC
 	   APD adaptation loop's reset, and ours could not be reset at all while it was a
 	   function static. */
 	p_ctrl->vapd_regulation_strikes          = 0;
-	/* 999zzzzzzzzzzl92: oracle @0x1f24 `sh $zero,0x910($16)`, right after the strike clear */
+	/*@ 999zzzzzzzzzzl92: oracle @0x1f24 `sh $zero,0x910($16)`, right after the strike clear */
 	p_ctrl->apd_temp_index_old               = 0;
 	p_ctrl->calibrate.thresh_current_los     = 0;
 	p_ctrl->calibrate.thresh_current_ovl     = 0;
@@ -4001,7 +4001,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 	p_ctrl->calibrate.abias_average          = 0;
 	p_ctrl->calibrate.amod_average           = 0;
 
-	/* #FAITHFUL-999zzzzzzzzzzd9: 7.5.1 optic_ctrl_reset @0x1ee4 `sh $zero,0x578($16)' --
+	/*@ #FAITHFUL-999zzzzzzzzzzd9: 7.5.1 optic_ctrl_reset @0x1ee4 `sh $zero,0x578($16)' --
 	   calibrate.temperature_ext is cleared on EVERY reset, and we never cleared it at all.
 	   ⚠ THE PLACEMENT IS THE POINT, and it is the same argument as the @0x1ea0 debug-mode flag
 	   two blocks up: @0x1ee4 sits ABOVE the first_start test at @0x1f30 (`beqz $18,0x2064'), so
@@ -4016,23 +4016,24 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 	   which the oracle arms deliberately (its mode-2 arm above clears 0x576 too).  NOT in the run,
 	   and therefore NOT here: temp_measure (0x8fc -- optic_mm_init only) and the *_prev pair
 	   (0x592 / 0x596). */
-	p_ctrl->calibrate.temperature_int_nom    = 0;	/* 0x570 @0x1edc */
-	p_ctrl->calibrate.temperature_ext_nom    = 0;	/* 0x572 @0x1ee0 */
-	p_ctrl->calibrate.temperature_ext        = 0;	/* 0x578 @0x1ee4 */
-	p_ctrl->calibrate.temperature_int        = 0;	/* 0x574 @0x1ee8 */
-	p_ctrl->calibrate.temperature_int_ota    = 0;	/* 0x576 @0x1eec */
+	p_ctrl->calibrate.temperature_int_nom    = 0;	/*@ 0x570 @0x1edc */
+	p_ctrl->calibrate.temperature_ext_nom    = 0;	/*@ 0x572 @0x1ee0 */
+	p_ctrl->calibrate.temperature_ext        = 0;	/*@ 0x578 @0x1ee4 */
+	p_ctrl->calibrate.temperature_int        = 0;	/*@ 0x574 @0x1ee8 */
+	p_ctrl->calibrate.temperature_int_ota    = 0;	/*@ 0x576 @0x1eec */
 
 	p_ctrl->calibrate.meas_voltage_1490_rssi = 0;
 	p_ctrl->calibrate.meas_current_1490_rssi = 0;
 	p_ctrl->calibrate.meas_voltage_1550_rf   = 0;
 	p_ctrl->calibrate.meas_voltage_1550_rssi = 0;
 
-	p_ctrl->calibrate.meas_power_1490_rssi   = 0;	/* 0x584 @0x1f00 (sw) */
-	p_ctrl->calibrate.meas_voltage_ddmi      = 0;	/* 0x582 @0x1f04 */
+	p_ctrl->calibrate.meas_power_1490_rssi   = 0;	/*@ 0x584 @0x1f00 (sw) */
+	optic_rx_power_measured                  = false;	/*@ #FAITHFUL-FIX(rx alarm on a measured power) */
+	p_ctrl->calibrate.meas_voltage_ddmi      = 0;	/*@ 0x582 @0x1f04 */
 
 	p_ctrl->calibrate.dualloop_control =       2; /* P0 + P1 in parallel */
 
-	/* 7.5.1 optic_ctrl_reset @0x1ea0 `sw $zero, 0x77c($16)` -- the calibration
+	/*@ 7.5.1 optic_ctrl_reset @0x1ea0 `sw $zero, 0x77c($16)` -- the calibration
 	   DEBUG-MODE flag, cleared on EVERY reset. #192, patch 997.
 	   ⚠ THE PLACEMENT IS THE POINT: @0x1ea0 sits BELOW the first_start test at
 	     @0x1f30 (`beqz $18,0x2064`, $18 = the a1 first_start argument saved at
@@ -4046,7 +4047,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 	     semantics were correct before either patch. See the note at the tail of
 	     struct optic_control in drv_optic_common.h. */
 
-	if (init == true) {		/* `beqz $18' @0x1f30 — a1 itself, no latch */
+	if (init == true) {		/*@ `beqz $18' @0x1f30 — a1 itself, no latch */
 		for (i=0; i<OPTIC_CONFIGTYPE_MAX; i++)
 			p_ctrl->state.config_read[i] = false;
 		for (i=OPTIC_TABLETYPE_INTERN_MIN;
@@ -4062,7 +4063,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		   against ibias/imod table age values */
 		p_ctrl->calibrate.timestamp = 0;
 
-		/* #190 / patch 850 -- oracle `optic_ctrl_reset` @0x1f38:
+		/*@ #190 / patch 850 -- oracle `optic_ctrl_reset` @0x1f38:
 		       addiu $2, $zero, 0x12c   ; 300
 		       sh    $2, 0x5e2($16)     ; optic_control+0x5e2 == config.temp_ref
 		   300 K = 27 C, the room-temperature reference every pre-RUN path uses in
@@ -4081,7 +4082,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		     writer before concluding a config field is dead. */
 		p_ctrl->config.temp_ref = 300;
 
-		/* #FAITHFUL-FIX(tx pins survive shallow reset) — DEVIATIONS §C (999zzzzzzzzzzl993,
+		/*@ #FAITHFUL-FIX(tx pins survive shallow reset) — DEVIATIONS §C (999zzzzzzzzzzl993,
 		   V1 item 3, W599 §0x1df4 difference 1). 7.5.1 stores 0xFF (`addiu $3,$zero,-0x1`
 		   @0x1e9c) to tx_fault_pin 0x778 @0x1f28 and tx_disable_pin 0x779 @0x1f2c ABOVE the
 		   deep test, and to tx_disable_irq 0x77a @0x1f34 in the DELAY SLOT of `beqz $18`
@@ -4114,7 +4115,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 			p_ctrl->config.fcsi.bd_cm_load[i] = 0;
 		}
 
-		/* 7.5.1 optic_ctrl_reset @0x1fb4-0x2000 -- seed the coarse/fine ratio
+		/*@ 7.5.1 optic_ctrl_reset @0x1fb4-0x2000 -- seed the coarse/fine ratio
 		   arrays. #192, patch 997.
 		       addiu $4,$zero,0x14 ; addiu $5,$zero,0x9
 		       jal   optic_shift_u32          ; @0x1fbc
@@ -4162,7 +4163,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		ratio_seed = optic_shift_u32 ( 0x14, 9, &ret );
 		if (ret != OPTIC_STATUS_OK)
 			return ret;
-		/* 999x — ONE loop over all three arrays, which is what the oracle emits: the
+		/*@ 999x — ONE loop over all three arrays, which is what the oracle emits: the
 		   same computed seed to 0x514[i], 0x51a[i] and 0x520[i] (`sh $2,0x51a($3)`
 		   @0x1fec, `sh $2,0x520($3)` @0x1ff0).  ratio_p0/ratio_p1 used to be scalars, so
 		   only slot [0] was ever seeded and a powerlevel change would have read an
@@ -4173,7 +4174,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 						(uint16_t) ratio_seed;
 			p_ctrl->calibrate.ratio_p0[i] = (uint16_t) ratio_seed;
 			p_ctrl->calibrate.ratio_p1[i] = (uint16_t) ratio_seed;
-			/* 999w + #FAITHFUL-999zzzzzzzzzzj1 C1 (W388/W394): the same 0x800 to 0x526[i] and 0x52c[i]
+			/*@ 999w + #FAITHFUL-999zzzzzzzzzzj1 C1 (W388/W394): the same 0x800 to 0x526[i] and 0x52c[i]
 			   (`sh $5,0x526/0x52c($3)' @0x1ff4/0x1ff8) — IN THIS DEEP-reset loop, behind `beqz $18'
 			   @0x1f30, not on every reset. All three slots, so a powerlevel change never reads an
 			   unseeded 0 into optic_calc_codeword's gain term (the first reset is always deep). */
@@ -4203,7 +4204,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		/* read chip version */
 		ret = optic_ll_status_chip_get ( &chip_version );
 		if (ret != OPTIC_STATUS_OK) {
-			/* 999zzzzzzzzzzl993, W599 §0x1df4 (3): 7.5.1's format and argument ($LC21 +
+			/*@ 999zzzzzzzzzzl993, W599 §0x1df4 (3): 7.5.1's format and argument ($LC21 +
 			   .rodata "optic_ctrl_reset", @0x2040-0x2058) — ours lacked the "()". Returns
 			   before the mode commit, as @0x205c/0x2060 does. */
 		 	OPTIC_DEBUG_ERR("%s/optic_ll_status_chip_get(): %d",
@@ -4212,22 +4213,22 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		}
 	}
 
-	/* #FAITHFUL-999zzzzzzzzzzj1 C4 (W388/W394): 7.5.1's tail is irq_set(old, 0) when a mode was set
+	/*@ #FAITHFUL-999zzzzzzzzzzj1 C4 (W388/W394): 7.5.1's tail is irq_set(old, 0) when a mode was set
 	   (@0x2070), pll_start(new) (@0x2078), then fcsi_init(new) ONLY IF THE MODE CHANGED (`beq 0x5fc,$17'
 	   @0x20a0 skips it) — no fcsi_init(NOMODE) at all. Ours used to rewrite the whole FCSI analog table
 	   (NOMODE, then the mode's) on every reset, same-mode ones included. */
-	if (p_ctrl->config.mode != OPTIC_NOMODE)		/* old mode, @0x2064-0x2070 */
+	if (p_ctrl->config.mode != OPTIC_NOMODE)		/*@ old mode, @0x2064-0x2070 */
 		optic_irq_set ( p_ctrl->config.mode, OPTIC_DISABLE );
 
 	/* activate PLL OMU/BOSA */
-	ret = optic_ll_pll_start( new_mode );			/* @0x2078 */
+	ret = optic_ll_pll_start( new_mode );			/*@ @0x2078 */
 	if (ret != OPTIC_STATUS_OK) {
 		OPTIC_DEBUG_ERR("optic_ll_pll_start: %d",
 				ret);
 	}
 
 	/* init FCSI */
-	if (p_ctrl->config.mode != new_mode) {			/* @0x209c/0x20a0 */
+	if (p_ctrl->config.mode != new_mode) {			/*@ @0x209c/0x20a0 */
 		ret = optic_ll_fcsi_init ( new_mode );
 		if (ret != OPTIC_STATUS_OK) {
 			OPTIC_DEBUG_ERR("optic_ll_fcsi_init: %d",
@@ -4235,12 +4236,12 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		}
 	}
 
-	/* 999zzzzzzzzzzl993: the mode commit, at 7.5.1's position (`sw $17,0x5fc` @0x20cc) */
+	/*@ 999zzzzzzzzzzl993: the mode commit, at 7.5.1's position (`sw $17,0x5fc` @0x20cc) */
 	p_ctrl->config.mode = new_mode;
 
 	/* deep reset */
-	if (init == true) {					/* `beqz $18' @0x20d0 */
-		/* #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§10): ORACLE optic_ctrl_reset @0x1df4, first_start arm -- `jal optic_udelay`
+	if (init == true) {					/*@ `beqz $18' @0x20d0 */
+		/*@ #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§10): ORACLE optic_ctrl_reset @0x1df4, first_start arm -- `jal optic_udelay`
 		   @0x20d8 with `addiu $4,$zero,0x1f4` (500 us) BEFORE optic_ll_sys_gpon_clockenable @0x20e0, and
 		   again @0x2104 (a0 = 0x1f4) AFTER it, before optic_state_set(INIT) @0x2110; the error print sits
 		   between the two delays, not around them. Ours enabled the GPON clock domain straight after the
@@ -4258,7 +4259,7 @@ enum optic_errorcode optic_ctrl_reset ( struct optic_control *p_ctrl,
 		if (ret != OPTIC_STATUS_OK)
 			OPTIC_DEBUG_ERR("optic_state_set: %d", ret);
 	}
-	/* (no state_set on the shallow path: RESET was recorded at the top — #FAITHFUL-999zzzzzzzzzzj1 C3) */
+	/*@ (no state_set on the shallow path: RESET was recorded at the top — #FAITHFUL-999zzzzzzzzzzj1 C3) */
 
 	return OPTIC_STATUS_OK;
 }
@@ -4312,7 +4313,7 @@ int optic_context_init ( void *ctrl, uint8_t nr )
 	struct optic_control *p_ctrl = (struct optic_control *) ctrl;
 	char buffer[8];
 
-	/* #FAITHFUL-FIX(optic exit pin release) — DEVIATIONS §C (W1436 part DF item 4): no pin and no interrupt held from
+	/*@ #FAITHFUL-FIX(optic exit pin release) — DEVIATIONS §C (W1436 part DF item 4): no pin and no interrupt held from
 	   the start. 7.5.1 leaves the three bytes 0 (optic_init's memset @0x240; neither optic_init nor this function stores
 	   ctrl+0x778/0x779/0x77a) until the first DEEP optic_ctrl_reset — and 0 reads as "GPIO 0 / IRQ 0 held". The module's
 	   teardown now always releases what these bytes name, so they must name nothing until a pin is claimed. */
@@ -4371,7 +4372,7 @@ int optic_context_init ( void *ctrl, uint8_t nr )
 		return -1;
 	}
 #endif
-	/* #FAITHFUL-PORT(473 omu defaults) — 999zzzzzzzzzzl91, W600 §0x243c: 7.5.1's successful tail
+	/*@ #FAITHFUL-PORT(473 omu defaults) — 999zzzzzzzzzzl91, W600 §0x243c: 7.5.1's successful tail
 	   seeds the OMU configuration @0x2604-0x2618 (`sw 1,0x724` · `sb 2,0x728` · `sb 20,0x72a` ·
 	   `sb 20,0x72b` · `sw 1,0x72c`), so omu_cfg_get reads {1,2,20,20,1} and optic_omu_init
 	   programs these until userland sets its own. Ours left them 0 (.bss).
@@ -4393,11 +4394,11 @@ int optic_context_free ( void *ctrl )
 	struct optic_control *p_ctrl = (struct optic_control *) ctrl;
 #ifndef OPTIC_LIBRARY
 	struct optic_device *p_dev, *p_delete;
-	/* #FAITHFUL-999zzzzzzzzzze8: non-zero test on the widened u32 field. */
+	/*@ #FAITHFUL-999zzzzzzzzzze8: non-zero test on the widened u32 field. */
 	if (p_ctrl->config.omu.signal_detect_avail != 0)
 		optic_ll_gpio_exit ( p_ctrl->config.omu.signal_detect_port );
 
-	/* 🔴 999zzzzzz6 (b) — THE TX_DISABLE IRQ AND THE TX_DISABLE/TX_FAULT GPIOs WERE NEVER
+	/*@ 🔴 999zzzzzz6 (b) — THE TX_DISABLE IRQ AND THE TX_DISABLE/TX_FAULT GPIOs WERE NEVER
 	   RELEASED AT TEARDOWN. `optic_pin_cfg_set' is the ONLY thing in either module that frees
 	   them, and we called it from nowhere but ioctl slot 3; this teardown released only the OMU
 	   signal-detect pin above.
@@ -4442,7 +4443,7 @@ int optic_context_free ( void *ctrl )
 	optic_irq_set ( p_ctrl->config.mode, OPTIC_DISABLE );
 #endif
 
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj7), W404 CAL-19: the temperature tables are freed at the END now. The
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj7), W404 CAL-19: the temperature tables are freed at the END now. The
 	   oracle frees them here (`jal IFXOS_MemFree' @0x26b4/0x26c8), before optic_timer_stop and both
 	   IFXOS_ThreadDelete calls — while the worker is still draining queued servo / state-change requests
 	   that index them. DEVIATIONS §C `optic reload safety`. */
@@ -4485,7 +4486,7 @@ int optic_context_free ( void *ctrl )
 	IFXOS_MutexDelete ( &p_ctrl->access.dac_lock );
 	IFXOS_MutexDelete ( &p_ctrl->access.table_lock );
 #endif
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj7): nothing that reads them runs any more. */
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj7): nothing that reads them runs any more. */
 	if (p_ctrl->table_temperature_corr != NULL)
 		IFXOS_MemFree(p_ctrl->table_temperature_corr);
 	p_ctrl->table_temperature_corr = NULL;
@@ -4522,7 +4523,7 @@ const struct optic_entry optic_function_table[OPTIC_MAX] = {
 						NULL)
 };
 
-/* ===================================================================
+/*@ ===================================================================
    7.5.1 NTR / DLL cross-module API (task #108, spec #68 §6)
 
    These four exist in the oracle SOLELY to be called from mod_onu: a jal-relocation
@@ -4547,7 +4548,7 @@ const struct optic_entry optic_function_table[OPTIC_MAX] = {
    the code rather than that the API was never mapped.
    =================================================================== */
 
-/**
+/*@*
    Enable/disable the NTR clock output pin.
 
    7.5.1 ORACLE optic_ntr_enable @0x40 (32 B): tail-calls
@@ -4561,7 +4562,7 @@ enum optic_errorcode optic_ntr_enable ( const uint32_t enable )
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Enable/disable the 8 kHz NTR clock output pin.
 
    7.5.1 ORACLE optic_ntr8k_enable @0x20 (32 B): same shape, ll_..._ntr8k_...,
@@ -4574,7 +4575,7 @@ enum optic_errorcode optic_ntr8k_enable ( const uint32_t enable )
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Select the NTR output frequency.
 
    7.5.1 ORACLE optic_ntr_freq_set @0x60 (36 B). ⚠ Unlike its two siblings this one
@@ -4594,7 +4595,7 @@ enum optic_errorcode optic_ntr_freq_set ( const uint32_t freq )
 					  : OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Enable/disable the DLL.
 
    7.5.1 ORACLE optic_dll_enable @0x84 (52 B):
@@ -4615,7 +4616,7 @@ enum optic_errorcode optic_dll_enable ( const uint32_t enable )
 #ifdef __KERNEL__
 	unsigned long flags;
 
-	/* #FAITHFUL-FIX(999zzzzzzzzzzj9), W405 OR-03 / W418: both callees are bare lw/and|or/sw RMWs of
+	/*@ #FAITHFUL-FIX(999zzzzzzzzzzj9), W405 OR-03 / W418: both callees are bare lw/and|or/sw RMWs of
 	   PMA+0x280 (oracle @0x15240/0x1525c, @0x15270/0x1528c). The pma_tx HARD IRQ clears
 	   TX_RSTN|TX_PD|BFD_RSTN|BFD_PD in the same word (optic_ll_pll_rogue / _module_set(TX,
 	   DISABLE)); an interrupt between the lw and the sw is undone by the stale sw, re-enabling

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* pol_det_test.c — TASKS #632 N2.7 (DESIGN_N2_POLICY_STAGE.md §3.8; W828): THE ENGINE'S DETECTORS inside omcid (pol_det.h), on
+/*@ pol_det_test.c — TASKS #632 N2.7 (DESIGN_N2_POLICY_STAGE.md §3.8; W828): THE ENGINE'S DETECTORS inside omcid (pol_det.h), on
  * the scenarios omci_ngd's ngd_test drove through the stats page until N2.7 (t_engine_aim's refusal signatures, silences, O5
  * silences; t_engine's provisioning after a MIB reset) — now on OMCI frames and answers, on a fake clock. Host ASan/UBSan + MIPS.
  * rc 0 all pass, 1 a failure. */
@@ -213,7 +213,7 @@ static void t_provisioned(void)
 	expect(d.cycles == 4 && d.n_provisioned == 3, "prov: counted");
 }
 
-/* omcid.json's detect object as omcid writes it: omcid_facts.c omcid_detect_render through the JSON builder (TASKS #658, W906
+/*@ omcid.json's detect object as omcid writes it: omcid_facts.c omcid_detect_render through the JSON builder (TASKS #658, W906
  * F10 / W907: pol_det_json, the text twin, is gone) */
 static void detect_json(strbuf *sb, const struct pol_det *d)
 {
@@ -247,7 +247,7 @@ static void t_json(void)
 	SAY("pol_det_test: maximal detect %u bytes\n", sb.len);
 }
 
-/* TASKS #632 N2.7: the page's past (a downstream message ever, the provider's services) seeded once */
+/*@ TASKS #632 N2.7: the page's past (a downstream message ever, the provider's services) seeded once */
 static void t_seed(void)
 {
 	struct pol_det d;

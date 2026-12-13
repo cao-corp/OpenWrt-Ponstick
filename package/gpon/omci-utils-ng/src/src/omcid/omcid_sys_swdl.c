@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_swdl.c — the daemon's side of the OLT-requests record and of the software-image group's FILE seams (TASKS #622,
+/*@ omcid_sys_swdl.c — the daemon's side of the OLT-requests record and of the software-image group's FILE seams (TASKS #622,
  * D35 / D36; SYS tier, MIPS only). The pure halves: omcid_oltreq.c (the record, the document) and omcid_me_swimage.c (ME 7).
  *
  * WHAT IT WRITES — and nothing else (every open / rename / unlink path is asked of omcid_swdl_path_ok() first, the ONE
@@ -22,8 +22,8 @@
 #include "omcid.h"
 #include "omcid_oltreq.h"
 #include "omcid_swimage.h"
-#include "omng_yield.h"         /* TASKS #643 (W857): ask the logger for memory before a capture */
-#include "omcid_swstream.h"     /* W1451 FWC */
+#include "omng_yield.h"         /* ask the logger for memory before a capture */ /*@ TASKS #643 (W857) */
+#include "omcid_swstream.h"     /*@ W1451 FWC */
 #include "str/str.h"
 #include "io/io.h"
 #include "mono/mono.h"
@@ -98,7 +98,7 @@ static void hk_publish(void *user, const char *doc, u32 len)
 	(void)replace(OMCID_OLTREQ_PATH, OMCID_OLTREQ_PATH ".tmp", doc, len, 0644);
 }
 
-/* the wall clock counts once it is past 2020-09-13 (OpenWrt starts a unit without NTP at its build time — also past it;
+/*@ the wall clock counts once it is past 2020-09-13 (OpenWrt starts a unit without NTP at its build time — also past it;
  * the field is information, the monotonic `up_s` is the order) */
 static bool hk_wall(void *user, u64 *s)
 {
@@ -141,9 +141,9 @@ static long hk_mem_kb(void *user)
 	return kb;
 }
 
-/* W857: the logger gives back its history before the capture's admission reading (omcid_swimage.h "THE LOGGER GIVES BACK
+/* the logger gives back its history before the capture's admission reading (omcid_swimage.h "THE LOGGER GIVES BACK
  * FIRST"); bounded by OMNG_YIELD_WAIT_MS, at once when no logger runs. The paths are the allowlist's (the request, its
- * temporary, the answer the client removes) — asked of the gate first like every other write here */
+ * temporary, the answer the client removes) — asked of the gate first like every other write here */ /*@ W857 */
 static long hk_mem_yield(void *user, u32 kb)
 {
 	struct omng_yield_ans a;
@@ -237,7 +237,7 @@ static int hk_cap_drop(void *user)
 	return unlink(OMCID_SWDL_CAPTURE_FILE) ? -errno : 0;
 }
 
-/* the End's version reader's FALLBACK (omcid_fwver.c; it reads the stream first, W850) reads the COMPLETE capture: n bytes at
+/*@ the End's version reader's FALLBACK (omcid_fwver.c; it reads the stream first, W850) reads the COMPLETE capture: n bytes at
  * off, opened read-only per call (a few dozen calls per End, a tmpfs file); the count, or -errno */
 static long hk_cap_read(void *user, u32 off, u8 *buf, u32 n)
 {
@@ -285,7 +285,7 @@ static int hk_pretend_save(void *user, const struct omcid_swdl_pretend *p)
 	return replace(OMCID_SWDL_STATE_PATH, OMCID_SWDL_STATE_PATH ".tmp", sb.buf, sb.len, 0600);
 }
 
-/* W1462 SW: the kernel's boot id — a READ of /proc/sys/kernel/random/boot_id (a UUID: 32 hex digits and 4 dashes) */
+/*@ W1462 SW: the kernel's boot id — a READ of /proc/sys/kernel/random/boot_id (a UUID: 32 hex digits and 4 dashes) */
 static int hk_boot_id(void *user, u8 out[16])
 {
 	char buf[64];
@@ -331,7 +331,7 @@ void omcid_sys_swdl_hooks(struct omcid_swimage_hooks *h, s32 pid)
 	h->boot_id = hk_boot_id;
 }
 
-/* ================================================================================ W1451 FWC: the image stream's socket
+/*@ ================================================================================ W1451 FWC: the image stream's socket
  * (the ring and the readers: omcid_swstream.c). One listening unix socket, non-blocking; each reader a non-blocking connection.
  * omcid's loop polls the listener (POLLIN), each reader (POLLIN: a report or its hang-up; POLLOUT while it has bytes due) */
 static int g_lfd = -1;

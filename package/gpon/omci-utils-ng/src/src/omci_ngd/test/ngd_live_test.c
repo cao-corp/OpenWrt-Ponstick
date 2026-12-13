@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_live_test.c — unit tests of ngd_live.c, the "live" sampler's pure tier (TASKS #498 phase 1). Host x86_64 +
+/*@ ngd_live_test.c — unit tests of ngd_live.c, the "live" sampler's pure tier (TASKS #498 phase 1). Host x86_64 +
  * ASan/UBSan and MIPS under qemu. Every assertion name starts with "live:"; the mutation runner (mutate.py, kind
  * "liveunit") keys on them.
  *
@@ -9,7 +9,7 @@
  *                               from synthetic samples, for the golden-schema check
  */
 #include "ngd_live.h"
-#define NGD_LIVE_TAIL 16u              /* the 16-sample tail rpcd and the assistant ask the `live` method for (W900) */
+#define NGD_LIVE_TAIL 16u              /* the 16-sample tail rpcd and the assistant ask the `live` method for */ /*@ W900 */
 #include "ngd_shaper.h"
 #include "omng_status.h"
 #include "str/str.h"
@@ -17,7 +17,7 @@
 #include <string.h>
 #include <errno.h>
 #include <sys/stat.h>
-#include <stdio.h>                      /* W895: snprintf / sscanf in t_window (both builds) */
+#include <stdio.h>                      /* snprintf / sscanf in t_window (both builds) */ /*@ W895 */
 
 #if defined(__mips__)
 #define SAY(fmt, ...) dprintf(2, fmt, ##__VA_ARGS__)
@@ -199,7 +199,7 @@ static void t_rings(void)
 /* ---------------------------------------------------------------------------------------------- tier */
 static void t_tier(void)
 {
-	/* W900 (TASKS #657 C1): the heartbeat is the `live` call only (ngd_live_touch) — the live.want file is retired */
+	/* the heartbeat is the `live` call only (ngd_live_touch) — the live.want file is retired */ /*@ W900 (TASKS #657 C1) */
 	fresh(trows, TN, 50000);
 	expect(ngd_live_want(&L, 1000) == NGD_LIVE_NONE && !L.fast_on, "live: no call: SLOW only");
 	ngd_live_touch(&L, 4000);
@@ -298,7 +298,7 @@ static void t_render(void)
 	       strstr(big, "\"cpu.util_pm\":[],"), "live: an empty ring renders empty arrays");
 }
 
-/* ---------------------------------------------------------------------------------------------- W895: the `live` method's window */
+/*@ ---------------------------------------------------------------------------------------------- W895: the `live` method's window */
 static u32 render_win(char *buf, u32 cap, int ring, u32 last, u32 skip, bool fast, u32 period)
 {
 	struct ngd_live_out o;
@@ -435,8 +435,8 @@ static void t_numbers(void)
 }
 
 /* ---------------------------------------------------------------------------------------------- sidecar */
-/* (W908, D2 #658: the version-1 sidecar's writer / reader and t_bin went — a pre-r626 file is no longer read) */
-/* r626 (W713 P7): the SLOW ring in live_slow.bin itself (version 2, mapped MAP_SHARED by the daemon) */
+/*@ (W908, D2 #658: the version-1 sidecar's writer / reader and t_bin went — a pre-r626 file is no longer read) */
+/*@ r626 (W713 P7): the SLOW ring in live_slow.bin itself (version 2, mapped MAP_SHARED by the daemon) */
 static u64 map2_[(NGD_LIVE_BIN2_HDR + NGD_LIVE_SLOW_CAP * (8 + 4 * NGD_LIVE_SLOW_COLS)) / 8 + 1];
 static u64 probe_t;
 static u32 probe_n;
@@ -533,7 +533,7 @@ static void t_parsers(void)
 	expect(!ngd_live_stat_u64(stat, sizeof stat - 1, "softirq", &a), "live: /proc/stat absent key");
 	expect(ngd_live_stat_cpu_line("cpu  1 2 3 4\n", 13, "cpu", &a, &b) && b == 10 && a == 6, "live: old 4-field cpu line");
 	expect(!ngd_live_stat_cpu_line("cpu  1 2 x\n", 11, "cpu", &a, &b), "live: garbage cpu line refused");
-	{	/* per CPU (#535): cpu0 / cpu1 by name; the aggregate "cpu" line is not mistaken for either, nor cpu1 for cpu10 */
+	{	/* per CPU: cpu0 / cpu1 by name; the aggregate "cpu" line is not mistaken for either, nor cpu1 for cpu10 */ /*@ #535 */
 		static const char smp[] = "cpu  300 0 100 1500 100 0 0 0\ncpu0 250 0 80 600 70 0 0 0\ncpu1 50 0 20 900 30 0 0 0\n"
 					  "cpu10 9 9 9 9 9 0 0 0\nintr 1\n";
 		expect(ngd_live_stat_cpu_line(smp, sizeof smp - 1, "cpu0", &a, &b) && b == 1000 && a == 330,
@@ -598,7 +598,7 @@ static void t_cli_cmd(void)
 	expect(ngd_live_cli_cmd(&c, b, sizeof b) < 0, "live: a never-list verb is refused by the command builder");
 }
 
-/* DESIGN §15 "Allowed" (census classes NONE / IND / MBX; gtcsg ours only, B27). TEST DATA: every command the sampler can send
+/*@ DESIGN §15 "Allowed" (census classes NONE / IND / MBX; gtcsg ours only, B27). TEST DATA: every command the sampler can send
  * must be on it — the command tables are fixed at build time, so this check over them is the whole of it; the product never
  * consults the list (its run-time guard is the never-list, ngd_live_verb_forbidden in ngd_live_cli_cmd) */
 static const char *const allowed_verbs[] = {
@@ -628,7 +628,7 @@ static u32 sampler_cli(const struct ngd_live_cli **out, u32 cap)
 	return n;
 }
 
-/* DESIGN §15: every verb the sampler can send is on the allowed list and none on the never-list; no reset mask anywhere */
+/*@ DESIGN §15: every verb the sampler can send is on the allowed list and none on the never-list; no reset mask anywhere */
 static void t_gate(void)
 {
 	static const char *const never[] = { "gtcag", "gtc_counter_get", "gpegcg", "lan_counter_get", "psm_counter_get",
@@ -736,7 +736,7 @@ static void t_sources(void)
 	expect(ngd_live_irq(irq, sizeof irq - 1, "timer", &x) && x == 121964 &&
 	       ngd_live_irq(irq, sizeof irq - 1, "gtc_ds", &x) && x == 4294967295u, "live: irq timer, a 32-bit count");
 	expect(!ngd_live_irq(irq, sizeof irq - 1, "tmu", &x), "live: an absent irq is null");
-	{	/* #535: the SMP kernel prints a count per CPU — the row's total is their sum */
+	{	/* the SMP kernel prints a count per CPU — the row's total is their sum */ /*@ #535 */
 		static const char smp[] = "           CPU0       CPU1       \n  7:      19458      19402      MIPS   7  timer\n"
 					  " 10:          1          0  gpio_mux   7  sfp_i2c_sda\n 84:        445          0       icu  84  tmu\n";
 		expect(ngd_live_irq(smp, sizeof smp - 1, "timer", &x) && x == 38860, "live: irq on SMP, the CPUs' counts summed");
@@ -749,7 +749,7 @@ static void t_sources(void)
 	expect(!ngd_live_pe_value(&P, NGD_OP_PE_BUSY_P, "2", &v), "live: a PE without a VM line is null");
 	expect(ngd_live_pe_value(&P, NGD_OP_PE_BUSY, NULL, &v) && v == 300,
 	       "live: all PEs busy = the mean over the RUNNING PEs of each PE's busiest VM ((500+100)/2)");
-	{	/* TASKS #540: six PEs (num_pe 6) — PEs 4 and 5 have their own rows and count in the mean; 4 PEs: they are null */
+	{	/* six PEs (num_pe 6) — PEs 4 and 5 have their own rows and count in the mean; 4 PEs: they are null */ /*@ TASKS #540 */
 		static const char pe6[] = "samples=4096\npe0_vm0=4096\npe1_vm0=0\npe2_vm0=2048\npe3_vm0=0\npe4_vm0=1024\n"
 					  "pe4_vm2=3072\npe5_vm1=409\n";
 		struct ngd_live_pe Q;
@@ -821,7 +821,7 @@ static void t_inv(void)
 			   "\"pe_count\":null,\"pe_vms\":null,\"pool_segments\":null,"
 			   "\"gem_in_use\":[]}"),
 	       "live: inventory body, unknowns null");
-	/* #559: GTC FEC-enable (rendered bool) + ONU response time, from the single gtcsg reply */
+	/* GTC FEC-enable (rendered bool) + ONU response time, from the single gtcsg reply */ /*@ #559 */
 	inv.ds_fec = 1;
 	inv.us_fec = 0;
 	inv.response_time = 34989;
@@ -835,7 +835,7 @@ static void t_inv(void)
 	expect(strstr(b, ",\"gem_in_use\":[0,7]}") != NULL, "live: inventory gem_in_use lists the indices in use");
 }
 
-/* DESIGN §17.2 (phase 5): the 16 per-GEM rows (+ TASKS #672 F8's 16, gem.8-15: not in the 24 h ring), their source, their gate */
+/*@ DESIGN §17.2 (phase 5): the 16 per-GEM rows (+ TASKS #672 F8's 16, gem.8-15: not in the 24 h ring), their source, their gate */
 static void t_gem(void)
 {
 	bool used = false;
@@ -863,7 +863,7 @@ static void t_gem(void)
 	expect(ngd_live_row_gem_ok(&ngd_live_rows[0], 0), "live: gem: the gate passes every other row");
 }
 
-/* ---------------------------------------------------------------------------------------------- W629: GEM peaks */
+/*@ ---------------------------------------------------------------------------------------------- W629: GEM peaks */
 static u32 row_of(const char *id)
 {
 	for (u32 r = 0; r < NGD_LIVE_N; r++)
@@ -970,8 +970,8 @@ static void t_peak(void)
 /* ---------------------------------------------------------------------------------------------- the golden fixtures */
 #if !defined(__mips__)
 static void sh_golden(void);   /* below t_shaper: its fake GPE */
-static void tcg_golden(void);  /* below t_tcg: W653 §6.1's example */
-static void gtot_golden(void); /* below t_gtot: W1184's totals after two reads */
+static void tcg_golden(void);  /*@ below t_tcg: W653 §6.1's example */
+static void gtot_golden(void); /*@ below t_gtot: W1184's totals after two reads */
 
 static int emit(const char *dir)
 {
@@ -986,7 +986,7 @@ static int emit(const char *dir)
 		{ "live_slow.json", NGD_LIVE_RING_SLOW, 0, false, 60000 },
 	};
 	fill(305, 1500);
-	for (u32 r = 0; r < NGD_LIVE_N; r++)          /* W629: two peaks, so the golden documents carry a non-empty "peak" */
+	for (u32 r = 0; r < NGD_LIVE_N; r++)          /* two peaks, so the golden documents carry a non-empty "peak" */ /*@ W629 */
 		if ((ngd_live_rows[r].fl & NGD_LIVE_F_PEAK) && (str_eq(ngd_live_rows[r].id, "gem.0.rx_kbps") ||
 								str_eq(ngd_live_rows[r].id, "gem.0.tx_kbps"))) {
 			L.peak_have[r] = true;
@@ -994,9 +994,9 @@ static int emit(const char *dir)
 			L.peak_t[r] = 123456;
 			L.peak_win[r] = 1000;
 		}
-	sh_golden();                                  /* W650: the SLOW document carries a shaper_state with every case */
-	tcg_golden();                                 /* W659 §6: and a tcont_grant (W653 §6.1's example) */
-	gtot_golden();                                /* W1184: and the GTC error totals */
+	sh_golden();                                  /* the SLOW document carries a shaper_state with every case */ /*@ W650 */
+	tcg_golden();                                 /*@ W659 §6: and a tcont_grant (W653 §6.1's example) */
+	gtot_golden();                                /* and the GTC error totals */ /*@ W1184 */
 	for (u32 i = 0; i < 3; i++) {
 		sb_init(&o.sb, doc, sizeof doc);
 		o.flush = NULL;
@@ -1015,7 +1015,7 @@ static int emit(const char *dir)
 	memset(&inv, 0, sizeof inv);
 	strlcpy(inv.kernel, "6.12.94", sizeof inv.kernel);
 	strlcpy(inv.cmdline, "console=ttyLTQ0,115200 goi_config=* mem=63M", sizeof inv.cmdline);
-	strlcpy(inv.cmdline_credentials, "goi_config=GOICANARY77", sizeof inv.cmdline_credentials);   /* class secret (TASKS #521) */
+	strlcpy(inv.cmdline_credentials, "goi_config=GOICANARY77", sizeof inv.cmdline_credentials);   /* class secret */ /*@ TASKS #521 */
 	inv.have_cmdline = true;
 	strlcpy(inv.cpu_model, "MIPS 34Kc V5.6", sizeof inv.cpu_model);
 	inv.mem_total_kb = 61440;
@@ -1025,7 +1025,7 @@ static int emit(const char *dir)
 	strlcpy(inv.cop_versions, "3.16", sizeof inv.cop_versions);
 	strlcpy(inv.optic_version, "7.5.1.0", sizeof inv.optic_version);
 	inv.onu_id = 1;
-	inv.ds_fec = 1;            /* #559: GTC ds/us FEC-enable + ONU response time (gtcsg) */
+	inv.ds_fec = 1;            /* GTC ds/us FEC-enable + ONU response time (gtcsg) */ /*@ #559 */
 	inv.us_fec = 0;
 	inv.response_time = 34989;
 	inv.pe_count = 4;
@@ -1046,7 +1046,7 @@ static int emit(const char *dir)
 #endif
 
 
-/* ---------------------------------------------------------------------------------------------- W638: the measurable "gaps" */
+/*@ ---------------------------------------------------------------------------------------------- W638: the measurable "gaps" */
 static void t_w638(void)
 {
 	/* /proc/stat irq + softirq (fields 6, 7) and the total */
@@ -1134,8 +1134,8 @@ static void t_w638(void)
 	}
 }
 
-/* ---------------------------------------------------------------------------------------------- W659: W653's driver views */
-/* gtc_alarm in the driver's own format (W653 §2.1; gtc_ll_alarm_view): raw words, alarm, the 21 fields (physical_equipment_error
+/*@ ---------------------------------------------------------------------------------------------- W659: W653's driver views */
+/*@ gtc_alarm in the driver's own format (W653 §2.1; gtc_ll_alarm_view): raw words, alarm, the 21 fields (physical_equipment_error
  * before loss_of_allocation), five ploam_*, 14 _latch/_acks pairs, latch_resets. lvl/latch/acks indexed like ngd_live_ga_names. */
 static u32 ga_text(char *buf, u32 cap, const u32 lvl[19], const u32 latch[14], const u32 acks[14], u32 resets, int drop)
 {
@@ -1156,7 +1156,7 @@ static u32 ga_text(char *buf, u32 cap, const u32 lvl[19], const u32 latch[14], c
 
 static void t_w659(void)
 {
-	/* pe_live with W653 §1.1 (tse*) and §3.1 (fsqm_peak*) appended after every existing line */
+	/*@ pe_live with W653 §1.1 (tse*) and §3.1 (fsqm_peak*) appended after every existing line */
 	static const char pe[] = "samples=4096\nwindow_ticks=231004\ntctrl0=0x00000777\npe0_vm0=17\niqt4_0=5\nfsqm_free=18342\n"
 				 "tse_samples=1024\ntsestat_and=0x01\ntsestat_or=0x3f\ntse0_idle=0\ntse1_idle=1024\ntse2_idle=512\n"
 				 "tse3_idle=1\ntse5_idle=2000\n"
@@ -1278,7 +1278,7 @@ static void t_w659(void)
 		}
 		expect(!ngd_live_ga_value(&G, NGD_OP_GA_SETS, "sig_fail", &v) && ngd_live_ga_value(&G, NGD_OP_GA_SETS, "sig_degrade", &w) &&
 		       w == 16, "live: w659: gtc_alarm: an over-long line is skipped whole (never read truncated); 0x hex accepted");
-		{	/* W1282 (DEVIATIONS B55): the FRM_RANGE latch lines at the end, as gtc_ll_alarm_view prints them */
+		{	/* the FRM_RANGE latch lines at the end, as gtc_ll_alarm_view prints them */ /*@ W1282 (DEVIATIONS B55) */
 			const u32 all = 1u << NGD_LIVE_GA_FRM_LAST | 1u << NGD_LIVE_GA_FRM_AGE | 1u << NGD_LIVE_GA_FRM_RESETS |
 					1u << NGD_LIVE_GA_FRM_NOW;
 			n = ga_text(buf, sizeof buf, lvl, latch, acks, 2, -1);
@@ -1353,8 +1353,8 @@ static void t_w659(void)
 	}
 }
 
-/* ---------------------------------------------------------------------------------------------- W659 §6: tcont_grant */
-/* W653 §6.1's own example (fibre), verbatim */
+/*@ ---------------------------------------------------------------------------------------------- W659 §6: tcont_grant */
+/*@ W653 §6.1's own example (fibre), verbatim */
 static const char tcg_fibre[] =
 	"samples=64\nwindow_ns=96215040\nentries_nonzero=192\nentries_torn=0\nentries_invalid=0\nentries_repeat=3\nids_dropped=0\n"
 	"tcont_used=0x80000003\ntcont_changed=0\nids=3\n"
@@ -1482,7 +1482,7 @@ static void t_tcg(void)
 		}
 		expect(tcg_ok_text(t), "live: tcg: an unknown header or record key is ignored");
 	}
-	{	/* W1179 (TASKS #626): the SStart / SStop range a record with hits carries; an older driver's line has none */
+	{	/* the SStart / SStop range a record with hits carries; an older driver's line has none */ /*@ W1179 (TASKS #626) */
 		static const char rng[] = "samples=64\nwindow_ns=96215040\nentries_nonzero=128\nentries_torn=0\nentries_invalid=0\n"
 					  "entries_repeat=3\nids_dropped=0\ntcont_used=0x80000001\ntcont_changed=0\nids=3\n"
 					  "alloc=1024 slot=0 omcc=0 hits=64 bytes=61440 bytes_per_s=7680000 idx_mask=0x00000001 flags_or=0x040"
@@ -1540,8 +1540,8 @@ static void t_tcg(void)
 	}
 }
 
-/* ---------------------------------------------------------------------------------------------- W650: the shaper sampler */
-/* A fake GPE behind the CLI (the driver's reply formats: qos_hw's field names, W648 §1.4's gpetbssg order). */
+/*@ ---------------------------------------------------------------------------------------------- W650: the shaper sampler */
+/*@ A fake GPE behind the CLI (the driver's reply formats: qos_hw's field names, W648 §1.4's gpetbssg order). */
 static struct {
 	bool tc_valid[32];
 	u32 tc_alloc[32], tc_reg[32], tc_pre[32];
@@ -1867,7 +1867,7 @@ static void t_shaper(void)
 	}
 }
 
-/* ---------------------------------------------------------------------------------------------- W1184: the GTC error totals */
+/*@ ---------------------------------------------------------------------------------------------- W1184: the GTC error totals */
 /* a gtctcg reply as the driver prints it (drv_onu_cli.c gtc_total_counter_get's format), the six counted fields set */
 static const char *gtot_reply(char *b, u32 cap, int err, u64 bip, u64 hc, u64 hu, u64 fb, u64 fc, u64 fu)
 {
@@ -2023,7 +2023,7 @@ static void sh_golden(void)
 }
 #endif
 
-/* ---------------------------------------------------------------------------------------------- W1269: the PON tree */
+/*@ ---------------------------------------------------------------------------------------------- W1269: the PON tree */
 #include "tree_load_cases.h"
 
 static void tree_o5(struct ngd_tree *T, u64 t, u32 mx)
@@ -2042,7 +2042,7 @@ static void t_tree(void)
 	expect(ngd_tree_extent_pm(0xffff0000u) == NGD_LIVE_NULL && ngd_tree_extent_pm(0x00004bf0u) == NGD_LIVE_NULL &&
 	       ngd_tree_extent_pm(0x00110010u) == NGD_LIVE_NULL && ngd_tree_extent_pm(0x00100010u) == 0,
 	       "live: tree: no BW map since the reset, MAX past the frame, MIN above MAX: null");
-	/* W1282: the value is the driver's latch (gtc_alarm, DEVIATIONS B55) — the sampler sends no register read at all */
+	/*@ W1282: the value is the driver's latch (gtc_alarm, DEVIATIONS B55) — the sampler sends no register read at all */
 	expect(ngd_live_verb_forbidden("onurg") && ngd_live_verb_forbidden("onu_register_get"),
 	       "live: tree: onurg is forbidden without exception (the latch comes from gtc_alarm)");
 	/* a session: unknown until PIN_N reads over PIN_MS at the frame end, then pinned; one low read makes it varies for good */
@@ -2090,7 +2090,7 @@ static void t_tree(void)
 	for (u32 i = 0; i < 3u * NGD_TREE_RING; i++) tree_o5(&T, 1000u * i, i == 3u * NGD_TREE_RING - 5u ? 0x3000u : 0x1000u);
 	expect(T.n == NGD_TREE_RING && ngd_tree_max_pm(&T, 1000u * (3u * NGD_TREE_RING - 1u)) == 632,
 	       "live: tree: the window over a wrapped ring");
-	/* the real captures (port_scoping/scripts/tree_load_fixture.py): every capture gets the class read off its values */
+	/*@ the real captures (port_scoping/scripts/tree_load_fixture.py): every capture gets the class read off its values */
 	{
 		static const char *const cls[] = { "unknown", "varies", "pinned" };
 		const char *lid[32];
@@ -2137,7 +2137,7 @@ static void t_tree(void)
 	}
 }
 
-/* ---- W1436: the shared fibre (/proc/driver/onu/pon_load): a fake view file per read, the rows' arithmetic ---- */
+/*@ ---- W1436: the shared fibre (/proc/driver/onu/pon_load): a fake view file per read, the rows' arithmetic ---- */
 struct plv { u64 fec, uss, use, frames, bytes, mc, gen, mode, latched, sweeps, fsum, cb, cn; };
 
 /* the view as the driver prints it (version 2: one key=value per line), parsed as one read at t */
@@ -2253,7 +2253,7 @@ static void t_pl(void)
 	expect(S.tree_ds_pm == NGD_LIVE_NULL, "live: pl: a rate the line cannot carry: null");
 	expect(ngd_pl_tree_ds_max_pm(&S, 26000 + NGD_TREE_WIN_MS) == NGD_LIVE_NULL &&
 	       ngd_pl_tree_ds_max_pm(&S, 25000 + NGD_TREE_WIN_MS) == 1000, "live: pl: the window drops values older than WIN_MS");
-	/* W1437 PL2: the figure HELD — a read with no new figure keeps the last one until it is NGD_PL_TREE_HOLD_MS old; the next
+	/*@ W1437 PL2: the figure HELD — a read with no new figure keeps the last one until it is NGD_PL_TREE_HOLD_MS old; the next
 	   figure covers everything since the read the last one was computed to; only fresh figures enter the peak window */
 	{
 		struct ngd_pl_state H;
@@ -2330,8 +2330,8 @@ static void t_pl(void)
 }
 
 
-/* W1437 (part YL): a gpe_gem_port view as the driver prints it (gpe_gem_port_dump's header and row format); row[i] = {Port-ID,
- * GPIX, OMCI, multicast, decryption, direction}. Returns its length. */
+/* a gpe_gem_port view as the driver prints it (gpe_gem_port_dump's header and row format); row[i] = {Port-ID,
+ * GPIX, OMCI, multicast, decryption, direction}. Returns its length. */ /*@ W1437 (part YL) */
 static u32 yl_gp_text(char *b, u32 cap, const u32 (*row)[6], u32 n)
 {
 	u32 len = (u32)snprintf(b, cap, "GEM PORT ID  GEM PORT IDX  OMCI  MC  ENCRYPT  DIR\n");
@@ -2341,7 +2341,7 @@ static u32 yl_gp_text(char *b, u32 cap, const u32 (*row)[6], u32 n)
 	return len;
 }
 
-/* W1437 (part YL): the owner's four readings — the GEM port view counted, the host lane's sums, and the rows' wiring */
+/* the owner's four readings — the GEM port view counted, the host lane's sums, and the rows' wiring */ /*@ W1437 (part YL) */
 static void t_yl(void)
 {
 	static const u32 rows[5][6] = {

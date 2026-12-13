@@ -51,6 +51,9 @@ GROUPS
   doors       env changes: an ordinary variable = a trial (the checker's findings its note); every boot-selecting variable and
               value refused in try and its run behind the slot door; goi_config -> door goi_config, the old value stored; `run`
               door scan vectors by EFFECT (positive and negative); `do` has no slot action and takes no door
+  chipdoor    the chip door: chip_write switched on and each a0_* value while it is on (where sfp_i2c.json chip_write.supported)
+              need --accept-one-way=chip, nothing set without it; supported false = ordinary settings; off / empty / the value in
+              place = no door; no status = the door; run's scan; the safety topic lists it
   crash       the writer stopped at each journal step (OMNG_AGENT_TEST_STOP) then `omng agent boot` -> the old values, byte for
               byte; revert-failed resolved by the boot
   timer       W945's omcc 128 crash loop: try omcc_version=128, omcid dies (no ubus, no network) -> the timer reverts within its
@@ -61,8 +64,12 @@ GROUPS
               loop's resets in the first 15 s and the re-registration's own burst of 4 never revert it (verdict settling; a person
               closing it then gets too-short), then better once the old rate would have brought 2 resets; a change that STARTS a
               loop on a quiet line is worse (reverted, why says so) after it settled, never for its own burst; a loop that goes
-              on is `same`, never reverted early; the change's omcid restart moves the settle point (its burst is its own)
-  agentev     events: one `kind` per event (a ring's own is `type`); an agent event's t_ms the same on reads 2 s apart; the
+              on is `same`, never reverted early; the change's omcid restart moves the settle point (its burst is its own);
+              TASKS #889 c: a recording that keeps only a loop's last 3 cycles gives a RATE over its span (the loop ended:
+              better, kept by --keep-if-held at the deadline; the loop goes on: same, reverted there), and omcid's in-process
+              re-registration moves the settle point past the O5 seen before it went down (its burst after the real first O5
+              is its own: held)
+  agentev    events: one `kind` per event (a ring's own is `type`); an agent event's t_ms the same on reads 2 s apart; the
               started event stays after the close, a cursor never re-delivers it, joined / closed / done each their own event;
               report: "the experiments are in it" only with pon_watch.json pack_agent 1 (0, absent, nothing recorded: said)
   boot        an unannounced reboot reverts; an announced one (--across-reboot + do reboot) is kept for ONE boot, the next reverts
@@ -1591,6 +1598,13 @@ def g_ask(a, C):
         rc, out, err, j = s.ag("run", "--json", "--", "uci", "add_list", "gpon.u_t.answer=257.get=0")
         C(rc == 3 and j["code"] == "needs-ack", "run naming gpon.u_t.answer: rc 3 needs-ack", out[:300])
         chk("identity", j.get("error"), "--accept-one-way=identity", "run uci add_list … gpon.u_t.answer")
+        # the chip door (the board's own EEPROM chip)
+        s.put("etc/config/sfp_eeprom", "config sfp_eeprom 'default'\n")
+        s.put("var/run/omci-ng/sfp_i2c.json", json.dumps({"sfp_i2c": {"chip_write": {"supported": True}}}))
+        rc, out, err, j = s.ag("try", "uci:sfp_eeprom.default.chip_write=1", "--json")
+        chk("chip", j.get("error") if j else None, "--accept-one-way=chip", "try chip_write=1")
+        rc, out, err, j = s.ag("run", "--json", "--", "echo", "uci", "set", "sfp_eeprom.default.chip_write=1")
+        chk("chip", j.get("error") if j else None, "--accept-one-way=chip", "run … chip_write=1")
         # the attempt rule's limits
         ledger_put(s, [arec(5000 + i, "accepted") for i in range(4)])
         rc, out, err, j = s.ag("try", "uci:gpon.onu.omcc_version=161", "--json")
@@ -1612,7 +1626,7 @@ def g_ask(a, C):
         s.ag("try", "uci:gpon.onu.omcc_version=161")
         rc, out, err, j = s.ag("revert", "--json")
         chk("cooldown", j.get("error"), "--i-understand", "revert")
-        C(seen == set(rows) and len(rows) == 9, "ask: every row of the door table's ASK was reached by a refusal (%s)" %
+        C(seen == set(rows) and len(rows) == 10, "ask: every row of the door table's ASK was reached by a refusal (%s)" %
           sorted(set(rows) ^ seen))
     finally:
         s.close()
@@ -2215,6 +2229,128 @@ def g_doors(a, C):
         s.close()
 
 
+def g_chipdoor(a, C):
+    """the chip door (agent.uc DOORS.chip, its write route): through the API, switching sfp_eeprom.default.chip_write on, and an
+    a0_* value while it is on, write the board's own EEPROM chip, which a revert never takes back — a one-way door asked like the
+    others, nothing set without it; on a board whose chip cannot be written (sfp_i2c.json chip_write.supported false) the six
+    values and the switch are ordinary settings; switching it off, emptying a field or a value already in place is no door; an
+    unreadable status counts as the door; run's scan finds a command setting the switch, one writing chip_a0, and a field set
+    while the switch is on"""
+    rows = ask_rows(a)
+    s = Sbx(a)
+    CFG = "etc/config/sfp_eeprom"
+
+    def doc(sup):
+        if sup is None:
+            p = os.path.join(s.w, "var/run/omci-ng/sfp_i2c.json")
+            if os.path.exists(p):
+                os.unlink(p)
+            return
+        s.put("var/run/omci-ng/sfp_i2c.json", json.dumps({"schema": "omci-ng/1", "tool": "sfp_i2c", "sfp_i2c": {"chip_write": {
+            "supported": sup, "why_not": None if sup else "engine", "armed": False, "state": "never", "reason": None,
+            "journal": "none"}}}))
+
+    def cfg(on):
+        s.put(CFG, "config sfp_eeprom 'default'\n\toption a0_vendor_name 'OLDVEND'\n" + ("\toption chip_write '%s'\n" % on if on else ""))
+
+    def asked(rc, j, what):
+        e = (j or {}).get("error") or ""
+        i, w, f = e.find("Ask the owner"), e.find(rows.get("chip", "\0")), e.find("--accept-one-way=chip")
+        C(rc == 3 and j and j["code"] == "needs-ack" and 0 <= i < w < f, "chip door, %s: rc 3 needs-ack; the owner, the owner's "
+          "sentence, then --accept-one-way=chip" % what, (e or "")[:400])
+
+    def door_of(j, target):
+        return next((c.get("door") for c in (j or {}).get("changes", []) if c.get("target") == target), "absent")
+    try:
+        GATE, NAME = "uci:sfp_eeprom.default.chip_write", "uci:sfp_eeprom.default.a0_vendor_name"
+        C("chip" in rows and "chip_a0.original" in rows["chip"] and "does not take the chip back" in rows["chip"],
+          "chip door: its ASK row is the coordinator's sentence")
+        # (1) switching on, on a board whose chip can be written
+        doc(True); cfg(None)
+        before = s.get(CFG)
+        rc, out, err, j = s.ag("try", GATE + "=1", "--json")
+        asked(rc, j, "switching chip_write on")
+        C(door_of(j, GATE) == "chip" and s.get(CFG) == before and s.uci("sfp_eeprom.default.chip_write") is None and
+          not s.exists("etc/omci-ng/agent/open.json"), "chip door, switching on: nothing set, no trial opened", out[:300])
+        rc, out, err, j = s.ag("try", GATE + "=1", "--dry-run", "--json")
+        C(rc == 0 and j["needs"] == ["--accept-one-way=chip"] and door_of(j, GATE) == "chip",
+          "chip door, switching on: the dry run needs --accept-one-way=chip", out[:300])
+        rc, out, err, j = s.ag("try", GATE + "=1", "--accept-one-way=chip", "--json")
+        C(rc == 0 and j["code"] == "applied" and s.uci("sfp_eeprom.default.chip_write") == "1",
+          "chip door, switching on with the door: applied", out[:300])
+        s.ag("revert")
+        C(s.uci("sfp_eeprom.default.chip_write") is None, "chip door: the revert takes the setting back (never the chip)")
+        # switching on together with a value: the door, nothing set
+        rc, out, err, j = s.ag("try", GATE + "=1", NAME + "=NEWVEND", "--json")
+        asked(rc, j, "switching on with a value")
+        C(s.uci("sfp_eeprom.default.a0_vendor_name") == "OLDVEND" and s.uci("sfp_eeprom.default.chip_write") is None,
+          "chip door, switching on with a value: nothing set", out[:300])
+        # a value while the switch is off: no door
+        rc, out, err, j = s.ag("try", NAME + "=NEWVEND", "--dry-run", "--json")
+        C(rc == 0 and "--accept-one-way=chip" not in j["needs"] and door_of(j, NAME) is None,
+          "chip door: a value while the switch is off is an ordinary setting", out[:300])
+        # (2) each of the six values while it is on
+        cfg("1")
+        for opt in ("a0_vendor_name", "a0_vendor_oui", "a0_vendor_pn", "a0_vendor_rev", "a0_vendor_sn", "a0_date_code"):
+            val = {"a0_vendor_oui": "00:E0:4C", "a0_date_code": "260101"}.get(opt, "NEWV")
+            rc, out, err, j = s.ag("try", "uci:sfp_eeprom.default.%s=%s" % (opt, val), "--json")
+            asked(rc, j, "%s while on" % opt)
+            C(s.uci("sfp_eeprom.default." + opt) == ("OLDVEND" if opt == "a0_vendor_name" else None),
+              "chip door, %s while on: nothing set" % opt, out[:300])
+        rc, out, err, j = s.ag("try", NAME + "=NEWVEND", "--accept-one-way=chip", "--json")
+        C(rc == 0 and s.uci("sfp_eeprom.default.a0_vendor_name") == "NEWVEND", "chip door, a value with the door: applied", out[:300])
+        s.ag("revert")
+        C(s.uci("sfp_eeprom.default.a0_vendor_name") == "OLDVEND", "chip door, a value: the revert restores the setting")
+        for ch, what in ((NAME + "=OLDVEND", "the value already in place"), (NAME + "=", "emptying a field"),
+                         (GATE + "=0", "switching it off"), (GATE + "=", "removing the switch")):
+            rc, out, err, j = s.ag("try", ch, "--dry-run", "--json")
+            C(rc == 0 and "--accept-one-way=chip" not in j["needs"], "chip door: %s is no door" % what, out[:300])
+        rc, out, err, j = s.ag("try", GATE + "=0", "--json")
+        C(rc == 0 and j["code"] == "applied" and s.uci("sfp_eeprom.default.chip_write") == "0", "chip door: switching off applies "
+          "without the door", out[:300])
+        s.ag("revert")
+        # (3) a board whose chip cannot be written: ordinary settings
+        doc(False)
+        rc, out, err, j = s.ag("try", NAME + "=NEWVEND", "--json")
+        C(rc == 0 and j["code"] == "applied" and door_of(j, NAME) is None and s.uci("sfp_eeprom.default.a0_vendor_name") == "NEWVEND",
+          "chip door: supported false -> a value while on is an ordinary setting", out[:300])
+        s.ag("revert")
+        cfg(None)
+        rc, out, err, j = s.ag("try", GATE + "=1", "--dry-run", "--json")
+        C(rc == 0 and "--accept-one-way=chip" not in j["needs"], "chip door: supported false -> switching on is ordinary", out[:300])
+        # (4) the status unreadable: the door
+        doc(None)
+        rc, out, err, j = s.ag("try", GATE + "=1", "--dry-run", "--json")
+        C(rc == 0 and j["needs"] == ["--accept-one-way=chip"] and "could not be read" in json.dumps(j),
+          "chip door: no status document -> the door (unknown is never safe)", out[:300])
+        # (5) run's scan
+        doc(True); cfg(None)
+        vec = [(["echo", "uci", "set", "sfp_eeprom.default.chip_write=1"], {"chip"}),
+               (["echo", "dd", "if=/tmp/x", "of=/proc/driver/sfp_i2c/chip_a0"], {"chip"}),
+               (["echo", "uci", "set", "sfp_eeprom.default.chip_write=0"], set()),
+               (["echo", "uci", "set", "sfp_eeprom.default.a0_vendor_pn=X"], set()),
+               (["cat", "/proc/driver/sfp_i2c/stats"], set())]
+        cfg("1")
+        vec.append((["echo", "uci", "set", "sfp_eeprom.default.a0_vendor_pn=X"], {"chip"}))
+        for i, (argv, want) in enumerate(vec):
+            if i == len(vec) - 1:
+                cfg("1")
+            elif i == 3:
+                cfg(None)
+            rc, out, err, j = s.ag("run", "--json", "--", *argv)
+            if want:
+                C(rc == 3 and set(j.get("needs") or []) == {"--accept-one-way=chip"}, "chip door, run scan: %s -> chip" %
+                  " ".join(argv), out[:300])
+            else:
+                C(rc == 0, "chip door, run scan: %s -> none (runs)" % " ".join(argv), out[:300])
+            cfg(None)
+        T = ref_parse(open(getattr(a, "guide", None) or GUIDE).read())
+        C(any(l.startswith("door chip ") for l in T.get("safety", [])) and any(l.startswith("door.chip.write ") and
+          "chip_write" in l for l in T.get("safety", [])), "safety topic: the chip door and its write route")
+    finally:
+        s.close()
+
+
 def g_crash(a, C):
     stop_hooks_check(C)
     for stop in ("after-applying", "after-change-1", "after-change-2", "after-trial", "after-reverting"):
@@ -2717,11 +2853,18 @@ def g_tvtrial(a, C):
         s.close()
 
 
-def loop_rec(s, a, times):
-    """omcid's recording (format 3, trace_mkring) holding an OLT MIB reset request at each uptime second of times"""
+def loop_rec(s, a, times, fill=0):
+    """omcid's recording (format 3, trace_mkring) holding an OLT MIB reset request at each uptime second of times, each followed
+    by `fill` Get requests at the same second (the set-up the OLT sends after it: TASKS #889 c — ~600 of them per cycle make the
+    128 KiB ring keep only the last 3 cycles, as a tester's loop left it)"""
     os.makedirs(os.path.join(s.w, "rec"), exist_ok=True)
-    lines = ["#%d t=%ds down OLT>ONU tci=0x%04x MIB reset request class 2 (ONU data) inst 0x0000" % (i + 1, t, 0x100 + i)
-             for i, t in enumerate(times)]
+    lines = []
+    for t in times:
+        lines.append("#%d t=%ds down OLT>ONU tci=0x%04x MIB reset request class 2 (ONU data) inst 0x0000" %
+                     (len(lines) + 1, t, (0x100 + len(lines)) & 0xffff))
+        for _ in range(fill):
+            lines.append("#%d t=%ds down OLT>ONU tci=0x%04x Get request class 256 (ONU-G) inst 0x0000 mask 0x8000" %
+                         (len(lines) + 1, t, (0x100 + len(lines)) & 0xffff))
     s.put("rec/trace.txt", "\n".join(lines) + "\n")
     mk = os.path.join(os.path.dirname(a.omng), "trace_mkring")
     r = subprocess.run(["qemu-mips-static", mk, os.path.join(s.w, "var/run/omci-ng/omci.log"), "text",
@@ -2730,10 +2873,14 @@ def loop_rec(s, a, times):
     return r.returncode == 0
 
 
-def omcid_resets(s, n, pid=555):
-    """omcid's document (its process alive): the OLT's MIB resets since it started"""
-    s.put("var/run/omci-ng/omcid.json", json.dumps({"schema": "omci-ng/1", "tool": "omcid", "pid": pid, "omcid": {
-        "mib_state": {"resets": {"olt": n}}}, "uptime_s": 1, "updated_s": 1}))
+def omcid_resets(s, n, pid=555, rr=None):
+    """omcid's document (its process alive): the OLT's MIB resets since it started; rr = (count, active): its in-process
+    re-registrations (TASKS #889 c)"""
+    o = {"mib_state": {"resets": {"olt": n}}}
+    if rr is not None:
+        o["reregistrations"] = {"count": rr[0], "active": rr[1]}
+    s.put("var/run/omci-ng/omcid.json", json.dumps({"schema": "omci-ng/1", "tool": "omcid", "pid": pid, "omcid": o,
+                                                    "uptime_s": 1, "updated_s": 1}))
 
 
 def g_timer_loop(a, C):
@@ -2745,12 +2892,12 @@ def g_timer_loop(a, C):
     def hist(s):
         return [json.loads(x) for x in (s.get("etc/omci-ng/agent/history.jsonl") or "").splitlines() if x]
 
-    def start(s, rec, note):
+    def start(s, rec, note, fill=0, after="1800", rr=None):
         mon_line(s, 5, 4)
-        omcid_resets(s, len(rec))
-        if not C(loop_rec(s, a, rec), "%s: the recording built" % note):
+        omcid_resets(s, len(rec), rr=rr)
+        if not C(loop_rec(s, a, rec, fill), "%s: the recording built" % note):
             return None
-        rc, out, err, j = s.ag("try", "uci:gpon.onu.omcc_version=130", "--i-understand", "--revert-after", "1800",
+        rc, out, err, j = s.ag("try", "uci:gpon.onu.omcc_version=130", "--i-understand", "--revert-after", after,
                                "--keep-if-held", "--json")
         if not C(rc == 0, "%s: try omcc_version=130" % note, out[:300] + err[-300:]):
             return None
@@ -2759,14 +2906,14 @@ def g_timer_loop(a, C):
         seen(s, C, "%s: O5 at the apply" % note)
         return tp
 
-    def walk(s, steps, n0, pid=555):
+    def walk(s, steps, n0, pid=555, rr=None):
         """[(uptime, resets in this step)]: the resets happen AT the step's second — the clock, then the omcid counter, each
         observed whole (step(): a tick of the timer must never pair the step's resets with the previous second, which is before
         the settle point and drops them uncounted — BLA's write order alone still let one tick straddle both writes)"""
         n = n0
         for up, k in steps:
             n += k
-            step(s, C, "timerloop: the clock at %d" % up, lambda: s.uptime(up), lambda: omcid_resets(s, n, pid))
+            step(s, C, "timerloop: the clock at %d" % up, lambda: s.uptime(up), lambda: omcid_resets(s, n, pid, rr))
         return n
 
     def is_open(s):
@@ -2845,6 +2992,74 @@ def g_timer_loop(a, C):
             s.put("proc/777/comm", "omcid\n")
             walk(s, [(3050, 0), (3070, 2), (3074, 2), (3080, 0)], 0, pid=777)
             C(is_open(s), "omcid restarted: the new omcid's burst after its restart does not revert it", s.get("timer.log") or "")
+            s.box.stop(tp)
+    finally:
+        s.close()
+    # TASKS #889 c — a tester's E2 (a Huawei OLT, a ~6-s loop): omcid's recording, a 128 KiB ring, kept only the loop's last 3
+    # cycles (~24 s; each cycle's set-up fills it). Its 3 resets are a RATE over that span, never 3 per 600 s (which made the old
+    # rate's 2 resets need 400 s: the trial that had ended the loop ran out settling and was reverted into it)
+    WRAP = list(range(2964, 3000, 6))       # 6 cycles of 1 reset + 600 Get requests: the ring keeps 2982, 2988, 2994 (oldest 2976)
+    BURST = [(3003, 1), (3009, 1), (3015, 1), (3016, 1), (3018, 2), (3020, 1)]   # the re-registration's own, before 3060
+    s = Sbx(a)
+    try:
+        tp = start(s, WRAP, "E2 #889 held", fill=600, after="300")
+        if tp:
+            n = walk(s, BURST, len(WRAP))
+            n = walk(s, [(3061, 0), (3125, 0), (3200, 0)], n)
+            v = verdict_after(s, C, "#889 E2: O5 held since it settled")
+            C(v == "better", "#889 E2: a recording that holds only the loop's last 3 resets -> its rate over ~24 s, the loop "
+              "ended -> better (not settling for 400 s)", v)
+            walk(s, [(3301, 0)], n)
+            ok = timer_until(s, lambda: not s.exists("etc/omci-ng/agent/open.json") and timer_ended(s))
+            h = hist(s)
+            C(ok and s.uci("gpon.onu.omcc_version") == "130" and h and h[-1].get("outcome") == "kept" and
+              h[-1].get("verdict") == "better",
+              "#889 E2: --keep-if-held kept the trial that ended the loop at its deadline, verdict better",
+              json.dumps(h[-1:])[:400] + (s.get("timer.log") or "")[-300:])
+            s.box.stop(tp)
+    finally:
+        s.close()
+    # the same line, the loop going on after the change settled at more than half that rate -> same, reverted at the deadline
+    s = Sbx(a)
+    try:
+        tp = start(s, WRAP, "E2 #889 loop on", fill=600, after="300")
+        if tp:
+            n = walk(s, BURST, len(WRAP))
+            n = walk(s, [(3090, 5), (3120, 5), (3150, 5), (3180, 5), (3210, 5)], n)
+            C(is_open(s), "#889 loop on: never reverted early for the loop it already had", s.get("timer.log") or "")
+            v = verdict_after(s, C, "#889 loop on")
+            C(v == "same", "#889 loop on: 5 resets every 30 s after settling against ~3 in 24 s before -> same", v)
+            walk(s, [(3301, 0)], n)
+            ok = timer_until(s, lambda: not s.exists("etc/omci-ng/agent/open.json") and timer_ended(s), 20)
+            if not ok:                      # (the deadline's revert may wait for the attempt's outcome: at most 10 min after it)
+                walk(s, [(3610, 0)], n)
+                ok = timer_until(s, lambda: not s.exists("etc/omci-ng/agent/open.json") and timer_ended(s))
+            h = hist(s)
+            C(ok and s.uci("gpon.onu.omcc_version") == "160" and h and h[-1].get("outcome") == "reverted" and
+              h[-1].get("verdict") == "same",
+              "#889 loop on: --keep-if-held did not keep a trial whose loop went on (reverted at the deadline, verdict same)",
+              json.dumps(h[-1:])[:400])
+            s.box.stop(tp)
+    finally:
+        s.close()
+    # TASKS #889 c — an IN-PROCESS re-registration (omcid keeps its pid): the O5 the timer saw at the apply is the old line's, the
+    # settle point is the first O5 after the re-registration took the line down; the OLT's burst after that O5 stays inside it
+    s = Sbx(a)
+    try:
+        tp = start(s, [2500], "in-process re-registration", rr=(0, False))
+        if tp:
+            step(s, C, "rereg: begins", lambda: s.uptime(3008), lambda: omcid_resets(s, 1, rr=(0, True)))
+            step(s, C, "rereg: the line down", lambda: mon_line(s, 1, 5), lambda: s.uptime(3009))
+            step(s, C, "rereg: ended", lambda: s.uptime(3014), lambda: omcid_resets(s, 1, rr=(1, False)),
+                 lambda: mon_line(s, 2, 1))
+            step(s, C, "rereg: the first O5 after it", lambda: s.uptime(3020), lambda: mon_line(s, 5, 4))
+            n = walk(s, [(3065, 1), (3070, 1), (3075, 1)], 1, rr=(1, False))
+            C(is_open(s), "rereg: the OLT's burst 45-55 s after the first O5 after the re-registration is the re-registration's "
+              "own (the O5 seen at the apply is no settle point: 3 resets after it +60 s would have reverted it as a loop)",
+              json.dumps(hist(s)[-1:])[:300] + (s.get("timer.log") or "")[-300:])
+            walk(s, [(3085, 0), (3100, 0)], n, rr=(1, False))
+            v = verdict_after(s, C, "rereg: settled")
+            C(v == "held", "rereg: in O5 at the apply and now, no reset since the real settle point -> held", v)
             s.box.stop(tp)
     finally:
         s.close()
@@ -7278,7 +7493,7 @@ def model_status_json(a):
 
 
 GROUPS = [("read", g_read), ("events", g_events), ("readclears", g_readclears), ("trial", g_trial), ("attempts", g_attempts),
-          ("doors", g_doors), ("crash", g_crash), ("timer", g_timer), ("timerterm", g_timer_term), ("svccheck", g_timer_svc),
+          ("doors", g_doors), ("chipdoor", g_chipdoor), ("crash", g_crash), ("timer", g_timer), ("timerterm", g_timer_term), ("svccheck", g_timer_svc),
           ("agentev", g_agentev),
           # r684 part RV1b: the report's personal data and path from the logger's document, never the setting
           ("reportpd", g_reportpd),
@@ -7679,7 +7894,7 @@ MUTANTS = [
     ("agent.uc", "\tconst r = locked(() => {\n\t\t// W1440 part TU: a run holds the lock", "\tconst r = ((fn) => fn())(() => {\n\t\t// W1440 part TU: a run holds the lock",
      None, "runlock"),
     ("agent.uc", "\t\tlock_keeper();\n", "", None, "runlock"),
-    ("ag_timer.c", "\t\t\tif (rc == AG_BUSY) {\n\t\t\t\t/* another write holds the lock", "\t\t\tif (0) {\n\t\t\t\t/* another write holds the lock",
+    ("ag_timer.c", "\t\t\t}\n\t\t\tif (rc == AG_BUSY) {", "\t\t\t}\n\t\t\tif (0) {",
      "c", "runlock"),
     # F10: the record just written pruned; F11: the last 20 entries only, no size bound; F12: a 32-KiB journal reader again
     ("agent.uc", "\t\tif (f == keep + '.json')\n\t\t\tcontinue;\n", "", None, "bounds"),

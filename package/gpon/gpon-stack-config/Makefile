@@ -70,7 +70,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=gpon-stack-config
 PKG_VERSION:=7.5.1
 PKG_RELEASE:=10
-PKG_MAINTAINER:=Pedro Teixeira <pedroteixeira@metric4.io>
+PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=proprietary
 
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)

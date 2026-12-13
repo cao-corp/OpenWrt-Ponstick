@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_loopdet.c — ME 65528 ONU loop detection (TASKS #375, coverage ledger §0 item 6). PURE tier (host + mips).
+/*@ omcid_me_loopdet.c — ME 65528 ONU loop detection (TASKS #375, coverage ledger §0 item 6). PURE tier (host + mips).
  *
  * D6: every body below is re-derived from STOCK2's shipped omcid (md5 5a40144b, MIPS16e; `port_scoping/scripts/
  * mips16_dis.py`); the stock2 VA is cited at each site. Record 0x47db28: actions Create 0x42a850 / Delete 0x42a928 / Set
@@ -22,7 +22,7 @@
 #include "omcid.h"
 #include "omcid_table.h"
 #include "omcid_loopdet.h"
-#include "omcid_alarm.h"   /* omcid_alarm_set — me_alarm_set @0x40b2bc */
+#include "omcid_alarm.h"   /*@ omcid_alarm_set — me_alarm_set @0x40b2bc */
 #include "omcid_lct.h"     /* omci_api_lan_exception_setup — stock2 0x4331bc */
 #include "omcid_qos.h"     /* omci_api_uni2lan — stock2 0x433390 */
 #include "omcid_uni.h"     /* FIO_LAN_PORT_ENABLE / _DISABLE */
@@ -37,7 +37,7 @@
 struct ld_tmr { u32 id; u64 due; };
 struct ld_row {
 	u8  e[LD_ROW_LEN];
-	u16 freq;               /* stock2 node+16: attr 4, copied into every row by each update (@0x4281a2-0x4281c2) */
+	u16 freq;               /*@ stock2 node+16: attr 4, copied into every row by each update (@0x4281a2-0x4281c2) */
 	struct ld_tmr send;     /* node+8: the packet-send timer */
 	struct ld_tmr rec;      /* node+12: the recovery timer */
 };
@@ -71,7 +71,7 @@ static void tmr_remove(struct ld_tmr *t)
 	t->due = 0;
 }
 
-/* the send period: 1000 / frequency ms, at least 50 (`slti a2,50` @0x42826e / @0x428024); frequency 0 -> 1000 (the
+/*@ the send period: 1000 / frequency ms, at least 50 (`slti a2,50` @0x42826e / @0x428024); frequency 0 -> 1000 (the
  * handlers' `beqz` @0x42801a / @0x427c98 skips the divide; the update never arms with 0) */
 static u32 send_period(u16 freq)
 {
@@ -83,7 +83,7 @@ static u32 send_period(u16 freq)
 }
 
 /* ================================================================================================ omci_api == */
-/* stock2 omci_api_onu_loop_detection_create @0x443610 -> @0x446850(ctx, 1, 0xFFFA): PE table 79 (exception ethertype)
+/*@ stock2 omci_api_onu_loop_detection_create @0x443610 -> @0x446850(ctx, 1, 0xFFFA): PE table 79 (exception ethertype)
  * row 1 = {u16 0xFFFA at data byte 0} written with size 2 (id 79 / instance 63 / index 1 @0x446850-0x446860; table_write
  * @0x444174 with `li a1,2`). INFERENCE: stock2 does not clear the entry first — header word 3 (nil) and the data past
  * byte 1 are stack bytes; ours zeros them (the 18 bytes the driver copies: header + 2). */
@@ -99,7 +99,7 @@ static int ld_api_create(struct omci_ctx *ctx, u16 me_id)
 	return omci_api_table_write(ctx, 2, &e);
 }
 
-/* stock2 omci_api_onu_loop_detection_update @0x4436ac(me_id, uni_me_id, enable, auto_shutdown): LAN = map 27 (PPTP
+/*@ stock2 omci_api_onu_loop_detection_update @0x4436ac(me_id, uni_me_id, enable, auto_shutdown): LAN = map 27 (PPTP
  * Ethernet UNI) of uni_me_id (@0x443708; a miss returned); the LAN's exception setup (profile 0, ingress |= 0x200000,
  * @0x443722 = 0x4331bc; its error returned); FIO_LAN_PORT_LOOP_DETECTION_CFG_SET {lan, enable != 0, auto != 0} (12 B) ->
  * its code. */
@@ -120,7 +120,7 @@ static int ld_api_update(struct omci_ctx *ctx, u16 me_id, u16 uni_me_id, u32 ena
 	return omci_api_issue(ctx, OMCID_IOC_LAN_LOOP_DETECTION_CFG_SET, c, (u32)sizeof c);
 }
 
-/* stock2 omci_api_onu_loop_detection_packet_send @0x443808(me_id, svlan, cvlan, uni_me_id): LAN = map 27 of uni_me_id
+/*@ stock2 omci_api_onu_loop_detection_packet_send @0x443808(me_id, svlan, cvlan, uni_me_id): LAN = map 27 of uni_me_id
  * (@0x443864; miss returned); {u32 lan, u16 svlan, u16 cvlan} -> FIO_LAN_PORT_LOOP_DETECTION_PACKET_SEND (8 B) -> its code */
 static int ld_api_packet_send(struct omci_ctx *ctx, u16 me_id, u16 svlan, u16 cvlan, u16 uni_me_id)
 {
@@ -137,7 +137,7 @@ static int ld_api_packet_send(struct omci_ctx *ctx, u16 me_id, u16 svlan, u16 cv
 	return omci_api_issue(ctx, OMCID_IOC_LAN_LOOP_DETECTION_PKT_SEND, &p, 8u);
 }
 
-/* stock2 @0x43f91c(uni_me_id, enable): uni2lan 0x433390 (error returned) -> FIO_LAN_PORT_ENABLE / _DISABLE {u32 port}
+/*@ stock2 @0x43f91c(uni_me_id, enable): uni2lan 0x433390 (error returned) -> FIO_LAN_PORT_ENABLE / _DISABLE {u32 port}
  * (4 B, @0x43f9b2-0x43f9be) -> its code */
 static int ld_api_uni_port_enable(struct omci_ctx *ctx, u16 uni_me_id, u8 enable)
 {
@@ -151,7 +151,7 @@ static int ld_api_uni_port_enable(struct omci_ctx *ctx, u16 uni_me_id, u8 enable
 }
 
 /* ===================================================================================== the class hooks == */
-/* validate = the generic default validate 0x42a980: the two ENUM attributes against their record code points (attr 2
+/*@ validate = the generic default validate 0x42a980: the two ENUM attributes against their record code points (attr 2
  * {2, 1} @0x47e190, attr 3 {0, 1} @0x47e18c, two u16 each, DATA); the UINTs 4 / 5 span 0..0xffff (no bound); STR /
  * TBL unchecked. The bit numbering (attr n -> 0x8000 >> (n-1)) is the other groups' INFERENCE on 0x42a980. */
 static enum omci_result ld_validate(struct mib *mib, const struct me *me, const u8 *d, u16 *exec)
@@ -165,7 +165,7 @@ static enum omci_result ld_validate(struct mib *mib, const struct me *me, const 
 	return OMCI_MR_OK;
 }
 
-/* me_update @0x428068(ctx, me, data, mask):
+/*@ me_update @0x428068(ctx, me, data, mask):
  *  1. mask has attr 6 (`li v0,1024; and` @0x428080): the row = data 12..18; index >= 4 -> -7 (@0x4280a0); its UNI ME
  *     (11, row 1-2) must exist (me_find @0x4280c0; its error returned); a row with the same index is overwritten in place
  *     (@0x4280e4-0x428110), else appended (malloc 52 @0x42811e, the list tail @0x42815e-0x428178);
@@ -215,7 +215,7 @@ static enum omci_result ld_update(struct omci_ctx *ctx, struct mib *mib, struct 
 	return OMCI_MR_OK;
 }
 
-/* tbl_copy @0x427cf4: attr 6 only (else -7); the rows in list order, 7 B each (0 rows -> an empty copy) */
+/*@ tbl_copy @0x427cf4: attr 6 only (else -7); the rows in list order, 7 B each (0 rows -> an empty copy) */
 static enum omci_result ld_copy(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *buf, u32 cap, u32 *size)
 {
 	(void)ctx; (void)mib; (void)me;
@@ -231,7 +231,7 @@ static enum omci_result ld_copy(struct omci_ctx *ctx, struct mib *mib, struct me
 
 static const struct omci_tbl_class ld_tbl = { .tbl_mask = 0x0400, .copy = ld_copy, .update = NULL, .ops = NULL };
 
-/* init @0x427ebc(ctx, me, init_data): instance != 0 -> -12 (@0x427edc); the internal state (malloc 56 @0x427eec, empty
+/*@ init @0x427ebc(ctx, me, init_data): instance != 0 -> -12 (@0x427edc); the internal state (malloc 56 @0x427eec, empty
  * list); data = init_data (19 B) or zeros; me_data_write(data, mask = the class's set-by-create mask) (@0x427f50 — the
  * runtime mask at (record+0x658)+4 is built by mib_create from each attribute's prop bit 0x4 = 'S', @0x40c950-0x40c966:
  * attrs 1-5 = 0xf800, so the table leg does NOT run here): validate (exec & mask -> -7) then the update; then
@@ -268,7 +268,7 @@ static enum omci_result ld_init_ex(struct omci_ctx *ctx, struct mib *mib, struct
 	return ld_init(ctx, mib, me, init_data, &exec);
 }
 
-/* Create = the generic create 0x42a850 -> the create worker 0x429c00 (the class validate — default_me_validate for 65528 —
+/*@ Create = the generic create 0x42a850 -> the create worker 0x429c00 (the class validate — default_me_validate for 65528 —
  * BEFORE any ME exists: rc -> 1, a set-by-create attribute flagged -> 3 + those, @0x429c9e-0x429d22) -> mib_me_create
  * -> init with the set-by-create data; an init failure drops the ME (its shutdown runs) and maps -12/-11 -> 3, -4 -> 6,
  * anything else -> 1 (@0x429d44-0x429d5c).
@@ -315,7 +315,7 @@ static enum omci_result ld_create(struct omci_ctx *ctx, struct mib *mib, struct 
 	return OMCI_MR_OK;
 }
 
-/* shutdown @0x427dd4: per row its send and recovery timers removed (@0x427e0c / @0x427e28), the row freed; the internal
+/*@ shutdown @0x427dd4: per row its send and recovery timers removed (@0x427e0c / @0x427e28), the row freed; the internal
  * freed; omci_api_onu_loop_detection_destroy @0x4437b4 (a debug print, 0) */
 static void ld_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
@@ -333,7 +333,7 @@ static enum omci_result ld_delete(struct omci_ctx *ctx, struct mib *mib, struct 
 }
 
 /* ======================================================================== timers and the loop event == */
-/* the send timer's handler @0x427fac: packet_send(instance, svlan = row 3-4, cvlan = row 5-6, uni = row 1-2) (@0x427fe8);
+/*@ the send timer's handler @0x427fac: packet_send(instance, svlan = row 3-4, cvlan = row 5-6, uni = row 1-2) (@0x427fe8);
  * an error -> -13, NOT re-armed (the stale id stays, as stock2's node+8 does); else re-armed with send_period when the
  * row still holds an id (@0x428008-0x428044) */
 static void ld_send_due(struct omci_ctx *ctx, struct ld_row *r)
@@ -344,7 +344,7 @@ static void ld_send_due(struct omci_ctx *ctx, struct ld_row *r)
 		tmr_arm(ctx, &r->send, send_period(r->freq));
 }
 
-/* the recovery timer's handler @0x427ba8: the recovery id := 0 (@0x427bd8); the UNI ME (11, row 1-2) found
+/*@ the recovery timer's handler @0x427ba8: the recovery id := 0 (@0x427bd8); the UNI ME (11, row 1-2) found
  * (@0x427be0) and refreshed — its update re-run, which re-enables the port (me_refresh @0x427bfa); the 65528 ME found,
  * its attr 2 read (@0x427c3e); the row's alarm (number = the row index) cleared (me_alarm_set(.., 0) @0x427c6c); attr 2
  * != 0 -> the send timer armed again (@0x427c88-0x427cc0). Any error ends it. */
@@ -401,7 +401,7 @@ u64 omcid_loopdet_next_deadline(void)
 	return d;
 }
 
-/* @0x428318(ctx, instance, uni_me_id): no ctx -> -3; the 65528 ME (a miss -11 -> 0, @0x428366-0x428372); the FIRST row
+/*@ @0x428318(ctx, instance, uni_me_id): no ctx -> -3; the 65528 ME (a miss -11 -> 0, @0x428366-0x428372); the FIRST row
  * of that UNI (@0x42838a-0x4283b8; none -> 0); attr 3 (Loop port down) read (@0x4283aa) — not 1 -> 0; the row's alarm
  * (number = the row index) raised (me_alarm_set(.., 1) @0x4283ce; its error returned); attr 5 (recovery interval) read
  * (@0x4283e2); the send timer removed (@0x4283fc); the UNI's LAN port DISABLED (@0x428410 = 0x43f91c(uni, 0); an error

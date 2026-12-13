@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* mp.h — `omng mgmt_probe`: does the management-VLAN IP-host path work, and if not, WHY (TASKS #604, W783/W784;
+/*@ mp.h — `omng mgmt_probe`: does the management-VLAN IP-host path work, and if not, WHY (TASKS #604, W783/W784;
  * design: port_scoping/a4_specs/W779_cpu_bridge_port_datapath.md; document: port_scoping/omci_utils/STATUS_SCHEMA.md §22).
  *
  * When gpon.onu.mgmt_vlan = N is set, our stack self-provisions an IP-host path (ME 134 + an ME 47 TP-type-4 bridge
@@ -27,8 +27,8 @@
 #include "str/str.h"
 
 #define MP_VERSION          "1"
-#define MP_DEV_DEFAULT      "host"      /* W779 §2.1: mod_onu_netdev's ANI-side CPU netdev */
-#define MP_IFACE_DEFAULT    "mgmt"      /* W779 §5.1: the dedicated netifd interface on device `host` */
+#define MP_DEV_DEFAULT      "host"      /* mod_onu_netdev's ANI-side CPU netdev */ /*@ W779 §2.1 */
+#define MP_IFACE_DEFAULT    "mgmt"      /* the dedicated netifd interface on device `host` */ /*@ W779 §5.1 */
 #define MP_O5               5           /* the ranged/operational PLOAM state */
 #define MP_WINDOW_MIN_MS    1000u
 #define MP_WINDOW_MAX_MS    30000u
@@ -99,7 +99,7 @@ const char *mp_diagnosis(enum mp_verdict v);
 /* a static plain-language sentence for the verdict */
 const char *mp_reason(enum mp_verdict v);
 
-/* the section's value: {"version":"1",…} (STATUS_SCHEMA §22) */
+/* the section's value: {"version":"1",…} */ /*@ STATUS_SCHEMA §22 */
 void mp_render(strbuf *sb, const struct mp_run *r);
 /* a short human summary (default output; --json gives mp_render) */
 void mp_render_text(strbuf *sb, const struct mp_run *r);

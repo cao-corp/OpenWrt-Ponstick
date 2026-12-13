@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_olt.h — THE OLT'S IDENTITY, ONE OWNER (W1344: W1334 step 4, "ONE named-mode mechanism"; W1333 R2, W1306 §3.5, W1332
+/*@ omcid_olt.h — THE OLT'S IDENTITY, ONE OWNER (W1344: W1334 step 4, "ONE named-mode mechanism"; W1333 R2, W1306 §3.5, W1332
  * S2-S4) and THE IDENTIFICATION (W1334 §5.4.1, landing L5 (a), part I1). PURE tier.
  *
  * WHY. A stock ONT keeps TWO different things about the OLT it serves (DATA: W1306 §3.5, W1332 §2):
@@ -112,7 +112,7 @@ struct omcid_olt_hooks {
 	void *user;
 	long (*load)(void *user, char *buf, u32 cap);             /* the record's text (<0 = none) */
 	int  (*store)(void *user, const char *line, u32 len);      /* replace the record (0 or <0: the memory keeps it either way) */
-	void (*reregister)(void *user, const char *line);         /* queue the module's own re-registration (once); line = what
+	void (*reregister)(void *user, const char *line);         /*@ queue the module's own re-registration (once); line = what
 								   * the log says (D12: never an OLT value, W1332 S3) */
 	u64  (*now_ms)(void *user);                               /* monotonic ms (persona.mode.changed_s) */
 };
@@ -122,7 +122,7 @@ void omcid_olt_hooks_set(const struct omcid_olt_hooks *h);
 const struct omcid_olt_id *omcid_olt_kept(void);
 /* the event that made it: 0 = the OLT-G rule (or none held), else the rule's action (OMCI_ACT_SET / OMCI_ACT_CREATE) with *cls */
 u8 omcid_olt_kept_by(u16 *cls);
-/* THIS SESSION'S OLT-G ROW: ME 131 instance 0, attributes 1 / 3 of mib (NULL = the live MIB of the last build; none = blank:
+/*@ THIS SESSION'S OLT-G ROW: ME 131 instance 0, attributes 1 / 3 of mib (NULL = the live MIB of the last build; none = blank:
  * four / fourteen spaces, the OLT-G init's own bytes) — what the OLT is shown; a class entry's release condition reads it (the
  * OEM's own reading: CIG's libmib reads its OLT-G row), the engine's knowledge of the OLT does not (omcid_olt_named) */
 void omcid_olt_row(const struct mib *mib, struct omcid_olt_id *out);
@@ -137,7 +137,7 @@ bool omcid_olt_mode_holds(const struct omcid_mode *m, const struct omcid_olt_id 
 int omcid_mode_of(const struct omcid_persona *p);
 /* the mode p's modes give an identity (the same rule; -1 = p states none) */
 int omcid_mode_for(const struct omcid_persona *p, const struct omcid_olt_id *id);
-/* the kept record AS THE LAST MIB BUILD TOOK IT — what a model's modes are decided on (not known: none held, or no persona in
+/*@ the kept record AS THE LAST MIB BUILD TOOK IT — what a model's modes are decided on (not known: none held, or no persona in
  * force states modes). W1462 part A1: the G-010G-R daemon's ALU release is decided on the same record (omcid_alu.h) */
 const struct omcid_olt_id *omcid_olt_built(void);
 
@@ -167,13 +167,13 @@ bool omcid_olt_g_frame(u16 *held);
 struct omcid_profile;
 const struct omcid_persona *omcid_olt_walk(const struct omcid_profile *p);
 
-/* the status document's persona.mode (STATUS_SCHEMA §24.1) for profile p: the walk's list, else null — kept_olt is the record
+/*@ the status document's persona.mode (STATUS_SCHEMA §24.1) for profile p: the walk's list, else null — kept_olt is the record
  * that list's mode was decided on (a model's: the last MIB build's; a family's: the record now), null until an identification
  * is held: its vendor (diagnostic: a maker code, D12), version (personal) and `by`, the event that made it (olt_g | set N |
  * create N, diagnostic: what identified the OLT — its own OLT-G, or a request an `identify` rule reads; W1334 part I2) */
 void omcid_olt_mode_render(const struct omcid_rb_ops *rb, const char *key, const struct omcid_profile *p);
 
-/* omcid.json `olt` (STATUS_SCHEMA §24, N1.1): the OLT-G the PROVIDER's OLT Set since this omcid started — moved here from
+/*@ omcid.json `olt` (STATUS_SCHEMA §24, N1.1): the OLT-G the PROVIDER's OLT Set since this omcid started — moved here from
  * omcid_ubusapi.c (W1344: no file but this one holds the OLT's identity). note = one OLT-origin Set of ME 131 the engine took
  * (omcid_olt_g_frame): the attributes in held, as the identity holds them — what the engine LEARNED, never the module's own row
  * (W1334 part M23: a Set answered 0 that nothing kept said "known" with the row's four spaces) */
@@ -190,7 +190,7 @@ struct omcid_olt_stats {
 	u32 opened;                            /* identifications opened (OLT MIB resets) */
 	u32 rule_fires;                        /* identifications made by an `identify` rule */
 	u32 olt_g_after;                       /* OLT-G Sets that CHANGED the record after an identification since the last MIB
-						* reset: where the mechanism and the stock ONT differ (§5.4.1) — each one logged */
+						* reset: where the mechanism and the stock ONT differ — each one logged */ /*@ §5.4.1 */
 };
 const struct omcid_olt_stats *omcid_olt_stats(void);
 /* the tests: forget the record, the build's copy, the identification, the counters and the facts (as a new process) */

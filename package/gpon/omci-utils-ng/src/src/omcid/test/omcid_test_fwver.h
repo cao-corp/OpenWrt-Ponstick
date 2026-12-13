@@ -19,9 +19,9 @@ struct fwt_opt {
 	bool no_etc;              /* the root has no "etc" */
 	u32  cfg_mode;            /* sys.cfg's mode (0: a regular file 0100644) */
 	u32  decoys;              /* entries in /etc before sys.cfg */
-	u32  gap;                 /* filler bytes (another file's data) before sys.cfg's data: past the stream's head (W850) */
+	u32  gap;                 /* filler bytes (another file's data) before sys.cfg's data: past the stream's head */ /*@ W850 */
 	bool cfg_first;           /* sys.cfg's data BEFORE /etc's entries (gap bytes before each): a backward reference, which
-	                             mkcramfs never writes — the stream's "stream_passed" case (W850) */
+	                             mkcramfs never writes — the stream's "stream_passed" case */ /*@ W850 */
 };
 /* build into out (cap bytes); the image's length (0: it did not fit). *cfg_ino / *cfg_tab (may be NULL) receive the image
  * offsets of sys.cfg's inode and of its block-pointer table, for the malformation cases */

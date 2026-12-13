@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* p3_jsock.h — OPTION 3: our own local API protocol. A unix stream socket (default /var/run/omcid.sock, mode 0600 = root
+/*@ p3_jsock.h — OPTION 3: our own local API protocol. A unix stream socket (default /var/run/omcid.sock, mode 0600 = root
  * only), newline-framed JSON, one object per line both ways (a JSON text never needs a raw newline: the writer escapes it):
  *
  *   request    {"id":7,"method":"me.get","params":{"n":16}}

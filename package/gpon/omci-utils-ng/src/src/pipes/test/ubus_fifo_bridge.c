@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ubus_fifo_bridge.c — TEST ONLY (W914): a /bin/ubus that answers `ubus -t S call omcid cli {"line": …}` from a lib_cli FIFO
+/*@ ubus_fifo_bridge.c — TEST ONLY (W914): a /bin/ubus that answers `ubus -t S call omcid cli {"line": …}` from a lib_cli FIFO
  * server — the harness's fake omcid on /tmp/pipe/omci_0_{cmd,ack} (tools/vendor_exec_diff/cases/omci_simulate.py FakeOmcid). OUR
  * omci_simulate calls omcid's `cli` method (omcid has ONE transport since TASKS #658 D3); the vendor's omci_simulate writes the
  * FIFO itself. With this bridge in OUR chroot both reach the SAME fake server, which records the request bytes each sent —

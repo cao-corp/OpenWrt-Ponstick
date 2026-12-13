@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_table.c — the table-attribute framework (PURE tier, host + mips) — TASKS #375, built with the VLAN group.
+/*@ omcid_table.c — the table-attribute framework (PURE tier, host + mips) — TASKS #375, built with the VLAN group.
  *
  * Re-derived from STOCK2's omcid (md5 5a40144b, MIPS16e, base 0x400000); every VA below was read with
  * port_scoping/scripts/mips16_dis.py. 4.5.0 (external_repos/MrLenin_8311-lantiq-firmware/omcid/gpon_omci_onu-4.5.0/src/
@@ -27,13 +27,13 @@
  */
 #include "omcid_table.h"
 #include "omcid_rows.h"
-#include "omcid_persona.h"   /* TASKS #687: the persona OEM's answer to a Get with a table attribute and others */
+#include "omcid_persona.h"   /* the persona OEM's answer to a Get with a table attribute and others */ /*@ TASKS #687 */
 #include "base/base.h"
 #include <stdio.h>
 #include <string.h>
 
 /* ============================================================================================ the copy store == */
-/* DATA (stock2 timeout handler @0x429a6c and Get @0x42988c): a copy entry is {u16 class @0, u16 instance @2, u32 attr @4,
+/*@ DATA (stock2 timeout handler @0x429a6c and Get @0x42988c): a copy entry is {u16 class @0, u16 instance @2, u32 attr @4,
  * void *data @8, u32 data_size @12, u8 free_data @16, u32 timeout_id @20, u8 valid @24}; the timeout clears data, valid and
  * timeout_id but keeps the key. Ours keeps the data in-place (no heap) and the timeout as an expiry time. */
 struct tbl_copy {
@@ -45,8 +45,8 @@ struct tbl_copy {
 	u32 size;
 	u64 expires;
 	u8  *buf;                    /* the copy: data, or big's mapping */
-	struct omcid_rows big;       /* TASKS #648 (2): a copy larger than data[] (the class's `need`), given back when the slot
-	                              * expires, is reset or holds a copy that fits data[] again */
+	struct omcid_rows big;       /* a copy larger than data[] (the class's `need`), given back when the slot
+	                              * expires, is reset or holds a copy that fits data[] again */ /*@ TASKS #648 (2) */
 	u8  data[OMCID_TBL_COPY_MAX];
 };
 static struct tbl_copy copies[OMCID_TBL_COPY_NUM];
@@ -54,7 +54,7 @@ static u64 (*tbl_now)(void);
 
 void omci_tbl_clock_set(u64 (*now_ms)(void)) { tbl_now = now_ms; }
 
-/* stock2 0x409394 tbl_copy_init (omci_init @0x408488): memset(ctx+1348, 0, 164) — the five 28-byte copy entries
+/*@ stock2 0x409394 tbl_copy_init (omci_init @0x408488): memset(ctx+1348, 0, 164) — the five 28-byte copy entries
  * (1348..1487) and the lock word block, then the copies' lock initialised at ctx+1488. Ours: the array zeroed at the
  * MIB build (the vlan group's reset with no ctx); the lock is the framework's (one loop) */
 void omci_tbl_copy_reset(void)
@@ -64,7 +64,7 @@ void omci_tbl_copy_reset(void)
 	memset(copies, 0, sizeof copies);
 }
 
-/* the lazy form of stock's 60-s timeout event (handler 0x429a6c): the copy its key finds (0x409cdd: keyed AND valid) turns
+/*@ the lazy form of stock's 60-s timeout event (handler 0x429a6c): the copy its key finds (0x409cdd: keyed AND valid) turns
  * invalid, data freed, timeout id 0, the key kept (DATA: @0x429ab0-0x429aca). Only a copy whose timeout is PENDING expires: a
  * slot handed out without one — a failed copy in a slot that held no pending timeout (W878) — stays valid until it is
  * reused or evicted, as in stock2. */
@@ -83,7 +83,7 @@ static void tbl_expire(void)
 		}
 }
 
-/* the timeout (re-)armed: stock2 removes the pending one (0x410545) and adds 60000 ms (0x41045d) — Get @0x4298c0-0x4298e6,
+/*@ the timeout (re-)armed: stock2 removes the pending one (0x410545) and adds 60000 ms (0x41045d) — Get @0x4298c0-0x4298e6,
  * Get-Next @0x4299f8-0x429a1c, each on its success arm only */
 static void tbl_arm(struct tbl_copy *c)
 {
@@ -91,7 +91,7 @@ static void tbl_arm(struct tbl_copy *c)
 	c->expires = tbl_now ? tbl_now() + OMCID_TBL_COPY_TIMEOUT_MS : 0;
 }
 
-/* stock2 me_tbl_copy_empty_get @0x409b94 (= 4.5.0 omci_core.c l.1127-1220; re-read W878): three walks of the 5 entries
+/*@ stock2 me_tbl_copy_empty_get @0x409b94 (= 4.5.0 omci_core.c l.1127-1220; re-read W878): three walks of the 5 entries
  * (28 B each from ctx+1348, `cmpi v0,5` @0x409c0e / @0x409c56 / @0x409cbc) — the slot already keyed (class @1348, instance
  * @1350, attr @1352; valid or not) is reused, its pending timeout LEFT armed (no remove on that arm, @0x409bea-0x409c0a); else
  * the first invalid one (valid @1372 == 0 — its timeout id is already 0); else the first valid one, its timeout removed
@@ -140,7 +140,7 @@ static u8 *copy_buf(struct tbl_copy *c, u32 need, u32 *cap)
 	return c->big.p;
 }
 
-/* stock2 me_tbl_copy_find @0x409cdc (= 4.5.0 l.1222-1251): the keyed slot, only while valid */
+/*@ stock2 me_tbl_copy_find @0x409cdc (= 4.5.0 l.1222-1251): the keyed slot, only while valid */
 static struct tbl_copy *tbl_find(u16 class_id, u16 instance, u8 attr)
 {
 	for (u32 i = 0; i < OMCID_TBL_COPY_NUM; i++)
@@ -166,7 +166,7 @@ static void put32(struct omci_rsp *rsp, u32 v)
 	omci_rsp_put_be16(rsp, (u16)v);
 }
 
-/* the extended "short request" answer every handler here shares (DATA: Get @0x42a5c0, Get-Next @0x42a784, Set-table
+/*@ the extended "short request" answer every handler here shares (DATA: Get @0x42a5c0, Get-Next @0x42a784, Set-table
  * @0x42a3d4: content length 1, result 1) */
 static enum omci_result short_ext(struct omci_rsp *rsp)
 {
@@ -175,7 +175,7 @@ static enum omci_result short_ext(struct omci_rsp *rsp)
 }
 
 /* ======================================================================================================= Get == */
-/* the table attribute stock2's Get takes the TABLE path for (the pre-check 0x429630 below: the first valid, readable, supported
+/*@ the table attribute stock2's Get takes the TABLE path for (the pre-check 0x429630 below: the first valid, readable, supported
  * table attribute of the mask), 0 = none — then 0x42a44c calls 0x429808 and NO attribute getter runs (DATA: `beqz v1` @0x42a4c0
  * on the pre-check's table attribute; get_handle_helper 0x429aec @0x42a578 only on the other arm). For the classes whose Get
  * hook would otherwise read the driver (ME 281's op-state, W874). */
@@ -192,7 +192,7 @@ u8 omci_tbl_get_attr(struct mib *mib, const struct me *me, u16 mask)
 		at = omci_tbl_attr(cls, n);
 		if (!at || !(valid & bit))
 			continue;
-		omcid_attr_shown(mib, cls, n, &sh);   /* W1342: what the OLT is shown (TASKS #782) */
+		omcid_attr_shown(mib, cls, n, &sh);   /* what the OLT is shown */ /*@ W1342; TASKS #782 */
 		if (!sh.defined || !sh.readable)
 			continue;
 		if (cls->tbl && (cls->tbl->tbl_mask & bit))
@@ -214,7 +214,7 @@ enum omci_result omci_tbl_get(struct omci_ctx *ctx, struct mib *mib, struct me *
 	if (req->content_len < 2)
 		return OMCI_MR_PARAM_ERR;
 	mask = get_be16(req->content);
-	/* the pre-check (DATA: 0x429630): an attribute the validity getter 0x40ac94 refuses — absent, not supported (prop
+	/*@ the pre-check (DATA: 0x429630): an attribute the validity getter 0x40ac94 refuses — absent, not supported (prop
 	 * 0x100) or outside the session's OMCC version (0x4086a0: 310's service package table has mask 0x300, so at stock2's
 	 * default -o 160 a Get of it answers 1; ours makes it valid at every version, OMCID-FIX(me310 a6 at any omcc) in
 	 * omcid_me_valid_mask) — or one not readable is flagged and is never the table attribute (@0x429656 / @0x4296b0); with no
@@ -228,7 +228,7 @@ enum omci_result omci_tbl_get(struct omci_ctx *ctx, struct mib *mib, struct me *
 			continue;
 		at = omci_tbl_attr(cls, n);
 		if (at && (valid & bit))
-			omcid_attr_shown(mib, cls, n, &sh);   /* W1342: what the OLT is shown (TASKS #782) */
+			omcid_attr_shown(mib, cls, n, &sh);   /* what the OLT is shown */ /*@ W1342; TASKS #782 */
 		if (!at || !(valid & bit) || !sh.defined || !sh.readable) {
 			exec |= bit;
 			continue;
@@ -237,7 +237,7 @@ enum omci_result omci_tbl_get(struct omci_ctx *ctx, struct mib *mib, struct me *
 			if (tattr == 0)
 				tattr = n;
 			else
-				exec |= bit;   /* a second table attribute (DATA: @0x4296a8 bnez -> 0x4296b0) */
+				exec |= bit;   /*@ a second table attribute (DATA: @0x4296a8 bnez -> 0x4296b0) */
 		}
 	}
 	if (tattr == 0)
@@ -251,10 +251,10 @@ enum omci_result omci_tbl_get(struct omci_ctx *ctx, struct mib *mib, struct me *
 	} else {
 		struct tbl_copy *c = tbl_slot(me->class_id, me->instance, tattr);
 		if (!c) {
-			result = OMCI_MR_DEVICE_BUSY;   /* unreachable with 5 slots (stock: result 6 @0x42986a) */
+			result = OMCI_MR_DEVICE_BUSY;   /*@ unreachable with 5 slots (stock: result 6 @0x42986a) */
 		} else if (!(c->buf = copy_buf(c, cls->tbl->need ? cls->tbl->need(ctx, me, tattr) : 0u, &cap)) ||
 			   cls->tbl->copy(ctx, mib, me, tattr, c->buf, cap, &c->size) != OMCI_MR_OK || c->size > cap) {
-			/* (no buffer: stock2's tbl_copy malloc failure, -4 @0x41d1cc -> the same result 9). The slot STAYS valid
+			/*@ (no buffer: stock2's tbl_copy malloc failure, -4 @0x41d1cc -> the same result 9). The slot STAYS valid
 			 * with size 0 and its timeout as empty_get left it — no remove, no add on this arm (@0x4298a4-0x4298bc ->
 			 * 0x429877): a Get-Next of it answers 3 (size 0), and it is evicted as a valid copy (W878) */
 			c->size = 0;
@@ -266,7 +266,7 @@ enum omci_result omci_tbl_get(struct omci_ctx *ctx, struct mib *mib, struct me *
 			size = c->size;
 		}
 	}
-	/* TASKS #687 (W1064): the persona's OEM answers a Get naming the table attribute AND others with every one, in attribute
+	/*@ TASKS #687 (W1064): the persona's OEM answers a Get naming the table attribute AND others with every one, in attribute
 	 * order, the table's size (4 bytes) in its place — the FGW6's Get 171 mask 0x4400 (W1062 #771): result 0, mask 0x4400,
 	 * attribute 2 then the size. stock2's (here, without a persona): the table attribute alone, the others dropped */
 	if (result == OMCI_MR_OK && !req->extended && omcid_persona_slot(OMCID_POL_TABLE_WITH_OTHERS) == OMCID_TW_ALL &&
@@ -311,7 +311,7 @@ enum omci_result omci_tbl_get(struct omci_ctx *ctx, struct mib *mib, struct me *
 	} else {
 		static const u8 zero[21];
 		put32(rsp, size);
-		omci_rsp_put_bytes(rsp, zero, sizeof zero);   /* values 7..27 (stock memset rsp+15, 21 @0x42a4c8) */
+		omci_rsp_put_bytes(rsp, zero, sizeof zero);   /*@ values 7..27 (stock memset rsp+15, 21 @0x42a4c8) */
 		omci_rsp_put_be16(rsp, opt);
 		omci_rsp_put_be16(rsp, exec);
 	}
@@ -337,7 +337,7 @@ enum omci_result omci_tbl_get_next(struct omci_ctx *ctx, struct mib *mib, struct
 	}
 	mask = get_be16(req->content);
 	seq = get_be16(req->content + 2);
-	/* exactly one attribute (DATA: the 1..16 scan @0x42996e-0x4299a4: a second set bit or none -> result 3) */
+	/*@ exactly one attribute (DATA: the 1..16 scan @0x42996e-0x4299a4: a second set bit or none -> result 3) */
 	for (u8 n = 1; n <= 16; n++)
 		if (mask & omci_attr_bit(n)) {
 			if (attr) {
@@ -351,7 +351,7 @@ enum omci_result omci_tbl_get_next(struct omci_ctx *ctx, struct mib *mib, struct
 	if (!c) {
 		result = OMCI_MR_PARAM_ERR;
 	} else {
-		/* DATA @0x4299c0-0x4299dc: offset = seq * budget; a full chunk when it fits, else the remainder, which must be
+		/*@ DATA @0x4299c0-0x4299dc: offset = seq * budget; a full chunk when it fits, else the remainder, which must be
 		 * 1..budget (an offset at or past the end leaves 0 or wraps — both refused). u64 so a large seq cannot wrap. */
 		u64 off = (u64)seq * cap;
 		if (off + cap <= c->size)
@@ -362,14 +362,14 @@ enum omci_result omci_tbl_get_next(struct omci_ctx *ctx, struct mib *mib, struct
 			result = OMCI_MR_PARAM_ERR;
 		} else {
 			src = c->buf + off;
-			tbl_arm(c);   /* the timeout re-armed (DATA: remove @0x4299fa, add @0x429a1c) */
+			tbl_arm(c);   /*@ the timeout re-armed (DATA: remove @0x4299fa, add @0x429a1c) */
 		}
 	}
 	omci_rsp_put_u8(rsp, result);
-	omci_rsp_put_be16(rsp, mask);   /* the request mask echoed (DATA: sb rsp+9/10 @0x42a76e / @0x42a7d6) */
+	omci_rsp_put_be16(rsp, mask);   /*@ the request mask echoed (DATA: sb rsp+9/10 @0x42a76e / @0x42a7d6) */
 	if (src)
 		omci_rsp_put_bytes(rsp, src, size);
-	/* OMCID-FIX(getnext ext len) — a stock2 defect NOT copied: on the extended path the helper reports the copy's TOTAL
+	/*@ OMCID-FIX(getnext ext len) — a stock2 defect NOT copied: on the extended path the helper reports the copy's TOTAL
 	 * size, not the chunk it copied (`lw v0,12(v0)` = data_size @0x4299f2, stored through the size pointer), and the
 	 * handler frames 3 + that (@0x42a7da-0x42a7ee). For a table up to 1963 bytes the two are equal (every table this omcid
 	 * serves today); a longer one would claim more bytes than the chunk and send the stale rest of the buffer. Ours frames
@@ -409,12 +409,12 @@ static u8 apply(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *
 {
 	const struct me_class *cls = me->cls;
 	*exec = 0;
-	/* DATA: is_data_updated false -> result 0, no me_update (@0x429f40-0x429f60). The framework's omcid_me_changed is that
+	/*@ DATA: is_data_updated false -> result 0, no me_update (@0x429f40-0x429f60). The framework's omcid_me_changed is that
 	 * function (0x40af44): a TABLE attribute always counts as changed (@0x40af90) — a re-sent identical row still reaches
 	 * the update (framework merge 2026-10-13; this loop had memcmp'd table attributes too) */
 	if (skip_same && omcid_me_changed(me, stage, mask) == 0)
 		return OMCI_MR_OK;
-	/* DATA (2026-10-14): the Set core tests the validate's return (rc -> 1, @0x429f76) and then only the REQUESTED
+	/*@ DATA (2026-10-14): the Set core tests the validate's return (rc -> 1, @0x429f76) and then only the REQUESTED
 	 * attributes of its execution mask (@0x429f8c-0x429f94); a Set-table row's me_data_write ignores the return and tests
 	 * the row's attribute the same way (@0x40b06e-0x40b076). An attribute outside the mask failing is not an error (the
 	 * 4.5.0 CMD_ERROR for it, which this kept, is not stock2's) */
@@ -432,8 +432,8 @@ static u8 apply(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *
 	/* me_update with the staged image: a class's update_ex (the framework hook, omcid.h) or the table framework's own */
 	if (cls->update_ex ? cls->update_ex(ctx, mib, me, stage, mask) != OMCI_MR_OK
 			   : (cls->tbl && cls->tbl->update && cls->tbl->update(ctx, mib, me, stage, mask) != 0)) {
-		*exec = mask;                   /* DATA: `sh s1,0(a1)` @0x42a03e — the whole Set mask */
-		return OMCI_MR_PARAM_ERR;       /* DATA: result 3 @0x42a032; the memcpy below is skipped */
+		*exec = mask;                   /*@ DATA: `sh s1,0(a1)` @0x42a03e — the whole Set mask */
+		return OMCI_MR_PARAM_ERR;       /*@ DATA: result 3 @0x42a032; the memcpy below is skipped */
 	}
 	memcpy(me->data, stage, OMCID_ME_DATA_MAX);
 	return OMCI_MR_OK;
@@ -447,16 +447,16 @@ enum omci_result omci_tbl_set(struct omci_ctx *ctx, struct mib *mib, struct me *
 	u8 result;
 	enum omci_result r;
 
-	/* the length and permission checks first, over every requested attribute (the shared front, omcid_me_base.c: class
+	/*@ the length and permission checks first, over every requested attribute (the shared front, omcid_me_base.c: class
 	 * masks @+0x658 tested @0x429e5a..: invalid, not supported, not writable -> 9 with exec = the whole mask) */
 	if (!omcid_set_perm(mib, me, req, rsp, &mask, &r))
 		return r;
 	if (!stage_values(me, mask, req->content + 2, (u32)req->content_len - 2u, stage)) {
-		set_rsp(rsp, OMCI_MR_PROC_ERR, 0);   /* DATA: the fetch 0x40a9d4 failing -> result 1 (@0x429f1e) */
+		set_rsp(rsp, OMCI_MR_PROC_ERR, 0);   /*@ DATA: the fetch 0x40a9d4 failing -> result 1 (@0x429f1e) */
 		return OMCI_MR_PROC_ERR;
 	}
 	result = apply(ctx, mib, me, stage, mask, &exec, true, &vexec);
-	/* a validate refusal answers opt = ~(its execution mask) & the not-supported mask (@0x429f9a-0x429fb0); otherwise 0 */
+	/*@ a validate refusal answers opt = ~(its execution mask) & the not-supported mask (@0x429f9a-0x429fb0); otherwise 0 */
 	omcid_set_rsp(rsp, (enum omci_result)result, result == OMCI_MR_PARAM_ERR ? (u16)(~vexec & omcid_me_nsup_mask(mib, me->cls)) : 0,
 		      exec);
 	if (result == OMCI_MR_OK)
@@ -475,13 +475,13 @@ enum omci_result omci_tbl_set_table(struct omci_ctx *ctx, struct mib *mib, struc
 	const u8 *row;
 
 	if (!req->extended) {
-		omci_rsp_put_u8(rsp, (u8)OMCI_MR_NOT_SUPPORTED);   /* DATA: baseline -> result 2 (@0x42a3c2) */
+		omci_rsp_put_u8(rsp, (u8)OMCI_MR_NOT_SUPPORTED);   /*@ DATA: baseline -> result 2 (@0x42a3c2) */
 		return OMCI_MR_NOT_SUPPORTED;
 	}
 	if (req->content_len < 2)
 		return short_ext(rsp);
 	mask = get_be16(req->content);
-	/* exactly one attribute (DATA: the LSB-first scan @0x42a2aa-0x42a2ca; two set bits or none -> attribute 0) */
+	/*@ exactly one attribute (DATA: the LSB-first scan @0x42a2aa-0x42a2ca; two set bits or none -> attribute 0) */
 	for (u8 n = 1; n <= 16; n++)
 		if (mask & omci_attr_bit(n)) {
 			if (attr) {
@@ -492,7 +492,7 @@ enum omci_result omci_tbl_set_table(struct omci_ctx *ctx, struct mib *mib, struc
 		}
 	at = attr ? omci_tbl_attr(me->cls, attr) : NULL;
 	if (!at || !me->cls->tbl || !(me->cls->tbl->tbl_mask & omci_attr_bit(attr)) || at->size == 0) {
-		omci_rsp_put_u8(rsp, (u8)OMCI_MR_PARAM_ERR);   /* DATA: absent or not a table -> result 3 (@0x42a2d8/0x42a2f6) */
+		omci_rsp_put_u8(rsp, (u8)OMCI_MR_PARAM_ERR);   /*@ DATA: absent or not a table -> result 3 (@0x42a2d8/0x42a2f6) */
 		return OMCI_MR_PARAM_ERR;
 	}
 	size = (u32)req->content_len - 2u;
@@ -502,7 +502,7 @@ enum omci_result omci_tbl_set_table(struct omci_ctx *ctx, struct mib *mib, struc
 		omci_rsp_put_u8(rsp, (u8)OMCI_MR_PROC_ERR);    /* DATA: "Received malformed SET table message", result 1 */
 		return OMCI_MR_PROC_ERR;
 	}
-	/* each row through me_attr_write (DATA: 0x40b1d8 per row @0x42a340; a failure -> result 3 and the loop stops, the
+	/*@ each row through me_attr_write (DATA: 0x40b1d8 per row @0x42a340; a failure -> result 3 and the loop stops, the
 	 * earlier rows applied). INFERENCE: me_attr_write = the staged validate + update + commit of that one attribute (its
 	 * body 0x40afd8 was not re-decoded); the data-sync is not bumped for action 29 (4.5.0 bumps for 4/6/8 only). */
 	for (left = size, row = req->content + 2; left; left -= at->size, row += at->size) {

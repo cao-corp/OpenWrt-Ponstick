@@ -1,28 +1,12 @@
 {
  "about": "omcid's Service Map (var/run/omci-ng/service_map.json) at the session's end, without compiled_ms / mib_gen: the corpus gate's axis service_map",
  "pinned_from": {
-  "commit": "aabe8a9a4",
-  "run": "/home/pedro/ma5671a_scratch_keep/agents/REL/master_runs/tmp/cg/run",
-  "why": "W1451 QQ3 (TASKS #822): every map gains delivery.outer and local.tvlan[].router_outer (null on these sessions) \u2014 the owner's outer tag described; nothing programmed moves"
+  "commit": "90a1e7ede",
+  "run": "/home/pedro/ma5671a_scratch_keep/agents/L_W895/s/cg3/run",
+  "why": "TASKS #897 (W895 step 2): two unnamed unicast services -> neither is the internet (the untagged rule gone); bp:0x1103 purpose unknown"
  },
  "service_map": {
-  "conflicts": [
-   {
-    "rule": "R6",
-    "source": "olt",
-    "text": "row 80005000\u2026 names port 3 (ME 47 0x1103) but is not a single-tag VID translation on a mapper: reported, not realised"
-   },
-   {
-    "rule": "R6",
-    "source": "olt",
-    "text": "row 8011d000\u2026 names port 2 (ME 47 0x1102) but is not a single-tag VID translation on a mapper: reported, not realised"
-   },
-   {
-    "rule": "R6",
-    "source": "olt",
-    "text": "row 8025d000\u2026 names port 3 (ME 47 0x1103) but is not a single-tag VID translation on a mapper: reported, not realised"
-   }
-  ],
+  "conflicts": [],
   "double_tagged": "dropped",
   "lan": {
    "bridge": 257,
@@ -135,7 +119,8 @@
       "rate_down": null,
       "rate_up": {
        "cir": 0,
-       "pir": 7360000
+       "pir": 7360000,
+       "pir_kbps": 58880
       },
       "tcont": {
        "alloc_id": 271,
@@ -151,6 +136,7 @@
     "igmp": null,
     "ip_host": null,
     "mc": false,
+    "pbit_gap": null,
     "plan": {
      "any": false,
      "olt": [
@@ -264,6 +250,7 @@
     "igmp": null,
     "ip_host": null,
     "mc": false,
+    "pbit_gap": null,
     "plan": {
      "any": false,
      "olt": [
@@ -289,8 +276,8 @@
       75
      ]
     },
-    "purpose": "internet",
-    "purpose_src": "olt_rule",
+    "purpose": "unknown",
+    "purpose_src": null,
     "reason": null,
     "role": "unicast",
     "router": {
@@ -376,6 +363,7 @@
     "igmp": null,
     "ip_host": null,
     "mc": false,
+    "pbit_gap": null,
     "plan": {
      "any": false,
      "olt": [
@@ -467,6 +455,7 @@
     },
     "ip_host": null,
     "mc": true,
+    "pbit_gap": null,
     "plan": {
      "any": false,
      "olt": [],
@@ -492,6 +481,16 @@
    }
   ],
   "tconts": [],
+  "td_unit": {
+   "by": "line",
+   "largest": 7360000,
+   "olt_vendor": "ALCL",
+   "omcc": 162,
+   "onu_vendor": "ZTEG",
+   "text": "the OLT sent a limit of 7360000, too large to be kbit/s",
+   "unit": "bytes",
+   "why": "too_large"
+  },
   "tool": "service_map",
   "unknown": [],
   "untagged": {

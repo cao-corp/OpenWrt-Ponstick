@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_hook.h — OUR omcid's OMCI hook (TASKS #632 step 3, W830): what lib_hook (src/omci_io/, deleted) was in our omcid since
+/*@ omcid_hook.h — OUR omcid's OMCI hook (TASKS #632 step 3, W830): what lib_hook (src/omci_io/, deleted) was in our omcid since
  * TASKS #608, now omcid's own code — src/omcid/omcid_hook.c (PURE: the routing, the record points, the
  * OMCI counters), src/omcid/omcid_sys_hook.c (omio_init) and src/omcid/omcid_sys_crash.c (the crash fail-fast and the start-time
  * PON-line cycle, V13 (a)). omcid_api.c's dev_ioctl hands omio_hook() exactly the two OMCI ids; omcid_main.c calls omio_init()
@@ -31,18 +31,18 @@ static inline __attribute__((always_inline)) bool omio_hook_id(u32 req)
  * tests the sign of what it returns, and returns it unchanged. */
 typedef int (*omio_next_fn)(int fd, unsigned long request, void *arg);
 
-/* omcid's start (omcid_sys_hook.c): the crash fail-fast (the PON-line cycle after a crash or a restart is omio_start_cycle,
+/*@ omcid's start (omcid_sys_hook.c): the crash fail-fast (the PON-line cycle after a crash or a restart is omio_start_cycle,
  * after the options — TASKS #620), then omio_hook_init. Call it once, before the first OMCI ioctl. */
 void omio_init(void);
 /* the pure half's start (omcid_hook.c): the OMCI counters count this process (attaches 1) */
 void omio_hook_init(void);
-/* one OMCI ioctl through the hook. req MUST be an omio_hook_id(); arg = the exchange the program hands the driver; next issues
+/*@ one OMCI ioctl through the hook. req MUST be an omio_hook_id(); arg = the exchange the program hands the driver; next issues
  * the real ioctl. Returns next's value, or 0 for a message the hook kept from the driver (a dropped notification). The answer
  * to an injected `rmr` frame never gets here since TASKS #632 N2.4: omcid holds it (omcid_core.c,
  * OMCID-FIX(rmr injection answers held)) and records it (omio_inproc_record_held). */
 int omio_hook(int fd, u32 req, void *arg, omio_next_fn next);
-/* TASKS #620: the start-time PON-line cycle of OUR omcid (omcid_sys_crash.c omio_start_cycle): called by omcid's main after its
- * options, before it opens a device. *crashed = a crash marker was consumed. The result: */
+/* the start-time PON-line cycle of OUR omcid (omcid_sys_crash.c omio_start_cycle): called by omcid's main after its
+ * options, before it opens a device. *crashed = a crash marker was consumed. The result: */ /*@ TASKS #620 */
 enum { OMIO_START_FIRST = 0,         /* the boot's first omcid (no status document, no crash): nothing done */
        OMIO_START_CYCLED = 1,        /* the line was enabled: switched off, 200 ms, on — the ONU re-registers */
        OMIO_START_NOT_ENABLED,       /* left alone (omci_api_start enables it) */
@@ -53,11 +53,11 @@ enum { OMIO_START_FIRST = 0,         /* the boot's first omcid (no status docume
        OMIO_START_NO_MEM,
        OMIO_START_MARKER_STUCK };    /* a crash marker that cannot be consumed: the line left alone (logged) */
 int omio_start_cycle(bool *crashed);
-/* TASKS #688: the last cycle's Dying_Gasp (enum omng_line_dg; the off half is omng_line_leave, a re-registration: always 0,
+/*@ TASKS #688: the last cycle's Dying_Gasp (enum omng_line_dg; the off half is omng_line_leave, a re-registration: always 0,
  * "off" — W1107); 0 when no cycle ran */
 u8 omio_start_dg(void);
 
-/* TASKS #632 N1.0 (OUR omcid's ubus API, DESIGN_N1_UBUS_API §2.4 / §2.2 / §3.2).
+/*@ TASKS #632 N1.0 (OUR omcid's ubus API, DESIGN_N1_UBUS_API §2.4 / §2.2 / §3.2).
  * omio_inproc_tap_on / omio_inproc_tap — the "omcid.omci" event stream: DEFINED BY OMCID (src/omcid/omcid_ubusapi.c); the
  *   recording calls them at its record points (the message as recorded: received, sent, held back), whether or not recording
  *   is on, AS IT WAS, credentials included (D38, W815: nothing on the unit masks; until W815 the credential rule's bytes
@@ -69,7 +69,7 @@ u8 omio_start_dg(void);
 bool omio_inproc_tap_on(void);
 void omio_inproc_tap(u32 dir, const u8 *m, u32 len, u32 flags, s32 n);
 void omio_inproc_record_held(const u8 *msg, u32 len);
-/* TASKS #632 (W832): omcid's OMCI counters (src/common/omci_counters.h) — a struct in THIS process's memory, counted
+/*@ TASKS #632 (W832): omcid's OMCI counters (src/common/omci_counters.h) — a struct in THIS process's memory, counted
  * by the hook at the two OMCI ioctls; no file (lib_hook's stats page /var/run/omci-ng/stats until W832).
  *   omio_counters          read-only view (never NULL): omci_stats.json (omcid_sys_stats.c) and the detectors' seed
  *                          (omcid_sys_detect.c)
@@ -85,13 +85,13 @@ void omio_counters_restore(const struct omio_stats *prev);
 /* the rule omio_counters_restore applies, on any two structs (hook_test pins it): *c += *p as described above */
 void omio_counters_add(struct omio_stats *c, const struct omio_stats *p);
 
-/* ---- what the hook hands on: the OWNER defines these (OUR omcid; each sandbox its own) ----
+/*@ ---- what the hook hands on: the OWNER defines these (OUR omcid; each sandbox its own) ----
  * TASKS #632 N2.6 (DESIGN_N2 §2.11): the OMCI recording — OUR omcid's own log (src/omcid/omcid_sys_log.c, src/common/omci_log.h;
  * the hook test keeps its own). The hook calls it at each record point: dir (OMIO_DIR_*),
  * flags (OMIO_TRF_DROPPED | INTERNAL for an answer omcid held; 0 otherwise — CHANGED and a before-image went with the policy
  * stage, TASKS #672, W1011), the message m[0..len) as received / as sent. Returns the record's seq (1, 2, …) or 0 (not recorded). */
 u32 omio_record(u32 dir, u32 flags, const u8 *m, u32 len);
-/* TASKS #632 step 3: the owner's own count of a message for omcid.json `omci` (the monitor's liveness signal): every downstream
+/*@ TASKS #632 step 3: the owner's own count of a message for omcid.json `omci` (the monitor's liveness signal): every downstream
  * frame and every accepted upstream message, and an upstream message the driver refused (OUR omcid: omcid_ubusapi.c) */
 void omcid_api_omci_count(u32 dir, const u8 *m, u32 len);
 void omcid_api_omci_send_failed(void);

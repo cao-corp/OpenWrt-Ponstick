@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ug_test.c — unit tests of ug_core.c, `omng us_grant`'s pure tier (TASKS #593, W769). Host x86_64 + ASan/UBSan and MIPS
+/*@ ug_test.c — unit tests of ug_core.c, `omng us_grant`'s pure tier (TASKS #593, W769). Host x86_64 + ASan/UBSan and MIPS
  * under qemu. Every assertion name starts with "ug:"; the mutation runner (test/ug_mutate.py) keys on them.
  *
  *   ug_test        run every test
@@ -72,7 +72,7 @@ static void feed(struct ug_acc *a, struct ug_ctr *c, u32 n, u64 dt_us, u32 grant
 }
 
 /* ------------------------------------------------------------------------------------------- parsing */
-/* the octrlg block of port_scoping/tester_logs/2026-10-05_r614_wacke_pptp/0828 (fibre, our driver's octrlg_dump) */
+/*@ the octrlg block of port_scoping/tester_logs/2026-10-05_r614_wacke_pptp/0828 (fibre, our driver's octrlg_dump) */
 static const char OCTRLG[] =
 	"ctrl           = 0x00000001\n"
 	"cfg0           = 0x040402aa\n"
@@ -125,8 +125,8 @@ static void t_parse(void)
 	expect(ug_parse_tcont_grant(TCG, ids, 4, &n) == 0 && n == 2, "ug:parse.tcg");
 	expect(ids[0].alloc == 517 && ids[0].slot == 0 && ids[0].omcc == 0 && ids[0].hits == 44 && ids[0].bytes == 419849 &&
 	       ids[1].alloc == 13 && ids[1].slot == 31 && ids[1].omcc == 1 && ids[1].bytes == 2508, "ug:parse.tcg_values");
-	/* W1179 (TASKS #626): a driver with patch 999zzzzzzzzzzzzz4 ends a record with hits with the SStart / SStop range; the split
-	   reads the same five keys from it as from an older driver's line (the range is not this program's question) */
+	/* a driver with patch 999zzzzzzzzzzzzz4 ends a record with hits with the SStart / SStop range; the split
+	   reads the same five keys from it as from an older driver's line (the range is not this program's question) */ /*@ W1179 (TASKS #626) */
 	expect(ug_parse_tcont_grant("samples=64\nids=2\nalloc=517 slot=0 omcc=0 hits=44 bytes=419849 bytes_per_s=52481125 "
 				    "idx_mask=0x00000002 flags_or=0x080 sstart_min=16 sstart_max=300 sstop_min=975 sstop_max=19439\n"
 				    "alloc=13 slot=31 omcc=1 hits=0 bytes=0 bytes_per_s=0 idx_mask=0x00000000 flags_or=0x000\n",
@@ -168,7 +168,7 @@ static void t_full(void)
 	expect(has(s, "\"measured_ms\":3000,") && has(s, "\"errors\":[]"), "ug:full.clean");
 }
 
-/* ------------------------------------------------------------------------------------------- idle (W769 §3.4) */
+/* ------------------------------------------------------------------------------------------- idle */ /*@ W769 §3.4 */
 static void t_idle(void)
 {
 	struct ug_acc a;
@@ -177,7 +177,7 @@ static void t_idle(void)
 	const char *s;
 	ug_acc_init(&a);
 	run_o5(&r);
-	/* Wacke's idle ONU: 18,720,000 B/s granted = 3,744,000 B per 200 ms; 716,800 idle frames = 3,584,000 B (957.3 per mille) */
+	/*@ Wacke's idle ONU: 18,720,000 B/s granted = 3,744,000 B per 200 ms; 716,800 idle frames = 3,584,000 B (957.3 per mille) */
 	feed(&a, &c, 15, 200000, 3744000, 600, 716800, 803);
 	s = render(&a, &r);
 	expect(has(s, "\"grant_kbps\":149760,") && has(s, "\"idle_pm\":957,"), "ug:idle.grant");
@@ -198,9 +198,9 @@ static void t_plateau(void)
 	struct ug_ctr c = { 1, 0, 0, 0, 0, 0 };
 	const char *s;
 	run_o5(&r);
-	/* the live MEO shape (W769 §3.6): 5 s of household traffic (300 Mbit/s granted = 37,500,000 B/s, data 700 per mille,
+	/* the live MEO shape: 5 s of household traffic (300 Mbit/s granted = 37,500,000 B/s, data 700 per mille,
 	   2,250,000 idle frames = 11,250,000 B) then 10 s at the cap: 62,500,000 B/s = 500,000 kbit/s, data 900 per mille, idle
-	   1,250,000 frames = 6,250,000 B = 100 per mille — NOT ONE interval passes the 5 % FULL rule, the cap must still be found */
+	   1,250,000 frames = 6,250,000 B = 100 per mille — NOT ONE interval passes the 5 % FULL rule, the cap must still be found */ /*@ W769 §3.6 */
 	ug_acc_init(&a);
 	feed(&a, &c, 5, 1000000, 37500000, 26250000, 2250000, 16000);
 	feed(&a, &c, 10, 1000000, 62500000, 56250000, 1250000, 16000);
@@ -370,7 +370,7 @@ static void t_state_split(void)
 	expect(has(s, "\"split\":null") && has(s, "\"alloc_ids\":[]") && has(s, "\"no_split\""), "ug:split.absent");
 }
 
-/* ------------------------------------------------------------------------------------------- refused grants (W1437 SO) */
+/*@ ------------------------------------------------------------------------------------------- refused grants (W1437 SO) */
 static void t_refused(void)
 {
 	struct ug_acc a;
@@ -378,7 +378,7 @@ static void t_refused(void)
 	struct ug_ctr c = { 1, 0, 0, 0, 0, 0 };
 	const char *s;
 	u64 v = 7;
-	/* the driver's view: allocations_lost among the gtc_alarm lines (DEVIATIONS B64) */
+	/*@ the driver's view: allocations_lost among the gtc_alarm lines (DEVIATIONS B64) */
 	expect(ug_parse_lost("bwm_late_prev=0\nstart_offset_enable=0\nstart_offset_mode=auto\nallocations_lost=6835\n"
 			     "start_offset_streak=0\n", &v) == 0 && v == 6835, "ug:lost.parse");
 	expect(ug_parse_lost("bwm_late_prev=0\nstart_offset_enable=0\n", &v) == -1, "ug:lost.absent");

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* slot_inspect.c — `omng slot_inspect [--slot N] [--timeout-ms MS] <device>`: what is on a flash slot, as one omci-ng/1
+/*@ slot_inspect.c — `omng slot_inspect [--slot N] [--timeout-ms MS] <device>`: what is on a flash slot, as one omci-ng/1
  * JSON document on stdout (tool `slot_inspect`, STATUS_SCHEMA.md §13). TASKS #498 phase 4, DESIGN_LIVE_PAGES_498.md §17.1.
  *
  * READ-ONLY by construction: the device is opened O_RDONLY (the only open of it), read with pread; the program writes
@@ -35,7 +35,7 @@ static void usage_fd(int fd)
 	                 "  (\"errors\": open_failed, timeout, ...); exit 1 the document could not be written, 2 a usage error\n");
 }
 
-/* W855: a usage error names what was wrong (it printed only the usage); --help is the usage on stdout, rc 0 */
+/*@ W855: a usage error names what was wrong (it printed only the usage); --help is the usage on stdout, rc 0 */
 static int bad(const char *what, const char *arg)
 {
 	dprintf(2, "slot_inspect: %s '%s'\n", what, arg);

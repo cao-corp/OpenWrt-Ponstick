@@ -45,7 +45,7 @@ struct tod_reload {
 	uint16_t nsec_low;
 };
 
-/** Structure filled by tod_reload_hw_get() — the RELOAD REGISTERS AS READ BACK.
+/*@* Structure filled by tod_reload_hw_get() — the RELOAD REGISTERS AS READ BACK.
 
     #FAITHFUL-PORT (task #68, patch 920): the 12-byte struct the oracle's
     tod_reload_get@0x6719c fills. Offsets are the oracle's:
@@ -69,7 +69,7 @@ struct tod_reload_hw {
 	uint32_t sfcc;
 };
 
-/** The TOD sync shadow — what was last handed to gpe_tod_sync_set.
+/*@* The TOD sync shadow — what was last handed to gpe_tod_sync_set.
 
     #FAITHFUL-PORT (task #68, patch 920): the oracle's 16-byte .bss+0x2CEE0 object,
     read by tod_sync_get@0x66dbc and written ONLY by tod_reload_update@0x66e3c
@@ -154,13 +154,13 @@ void tod_rldns_set(const uint16_t high, const uint16_t low);
 */
 uint32_t tod_rldns_get(void);
 
-/* #FAITHFUL-PORT: tod+0x20 / tod+0x24 raw counter reads. No arguments, no error return,
+/*@ #FAITHFUL-PORT: tod+0x20 / tod+0x24 raw counter reads. No arguments, no error return,
    value through the return register. EXPORT_SYMBOL'd to match 7.5.1, which exports both and
    has no in-tree consumer for either. See drv_onu_ll_tod.c for the do-not-add-a-trigger note. */
 uint32_t tod_tcns_get(void);
 uint32_t tod_tcs_get(void);
 
-/** Convert an already-split (RLDNSHI, RLDNSLO) pair to nanoseconds.
+/*@* Convert an already-split (RLDNSHI, RLDNSLO) pair to nanoseconds.
 
     #FAITHFUL-PORT (task #68, patch 920): oracle tod_hilo2nsec@0x66d50 (108 B).
     Computes  (hi & 0xffff) * 100000 + ((lo & 0xffff) * 100000) / 31104,
@@ -182,7 +182,7 @@ uint32_t tod_tcs_get(void);
 */
 uint32_t tod_hilo2nsec(const uint32_t hi, const uint32_t lo);
 
-/** Read the TOD reload registers back out of the hardware.
+/*@* Read the TOD reload registers back out of the hardware.
 
     #FAITHFUL-PORT (task #68, patch 920): oracle tod_reload_get@0x6719c (172 B).
     ⚠⚠ DO NOT CONFUSE WITH tod_reload_get() BELOW, WHICH IS A DIFFERENT FUNCTION
@@ -194,7 +194,7 @@ uint32_t tod_hilo2nsec(const uint32_t hi, const uint32_t lo);
 */
 void tod_reload_hw_get(struct tod_reload_hw *rld);
 
-/** Read back the TOD sync shadow (the parameters of the last gpe_tod_sync_set).
+/*@* Read back the TOD sync shadow (the parameters of the last gpe_tod_sync_set).
 
     #FAITHFUL-PORT (task #68, patch 920): oracle tod_sync_get@0x66dbc (128 B).
     ⚠ Returns all zeros until tod_reload_update is ported (task #118): that is the
@@ -205,7 +205,7 @@ void tod_reload_hw_get(struct tod_reload_hw *rld);
 */
 void tod_sync_get(struct tod_sync_shadow *out);
 
-/** Recompute and reprogram the TOD reload registers from an equalisation delay.
+/*@* Recompute and reprogram the TOD reload registers from an equalisation delay.
 
     #FAITHFUL-PORT (patch 999l, #153): oracle tod_reload_update@0x66E3C (864 B).
 
@@ -230,7 +230,7 @@ void tod_reload_get(const uint32_t sec, const uint32_t nsec,
 /** Get the seconds part of the ToD counter
     \return seconds part of the ToD counter
 */
-/** The 44-byte ToD/NMEA context the oracle keeps at `onu_control + 0x12F64`.
+/*@* The 44-byte ToD/NMEA context the oracle keeps at `onu_control + 0x12F64`.
 
     #FAITHFUL-PORT, layout from a4_specs/W106 §15 item 6 and cross-checked against W112 §4.3:
     the thread copies **40 bytes from ctrl+0x12F68** into the event payload, and
@@ -243,17 +243,17 @@ struct onu_tod_nmea_ctx {
 	char     buf[40];	/* the assembled sentence, incl. checksum and CRLF */
 };
 
-/** Read the ToD TAI seconds register. Stores AND returns it (oracle @0x672ec, 52 B). */
+/*@* Read the ToD TAI seconds register. Stores AND returns it (oracle @0x672ec, 52 B). */
 uint32_t tod_tai_get(uint32_t *out);
 
-/** TAI seconds -> GPS {week_sec, week, week & 0x3ff, week_rem} (oracle @0x67320, 128 B). */
+/*@* TAI seconds -> GPS {week_sec, week, week & 0x3ff, week_rem} (oracle @0x67320, 128 B). */
 void tod_tai2gps(const uint32_t *tai, uint32_t out[4]);
 
-/** Format an NMEA ZDA/ZDG sentence into ctx->buf and append its checksum.
+/*@* Format an NMEA ZDA/ZDG sentence into ctx->buf and append its checksum.
     Returns the second snprintf's count (oracle @0x673a0, 220 B). */
 int tod_tai2nmea(const uint32_t *tai, struct onu_tod_nmea_ctx *ctx);
 
-/** Hand ctx->buf to a sink, if there is one (oracle @0x6747c, 24 B). */
+/*@* Hand ctx->buf to a sink, if there is one (oracle @0x6747c, 24 B). */
 void tod_asc_handle(void *p, void (*fn)(const char *));
 
 uint32_t tod_pps_get(void);
@@ -267,12 +267,12 @@ void tod_interrupt_enable_set(const uint32_t clear, const uint32_t set);
 
 /** ToD ISR
 */
-/** Wake the ToD/NMEA thread. Defined in drv_onu_gpe.c, beside the thread and its state
+/*@* Wake the ToD/NMEA thread. Defined in drv_onu_gpe.c, beside the thread and its state
     (which are file-static there because the oracle keeps them above onu_control+0x10000).
     Called from tod_isr_handle, mirroring the oracle's own first action in its ToD handler. */
 void tod_thread_wakeup(void);
 
-/** Register a PPS callback. #FAITHFUL-PORT of the oracle's EXPORTED onu_ptp_event_set
+/*@* Register a PPS callback. #FAITHFUL-PORT of the oracle's EXPORTED onu_ptp_event_set
     @0x4a650; the signature is settled by its consumer (W115 §2), not by the setter. */
 int onu_ptp_event_set(void (*cb)(uint32_t sec_tai));
 

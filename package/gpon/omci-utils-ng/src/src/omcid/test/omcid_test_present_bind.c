@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_present_bind.c — THE BINDING RULE (W1440 S4c, omcid_present.h "THE BINDING", omcid_present.c bind_plan): what the
+/*@ omcid_test_present_bind.c — THE BINDING RULE (W1440 S4c, omcid_present.h "THE BINDING", omcid_present.c bind_plan): what the
  * hardware is programmed with and what the OLT is answered when a model's rows state its T-CONTs, queues and schedulers. Every
  * check is named "present bind …".
  *
@@ -21,12 +21,12 @@
 #include "omcid_persona.h"
 #include "omcid_rbjson.h"
 #include "omcid_ubusapi.h"   /* omcid_mib_origin */
-#include "omcid_equip.h"     /* omcid_onu_g_traff_mgmt_latched: the option the module runs (W1444 TM) */
-#include "omcid_olt.h"       /* omcid_mode_of: the mode in force (W1444 TM) */
+#include "omcid_equip.h"     /*@ omcid_onu_g_traff_mgmt_latched: the option the module runs (W1444 TM) */
+#include "omcid_olt.h"       /*@ omcid_mode_of: the mode in force (W1444 TM) */
 #include <string.h>
 #include <stdio.h>
 
-/* (synth_rows' T-CONT rows as compiled — W1440 S4c: a QoS row's upload statement splits it, the id it hides apart) */
+/*@ (synth_rows' T-CONT rows as compiled — W1440 S4c: a QoS row's upload statement splits it, the id it hides apart) */
 static const char FROM[] = "{\"class\":262,\"evidence\":\"provisional\",\"ids\":[32769,32784]},"
 			   "{\"class\":262,\"evidence\":\"provisional\",\"ids\":[32768],\"not_uploaded\":true}";
 static char g_rows[8192];
@@ -377,7 +377,7 @@ static void t_present_bind_writes(void)
 	expect(a != 0xff && (a == 0 ? strstr(not_run(), "{\"class\":278,\"instance\":32769,\"attrs\":[3],\"why\":\"refused\"}") != NULL :
 			    !strstr(not_run(), "\"class\":278")),
 	       "present bind writes: a scheduler policy Set the engine refuses is recorded as refused where the OLT is answered done");
-	/* a CTP naming the 9th T-CONT (shown alone) and its queue: W1443 BF, bind on first use — 0x8108 takes the first plan T-CONT the
+	/*@ a CTP naming the 9th T-CONT (shown alone) and its queue: W1443 BF, bind on first use — 0x8108 takes the first plan T-CONT the
 	 * OLT does not use (0x8000: 0x8100 has no Alloc-ID and no CTP), its one queue 0x800e the plan's first queue; 0x8100 shown
 	 * alone. Then a pointer to an id the model does not show (the plan's 0x8000): the engine meets no instance, recorded */
 	cl = ctp(m, 0x0410, 0x8108, 0x800e, 0xffff, c);
@@ -493,7 +493,7 @@ static void t_present_bind_4q(void)
 }
 OMCID_UTEST(t_present_bind_4q);
 
-/* THE T-CONT IN USE (W1442 EA): the fixture with its first shown T-CONT 0x8100 stating attribute 1 = 0x0001 (the household ONT's
+/*@ THE T-CONT IN USE (W1442 EA): the fixture with its first shown T-CONT 0x8100 stating attribute 1 = 0x0001 (the household ONT's
  * firmware constant on its 0x8000). It is SHOWN ALONE — a Get and its upload record read 0x0001, nothing bound, a Set of it kept in
  * its image with no driver request — and the other shown T-CONTs bind from the plan's FIRST: 0x8101 -> 0x8000 … 0x8108 -> 0x8007,
  * 0x8101's queue on the plan's 0x8000; 0x8100's queues and schedulers shown alone. A Set of the data Alloc-ID on 0x8101 issues
@@ -574,7 +574,7 @@ static void t_present_bind_in_use(void)
 }
 OMCID_UTEST(t_present_bind_in_use);
 
-/* THE DEFAULT ALLOCATION'S T-CONT (W1443 EA2): the fixture with T-CONT 0x8100 named among a mode-b row's default_alloc_ids (mode b
+/*@ THE DEFAULT ALLOCATION'S T-CONT (W1443 EA2): the fixture with T-CONT 0x8100 named among a mode-b row's default_alloc_ids (mode b
  * is in force: no OLT kept). It is shown alone; 0x8101 binds onto the plan's first T-CONT. The MIB upload's snapshot (taken at the
  * MIB rebuild here) writes the engine's ONU-ID — the driver's GTC status onu_id — into its Alloc-ID: unranged (255) the image
  * and a Get read unassigned (0x00ff); ranged (0x17, the fixture's) the upload record and a Get read 0x0017. The same row under
@@ -584,7 +584,7 @@ static int (*g_ea2_fwd)(struct omci_ctx *, u32, void *, u32);
 static int ea2_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 {
 	int rc = g_ea2_fwd ? g_ea2_fwd(ctx, cmd, data, size) : 0;
-	if (cmd == 0x402c0304u && data && size >= 0x20u)   /* FIO_GTC_STATUS_GET: onu_id @0x1c */
+	if (cmd == 0x402c0304u && data && size >= 0x20u)   /*@ FIO_GTC_STATUS_GET: onu_id @0x1c */
 		set_be32((u8 *)data + 0x1c, g_ea2_id);
 	return rc;
 }
@@ -661,7 +661,7 @@ static void t_present_bind_default_alloc(void)
 }
 OMCID_UTEST(t_present_bind_default_alloc);
 
-/* THE "NO ALLOC-ID" MARKER (W1444 UM): the fixture's T-CONT row stating unassigned_alloc_id "ffff". While unassigned, a bound
+/*@ THE "NO ALLOC-ID" MARKER (W1444 UM): the fixture's T-CONT row stating unassigned_alloc_id "ffff". While unassigned, a bound
  * T-CONT (0x8101, the engine's 0x8001 holding 0x00ff) and the one shown alone (0x8108) upload and answer 0xffff; the OLT's Alloc-ID
  * Set on 0x8101 replaces it (a Get reads 0x0123) */
 static void t_present_bind_unassigned_marker(void)
@@ -718,7 +718,7 @@ static void t_present_bind_unassigned_marker(void)
 }
 OMCID_UTEST(t_present_bind_unassigned_marker);
 
-/* BIND ON FIRST USE (W1443 BF, design §2.5): the fixture's 9th shown T-CONT 0x8108 is shown alone at start-up.
+/*@ BIND ON FIRST USE (W1443 BF, design §2.5): the fixture's 9th shown T-CONT 0x8108 is shown alone at start-up.
  *   use       its Alloc-ID Set binds it onto the first plan T-CONT the OLT does not use (0x8000; 0x8100 shown alone) and issues the
  *             driver stream of the same Set on 0x8000 to the module with no model, byte for byte
  *   replay    a policy the OLT wrote to 0x8100 while it was shown alone reaches the engine T-CONT when a CTP naming 0x8100 / its
@@ -838,7 +838,7 @@ static void t_present_bind_first_use(void)
 }
 OMCID_UTEST(t_present_bind_first_use);
 
-/* AN ID THAT IS BOTH A T-CONT AND A QUEUE (W1443 BF): the FG1000R by name shows T-CONT 0x8000 and its lowest queue 0x8000. A GEM
+/*@ AN ID THAT IS BOTH A T-CONT AND A QUEUE (W1443 BF): the FG1000R by name shows T-CONT 0x8000 and its lowest queue 0x8000. A GEM
  * CTP whose attribute 4 = attribute 2 = 0x8000 reads as the T-CONT under the presented option 2 (the engine's equality test: the
  * plan T-CONT's first queue 0x8000); under the presented option 0 (priority controlled) attribute 4 is the queue: shown 0x8000 runs
  * on the plan's lowest queue 0x8007 */
@@ -886,7 +886,7 @@ static void t_present_bind_tm_option(void)
 }
 OMCID_UTEST(t_present_bind_tm_option);
 
-/* THE OPTION PER MODE (W1444 TM): the EG8145V5 by name, an ALCL OLT kept — its mode third_party in force, where its cell 256.4
+/*@ THE OPTION PER MODE (W1444 TM): the EG8145V5 by name, an ALCL OLT kept — its mode third_party in force, where its cell 256.4
  * states 0 (the firmware forces it under a third-party OLT). The OLT reads 0 (ONU-G attribute 4 in the upload and to a Get); the
  * module RUNS the template's option (the latch: 2); and the pointer class follows the PRESENTED 0 — a GEM CTP whose attribute 4
  * equals its attribute 2 (an id that is both a shown T-CONT and a shown queue) runs on that QUEUE's engine queue, not on the
@@ -998,7 +998,7 @@ static void t_present_bind_dark(void)
 }
 OMCID_UTEST(t_present_bind_dark);
 
-/* THE UPLOADED FIRST (W1441 BR): the Sercomm FG1000R by name (the shipped library, PPTP template) shows 8 queues on each of its
+/*@ THE UPLOADED FIRST (W1441 BR): the Sercomm FG1000R by name (the shipped library, PPTP template) shows 8 queues on each of its
  * T-CONTs 0x8000-0x8007 (priorities 0-7, the lowest-priority one at the T-CONT's own id) and its never-uploaded cfg rows add 8
  * more each (0xff00 + 8k.., priorities 8-15). The ranking that hands out a plan T-CONT's 8 queues is made over the 8 the OLT is
  * shown: the uploaded lowest (shown 0x8000) takes the plan's lowest queue 0x8007, uploaded; the withheld ones find no queue left
@@ -1053,7 +1053,7 @@ static void t_present_bind_withheld(void)
 }
 OMCID_UTEST(t_present_bind_withheld);
 
-/* THE HOUSEHOLD'S MODEL (ptin_ont7sfu_bl, by name, on the module's PPTP template — the shipped library): its OEM's T-CONTs,
+/*@ THE HOUSEHOLD'S MODEL (ptin_ont7sfu_bl, by name, on the module's PPTP template — the shipped library): its OEM's T-CONTs,
  * schedulers and queues bound (W1440 S4D.md §2: T-CONT 0x8000 shows no queue; 0x8001-0x8007 show 8 each, 0x8001-0x8038 at
  * priorities 0-7; schedulers 0x8001-0x8008 on T-CONTs 0x8000-0x8007; downstream queues 0x0000-0x0007 naming UNI 0x0000), and
  * the real ONT's OLT's set-up on it: the Alloc-ID on T-CONT 0x8001, a CTP on it with attribute 4 = attribute 2 and downstream
@@ -1123,7 +1123,7 @@ static void t_present_bind_household(void)
 }
 OMCID_UTEST(t_present_bind_household);
 
-/* W1443 SV (part BF's record, item 6): a Set on a shown-alone QoS id that is also an engine-internal instance (the fixture's queue
+/*@ W1443 SV (part BF's record, item 6): a Set on a shown-alone QoS id that is also an engine-internal instance (the fixture's queue
  * 0x800e: engine queue 0x800e runs no entry) is answered non-zero — and its image keeps what it held, so nothing replayed at a
  * later bind carries a write the OLT was told failed; the control, a shown-alone T-CONT no engine instance holds (0x8108), is
  * answered done and its image takes the value */

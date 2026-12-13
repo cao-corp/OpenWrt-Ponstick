@@ -197,8 +197,8 @@ MUTANTS = [
      "sbx:own_cycle_spare.own_restored"),
     # W876 follow-up: the restore leaves the RUNNING EEPROM holding the identity it wrote (the K15 stop's config_onu init and every
     # later save store the live image) — the sync off, sfp_i2c -R writing nothing, -R image overwriting the run-time bytes
-    ("eeprom_sync_off", C, "\teeprom_sync(j);                             /* W876: the live EEPROM to the bytes the restore wrote */\n",
-     "\tif (0) eeprom_sync(j);\n", "sbx", "own_cycle", "sbx:own_cycle_spare.stop_keeps_restored_a2"),
+    ("eeprom_sync_off", C, "\teeprom_sync(j);",
+     "\tif (0) eeprom_sync(j);", "sbx", "own_cycle", "sbx:own_cycle_spare.stop_keeps_restored_a2"),
     ("reload_writes_nothing", SC, "\t\tif (dev_set(1, want + i, j - i, i)) {", "\t\tif (0) {", "sbx", "own_cycle",
      "sbx:own_cycle_spare.engine_synced_own"),
     ("reload_image_volatile", SC, "\t\t\tif (!sfp_a2_volatile(i)) want[i] = st[i];", "\t\t\twant[i] = st[i];", "sbx", "own_cycle",
@@ -322,7 +322,7 @@ MUTANTS = [
     ("erase_not_verified", C, "\t\t\tif (buf[i] != 0xff) { r = -EIO; break; }\n", "\t\t\t;\n", "rsbx", "run",
      "rsbx:run.erase_fault_detected"),
     # ---- W880: the first start after a reset answers on the reset's address (reset_boot_ip + lct.sh)
-    ("bootip_not_recorded", C, "\treset_boot_ip();                       /* W880:", "\t(void)reset_boot_ip;                   /* W880:", "rsbx", "addip",
+    ("bootip_not_recorded", C, "\treset_boot_ip();", "\t(void)reset_boot_ip;", "rsbx", "addip",
      "rsbx:addip.first_start_answers_on_reset_address"),
     ("bootip_gateway_kept", C, "const char *now[UE_BIP_N] = { UE_LCT_DEFAULT_ADDR, NULL, UE_LCT_DEFAULT_MASK };",
      'const char *now[UE_BIP_N] = { UE_LCT_DEFAULT_ADDR, "192.168.1.254", UE_LCT_DEFAULT_MASK };', "rsbx", "addip",

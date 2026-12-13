@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* monitor.c — OUR /usr/libexec/omci-ng/monitor ("unified_monitor"; stock2's sat in the vendor directory), the omng applet that replaced stock2's.
+/*@ monitor.c — OUR /usr/libexec/omci-ng/monitor ("unified_monitor"; stock2's sat in the vendor directory), the omng applet that replaced stock2's.
  *
  * omci-utils-ng, W476 (2026-09-25). Contract: the SHIPPED stock2 ELF (md5 272e9bf3…), as measured by W467
  * (port_scoping/omci_utils/SPEC_CONFIG_ONU_MONITOR.md §4) and re-measured by W476 (IMPL_MONITOR.md). User decisions
@@ -56,13 +56,13 @@
 #include "omng_single.h"
 #include "../common/omng_paths.h"
 
-/* THE SINGLE MTD SWITCH of the monitor's env write (W1363): 1 in the shipped program (src/monitor/tool.mk OMNG_FL_monitor), 0 in
- * every test build — omng_env.h's guard writes a char-device env only with it on */
+/* THE SINGLE MTD SWITCH of the monitor's env write: 1 in the shipped program (src/monitor/tool.mk OMNG_FL_monitor), 0 in
+ * every test build — omng_env.h's guard writes a char-device env only with it on */ /*@ W1363 */
 #ifndef MONITOR_MTD_WRITE
 #error "MONITOR_MTD_WRITE is the monitor's single MTD-write switch; set it (0 or 1) in src/monitor/tool.mk"
 #endif
 
-#define MON_VERSION "omci-utils-ng monitor 1.3+image"   /* 1.2: gpon.onu.fifo_overflow_action (#465); 1.3: stuck check per omcid instance + "answers no OMCI" (W757) */
+#define MON_VERSION "omci-utils-ng monitor 1.3+image"   /* 1.2: gpon.onu.fifo_overflow_action; 1.3: stuck check per omcid instance + "answers no OMCI" */ /*@ #465; W757 */
 
 /* ------------------------------------------------------------------------------------------- paths / ABI */
 #define P_GPON_CONF "/etc/config/gpon"
@@ -74,16 +74,16 @@
 #define P_KMSG "/dev/kmsg"
 #define P_ONE_CLICK "/tmp/log/one_click"
 #define P_ONE_CLICK_DST "/root/one_click"
-/* W908 (#658, one way): the OLT type's two reads ask omcid's ubus `me.get` (STATUS_SCHEMA "omcid ubus API")
+/* the OLT type's two reads ask omcid's ubus `me.get` (STATUS_SCHEMA "omcid ubus API")
  * — the attribute's bytes as `raw` hex, meadg's own core (omcid_cli.h "THE SHARED CORE"); until then an
- * `omci_pipe meadg` child each. No -t: the job's own bound (6 s) ends it. */
+ * `omci_pipe meadg` child each. No -t: the job's own bound (6 s) ends it. */ /*@ W908 (#658, one way) */
 #define B_UBUS "/bin/ubus"
 #define B_DEBUG OMNG_BIN_DEBUG
-/* W1363: the env write runs in a child — the INSTALLED program's monitor applet (`--env-write`), whatever binary this process is;
- * W1368: so THIS process's MTD switch and installed-program check gate the start of that child (env_child_may_write) */
+/* the env write runs in a child — the INSTALLED program's monitor applet (`--env-write`), whatever binary this process is;
+ * so THIS process's MTD switch and installed-program check gate the start of that child (env_child_may_write) */ /*@ W1363; W1368 */
 #define B_ENVW OMNG_BIN_MONITOR
-#define P_ONU_STATUS "/proc/driver/onu/status"      /* mod_onu's "OMCI downstream = N" (TASKS #583) */
-#define B_CONFIG_ONU OMNG_BIN_CONFIG_ONU   /* `omcid_restart_process`: omcid's PROCESS restart (TASKS #620) */
+#define P_ONU_STATUS "/proc/driver/onu/status"      /* mod_onu's "OMCI downstream = N" */ /*@ TASKS #583 */
+#define B_CONFIG_ONU OMNG_BIN_CONFIG_ONU   /* `omcid_restart_process`: omcid's PROCESS restart */ /*@ TASKS #620 */
 
 /* optic BOSA ioctls (OPTIC_BOSA_MAGIC 207): our port's drv_optic_bosa_interface.h, identical to the 7.5.1 ids */
 #define FIO_BOSA_TX_ENABLE MIPS_IO(207, 6)                       /* 0x2000cf06 */
@@ -92,7 +92,7 @@
 /* LAN (LAN_MAGIC 7): drv_onu_abi751_tables.c GE(0x80040705 / 0x80040706) */
 #define FIO_LAN_PORT_ENABLE MIPS_IOW(7, 5, 4)
 #define FIO_LAN_PORT_DISABLE MIPS_IOW(7, 6, 4)
-/* PSM (PSM_MAGIC 8): oracle mod_onu psm_func_tbl entry 2 (.rodata 0x1be50) = { 0x40080802, in 0, out 8,
+/*@ PSM (PSM_MAGIC 8): oracle mod_onu psm_func_tbl entry 2 (.rodata 0x1be50) = { 0x40080802, in 0, out 8,
  * psm_fsm_state_get@0x3f8f8 }; the handler returns { ctrl+0x13570 (state_curr), ctrl+0x13574 (state_prev) } under the
  * PSM lock. The FSM dispatches its state handlers on that word (@0x4008c, table .rodata 0x1bff0) and switches the laser
  * off on entry to state 6 WATCH (@0x4075c) and 4 ASLEEP (@0x40af4), AFTER the state store (@0x40168): a TX-off read
@@ -144,9 +144,9 @@ static struct {
 	int onu_fd, optic_fd;
 	bool onu_err_logged, optic_err_logged, onu_ioerr_logged, optic_ioerr_logged;
 	struct fsig sig_conf, sig_delta;
-	bool cfg_read;                             /* #574: the gpon file was read at least once (M.cfg holds the user's options) */
-	bool cfg_retry;                            /* #574: the last read failed transiently (a lock): retried at the next tick */
-	int cfg_err;                               /* #574: the last read's error (0 = read): one line per new failure */
+	bool cfg_read;                             /* the gpon file was read at least once (M.cfg holds the user's options) */ /*@ #574 */
+	bool cfg_retry;                            /* the last read failed transiently (a lock): retried at the next tick */ /*@ #574 */
+	int cfg_err;                               /* the last read's error (0 = read): one line per new failure */ /*@ #574 */
 	/* tick emulation */
 	u32 tick;
 	bool mid;
@@ -187,7 +187,7 @@ static struct {
 	u32 kc_at;
 	bool kmsg_fallback_logged, kseq_full_logged;
 	int kfd;
-	int kfd_old;                               /* D3: the rewound reader for the oldest sequence (-1 = not open) */
+	int kfd_old;                               /* the rewound reader for the oldest sequence (-1 = not open) */ /*@ D3 */
 	bool kfd_old_failed;                       /* its rewind failed once: fresh readers from then on */
 	struct mon_kcount kfeed;                   /* the persistent reader's line state (kmsg mode, ks attached) */
 	struct mon_kseq ks;
@@ -200,21 +200,21 @@ static struct {
 	u32 spawns;
 	char last_action[64];
 	struct job jobs[MAX_JOBS];
-	/* FIFO overflow action (TASKS #465, Q7): the lines counted toward the next action are those AFTER the last one */
+	/*@ FIFO overflow action (TASKS #465, Q7): the lines counted toward the next action are those AFTER the last one */
 	bool fifo_marked;                          /* fifo_mark_seq is valid */
 	u32 fifo_mark_seq;                         /* FIFO records up to this /dev/kmsg sequence number are handled */
 	u32 fifo_base;                             /* the same without sequence numbers: the whole-ring count at the mark */
 	bool fifo_busy, fifo_restarted, fifo_wait_logged, fifo_bad_logged;
 	u32 fifo_restart_at;                       /* monitor seconds of the last omcid restart */
-	/* omcid stuck (TASKS #583, W740; W757): the verdict (mon_core.c), its instance and its action */
+	/* omcid stuck: the verdict (mon_core.c), its instance and its action */ /*@ TASKS #583, W740; W757 */
 	struct mon_stuck stk;
-	/* W1462 AO: the module's own repair's wake (mon_core.h mon_aw) and its one running check */
+	/*@ W1462 AO: the module's own repair's wake (mon_core.h mon_aw) and its one running check */
 	struct mon_aw aw;
 	bool aw_busy;
 	bool stk_restart;                          /* the running config_onu job is the stuck restart */
 	bool stk_wait_logged, stk_drv_logged;
-	int stk_pid;                               /* W757: the omcid process omcid.json names, while it runs (0 = none) */
-	u32 stk_gen;                               /* W757: bumped when that process changes (never 0) */
+	int stk_pid;                               /* the omcid process omcid.json names, while it runs (0 = none) */ /*@ W757 */
+	u32 stk_gen;                               /* bumped when that process changes (never 0) */ /*@ W757 */
 } M;
 
 static char g_cli[GPON_CLI_BUF];
@@ -262,7 +262,7 @@ static void fsig_get(const char *path, struct fsig *s)
 }
 static bool fsig_eq(const struct fsig *a, const struct fsig *b) { return memcmp(a, b, sizeof *a) == 0; }
 
-/* TASKS #574 (W727): the gpon file is read into buffers that GROW (ucf_load_grow: the bounds config_onu's own reads use,
+/*@ TASKS #574 (W727): the gpon file is read into buffers that GROW (ucf_load_grow: the bounds config_onu's own reads use,
  * TASKS #493), mapped for the read and returned. Before, a fixed 64 KiB file buffer made any gpon file of 64 KiB or more
  * unreadable (a pasted goi_config): the monitor logged a warning and ran on its DEFAULTS, the user's watchdog options
  * ignored (DATA: sbx big_gpon / a size probe on the r627 C1 build: a 65,283-byte file read, 67,283 refused with -27).
@@ -311,7 +311,7 @@ static void cfg_maybe_reload(bool force)
 	bool tx_was = M.cfg.txstatus;
 	int r = cfg_load();
 	M.cfg_retry = r == -ETIMEDOUT || r == -EINTR;
-	if (r != 0 && M.cfg_read) return;                 /* #574: nothing changed: the options in force stay as they are */
+	if (r != 0 && M.cfg_read) return;                 /* nothing changed: the options in force stay as they are */ /*@ #574 */
 	if (M.cfg.txstatus && !tx_was) {                  /* F11: TX not watched until now: its history is unknown */
 		u32 att = M.tx.attempts;
 		mon_tx_init(&M.tx);
@@ -418,12 +418,12 @@ static void copy_one_click(void)
 }
 
 /* ---------------------------------------------------------------------------------------------- spawning */
-/* How long a program the monitor runs may take: WALL-CLOCK seconds, never M.tick_ms-scaled (W808). M.tick_ms is the length
+/* How long a program the monitor runs may take: WALL-CLOCK seconds, never M.tick_ms-scaled. M.tick_ms is the length
  * of one MONITOR second (its tick, its waits and windows): 1000 in the shipped binary, shorter only on monitor_sim's fast
  * sandbox clock (MON_SIM_TICK_MS) — and a fake clock speeds up the monitor, never the programs it starts. At the sandbox's
  * 20-ms tick the env write's 30-s bound was 600 ms of real time: on a loaded host "fw_setenv rebootcause failed (-145)"
  * (ETIMEDOUT) and the cause was never written. Shipped: the same bounds as before (tick 1000). The reboot sequence's own
- * bounds follow the same rule (omng_reboot.c child_ms). */
+ * bounds follow the same rule (omng_reboot.c child_ms). */ /*@ W808 */
 static int child_ms(u32 s) { return (int)(s * 1000u); }
 
 static int spawn_wait(const char *const argv[], u32 timeout_s)
@@ -466,7 +466,7 @@ static long job_drain(struct job *j)
 		char tmp[256];
 		u32 room = (u32)sizeof j->out - 1 - j->len;
 		long n = room ? read(j->fd, j->out + j->len, room) : read(j->fd, tmp, sizeof tmp);
-		if (n < 0) n = -errno;   /* W833: the drain branch was musl's read already, so its EAGAIN read as an end (-1) */
+		if (n < 0) n = -errno;   /* the drain branch was musl's read already, so its EAGAIN read as an end (-1) */ /*@ W833 */
 		if (n > 0) { if (room) j->len += (u32)n; continue; }
 		if (n == -EINTR) continue;
 		return n;
@@ -555,7 +555,7 @@ static void jobs_kill_all(void)
 }
 
 /* ---------------------------------------------------------------------------------------------- U-Boot env */
-/* READ natively (uenv: same lock as fw_printenv, never writes), and compare FIRST: only the variables whose value CHANGES are
+/*@ READ natively (uenv: same lock as fw_printenv, never writes), and compare FIRST: only the variables whose value CHANGES are
  * written (#395 — stock2's 2018.03 fw_setenv rewrote mtd1 even for an unchanged value, W467 §4.4).
  * WRITE (W1363, TASKS #792 X3): in a CHILD — `/usr/sbin/omng`'s monitor applet at its installed path, `monitor --env-write NAME
  * VALUE …`, posix_spawn'ed through the job slots like every child, so the loop never waits on a sector erase (D3) — which runs
@@ -568,10 +568,10 @@ static void jobs_kill_all(void)
  * own MONITOR_MTD_WRITE before it starts any child: a monitor that may not write mtd1 (a test build, a copy under /tmp)
  * starts none. And the child is the monitor's own interface, not a generic writer: it takes only the names of MON_ENV below
  * (the ONE table the callers name their variables by), ethaddr only with the value the restore writes. */
-/* THE monitor's U-Boot variables (W1368): a caller names a variable by its row; `--env-write` refuses any other name — and for
+/* THE monitor's U-Boot variables: a caller names a variable by its row; `--env-write` refuses any other name — and for
  * a row with `only` any other value — before the env is opened. keep_mac: written only where the STORED value is not a MAC
  * (per-unit factory data is never destroyed: F13-equivalent) — decided by the write sequence on its own read under its lock
- * (omng_env.h keep_mac), never by a read of ours before it. */
+ * (omng_env.h keep_mac), never by a read of ours before it. */ /*@ W1368 */
 enum mon_ev { EV_REBOOTTRY, EV_REBOOTCAUSE, EV_IPADDR, EV_NETMASK, EV_GATEWAYIP, EV_ETHADDR, EV_N };
 static const struct mon_envvar { const char *name, *only; bool keep_mac; } MON_ENV[EV_N] = {
 	[EV_REBOOTTRY] = { "reboottry", NULL, false },
@@ -588,7 +588,7 @@ static int mon_env_row(const char *name)
 	return -1;
 }
 
-/* r626 D4: through omng_env (the shared open: images mapped for the read and unmapped after, /var/lock created first) */
+/*@ r626 D4: through omng_env (the shared open: images mapped for the read and unmapped after, /var/lock created first) */
 static int env_read(const char *const *names, char vals[][128], bool *present, u32 n)
 {
 	struct omng_uenv x = { .mem = NULL };
@@ -610,7 +610,7 @@ static void env_note_known(const char *name, const char *val)
 	if (str_eq(name, MON_ENV[EV_REBOOTCAUSE].name)) strlcpy(M.env_rebootcause, val, sizeof M.env_rebootcause);
 }
 
-/* The env as it is, against the wanted values: idx[] = the variables that CHANGE (*nc of them); *kept = the keep_mac rows whose
+/*@ The env as it is, against the wanted values: idx[] = the variables that CHANGE (*nc of them); *kept = the keep_mac rows whose
  * stored value is a MAC — omng_env_is_mac, the write sequence's own rule, here only so that no child is started for a value
  * the write would keep (the write decides again on its own read). 0, or -errno when the env is unreadable — nothing is
  * written then. Every rule of the write itself (the credential guard above all, W523) is the child's, under its own lock. */
@@ -633,7 +633,7 @@ static int env_check(const u8 *ev, const char *const *vals, u32 n, u32 idx[8], u
 			*kept |= 1u << i;
 			continue;
 		}
-		/* a delete ("" — W861's gatewayip) of an absent variable is no change: nothing to write */
+		/*@ a delete ("" — W861's gatewayip) of an absent variable is no change: nothing to write */
 		if (vals[i][0] ? !pres[i] || !str_eq(cur[i], vals[i]) : pres[i]) idx[(*nc)++] = i;
 	}
 	return 0;
@@ -650,8 +650,8 @@ static const char *mtd_text(int v)
 	}
 }
 
-/* W1368: may THIS monitor start an env write child at all? omng_env.h 7. with its own switch ("(deleted)" accepted: the running
- * daemon after an in-place upgrade). 0, or -EPERM logged as a refusal (not counted: nothing was written, no child started). */
+/* may THIS monitor start an env write child at all? omng_env.h 7. with its own switch ("(deleted)" accepted: the running
+ * daemon after an in-place upgrade). 0, or -EPERM logged as a refusal (not counted: nothing was written, no child started). */ /*@ W1368 */
 static int env_child_may_write(const char *first)
 {
 	char dev[96];
@@ -689,7 +689,7 @@ static void envw_argv(const char *argv[], const u8 *ev, const char *const *vals,
 	argv[k] = NULL;
 }
 
-/* The child's result: `st` (a wait status, or -errno) and its one stdout line (env_write_child)
+/*@ The child's result: `st` (a wait status, or -errno) and its one stdout line (env_write_child)
  *   envw <ok|refused|failed> <reason> rc=<n> written=<0|1> at=<i> mtd=<verdict> kept=<hex> text=<rest of the line>
  * W1368: the outcome is the line's FIRST word, from a fixed set — omng_env.h's ONE classification: ok (written, or nothing to
  * write), refused (nothing written, the flash untouched), failed (the flash may have been touched); every number comes before
@@ -705,7 +705,7 @@ static int env_written(const u8 *ev, const char *const *vals, const u32 *idx, u3
 	int rc = 0, wr = 0, mtd = 0, pos = 0;
 	unsigned at = 0, kp = 0;
 	const char *first = MON_ENV[ev[idx[0]]].name;
-	if (!started) {                                   /* nothing ran: the flash untouched — not a failure (F8) */
+	if (!started) {                                   /* nothing ran: the flash untouched — not a failure */ /*@ F8 */
 		LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: the write could not be started (%d) (%s)", st, first);
 		return st < 0 ? st : -EIO;
 	}
@@ -726,12 +726,12 @@ static int env_written(const u8 *ev, const char *const *vals, const u32 *idx, u3
 		for (u32 i = 0; i < nc; i++) if (!((kp >> i) & 1u)) env_note_known(MON_ENV[ev[idx[i]]].name, vals[idx[i]]);
 		return (int)nc;
 	}
-	if (parsed && str_eq(res, "refused")) {           /* refused before anything was written: not a failure (F8) */
+	if (parsed && str_eq(res, "refused")) {           /* refused before anything was written: not a failure */ /*@ F8 */
 		int e = rc < 0 ? rc : -EPERM;
 		if (str_eq(why, "unreadable"))
 			LOG(LOG_ERR, "[unified_monitor] U-Boot env unreadable (%d): not writing %s", rc, first);
 		else if (str_eq(why, "guard"))
-			/* W523 credential guard (omng_envguard.h): never DELETE a present nPassword / nSerial / goi_config / ethaddr */
+			/*@ W523 credential guard (omng_envguard.h): never DELETE a present nPassword / nSerial / goi_config / ethaddr */
 			LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: it would delete %s (credential guard)",
 			    at < nc ? MON_ENV[ev[idx[at]]].name : first);
 		else if (str_eq(why, "fit"))
@@ -741,15 +741,15 @@ static int env_written(const u8 *ev, const char *const *vals, const u32 *idx, u3
 		else if (str_eq(why, "mtd"))
 			LOG(LOG_ERR, "[unified_monitor] U-Boot env on %s not written: %s", text, mtd_text(mtd));
 		else if (str_eq(why, "unsafe"))
-			/* 2026-10-17 (omng_envsafe.h): not the copy U-Boot boots, or not where /etc/fw_env.config says (a non-Huawei
+			/*@ 2026-10-17 (omng_envsafe.h): not the copy U-Boot boots, or not where /etc/fw_env.config says (a non-Huawei
 			 * stick's layout) */
 			LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: %s (%s)", text, first);
 		else
 			LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: it cannot be written (%d) (%s)", rc, first);
 		return e;
 	}
-	/* F8 (W490): counted, because a write that fails after touching the flash has still written mtd1 (#395) — and so is a
-	 * child that gave no readable line (it may have died mid-write); a child never started returned above */
+	/* counted, because a write that fails after touching the flash has still written mtd1 — and so is a
+	 * child that gave no readable line (it may have died mid-write); a child never started returned above */ /*@ F8 (W490); #395 */
 	int e = parsed && rc < 0 ? rc : st < 0 ? st : -EIO;
 	M.env_failures++;
 	LOG(LOG_ERR, "[unified_monitor] U-Boot env write of %s failed (%d)", first, e);
@@ -788,7 +788,7 @@ static int env_set1(u8 ev, const char *val)
 	return env_set(e, v, 1, NULL);
 }
 
-/* D3 (r626, W715 P9a): ONE variable written WITHOUT blocking the tick. The env is read and compared at once (as env_set
+/*@ D3 (r626, W715 P9a): ONE variable written WITHOUT blocking the tick. The env is read and compared at once (as env_set
  * does: the same env_plan); a change runs the env write child as a job of the event
  * loop, so the 1-s LOS sampler keeps its cadence through the NOR sector erase (0.5-2 s) — before r626 the LOS check skipped
  * those seconds, and the restore gesture reads a gap in its confirmation as "not observed" (F1). The result reaches `done`
@@ -849,7 +849,7 @@ static int env_set1_async(u8 ev, const char *val, env_done_fn done)
 	envw_argv(argv, e, ev1, i0, 1);
 	int slot = -1;
 	for (int i = 0; i < MAX_JOBS; i++) if (!M.jobs[i].on) { slot = i; break; }
-	if (slot < 0) {                                       /* every job slot busy: the synchronous write, as before r626 */
+	if (slot < 0) {                                       /*@ every job slot busy: the synchronous write, as before r626 */
 		EJ.done = NULL;
 		return env_set1(ev, val);
 	}
@@ -878,7 +878,7 @@ static int envw_report(const char *res, const char *why, int rc, bool written, u
 	return str_eq(res, "ok") ? 0 : 1;
 }
 
-/* `monitor --env-write NAME VALUE [NAME VALUE …]` (W1363): THE env write of this program, in the child env_set /
+/*@ `monitor --env-write NAME VALUE [NAME VALUE …]` (W1363): THE env write of this program, in the child env_set /
  * env_set1_async start — omng_env.h's write sequence on an env opened here, locked (uenv's own 10-s wait, as the read). W1368:
  * the monitor's own interface — only MON_ENV's names, ethaddr only with the restore's value, anything else refused before the
  * env is opened; ethaddr written only where the stored value is not a MAC (keep_mac, decided by the sequence). The monitor is
@@ -964,7 +964,7 @@ static bool kmsg_full(void)
 	return true;
 }
 
-/* F10: the sequence number of the oldest record in the ring = the first record of a fresh reader. D3 (r626, W715 P9c):
+/*@ F10: the sequence number of the oldest record in the ring = the first record of a fresh reader. D3 (r626, W715 P9c):
  * a second persistent reader rewound with lseek(SEEK_SET) — /dev/kmsg's "move to the first record still in the ring"
  * (3.5+, so stock2's 3.10 as well) — then one read: 2 syscalls instead of open/read/close. If the rewind fails the reader
  * is closed and the fresh-reader method of before is used for that scan. */
@@ -1036,9 +1036,9 @@ static void kmsg_scan(void)
 /* ---------------------------------------------------------------------------------------------- LAN port 0 */
 static void status_write(bool force);
 
-/* F4 (W490): the LCT restart disables LAN port 0 (the SFP host lane) for 5 s. Whoever ends that window — the timer,
+/* the LCT restart disables LAN port 0 (the SFP host lane) for 5 s. Whoever ends that window — the timer,
  * SIGTERM/SIGINT (procd stop or reload), a reboot path, a loop failure, or a NEW instance finding the previous one's
- * `lct_port_off` in monitor.json (SIGKILL, crash) — re-enables it. Enabling an enabled port is harmless. */
+ * `lct_port_off` in monitor.json (SIGKILL, crash) — re-enables it. Enabling an enabled port is harmless. */ /*@ F4 (W490) */
 static void lct_port_enable(const char *why)
 {
 	if (!M.lct_port_off) return;
@@ -1052,7 +1052,7 @@ static void lct_port_enable(const char *why)
 }
 
 /* ---------------------------------------------------------------------------------------------- reboot paths */
-/* F9 (W490): the reason is in monitor.json BEFORE the reboot is issued.
+/*@ F9 (W490): the reason is in monitor.json BEFORE the reboot is issued.
  * N12 (W619, user 2026-09-27: "the reboot must be clean, we are not vandals") + TASKS #543 (W637): stock ran `reboot -f`
  * (reboot(2) at once: no service stopped, nothing unmounted). Ours starts the shared reboot (omng_reboot.h) in a DETACHED
  * process: sync, procd's watchdog feeding stopped (the SoC watchdog then resets the board within its timeout whatever
@@ -1122,7 +1122,7 @@ static void cop_reboot(s32 err)
 {
 	LOG(LOG_ERR, "[monitomcid] copreboot triggered: errorcode %d", err);
 	debug_and_copy();
-	/* stock: `omci_pipe meas 256 0 6 1` (ONU-G alarm 6 on). W914 (TASKS #658 D3, omcid's ONE transport): the same request is
+	/*@ stock: `omci_pipe meas 256 0 6 1` (ONU-G alarm 6 on). W914 (TASKS #658 D3, omcid's ONE transport): the same request is
 	 * omcid's `cli` method, called as the OLT-type reads call me.get — one process, no omci_pipe in between */
 	const char *argv[] = { B_UBUS, "call", "omcid", "cli", "{\"line\":\"meas 256 0 6 1\\n\"}", NULL };
 	spawn_wait(argv, 10);
@@ -1134,7 +1134,7 @@ static void cop_reboot(s32 err)
 	reboot_now("reboot-cop", text);
 }
 
-/* the restore's MACs (N3, #CLONE-DELTA(MAC one home)): each interface of ours with a MAC setting (lct, host: omng_mac_home.h
+/*@ the restore's MACs (N3, #CLONE-DELTA(MAC one home)): each interface of ours with a MAC setting (lct, host: omng_mac_home.h
  * OMNG_MAC_IFACES) gets the unit's MAC for its port — omng_mac_unit: this boot's ethaddr= on the kernel command line + the port's
  * offset, the vendor base when that ethaddr is no usable MAC (W908, #658, one way: until then /lib/falcon.sh's falcon_mac_get
  * ran in a shell) — written into the MAC's ONE HOME: the `config device` section netifd uses for the interface's netdev
@@ -1173,8 +1173,8 @@ static int restore_macs_edit(ucf_pkg *p, void *ctx)
 
 static void restore_macs(const char *cmdline_eth, bool hgu)
 {
-	/* #574: the commit's arena grows like the reads' (a commit holds ~4 copies of the package's largest value: ucf.h);
-	 * ucf_commit_edit writes nothing before its export succeeded, so a retry starts from the same file */
+	/* the commit's arena grows like the reads' (a commit holds ~4 copies of the package's largest value: ucf.h);
+	 * ucf_commit_edit writes nothing before its export succeeded, so a retry starts from the same file */ /*@ #574 */
 	struct ucf_big b = { 0 };
 	struct rm_job j = { cmdline_eth, hgu };
 	bool ch;
@@ -1190,7 +1190,7 @@ static void restore_macs(const char *cmdline_eth, bool hgu)
 	ucf_big_free(&b);
 }
 
-/* the restore's env batch (its own function: envguard_mon runs exactly it). W861 (DEVIATIONS §G "LCT gateway"): the LCT address
+/*@ the restore's env batch (its own function: envguard_mon runs exactly it). W861 (DEVIATIONS §G "LCT gateway"): the LCT address
  * of every reset to defaults (src/common/omng_lct.h, the user's Q2) and NO gateway ("" = deleted) — stock wrote 192.168.1.10 and
  * Huawei's 192.168.2.0, the network address of another subnet. F13-equivalent (orchestrator 2026-09-25; config_onu's
  * `factoryreset` rule): per-unit factory data is never destroyed — ethaddr gets stock's ac:9a:96:00:00:00 only where the
@@ -1203,7 +1203,7 @@ static int restore_env(void)
 	u32 kept = 0;
 	int r = env_set(ev, vals, ARRAY_LEN(ev), &kept);
 	if (kept & (1u << 3))
-		LOG(LOG_NOTICE, "[monit_optic] Restore keeps this unit's ethaddr.");   /* N7: no MAC in syslog (D12) */
+		LOG(LOG_NOTICE, "[monit_optic] Restore keeps this unit's ethaddr.");   /* N7: no MAC in syslog */ /*@ D12 */
 	return r;
 }
 
@@ -1250,7 +1250,7 @@ static void los_handle(void)
 	if (r & MON_LA_RESTORE) do_restore();
 }
 
-/* F1 (W490): the LOS check switched off (disable_sigstatus) CANCELS an armed or confirming gesture; it never pauses it */
+/* the LOS check switched off (disable_sigstatus) CANCELS an armed or confirming gesture; it never pauses it */ /*@ F1 (W490) */
 static void los_off(void)
 {
 	if (mon_los_off(&M.los) & MON_LA_CANCEL) {
@@ -1259,7 +1259,7 @@ static void los_off(void)
 	}
 }
 
-/* D2 + F6/F11 (W492): gated by enable_txstatus (stock2's monitor re-enabled TX at every tick with it set, SPEC §4.2).
+/*@ D2 + F6/F11 (W492): gated by enable_txstatus (stock2's monitor re-enabled TX at every tick with it set, SPEC §4.2).
  * A TX-off period is classified once (mon_core.h): only an off period the DRIVER started (O7 or a power-save laser-off
  * state) is ever undone, and only after that cause has ended; a disable nobody explains is deliberate and is kept. */
 static const char *tx_guard(void)
@@ -1349,7 +1349,7 @@ static void olt_done45(struct job *j, int status)
 	M.olt_busy = false;
 	if (status == -EBUSY) M.olt_45[0] = 0;
 	else olt_attr(j, M.olt_45, sizeof M.olt_45);
-	/* (W978: stock2's /tmp/collect "olt type:<hex>" file is no longer written — nothing reads it, here or in stock2's own
+	/*@ (W978: stock2's /tmp/collect "olt type:<hex>" file is no longer written — nothing reads it, here or in stock2's own
 	 *  rootfs: only stock2's monitor names it, as its writer. The OLT type stays in monitor.json's olt_vendor.) */
 	if (!str_eq(M.olt_type, "20202020") && M.olt_45[0]) {
 		M.olt_retry = 30;
@@ -1373,10 +1373,10 @@ static void olttype_start(void)
 	}
 }
 
-/* D3 (r626, W715 P9b): the monitor is the only reader and writer of /tmp/oltstatus1|2 (stock2's rootfs and our image:
+/* the monitor is the only reader and writer of /tmp/oltstatus1|2 (stock2's rootfs and our image:
  * no other program names them), so the value it last read or wrote is kept and the file is not read back every O5
  * check. The file must still EXIST: one access() per check, and a missing file drops the kept value — the code below
- * then runs exactly as before (create "0", read it, compare, rewrite). */
+ * then runs exactly as before (create "0", read it, compare, rewrite). */ /*@ D3 (r626, W715 P9b) */
 struct oltst { bool known; s32 last; };
 static struct oltst g_olt1, g_olt2;
 
@@ -1423,8 +1423,8 @@ static void reboottry_reset(void)
 {
 	/* stock: `fw_setenv reboottry 0` on EVERY O5 check (~every 10 s, an mtd1 erase each on stock2). Here: read the
 	 * env on entry to O5 and every MON_ENV_RECHECK_CHECKS checks after, write only when the value is not "0".
-	 * F8 (W490): a FAILED attempt backs off (60 s doubling to 1 h) instead of retrying at every O5 check.
-	 * D3 (r626): the write runs beside the tick (env_set1_async); while it is in flight nothing is started again. */
+	 * a FAILED attempt backs off (60 s doubling to 1 h) instead of retrying at every O5 check.
+	 * the write runs beside the tick (env_set1_async); while it is in flight nothing is started again. */ /*@ F8 (W490); D3 (r626) */
 	u32 t = now_s();
 	if (EJ.j) return;
 	if (M.env_backoff && (s32)(t - M.env_retry_at) < 0) return;
@@ -1444,10 +1444,10 @@ static void o5_block(void)
 	}
 	if (state != '5') {
 		M.vlan_logflag = 0;
-		/* F5 (W490/W492): stock reads an unreadable driver as "not O5, signal present" and counts it toward the
+		/* stock reads an unreadable driver as "not O5, signal present" and counts it toward the
 		 * tryreboot reboot. Here an unknown PLOAM state or LOS is NEUTRAL: no wait counted, none reset, no reboot. An
 		 * ioctl the driver cannot answer (ENOTTY: an ABI mismatch, a module not loaded) says nothing about the PON
-		 * link, and rebooting on it could reset a unit that is in service. */
+		 * link, and rebooting on it could reset a unit that is in service. */ /*@ F5 (W490/W492) */
 		if (!state || !sigstate) {
 			if (!M.retry_unknown_logged && M.cfg.tryreboot)
 				LOG(LOG_NOTICE, "[vlanexec_monitor] PLOAM state or LOS unreadable: not counted toward a reboot");
@@ -1565,7 +1565,7 @@ static void cop_block(void)
 	M.cop_ok = n >= 0 && mon_cli_errorcode(g_cli, &err);
 	if (!M.cop_ok) return;
 	M.cop_err = err;
-	/* Stock's `onu` exits 255 unless the reply starts "errorcode=0" (W476, measured), so stock's copreboot returns
+	/*@ Stock's `onu` exits 255 unless the reply starts "errorcode=0" (W476, measured), so stock's copreboot returns
 	 * before its threshold for EVERY non-zero errorcode: it never reboots. That stays the default; the intended
 	 * action (errorcode < -4000 -> reboot) is opt-in: gpon.onu.cop_reboot=1. */
 	if (err >= MON_COP_THRESHOLD) return;
@@ -1578,7 +1578,7 @@ static void cop_block(void)
 	cop_reboot(err);
 }
 
-/* ---- gpon.onu.fifo_overflow_action (TASKS #465, user decision Q7; IMPL_MONITOR.md §12) -----------------
+/*@ ---- gpon.onu.fifo_overflow_action (TASKS #465, user decision Q7; IMPL_MONITOR.md §12) -----------------
  * The line names the FIFO "device" only: every per-open-handle event FIFO of mod_onu carries that name, so the line
  * cannot say WHICH subscriber stopped reading (IMPL_STATUS_HUB §9.3). The subscribers are omcid and omci_ngd; omci_ngd
  * guards itself (its stall guardian suspends its handles within ~0.2 s, its own trip after an overflow), so a count
@@ -1667,7 +1667,7 @@ static void fifo_check(void)
 	fifo_restart(n);
 }
 
-/* ---- omcid stuck (TASKS #583, W740; W757; the verdict is mon_core.c's mon_stuck_*) ----------------------------------
+/*@ ---- omcid stuck (TASKS #583, W740; W757; the verdict is mon_core.c's mon_stuck_*) ----------------------------------
  * The same condition as the FIFO overflow (omcid takes no OMCI from the OLT), seen MINUTES earlier: the driver's frame count
  * moves, omcid's own count of the OMCI it took does not. Its action is gpon.onu.fifo_overflow_action's, through the same
  * restart (config_onu, "monitor-omcid_stuck") and the same MON_FIFO_RESTART_GAP_S. Inputs, every tick in EVERY PLOAM state
@@ -1731,7 +1731,7 @@ static void stuck_restart_done(struct job *j, int status)
 
 /* the verdict's action; false = not taken now (the restart gap or a running restart): ask again at the next read.
  * head/what: verdict A "takes no OMCI" / "<n> messages from the OLT reached the driver in <s> s, none reached omcid";
- *            verdict B (W757) "answers no OMCI" / "omcid read <n> requests from the OLT and answered none in <s> s" */
+ * verdict B "answers no OMCI" / "omcid read <n> requests from the OLT and answered none in <s> s" */ /*@ W757 */
 static bool stuck_act(const char *head, const char *what)
 {
 	if (M.cfg.fifo_action == MON_FIFO_LOG) {
@@ -1787,9 +1787,9 @@ static void stuck_check(void)
 	s32 dpid = 0;
 	char what[128];
 	bool o5 = M.ploam_ok && M.ploam.curr_state == 5;
-	bool page = stk_doc(&in, &dpid);                        /* W757: every state — O5 only gates the verdicts */
+	bool page = stk_doc(&in, &dpid);                        /* every state — O5 only gates the verdicts */ /*@ W757 */
 	u32 t = now_s();
-	/* W757: the instance = the omcid the document names, while that process runs. TASKS #632 step 3: a NEW omcid (a crash's
+	/*@ W757: the instance = the omcid the document names, while that process runs. TASKS #632 step 3: a NEW omcid (a crash's
 	 * respawn, a restart) writes its own document with its own pid at its start and counts from 0, so its episodes start
 	 * over from its first count (the state reset below: the next look is a first look); a document whose omcid is gone names
 	 * no instance (0), which no verdict follows */
@@ -1800,7 +1800,7 @@ static void stuck_check(void)
 		memset(&M.stk, 0, sizeof M.stk);
 	}
 	enum mon_stk k = mon_stuck_page(&M.stk, t, o5, page, M.stk_pid ? M.stk_gen : 0u, page ? &in : NULL);
-	if (k == MON_STK_DEAF) {                                /* W757 verdict B: reads the OLT's requests, answers none */
+	if (k == MON_STK_DEAF) {                                /*@ W757 verdict B: reads the OLT's requests, answers none */
 		snprintf(what, sizeof what, "omcid read %u requests from the OLT and answered none in %u s", M.stk.rq_n,
 			    t - M.stk.rs_since);
 		if (!stuck_act("answers no OMCI", what))
@@ -1822,7 +1822,7 @@ static void stuck_check(void)
 		M.stk.fired = false;                          /* not acted on: the verdict stands at the next read */
 }
 
-/* ---------------------------------------------------------------------------------------------- the module's own repair
+/*@ ---------------------------------------------------------------------------------------------- the module's own repair
  * W1462 AO (part A, CODES.md §9): WAKE the Connection assistant's `omci_assist auto` — which alone decides, by its diagnosis, whether
  * the module repairs the line itself (the OLT's deactivation loop on a Huawei OLT: the OMCC version it presents) — at the wakes
  * mon_aw_step gives (a deactivation loop starting; once per O5 that holds a minute). A background run (OMNG_MEM_BACKGROUND=1: it
@@ -1858,7 +1858,7 @@ static void block15(void)
 }
 
 /* ---------------------------------------------------------------------------------------------- status */
-/* /var/run/omci-ng/monitor.json (STATUS_SCHEMA.md §monitor): the common envelope + a "monitor" section, WRITTEN only
+/*@ /var/run/omci-ng/monitor.json (STATUS_SCHEMA.md §monitor): the common envelope + a "monitor" section, WRITTEN only
  * when it changed (F2, W490): the `tick` phase counter is left out of the comparison (it advances every tick), and the
  * raw analog words (rx_power_raw, tx_bias_raw, tx_mod_raw — measured values that move on every read on a unit with
  * light) count as a change at most every STATUS_LIVE_S, as sfp_i2c publishes its live DDM numbers. Everything else is
@@ -2074,7 +2074,7 @@ static bool json_get(const char *doc, const char *key, char *out, u32 cap)
 	return *p == '"';
 }
 
-/* env_writes counts THIS BOOT (W467 §9): /var/run and /tmp are tmpfs, so a status file left by a previous instance
+/*@ env_writes counts THIS BOOT (W467 §9): /var/run and /tmp are tmpfs, so a status file left by a previous instance
  * (procd respawn) belongs to this boot and its counter is carried over from monitor.json. (W908, D2 #658: the pre-#452
  * /tmp/gpon_monitor.status, which only an in-place package upgrade from an image that old could leave, is not read.) */
 static void status_resume(void)
@@ -2132,7 +2132,7 @@ static void sig_cb(void *ctx, int sig)
 	(void)ctx;
 	if (sig == SIGHUP) { LOG(LOG_NOTICE, "[unified_monitor] SIGHUP: reloading gpon config"); cfg_maybe_reload(true); return; }
 	LOG(LOG_NOTICE, "[unified_monitor] stopping (signal %d)", sig);
-	/* F4: the host lane FIRST (one ioctl), as reboot_now does: jobs_kill_all waits for an env write in flight (up to its 30-s
+	/*@ F4: the host lane FIRST (one ioctl), as reboot_now does: jobs_kill_all waits for an env write in flight (up to its 30-s
 	 * deadline), longer than procd's 5-s term_timeout, and a SIGKILL inside that wait left LAN port 0 disabled until the next
 	 * monitor started (W1033 R4 #2) */
 	lct_port_enable("stopping");
@@ -2142,7 +2142,7 @@ static void sig_cb(void *ctx, int sig)
 	_exit(0);
 }
 
-/* W855: the command line. The daemon takes no option (procd starts it bare, /etc/init.d/monitor); until W855 every argument
+/*@ W855: the command line. The daemon takes no option (procd starts it bare, /etc/init.d/monitor); until W855 every argument
  * was ignored, so `monitor --help` started a second watchdog beside procd's. */
 static const char mon_usage[] =
 	"usage: monitor\n"

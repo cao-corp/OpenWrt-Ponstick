@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gh_net.c — HTTPS to GitHub for gh_issue (TASKS #764, W1274; TASKS #777 R2, W1281): one request per connection, through the
+/*@ gh_net.c — HTTPS to GitHub for gh_issue (TASKS #764, W1274; TASKS #777 R2, W1281): one request per connection, through the
  * image's libuclient (the one HTTP client of the image: apk, wget and this).
  *
  * THE LIBRARIES CARRY THE SECURITY PROPERTY (W1278, W1281): libuclient queues the request — headers, Authorization included —
@@ -129,13 +129,13 @@ static void keep(struct gh_resp *r, const char *p, u32 n)
 	r->body[r->len] = 0;
 }
 
-/* THE CONNECTION'S VERDICT -> the stage: ONE mapping for both ways a failed connection reaches us (TASKS #796) — libuclient's
+/* THE CONNECTION'S VERDICT -> the stage: ONE mapping for both ways a failed connection reaches us — libuclient's
  * error callback, and a request that cannot be queued because the connection has failed already. libuclient stores the code in
  * the public struct uclient's error_code at once (uclient.c uclient_backend_set_error) and only DEFERS the callback by a uloop
  * timeout. When the TLS verdict lands inside uclient_connect (libustream-ssl takes the first handshake steps there: with the
  * peer's certificate already in, it is verified before uclient_connect returns), uclient_request fails before any loop pass and
  * the callback never runs. So the code is read from the connection itself, never waited for. The verify text (on_log, called
- * before the error is set) names an expired certificate. */
+ * before the error is set) names an expired certificate. */ /*@ TASKS #796 */
 static void conn_fail(struct req *q, int code)
 {
 	const char *m = q->ssl_msg[0] ? q->ssl_msg : NULL;
@@ -321,7 +321,7 @@ int gh_https(const char *method, const char *host, const char *path, const char 
 		snprintf(auth, sizeof auth, "Bearer %s", token);
 		uclient_http_set_header(q.cl, "Authorization", auth);
 	}
-	/* a body (POST) or a method that may carry one (DELETE): Content-Length, so libuclient sends it as is (its patch 101) */
+	/*@ a body (POST) or a method that may carry one (DELETE): Content-Length, so libuclient sends it as is (its patch 101) */
 	bool body_method = b || !strcmp(method, "POST") || !strcmp(method, "PUT") || !strcmp(method, "DELETE");
 	if (body_method) {
 		u64 total = 0;

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* crypt_test.c — pins lib/sha512crypt (W1355, TASKS #792 O1): crypt_sha512, musl's SHA-512 crypt imported into the tree, which
+/*@ crypt_test.c — pins lib/sha512crypt (W1355, TASKS #792 O1): crypt_sha512, musl's SHA-512 crypt imported into the tree, which
  * ag_auth.c calls instead of crypt(3), gives the C library's crypt() bytes for every key x setting below, and the known answers
  * of an independent implementation.
  *

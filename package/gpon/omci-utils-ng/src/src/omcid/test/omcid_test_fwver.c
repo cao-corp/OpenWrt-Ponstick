@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_fwver.c — the End's version reader 2 (omcid_fwver.c: a cramfs's /etc/sys.cfg SWVER; TASKS #622 follow-up
+/*@ omcid_test_fwver.c — the End's version reader 2 (omcid_fwver.c: a cramfs's /etc/sys.cfg SWVER; TASKS #622 follow-up
  * 2026-10-17, OMCID-FIX(swdl cramfs version)) on SYNTHETIC images built here — both byte orders, bare, inside a container,
  * mkcramfs-padded, one or several blocks, stored and real (dynamic-Huffman) zlib — and on every way the OLT's bytes can be
  * wrong: truncated at every length, malformed superblock / inode / directory / block pointer / zlib, over the bounds, a
@@ -167,10 +167,10 @@ static long mrd(void *u, u32 off, u8 *buf, u32 n)
 	return (long)k;
 }
 
-/* ================================================================================ the STREAM (W850)
+/* ================================================================================ the STREAM
  * Every image run() reads with the copy reader is also fed to the stream reader (omcid_fwver_stream_*), in the chunkings below
  * — a baseline section (31), a driver window (32 x 31), and (g_schunks 3) single bytes — and the two results must be EQUAL,
- * field by field: the stream is the same reader over held bytes, so on mkcramfs's layout no image may read differently. */
+ * field by field: the stream is the same reader over held bytes, so on mkcramfs's layout no image may read differently. */ /*@ W850 */
 static struct omcid_fwver_stream g_s;
 static u32 g_scmp, g_sdiff, g_schunks = 2;
 static char g_sfirst[120];
@@ -611,10 +611,10 @@ static void t_fwver_truncated_fuzz(void)
 	g_schunks = 2;
 }
 
-/* ================================================================================ the stream past its head (W850)
+/* ================================================================================ the stream past its head
  * Images whose /etc and sys.cfg lie past the OMCID_FWVER_HEAD bytes the stream always holds: what it holds as ranges, when it
  * re-runs, the bounds of its window, and the one layout it cannot read (a backward reference past the head). Every check is
- * named "fwver: stream" (cli_mutants.py group FV). */
+ * named "fwver: stream" (cli_mutants.py group FV). */ /*@ W850 */
 static void t_fwver_stream(void)
 {
 	struct fwt_opt o;

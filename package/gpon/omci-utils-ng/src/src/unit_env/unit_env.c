@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* unit_env.c — the applet `omng unit_env` (W841, TASKS #639; the engine's model and rules: ue.h, ue_core.c).
+/*@ unit_env.c — the applet `omng unit_env` (W841, TASKS #639; the engine's model and rules: ue.h, ue_core.c).
  *
  *   omng unit_env snapshot [--quiet]
  *       refresh /etc/omci-ng/unit_env.snapshot from the env (src/common/omng_unitsnap.h) under the fw_printenv lock, with the
@@ -43,7 +43,7 @@
 #include "omng_paths.h"
 #include "co_pure.h"
 #include "omng_cmdline.h"
-#include "gpon_keys.h"   /* W1280: gk_flag, THE flag truth rule */
+#include "gpon_keys.h"   /* gk_flag, THE flag truth rule */ /*@ W1280 */
 #include "io/io.h"
 #include "mono/mono.h"
 #include "proc/proc.h"
@@ -116,7 +116,7 @@ static void say(const char *fmt, ...)
 
 static int usage_fd(int fd);
 static int usage(void) { return usage_fd(2); }
-/* W855: a usage error names what was wrong (it printed only the usage) */
+/*@ W855: a usage error names what was wrong (it printed only the usage) */
 static int bad(const char *what, const char *arg)
 {
 	dprintf(2, "unit_env: %s%s%s%s\n", what, arg ? " '" : "", arg ? arg : "", arg ? "'" : "");
@@ -380,7 +380,7 @@ struct job {
 	int env_err;
 	char env_why[200];
 	const char *ui_menu;                   /* the expert menu after the restore (ui_menu_sync) */
-	const char *eeprom;                    /* W876: the live EEPROM after the restore (eeprom_sync) */
+	const char *eeprom;                    /* the live EEPROM after the restore (eeprom_sync) */ /*@ W876 */
 	int eeprom_rc;
 };
 
@@ -474,7 +474,7 @@ static int commit(struct job *j, const char *pkg, const struct ucf_op *ops, u32 
 	return r;
 }
 
-/* MAC options of the archive's /etc/config/network on ANOTHER module (W848; N3, the r682 tester note's second reader: D3): each
+/*@ MAC options of the archive's /etc/config/network on ANOTHER module (W848; N3, the r682 tester note's second reader: D3): each
  * takes this module's own value, or goes (the board's derivation from ethaddr applies). This runs BEFORE the restore's migration
  * table (config_migrate below), so the archive may hold either shape — an older module's anonymous `config device` sections and
  * the interfaces' copies, or the homes an r684 module named (network.lct0_dev, network.host_dev) — and so may this module.
@@ -567,9 +567,9 @@ static int edit_macs(struct job *j)
 	return commit(j, "network", ops, n);
 }
 
-/* Q4 (W848): ANOTHER module's archive brings its GPON identity — always. Its /etc/config/gpon is restored as it is; a credential
+/* Q4: ANOTHER module's archive brings its GPON identity — always. Its /etc/config/gpon is restored as it is; a credential
  * its module held only in its env (the snapshot) goes INTO that configuration, so config_onu applies it at the next start like
- * any configured one (the env itself is never written with another module's identity). */
+ * any configured one (the env itself is never written with another module's identity). */ /*@ W848 */
 static int edit_identity(struct job *j)
 {
 	if (!j->a_gpon.have || !j->snap) return 0;
@@ -691,7 +691,7 @@ static int prepare(struct job *j)
 		}
 		j->kept[j->nkept++] = UE_KEEP_OWN[i];
 	}
-	/* a calibration import STAGED in the archive's /etc/config/gpon (gpon.goi.overwrite + goivalue: config_onu's `update` at
+	/*@ a calibration import STAGED in the archive's /etc/config/gpon (gpon.goi.overwrite + goivalue: config_onu's `update` at
 	 * the restore's reboot would write it into THIS module's env) never travels — on any module: a calibration is imported on
 	 * the module it belongs to (W839's rule, kept) */
 	if (drop_import(j)) {
@@ -912,7 +912,7 @@ static const char *result_of(const struct job *j, bool restore)
 	return "ok";
 }
 
-/* the backup's GPON identity, exactly, is what the module holds after the restore and its next start: another module's archive
+/*@ the backup's GPON identity, exactly, is what the module holds after the restore and its next start: another module's archive
  * with a GPON configuration (Q4, W848), and (W876) this module's own one with a GPON configuration and its snapshot (without
  * the snapshot nothing says what the backup's env held: this module's env identity is kept) */
 static bool identity_restored(const struct job *j)
@@ -920,7 +920,7 @@ static bool identity_restored(const struct job *j)
 	return (!j->unit.same || j->snap) && j->a_gpon.have && !(j->plan && j->plan->id_refused);
 }
 
-/* ---------------------------------------------------------------------------------------------- the live EEPROM (W876)
+/*@ ---------------------------------------------------------------------------------------------- the live EEPROM (W876)
  * The restore rewrites the STORED A2 image (sfp_a2_info's identity fields: the backup's, or reset), but the EEPROM engine still
  * holds what this boot loaded — and every save of the engine's A2 stores the LIVE image: `config_onu init` at the shutdown
  * (K15config_onu stop) and at the next start (each field through `sfp_i2c -s`), the monitor daemon's flush after a host write.
@@ -953,7 +953,7 @@ static void eeprom_sync(struct job *j)
 	j->eeprom = j->eeprom_rc == 0 ? "synced" : "failed";
 }
 
-/* W922 (TASKS #657 D2 step 4) + W927 (D3): the restored GPON configuration through THE migration table (config_onu's
+/*@ W922 (TASKS #657 D2 step 4) + W927 (D3): the restored GPON configuration through THE migration table (config_onu's
  * files/gpon_config_migrate: the options this image retired — gpon.ploam.nPassword, whose non-default value the boot used moves
  * into gpon.onu.ploam_password, the dead #620 options, olt_remote_debug —, the options it renamed to 7.5.1's names, the six-PE
  * value). uci-defaults run once per image, never after a restore, and a backup made by an older image holds the old options.
@@ -972,11 +972,11 @@ static void config_migrate(struct job *j)
 	if (rc) slog(LOG_WARNING, "The restored settings were not converted to this firmware's option names (error %d).", rc);
 }
 
-/* W1005: the restored network / firewall configuration through THE zone rules (common/omng_fwzone.h: the module's interfaces in
+/* the restored network / firewall configuration through THE zone rules (common/omng_fwzone.h: the module's interfaces in
  * the firewall zones' network lists, no interface-side `option zone`) — what uci-defaults/90-gpon-network does at an image's
  * first boot, which a restore does not re-run: a backup made by an image up to r669 holds the stock lists (lan / wan / wan6) and
  * `option zone` on lct / host / mgmt. fw4 honours that old form too, so the unit stays reachable without this step; with it,
- * LuCI's zone pages show the real interfaces. Its own exit is logged, never fatal (as config_migrate). */
+ * LuCI's zone pages show the real interfaces. Its own exit is logged, never fatal (as config_migrate). */ /*@ W1005 */
 static void zones_normalise(struct job *j)
 {
 	if (j->failed || access(OMNG_PROGRAM_PATH, X_OK)) return;
@@ -1079,7 +1079,7 @@ static void human(struct job *j, bool restore)
 	for (u32 i = 0; p && i < p->n; i++)
 		if (p->r[i].act == UE_A_SET || p->r[i].act == UE_A_DELETE)
 			say("%s %s (%s)", p->r[i].act == UE_A_SET ? "set" : "delete", p->r[i].name, p->r[i].reason);
-	/* W876: the LCT gateway the restore does not keep (or put back), said plainly — the env differs from the backup's there */
+	/* the LCT gateway the restore does not keep (or put back), said plainly — the env differs from the backup's there */ /*@ W876 */
 	const struct ue_row *gw = p ? ue_plan_find(p, "gatewayip") : NULL;
 	if (gw && str_eq(gw->reason, "gateway_unusable"))
 		say("LCT gateway: %s; it is not an address in the LCT subnet, so it is never used",
@@ -1114,8 +1114,8 @@ static int emit(struct job *j, const char *verb, bool restore)
 	return r;
 }
 
-/* ---------------------------------------------------------------------------------------------- the expert menu (#639) */
-/* W846 (TASKS #639, the residual W844 found): the GPON pages' Simple / Expert mode is ONE option, gpon.ui.expert, but its menu half
+/* ---------------------------------------------------------------------------------------------- the expert menu */ /*@ #639 */
+/* the GPON pages' Simple / Expert mode is ONE option, gpon.ui.expert, but its menu half
  * is a FILE outside every backup — /usr/share/luci/menu.d/luci-app-gpon-expert.json, a copy of luci-app-gpon's template present
  * only in expert mode (luci-app-gpon: rpcd luci.gpon ui_mode_set's ui_menu_sync, and /etc/uci-defaults/97_luci-gpon-ui-mode step
  * 2, which runs once per install). A restore that brings back gpon.ui.expert = '1' therefore left the simple menus until the
@@ -1123,7 +1123,7 @@ static int emit(struct job *j, const char *verb, bool restore)
  * present -> the template copied in (a whole file, renamed into place); otherwise the file removed; LuCI's cached menu tree
  * (/tmp/luci-indexcache*) dropped either way. The paths are luci-app-gpon's (UI_MENU / UI_MENU_TEMPLATE in luci.gpon, TEMPLATE /
  * MENU in the uci-defaults script); test/ue_sbx.py case `uimenu`. Returns "expert" · "simple" · "no_template" (expert asked,
- * luci-app-gpon not installed: the file removed, as step 2 does) · "failed". */
+ * luci-app-gpon not installed: the file removed, as step 2 does) · "failed". */ /*@ W846 (TASKS #639, the residual W844 found) */
 #define UE_UI_MENU "/usr/share/luci/menu.d/luci-app-gpon-expert.json"
 #define UE_UI_MENU_TEMPLATE "/usr/share/peterpon/menu.d/luci-app-gpon-expert.json"
 static const char *ui_menu_sync(void)
@@ -1168,7 +1168,7 @@ static int do_restore(const char *archive, bool dry)
 		free(g_env);
 		return rc;
 	}
-	/* Q4 (W848), W876: the backup's identity is restored exactly or not at all — refused before any file is installed */
+	/*@ Q4 (W848), W876: the backup's identity is restored exactly or not at all — refused before any file is installed */
 	if (!dry && j->plan->id_refused) {
 		emit(j, "plan", false);
 		slog(LOG_WARNING, "Configuration NOT restored from a backup of %s: this module's stored EEPROM image "
@@ -1191,10 +1191,10 @@ static int do_restore(const char *archive, bool dry)
 	cut("env");
 	if (!j->failed) env_apply(j);
 	cut("eeprom");
-	eeprom_sync(j);                             /* W876: the live EEPROM to the bytes the restore wrote */
+	eeprom_sync(j);                             /* the live EEPROM to the bytes the restore wrote */ /*@ W876 */
 	cut("migrate");
-	config_migrate(j);                          /* W922: the retired options of a backup made before W922 */
-	zones_normalise(j);                         /* W1005: the zones' network lists name the module's interfaces */
+	config_migrate(j);                          /*@ W922: the retired options of a backup made before W922 */
+	zones_normalise(j);                         /* the zones' network lists name the module's interfaces */ /*@ W1005 */
 	cut("snapshot");
 	/* this module's snapshot: written by the env layer's hook when the env changed; refreshed here in every case (the chip) */
 	do_snapshot();
@@ -1224,7 +1224,7 @@ static const char *class_action(u8 cls, const char *name, bool same)
 	case UE_C_LCT: case UE_C_ANCHOR: case UE_C_SETTING: case UE_C_UBOOT_USER: return "apply";
 	case UE_C_CONSOLE: return str_eq(name, "asc0") ? "apply" : "never";
 	case UE_C_FACTORY: return !same ? "never" : str_eq(name, "ethaddr") ? "apply" : "keep";
-	/* the backup's identity exactly, both ways (Q4 / W848, W876); the A2 image's identity fields: this module's own backup's
+	/*@ the backup's identity exactly, both ways (Q4 / W848, W876); the A2 image's identity fields: this module's own backup's
 	 * image's, another module's archive resets them */
 	case UE_C_IDENTITY: return !same && str_eq(name, "sfp_a2_info") ? "fields_reset" : "from_backup";
 	default: return "never";
@@ -1281,7 +1281,7 @@ static int do_inventory(void)
 	return 0;
 }
 
-/* ============================================================================================== the reset (W844, TASKS #637)
+/*@ ============================================================================================== the reset (W844, TASKS #637)
  * A reset to defaults that works: phase A in the running system (`reset --go`: the plan, the refusals, the other slot when asked,
  * the env marker), phase B in preinit before mount_root (`reset --preinit`, /lib/preinit/79_unit_env_reset: the env batch in ONE
  * transaction, rootfs_data erased, the marker deleted). The batch and the writer's rule: ue.h "the reset"; the flow and the
@@ -1289,7 +1289,7 @@ static int do_inventory(void)
 #define UE_PREINIT_CFG "/tmp/unit_env.fw_env.config"
 static bool g_preinit;
 
-/* preinit has no /etc/fw_env.config yet: omng_env.c omng_uenv_preinit_cfg (this file's own copy until W950) */
+/*@ preinit has no /etc/fw_env.config yet: omng_env.c omng_uenv_preinit_cfg (this file's own copy until W950) */
 static const char *reset_cfg(void)
 {
 	return omng_uenv_preinit_cfg(UE_PREINIT_CFG);
@@ -1435,7 +1435,7 @@ struct rfacts {
 	bool overlay;                          /* rootfs_data exists */
 	struct mtdinfo ov, other;
 	bool other_present;
-	bool running_retired;                  /* flash_bad names the booting slot (W840's retirement; W852) */
+	bool running_retired;                  /*@ flash_bad names the booting slot (W840's retirement; W852) */
 	const char *refused;                   /* a fixed code, or NULL */
 };
 
@@ -1700,7 +1700,7 @@ static void reset_human(const struct rdoc *d)
 	if (d->err) say("not done: %s", d->why ? d->why : "error");
 }
 
-/* W880: phase B wrote the env AFTER U-Boot built this start's kernel command line. On a slot whose boot_imageN runs addip the
+/*@ W880: phase B wrote the env AFTER U-Boot built this start's kernel command line. On a slot whose boot_imageN runs addip the
  * command line's ip= therefore still holds the OLD address, and the boot's lct step would set it again (W844 missed it: its spare slot runs
  * no addip). Record the ip= U-Boot builds from the env as the reset left it (UE_RESET_BOOT_IP, tmpfs: this start only); the lct step
  * takes it in place of /proc/cmdline's. Nothing when the command line has no ip= (or more than one: not U-Boot's addip) or
@@ -1742,8 +1742,8 @@ static const char *reset_refusal(const struct rfacts *f, const struct ue_reset_o
 	if (f->marker && f->marker_ok && f->mslot != f->running) return "marker_other_slot";
 	if (f->marker && !f->marker_ok) return "marker_invalid";
 	if (other && !f->other_present) return "no_other_slot";
-	/* W852: --other-slot retires the other slot and asserts the booting one valid; when a flash test RETIRED the booting slot
-	 * (flash_bad), that would leave a retired slot as the only one U-Boot may start — refused, nothing written */
+	/* --other-slot retires the other slot and asserts the booting one valid; when a flash test RETIRED the booting slot
+	 * (flash_bad), that would leave a retired slot as the only one U-Boot may start — refused, nothing written */ /*@ W852 */
 	if (other && f->running_retired) return "running_retired";
 	return o->refused;
 }
@@ -1827,7 +1827,7 @@ done:
 	reset_human(&d);
 	free(g_env);
 	if (str_eq(d.result, "pending") && reboot) {
-		/* the reason in syslog and in the kernel-log line that survives the reboot (TASKS #661) */
+		/* the reason in syslog and in the kernel-log line that survives the reboot */ /*@ TASKS #661 */
 		static const char why[] = "to apply the reset to defaults (unit_env reset --reboot)";
 		r = omng_reboot_start("unit_env", why, 0, 1000);
 		if (r) omng_reboot_run("unit_env", why, 0, 1000);
@@ -1920,7 +1920,7 @@ static int do_reset_preinit(void)
 		goto done;
 	}
 	f.mstage = 2;
-	reset_boot_ip();                       /* W880: the env holds the reset's address from here on; this start's ip= does not */
+	reset_boot_ip();                       /* the env holds the reset's address from here on; this start's ip= does not */ /*@ W880 */
 	int e = mtd_erase_all(&f.ov, "rootfs_data", true, &d.overlay_blocks);
 	if (e) {
 		d.err = e, d.why = "the settings partition could not be erased";
@@ -1948,7 +1948,7 @@ done:
 	return rc;
 }
 
-/* ============================================================================================== the env test + rebuild (W846)
+/*@ ============================================================================================== the env test + rebuild (W846)
  * TASKS #638 design step 7: `envtest` / `rebuild` (the flow, THE BLOCK RULE, the rebuilt area and the gate: ue.h "the env test
  * + rebuild") and `calgate` (the calibration gate's download / verify / status / clear). As built, with the power-cut table:
  * port_scoping/a4_specs/W846_env_rebuild.md. */
@@ -2751,7 +2751,7 @@ static int do_envtest(bool test, bool go, bool full, bool detach)
 		return 0;
 	}
 	if (detach) {
-		/* the report file says "started" BEFORE the run exists (the run rewrites it as it goes); the answer only once the run
+		/*@ the report file says "started" BEFORE the run exists (the run rewrites it as it goes); the answer only once the run
 		 * was started — W1433 AU4 (APP-08): until AU4 the answer came first, and a failed second fork said "started" with
 		 * nothing running */
 		t.result = "started";
@@ -2794,7 +2794,7 @@ int main(int argc, char **argv, char **envp)
 {
 	(void)envp;
 	if (argc < 2) return bad("a command is needed", NULL);
-	if (str_eq(argv[1], "--help") || str_eq(argv[1], "-h") || str_eq(argv[1], "help")) {   /* W855 */
+	if (str_eq(argv[1], "--help") || str_eq(argv[1], "-h") || str_eq(argv[1], "help")) {   /*@ W855 */
 		usage_fd(1);
 		return 0;
 	}
@@ -2806,7 +2806,7 @@ int main(int argc, char **argv, char **envp)
 	}
 	const char *verb = argv[1], *archive = NULL;
 	if (str_eq(verb, "envtest") || str_eq(verb, "rebuild")) {
-		/* (W846, TASKS #638) envtest --plan|--go [--full] [--detach] [--json] · rebuild --plan|--go [--detach] [--json] */
+		/* envtest --plan|--go [--full] [--detach] [--json] · rebuild --plan|--go [--detach] [--json] */ /*@ W846, TASKS #638 */
 		slog_open("unit_env", SLOG_PID, LOG_DAEMON);
 		bool test = str_eq(verb, "envtest");
 		int mode = 0;                     /* 1 plan 2 go */
@@ -2832,7 +2832,7 @@ int main(int argc, char **argv, char **envp)
 		return do_envtest(test, mode == 2, full, detach);
 	}
 	if (str_eq(verb, "calgate")) {
-		/* (W846) calgate download [--out FILE] [--json] · verify FILE|- [--json] · status [--json] · clear [--json] */
+		/* calgate download [--out FILE] [--json] · verify FILE|- [--json] · status [--json] · clear [--json] */ /*@ W846 */
 		slog_open("unit_env", SLOG_PID, LOG_DAEMON);
 		if (argc < 3) return bad("calgate needs download, verify, status or clear", NULL);
 		const char *sub = argv[2], *arg = NULL, *out = NULL;

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_swstream.h — THE WAY OUT WHILE IT ARRIVES (W1451 FWC): an OLT-pushed image offered as a byte stream to the readers attached
+/*@ omcid_swstream.h — THE WAY OUT WHILE IT ARRIVES (W1451 FWC): an OLT-pushed image offered as a byte stream to the readers attached
  * to OMNG_OLTIMG_SOCK (the wire format: src/common/omng_oltimg.h), whatever its size — the one way an image that does not fit in RAM
  * leaves the module. PRETEND mode only (REFUSE keeps nothing).
  *

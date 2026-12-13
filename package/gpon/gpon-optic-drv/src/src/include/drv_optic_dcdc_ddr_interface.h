@@ -46,9 +46,9 @@ EXTERN_C_BEGIN
 */
 
 
-/* W1393 (999zzzzzzzzzzzzzzz1): struct optic_dcdc_ddr_config / _status, FIO_DCDC_DDR_CFG_SET / _CFG_GET /
+/* struct optic_dcdc_ddr_config / _status, FIO_DCDC_DDR_CFG_SET / _CFG_GET /
    _ENABLE / _DISABLE / _STATUS_GET and OPTIC_DCDC_DDR_MAX are deleted with the ours-only SoC DDR rail surface
-   (7.5.1 has no such ioctls and no magic 211). */
+   (7.5.1 has no such ioctls and no magic 211). */ /*@ W1393 (999zzzzzzzzzzzzzzz1) */
 
 
 /*! @} */

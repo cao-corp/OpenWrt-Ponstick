@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_settable.c — Set-table (action 29) on ME 49 and ME 301 (TASKS #375, coverage ledger §0 item 5). Both
+/*@ omcid_test_settable.c — Set-table (action 29) on ME 49 and ME 301 (TASKS #375, coverage ledger §0 item 5). Both
  * stock2 records carry the generic set_table 0x42a380 in actions[29] (DATA); ours routes it through the table framework's
  * omci_tbl_set_table to the misc group's table legs (49: the MAC filter rows, 301: the default MD level rows). */
 #include "omcid_test.h"

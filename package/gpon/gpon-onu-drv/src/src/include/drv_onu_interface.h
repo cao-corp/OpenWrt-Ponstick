@@ -49,7 +49,7 @@
 /** driver version, package type */
 #define ONU_VER_TYPE             0
 /** driver version as string */
-/* #FAITHFUL-PORT(999zzzzc8): THREE components, not four — `onu_version_get` returns this
+/*@ #FAITHFUL-PORT(999zzzzc8): THREE components, not four — `onu_version_get` returns this
    and the oracle hands userland the bare `7.5.1`. ONU_VER_TYPE stays DEFINED above:
    nothing else references it, and removing a define is a wider change than this needs. */
 #define onu_ver_str        	_MKSTR(ONU_VER_MAJOR)"." \
@@ -61,7 +61,7 @@
 	((ONU_VER_MAJOR << 16) + (ONU_VER_MINOR << 8) + ONU_VER_STEP)
 
 /** driver version, what string */
-/* 🔴 #FAITHFUL-PORT(999zzzzc8): THE DRIVER ANNOUNCED ITSELF AS 4.4.0.0 AND THE VERSION
+/*@ 🔴 #FAITHFUL-PORT(999zzzzc8): THE DRIVER ANNOUNCED ITSELF AS 4.4.0.0 AND THE VERSION
    IOCTL RETURNED 4.4.0.0. Stock is 7.5.1.
    ⭐ MEASURED FROM THE ORACLE, BOTH FORMS, because 7.5.1 carries TWO different version strings
       and using the wrong one for the wrong consumer is the whole trap here:

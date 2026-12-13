@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_selfreg.c — the positive control of OMCID_UTEST (2026-10-13 refactor): a test registered only through
+/*@ omcid_test_selfreg.c — the positive control of OMCID_UTEST (2026-10-13 refactor): a test registered only through
  * the "omcid_utests" section. main() counts the registered tests it ran and FAILS if it ran none, so a registry that
  * --gc-sections dropped (or a broken __start_/__stop_ walk) cannot pass silently. Also the template a handler group's
  * own test/omcid_test_<group>.c copies. */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* goi_decode.c — `omng goi_decode [--env | --file PATH | --rootfs] [--root DIR] [--env-config PATH] [--no-live]`
+/*@ goi_decode.c — `omng goi_decode [--env | --file PATH | --rootfs] [--root DIR] [--env-config PATH] [--no-live]`
  * (TASKS #539, port_scoping/a4_specs/W630_goi_config_decode.md): this unit's optical calibration (the U-Boot variable
  * goi_config) decoded the way stock `optic config_apply` consumes it, as ONE JSON document (schema goi_decode/1) on stdout.
  *
@@ -55,7 +55,7 @@ static struct co_goirec g_gr;
 static struct co_goi g_rec_goi;                              /* the record's five files, as the archive gd_render reads */
 static char g_rec_why[256];
 
-/* W1434 ZA: this unit's calibration record (board b names one) -> in->archive, or in->record_why */
+/*@ W1434 ZA: this unit's calibration record (board b names one) -> in->archive, or in->record_why */
 static void read_record(const struct omng_board_row *b, struct gd_in *in)
 {
 	char dev[32];
@@ -132,8 +132,8 @@ int main(int argc, char **argv, char **envp)
 		else if (str_eq(a, "--env-lock") && i + 1 < argc) envlock = argv[++i];      /* tests: not fw_printenv's lock */
 		else if (str_eq(a, "--no-live")) live = false;
 		else if (str_eq(a, "--json")) {}                       /* the only output there is */
-		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }        /* W855 */
-		else {                                                                             /* W855: named */
+		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }        /*@ W855 */
+		else {                                                                             /*@ W855: named */
 			dprintf(2, "goi_decode: %s '%s'\n", a[0] == '-' ? "unknown option (or it needs a value)" :
 				"unexpected argument", a);
 			usage();
@@ -146,7 +146,7 @@ int main(int argc, char **argv, char **envp)
 	if (src == S_FILE) {
 		long n = io_read_file(file, g_val, sizeof g_val);
 		if (n < 0) {
-			dprintf(2, "goi_decode: cannot read %s: %s\n", file, strerror((int)-n));   /* W855: no raw code */
+			dprintf(2, "goi_decode: cannot read %s: %s\n", file, strerror((int)-n));   /*@ W855: no raw code */
 			return 2;
 		}
 		trim_value(g_val);
@@ -157,7 +157,7 @@ int main(int argc, char **argv, char **envp)
 	if (src == S_ENV && board && board->cal_part) {
 		read_record(board, &in);
 	} else if (src == S_ENV) {
-		struct omng_uenv x = { .mem = NULL };                    /* r626 D4: the shared open (mapped images, /var/lock) */
+		struct omng_uenv x = { .mem = NULL };                    /*@ r626 D4: the shared open (mapped images, /var/lock) */
 		int r = omng_uenv_open(&x, envcfg, envlock, 0, false, OMNG_UENV_RT_LOCK, NULL);
 		if (r == 0) {
 			const char *v = uenv_getvar(&x.e, "goi_config");
@@ -190,16 +190,16 @@ int main(int argc, char **argv, char **envp)
 	}
 	long n = rd(root, "etc/config/goi_defaults", g_def, sizeof g_def);
 	if (n >= 0) { in.def_text = g_def; in.def_len = (u32)n; in.def_path = "/etc/config/goi_defaults"; }
-	/* W1178: on THIS unit (root /), what config_apply reads on its board: goi_defaults + the board's own values, and the
-	 * board's legacy-rewrite switch (src/common/omng_board.h); another rootfs (--root, a tester's report) has no board here */
+	/* on THIS unit (root /), what config_apply reads on its board: goi_defaults + the board's own values, and the
+	 * board's legacy-rewrite switch (src/common/omng_board.h); another rootfs (--root, a tester's report) has no board here */ /*@ W1178 */
 	if (board) {
 		const struct omng_board_row *b = board;
 		in.no_legacy_tref = !b->goi_legacy_tref;
-		in.dcdc_old_place = b->goi_dcdc_old_place;   /* W1435 Z45 */
+		in.dcdc_old_place = b->goi_dcdc_old_place;   /*@ W1435 Z45 */
 		u32 bl = n >= 0 ? omng_board_goi_text(b, g_def, (u32)n, g_def_board, sizeof g_def_board) : 0;
 		if (bl) { in.def_text = g_def_board; in.def_len = bl; }
 	}
-	/* TASKS #544 (W645): does this rootfs hand config_apply the normaliser's goi_defaults copy? Then the document shows what the
+	/*@ TASKS #544 (W645): does this rootfs hand config_apply the normaliser's goi_defaults copy? Then the document shows what the
 	 * driver gets with it (the plan is a pure function of goi_config + goi_defaults). TASKS #657 step B (W888 §6 item 8): since the
 	 * native bring-up, /etc/init.d/gpon's chain (`config_onu boot chain`, step O) ALWAYS applies it (in process since W908, F-B;
 	 * a bind mount around config_apply until then) — the script exists = the normaliser runs; the rootfs of an older image (a

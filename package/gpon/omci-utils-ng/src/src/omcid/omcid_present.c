@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_present.c — THE PRESENTATION TABLE (W1440 S3; the rules: omcid_present.h). PURE tier. */
+/*@ omcid_present.c — THE PRESENTATION TABLE (W1440 S3; the rules: omcid_present.h). PURE tier. */
 #include "omcid.h"
 #include "omcid_persona.h"
 #include "omcid_present.h"
 #include "omcid_olt.h"     /* omcid_mode_of: the mode the build reads the texts in */
 #include "omcid_rows.h"    /* the table grows in one mapping, under the memory floor */
 #include "omcid_table.h"   /* a layout's table attributes (omcid_present_tbl) */
-#include "omcid_config.h"  /* W1446 ED1 (4): the identity in force — the unit's own card values (omcid_ident_get) */
+#include "omcid_config.h"  /*@ W1446 ED1 (4): the identity in force — the unit's own card values (omcid_ident_get) */
 #include "omcid_oltreq.h"  /* omcid_oltreq_log: their count at the build */
 #include "sysglue/omcid_rb.h"
 #include "base/base.h"
@@ -18,23 +18,23 @@ static u32 g_n;
 
 static struct omcid_present_ent *ent(u32 i) { return (struct omcid_present_ent *)g_tab.p + i; }
 
-static void bound_reset(void);                                /* (W1440 S4c, below: the BOUND entries and their records) */
-static void bind_plan(struct mib *mib);                       /* (W1440 S4c, below: THE BINDING RULE) */
+static void bound_reset(void);                                /*@ (W1440 S4c, below: the BOUND entries and their records) */
+static void bind_plan(struct mib *mib);                       /*@ (W1440 S4c, below: THE BINDING RULE) */
 static void bound_render(const struct omcid_rb_ops *rb);
-static void take_note(const struct omcid_present_ent *e, u16 mask);   /* (W1440 S4c: a QoS entity shown alone, written) */
-static bool shown_up(u16 id);                                 /* (W1443 BF, below: a shown queue's direction) */
-static void over_build(struct mib *mib);                      /* (W1443 SV, below: THE SHOWN VALUES) */
+static void take_note(const struct omcid_present_ent *e, u16 mask);   /*@ (W1440 S4c: a QoS entity shown alone, written) */
+static bool shown_up(u16 id);                                 /*@ (W1443 BF, below: a shown queue's direction) */
+static void over_build(struct mib *mib);                      /*@ (W1443 SV, below: THE SHOWN VALUES) */
 static void over_rsp(const struct mib *mib, const struct me_class *k, const struct omci_msg *m, struct omci_rsp *r);
-static u16 unit_lay(u16 cls, u16 id, const struct me_class *k, u8 *img);   /* (W1446 ED1 (4), ED3: below) */
-static u32 g_unit_shown;                                      /* (W1446 ED1 (4): the unit's own values shown at this build) */
-static u32 g_nudef;                                           /* (W1446 ED3: the shown cards' defaults kept, below) */
+static u16 unit_lay(u16 cls, u16 id, const struct me_class *k, u8 *img);   /*@ (W1446 ED1 (4), ED3: below) */
+static u32 g_unit_shown;                                      /*@ (W1446 ED1 (4): the unit's own values shown at this build) */
+static u32 g_nudef;                                           /*@ (W1446 ED3: the shown cards' defaults kept, below) */
 static u32 g_nov;
 
 void omcid_present_reset(void)
 {
 	omcid_rows_free(&g_tab);   /* emptied with the MIB, the memory given back */
 	g_n = 0;
-	g_nov = 0;                 /* (W1443 SV: the shown values and the OLT's writes go with the MIB) */
+	g_nov = 0;                 /*@ (W1443 SV: the shown values and the OLT's writes go with the MIB) */
 	g_unit_shown = 0;
 	g_nudef = 0;
 	bound_reset();
@@ -83,7 +83,7 @@ int omcid_present_ani_id(void)
 	return -1;
 }
 
-/* the classes whose stated ids get a SHOWN entry where the module holds none: a class in its ids alone (the model gives its ids,
+/*@ the classes whose stated ids get a SHOWN entry where the module holds none: a class in its ids alone (the model gives its ids,
  * the module its bytes — never a class the module's own code makes beside a parent: an OLT's parent comes first), and of the
  * engine-owned the UNI, the VEIP and the LCT (design §2.6 / §2.7: further UNIs, a VEIP beside the PPTP or the reverse, the OEM's
  * LCT). Never the QoS classes 262 / 277 / 278 (S4: BOUND entries) nor the self-description 287-289 (no stored instance) */
@@ -96,7 +96,7 @@ static bool shown_class(u16 cls)
 	return omcid_persona_module_gives(cls);
 }
 
-/* the layout a SHOWN instance is stored and answered on: the class entry in force's where it is the model's own class of another
+/*@ the layout a SHOWN instance is stored and answered on: the class entry in force's where it is the model's own class of another
  * layout than omcid's (`replaces`: W1444 Z4 — the module holds no instance of a shown-only class, so its bytes are the model's
  * alone and the model's class lays them out; lib_dist.py template_of compiles such an entry only for a class no module template
  * holds, e.g. ZTE's 242 / 253 over omcid's one-attribute placeholder), else the class's store-only stand-in (omcid_model.c — no
@@ -149,7 +149,7 @@ static bool text_hides(u16 cls, u16 inst)
 static bool image_build(struct mib *mib, const struct omcid_inst_row *r, u16 id, struct omcid_present_ent *e, const struct me_class *k)
 {
 	if (!k)
-		k = layout_of(r->cls);   /* (k given: a QoS entity shown alone is laid on the engine's own layout — W1440 S4c) */
+		k = layout_of(r->cls);   /*@ (k given: a QoS entity shown alone is laid on the engine's own layout — W1440 S4c) */
 	const struct omcid_inst_idval *iv = NULL, *gv = NULL;
 	u16 named = 0, gnamed = 0, have;
 	if (!k)
@@ -168,7 +168,7 @@ static bool image_build(struct mib *mib, const struct omcid_inst_row *r, u16 id,
 		if (a && a->size == iv->vals[v].len && a->offset + a->size <= OMCID_ME_DATA_MAX)
 			named |= omci_attr_bit(a->number);
 	}
-	/* (W1443 SV: an attribute the row states for a Get alone is uploaded as it too — one stated, the other follows; the Get
+	/*@ (W1443 SV: an attribute the row states for a Get alone is uploaded as it too — one stated, the other follows; the Get
 	 * answer itself is the shown values' — over_rsp) */
 	for (u16 j = 0; j < r->ngdv && !gv; j++)
 		if (r->gdv[j].id == id)
@@ -213,7 +213,7 @@ int omcid_present_add(const struct omcid_present_ent *e)
 	return 0;
 }
 
-/* the module's LCT ME 83 under a model whose rows in force state class 83: hidden (never uploaded) at an id none of them states —
+/*@ the module's LCT ME 83 under a model whose rows in force state class 83: hidden (never uploaded) at an id none of them states —
  * the module's management port keeps running; the OEM's 83 at each stated id the module does not hold is a SHOWN entry (the
  * build above), uploaded unless its row withholds it (design §2.7) */
 static void lct_hide(struct mib *mib)
@@ -234,7 +234,7 @@ static void lct_hide(struct mib *mib)
 void omcid_present_build(struct omci_ctx *ctx, struct mib *mib)
 {
 	u32 nr = omcid_persona_inst_nrows();
-	bool autom = !omcid_persona_consent_of(omcid_persona_get()), says83 = false;   /* (W1443 PF: the one consent) */
+	bool autom = !omcid_persona_consent_of(omcid_persona_get()), says83 = false;   /*@ (W1443 PF: the one consent) */
 	(void)ctx;
 	omcid_present_reset();
 	if (!mib)
@@ -254,8 +254,8 @@ void omcid_present_build(struct omci_ctx *ctx, struct mib *mib)
 				continue;   /* the engine's instance at the same id: no entry (today's path) */
 			if (!image_build(mib, r, id, &e, NULL))
 				continue;
-			{   /* W1446 ED1 (4), ED3: the unit's own values at this card — values, no longer unknown (THE UNIT'S OWN VALUES) */
-				u16 laid = omcid_card_lay(omcid_ident_get(), r->cls, e.me.cls, e.me.data);   /* (W1446 IDR: the derivation, then) */
+			{   /*@ W1446 ED1 (4), ED3: the unit's own values at this card — values, no longer unknown (THE UNIT'S OWN VALUES) */
+				u16 laid = omcid_card_lay(omcid_ident_get(), r->cls, e.me.cls, e.me.data);   /*@ (W1446 IDR: the derivation, then) */
 				laid |= unit_lay(r->cls, id, e.me.cls, e.me.data);
 				for (u8 a = 0; laid && a < e.me.cls->nattr; a++) {
 					u16 bit = omci_attr_bit(e.me.cls->attrs[a].number);
@@ -266,8 +266,8 @@ void omcid_present_build(struct omci_ctx *ctx, struct mib *mib)
 				}
 			}
 			if (e.unknown && autom)
-				continue;   /* D7: value unknown is presented on a device chosen by name alone */
-			{   /* never uploaded: its row says so in the mode in force; for a class not engine-owned also where the module's
+				continue;   /* value unknown is presented on a device chosen by name alone */ /*@ D7 */
+			{   /*@ never uploaded: its row says so in the mode in force; for a class not engine-owned also where the module's
 			     * class rule never uploads the class. An engine-owned class's flags are the rule of the MODULE's own instance
 			     * (stock2 never uploads ITS LCT 83), not the OEM's: the OEM's 83 at an id the module does not hold follows
 			     * its row alone (W1441 BR; design §2.7) — the one home of a shown entry's upload (omcid_mib.c
@@ -282,15 +282,15 @@ void omcid_present_build(struct omci_ctx *ctx, struct mib *mib)
 	}
 	if (says83)
 		lct_hide(mib);
-	over_build(mib);   /* W1443 SV: the model's values on the instances the module holds (and a shown entry's Get values) */
-	{   /* W1446 ED1 (4): how many of the unit's own card values this build shows — counted, never a value */
+	over_build(mib);   /*@ W1443 SV: the model's values on the instances the module holds (and a shown entry's Get values) */
+	{   /*@ W1446 ED1 (4): how many of the unit's own card values this build shows — counted, never a value */
 		const struct omcid_ident *uid = omcid_ident_get();
 		if (uid && uid->unit_n)
 			omcid_oltreq_log(OMCID_LOG_NOTICE, "[omcid] The unit's own card values: %u of %u shown; the rest set aside (the model in "
 					 "force presents no such card)",
 					 (unsigned)g_unit_shown, (unsigned)uid->unit_n);
 	}
-	bind_plan(mib);   /* W1440 S4c: the model's T-CONTs, queues and schedulers onto the module's plan (none stated: nothing) */
+	bind_plan(mib);   /*@ W1440 S4c: the model's T-CONTs, queues and schedulers onto the module's plan (none stated: nothing) */
 	/* class, then instance: the upload's order and the iterator's */
 	for (u32 i = 1; i < g_n; i++)
 		for (u32 j = i; j > 0; j--) {
@@ -326,7 +326,7 @@ void omcid_present_get(struct omci_ctx *ctx, struct mib *mib, struct omcid_prese
 		cm.content = cc;
 	}
 	(void)omci_generic_get(ctx, mib, &e->me, &cm, r);
-	over_rsp(mib, e->me.cls, m, r);   /* (W1443 SV: what the OEM answers a Get where it is not what it uploads) */
+	over_rsp(mib, e->me.cls, m, r);   /*@ (W1443 SV: what the OEM answers a Get where it is not what it uploads) */
 }
 
 bool omcid_present_tbl(const struct omcid_present_ent *e, u16 mask)
@@ -348,7 +348,7 @@ void omcid_present_take(struct mib *mib, struct omcid_present_ent *e, const stru
 		if ((mask & omci_attr_bit(a->number)) && !omcid_present_tbl(e, omci_attr_bit(a->number)))
 			memcpy(e->me.data + a->offset, stage + a->offset, a->size);
 	}
-	take_note(e, mask);   /* (W1440 S4c: no hardware behind it — "configured, not run as asked") */
+	take_note(e, mask);   /*@ (W1440 S4c: no hardware behind it — "configured, not run as asked") */
 }
 
 void omcid_present_render(const struct omcid_rb_ops *rb)
@@ -362,7 +362,7 @@ void omcid_present_render(const struct omcid_rb_ops *rb)
 		rb->str(rb->u, "kind", e->kind == OMCID_PRESENT_BOUND ? "bound" : "shown");
 		rb->boolean(rb->u, "uploaded", !e->hidden);
 		rb->u32(rb->u, "value_unknown", e->unknown_bytes);
-		rb->null(rb->u, "engine");   /* (W1440 S4c: a bound entity's alone — STATUS_SCHEMA rule 3, every key present) */
+		rb->null(rb->u, "engine");   /*@ (W1440 S4c: a bound entity's alone — STATUS_SCHEMA rule 3, every key present) */
 		rb->null(rb->u, "hw");
 		rb->table_close(rb->u);
 	}
@@ -371,7 +371,7 @@ void omcid_present_render(const struct omcid_rb_ops *rb)
 }
 
 
-/* ==== W1443 SV: THE SHOWN VALUES — a model's values on an instance the MODULE holds (design W1443 SV A-F; omcid_present.h). The
+/*@ ==== W1443 SV: THE SHOWN VALUES — a model's values on an instance the MODULE holds (design W1443 SV A-F; omcid_present.h). The
  * engine's instance, its handlers and everything it programs are untouched: what the model states is laid over the ANSWER at the
  * OMCI boundary — the upload copy (omcid_mib.c me_image) and a Get's answer (omcid_dispatch.c finish; a shown entry's from
  * omcid_present_get) —, never on the instance. Per attribute: the row's upload value (id_values; else its Get value — one stated,
@@ -391,7 +391,7 @@ static struct over {
 	u16 gown;                             /* the attributes a Get answers from the module's own (the row's get_own) */
 	const struct omcid_inst_idval *up;    /* the row's values at the id (the upload; NULL none) */
 	const struct omcid_inst_idval *get;   /* its Get values at the id (NULL none) */
-	u16 own;                              /* W1446 ED1 (4): the per-unit attributes the unit's own values show (unit_mask) */
+	u16 own;                              /*@ W1446 ED1 (4): the per-unit attributes the unit's own values show (unit_mask) */
 } g_ov[OVER_MAX];
 
 static const struct omcid_inst_idval *row_at(const struct omcid_inst_idval *a, u16 n, u16 id)
@@ -417,7 +417,7 @@ static void over_build(struct mib *mib)
 	for (u32 i = 0; i < nr; i++) {
 		const struct omcid_inst_row *r = omcid_persona_shown_row(i, NULL);
 		if (!r || r->parent || (!r->nidv && !r->ngdv) || r->cls == 262 || r->cls == 277 || r->cls == 278 ||
-		    !(omcid_persona_module_gives(r->cls) || omcid_shown_over_owned(r->cls)))   /* (W1444 S4: 264 on a line) */
+		    !(omcid_persona_module_gives(r->cls) || omcid_shown_over_owned(r->cls)))   /*@ (W1444 S4: 264 on a line) */
 			continue;
 		for (u16 j = 0; j < r->nids; j++) {
 			u16 id = r->ids[j];
@@ -432,7 +432,7 @@ static void over_build(struct mib *mib)
 	}
 unit:
 	uid = omcid_ident_get();
-	/* W1446 ED1 (4), ED3 (TASKS #871): THE UNIT'S OWN VALUES on the cards the MODULE holds — the RULE (ED3, the coordinator's of
+	/*@ W1446 ED1 (4), ED3 (TASKS #871): THE UNIT'S OWN VALUES on the cards the MODULE holds — the RULE (ED3, the coordinator's of
 	 * 2026-12-03): the six kinds ARE the definition. A value of gpon.onu.unit_cell is shown on ANY instance of its class the model in
 	 * force presents, over whatever the model states there (the model's value is the default of a unit that sets none) — whether or
 	 * not a row marks the attribute per_unit (until ED3 a row's `unit` mask gated it: the household's model marks only 6.I.3, and no
@@ -458,7 +458,7 @@ unit:
 	}
 }
 
-/* W1446 ED1 (4): the unit's own value at (cls, inst, attr) — gpon.onu.unit_cell as the identity in force holds it (NULL: none) */
+/*@ W1446 ED1 (4): the unit's own value at (cls, inst, attr) — gpon.onu.unit_cell as the identity in force holds it (NULL: none) */
 static const struct gk_ucell *unit_at(u16 cls, u16 inst, u8 attr)
 {
 	const struct omcid_ident *id = omcid_ident_get();
@@ -468,7 +468,7 @@ static const struct gk_ucell *unit_at(u16 cls, u16 inst, u8 attr)
 	return NULL;
 }
 
-/* W1446 ED3: a SHOWN card's bytes at an attribute before the unit's value was laid there — the model's default, which the pages show
+/*@ W1446 ED3: a SHOWN card's bytes at an attribute before the unit's value was laid there — the model's default, which the pages show
  * beside the unit's value (omcid_present_unit_render); one per value laid, at most the option's items */
 static struct { u16 cls, inst; u8 attr, len; u8 b[20]; } g_udef[OMCID_UNIT_MAX];
 
@@ -497,7 +497,7 @@ static u16 unit_lay(u16 cls, u16 id, const struct me_class *k, u8 *img)
 	return m;
 }
 
-/* W1446 ED3: ONE READ for the editor's identity group (omcid_present.h; ubus `omcid unit_cells`) */
+/*@ W1446 ED3: ONE READ for the editor's identity group (omcid_present.h; ubus `omcid unit_cells`) */
 static void hex_put(const struct omcid_rb_ops *rb, const char *k, const u8 *b, u32 n)
 {
 	char h[2u * 20u + 1u];
@@ -599,7 +599,7 @@ static const u8 *over_val(const struct mib *mib, const struct me_class *k, const
 	struct omcid_attr_shown sh;
 	omcid_attr_shown(mib, k, a->number, &sh);
 	if ((o->own & omci_attr_bit(a->number)) && !(sh.writable && (o->wrote & omci_attr_bit(a->number)))) {
-		const struct gk_ucell *u = unit_at(o->cls, o->inst, a->number);   /* W1446 ED1 (4): the unit's own, upload and Get alike */
+		const struct gk_ucell *u = unit_at(o->cls, o->inst, a->number);   /*@ W1446 ED1 (4): the unit's own, upload and Get alike */
 		if (u && u->len == a->size)
 			return u->b;
 	}
@@ -669,17 +669,17 @@ void omcid_present_over_taken(const struct omci_msg *m, const struct omci_rsp *r
 		o->wrote = 0xffffu;   /* (the OLT made the instance: every value from then on the one it gave or the class's) */
 }
 
-/* ==== W1440 S4b + S4c: THE BOUNDARY AND THE BINDING (omcid_present.h "THE BOUNDARY", "THE BINDING") — the OLT's ids and pointer
+/*@ ==== W1440 S4b + S4c: THE BOUNDARY AND THE BINDING (omcid_present.h "THE BOUNDARY", "THE BINDING") — the OLT's ids and pointer
  * values converted for BOUND entries, and the rule that makes them from a model's rows. The ONE place that converts between a
  * shown id and an engine id (the lint: tools/present_ptr_check.py). Every function below is a no-op while the table holds no
  * BOUND entry: a model that binds nothing runs byte for byte as before. */
 #include "omcid_alarm.h"   /* OMCID_MT_ALARM / _AVC, OMCID_ALARM_REC_SIZE: the notifications and Get all alarms next's records */
-#include "omcid_equip.h"   /* omci_api_onu_id_get: the default allocation's Alloc-ID (W1443 EA2) */
+#include "omcid_equip.h"   /*@ omci_api_onu_id_get: the default allocation's Alloc-ID (W1443 EA2) */
 
-/* THE POINTER TABLE (design §2.2; omcid_present.h). Checked against the class descriptor tables by tools/present_ptr_check.py:
+/*@ THE POINTER TABLE (design §2.2; omcid_present.h). Checked against the class descriptor tables by tools/present_ptr_check.py:
  * every attribute there whose value names a T-CONT 262, a priority queue 277 or a traffic scheduler 278 is a row here or a named,
  * reasoned exclusion there. The rows stand between the two markers (the check reads them). */
-/* the whole value · the high 16 bits where the queue is UPSTREAM (its related port a T-CONT of the model, else its id's bit 15 —
+/*@ the whole value · the high 16 bits where the queue is UPSTREAM (its related port a T-CONT of the model, else its id's bit 15 —
  * W1443 BF, queue_dirs) · 268 attribute 4: a priority queue, or the T-CONT itself (THE RULING 3 of W1440 §11: where the PRESENTED
  * traffic management option — ONU-G attribute 4 as the OLT reads it — is 1, or where it is 2 and the value equals attribute 2's:
  * the engine's own option-2 test, omcid_me_datapath.c omcid_gemctp_us_queue; under the presented option 0 always the queue — an
@@ -702,7 +702,7 @@ static const struct { u16 cls; u8 attr, size; u16 target; u8 how; } g_ptr[] = {
 	/* present-ptr-table-end */
 };
 
-/* A BOUND ENTRY (W1440 S4c, the brief's (e): LEAN — S4b's carried a whole struct me, 428 B; 8 T-CONTs x 8 queues + schedulers =
+/*@ A BOUND ENTRY (W1440 S4c, the brief's (e): LEAN — S4b's carried a whole struct me, 428 B; 8 T-CONTs x 8 queues + schedulers =
  * 90 entries, ~38 KiB): the ids, the row's stated values (a pointer into the attached model's compiled rows, held with the persona
  * in force — and a persona change rebuilds the MIB, which empties this table first: omcid_mib.c mib_reset_ex) and the OLT's
  * writes, at the ENGINE layout's offsets (its data_size bounded by BND_DATA: 277's 38, the largest of the three classes —
@@ -721,7 +721,7 @@ static u32 g_nb;
 static bool g_engaged;   /* the model's rows engaged THE BINDING RULE: 262 / 277 / 278 show the OLT their entries alone */
 static u32 g_refused;    /* forwarded Sets the engine refused (each also in the record below) */
 
-/* "CONFIGURED, NOT RUN AS ASKED" (W1440 S4c, design §2.5 D5, the ruling 5): ONE list — what the OLT configured on a presented QoS
+/*@ "CONFIGURED, NOT RUN AS ASKED" (W1440 S4c, design §2.5 D5, the ruling 5): ONE list — what the OLT configured on a presented QoS
  * entity that the module stores and answers but does not run as asked. Emptied with the MIB; at most NR_MAX entries (one per
  * {class, instance, why}, the attributes OR'ed), the rest counted. Shown in the Service Map document (omcid_svc.c) and in
  * persona.json (the QoS page's data). */
@@ -733,7 +733,7 @@ static u32 g_nnr, g_nr_over;
 
 static struct omcid_present_bnd *bnd(u32 i) { return (struct omcid_present_bnd *)g_btab.p + i; }
 
-/* THE GEM PORT NETWORK CTP'S POINTERS AS THE OLT WROTE THEM (W1440 S4c, the coordinator's ruling 3 (i) / (ii)): under a binding a
+/*@ THE GEM PORT NETWORK CTP'S POINTERS AS THE OLT WROTE THEM (W1440 S4c, the coordinator's ruling 3 (i) / (ii)): under a binding a
  * CTP's attributes 2, 4 and 7 reach the engine converted — to an engine id, to the queue a pointer is carried on, to `nowhere`,
  * and the engine itself rewrites attribute 4 to the T-CONT's first queue (risk 10). The OLT reads back what it wrote: each
  * value it was answered done for is kept here (the frame's own bytes) and answered in place of the engine's; the substitution
@@ -781,7 +781,7 @@ static void nr_note(u16 cls, u16 inst, u16 attrs, u8 why)
 
 bool omcid_present_active(void) { return g_nb != 0; }
 
-/* a class whose engine instances the OLT sees only through entries: any class with a BOUND entry, and every QoS class once the
+/*@ a class whose engine instances the OLT sees only through entries: any class with a BOUND entry, and every QoS class once the
  * rule engaged (a plan entity with no shown partner stays inside the engine — design §2.5 "FEWER") */
 static bool presented_class(u16 cls)
 {
@@ -809,7 +809,7 @@ static struct omcid_present_bnd *by_run(u16 cls, u16 engine)
 	return NULL;
 }
 
-/* a QoS entity SHOWN ALONE (no plan partner): a SHOWN entry of a presented class; run_id = the engine queue a pointer to it is
+/*@ a QoS entity SHOWN ALONE (no plan partner): a SHOWN entry of a presented class; run_id = the engine queue a pointer to it is
  * CARRIED on (design §2.5 MORE queues), 0 = none */
 static const struct omcid_present_ent *shown_qos(u16 cls, u16 shown)
 {
@@ -840,7 +840,7 @@ static bool tm_presented_1(struct mib *mib)
 	return a && a->size == 1 && a->offset < OMCID_ME_DATA_MAX && g->data[a->offset] == 1u;
 }
 
-/* W1443 BF: ONU-G attribute 4 as the OLT reads it is 0 (priority controlled): 268 attribute 4 names a priority queue, even where its
+/*@ W1443 BF: ONU-G attribute 4 as the OLT reads it is 0 (priority controlled): 268 attribute 4 names a priority queue, even where its
  * value equals attribute 2's (an id that is both a T-CONT and a queue: the FG1000R's 0x8000) — the model's own option decides;
  * 2 (both) keeps the engine's equality test, 1 names the T-CONT */
 static bool tm_presented_0(struct mib *mib)
@@ -914,7 +914,7 @@ static void ptr_conv(const struct pctx *c, u16 cls, u8 a, u8 size, bool upstream
 			return;
 		}
 		if (g_ptr[i].how == PA_TM && (c->opt1 || (t2 >= 0 && v == (u16)t2 && !tm_presented_0(c->mib))))
-			tgt = 262;   /* (the T-CONT itself: converted as attribute 2 is — never under the presented option 0, W1443 BF) */
+			tgt = 262;   /*@ (the T-CONT itself: converted as attribute 2 is — never under the presented option 0, W1443 BF) */
 		set_be16(p, in ? ptr_in(c, a, tgt, v) : ptr_out(tgt, v));
 		return;
 	}
@@ -1048,7 +1048,7 @@ bool omcid_present_in_content(struct mib *mib, const struct me_class *k, const s
 	u16 mask;
 	u32 cur;
 	s32 t2 = -1;
-	bool up = shown_up(shown), any = false;   /* (W1443 BF: a queue's direction by its related port) */
+	bool up = shown_up(shown), any = false;   /*@ (W1443 BF: a queue's direction by its related port) */
 	if (!k || (em->action != OMCI_ACT_CREATE && em->action != OMCI_ACT_SET) || em->content_len > cap || !omcid_present_active())
 		return false;
 	for (u32 i = 0; i < ARRAY_LEN(g_ptr) && !any; i++)
@@ -1134,7 +1134,7 @@ void omcid_present_out(struct mib *mib, const struct omci_msg *em, struct omci_r
 	}
 }
 
-/* THE UPLOAD (W1440 S4c): the snapshot is taken in the OLT's space — an entry of an engine instance is converted as it is packed
+/*@ THE UPLOAD (W1440 S4c): the snapshot is taken in the OLT's space — an entry of an engine instance is converted as it is packed
  * (omcid_mib.c, every entry of an instance of a class of THE POINTER TABLE or a bound one): its values as values_out answers them,
  * a bound entity's instance its shown id. (S4b converted each upload-next answer instead; a QoS entity SHOWN ALONE, packed at its
  * shown id, may share its number with a bound engine instance, which an answer-time conversion cannot tell apart) */
@@ -1277,7 +1277,7 @@ u16 omcid_present_shown_id(u16 cls, u16 engine)
 	return e ? e->shown : engine;
 }
 
-/* ==== THE BINDING RULE (W1440 S4c; design §2.4, §2.5 and the RULINGS 1, 2, 4 of §11) — run at each MIB build after the table's
+/*@ ==== THE BINDING RULE (W1440 S4c; design §2.4, §2.5 and the RULINGS 1, 2, 4 of §11) — run at each MIB build after the table's
  * SHOWN entries, on the MIB the template built (the PLAN: the shape in force, which may be the owner's own template — read here,
  * never from constants):
  *   ENGAGED only by the model's DATA: rows in force of 277 / 278 whose `id_values` state, at EVERY id of theirs, 277 attributes 6
@@ -1324,7 +1324,7 @@ struct sh {
 	bool bound, carry, hid;   /* (hid: its row withholds it from the upload in the mode in force) */
 	bool use;                 /* 262: in use on the OEM — its row states attribute 1 (the Alloc-ID), or names the id among its
 				   * default_alloc_ids (dal) — shown alone */
-	bool dal;                 /* 262: its Alloc-ID is the default allocation's (W1443 EA2: the engine's own ONU-ID, at each upload) */
+	bool dal;                 /*@ 262: its Alloc-ID is the default allocation's (W1443 EA2: the engine's own ONU-ID, at each upload) */
 	bool dal_snap;            /* (EA2: a snapshot laid dal_v; the image takes it at the OLT's upload — _upload_seen) */
 	u16 dal_v, dal_keep;      /* (EA2: the snapshot's Alloc-ID; the image's, given back after the snapshot) */
 	bool up;                  /* 277: upstream — its related port a T-CONT of the model, downstream a UNI of it, else id bit 15 */
@@ -1528,7 +1528,7 @@ static bool uni_stated(u16 id)
 	return false;
 }
 
-/* a shown queue's direction (W1443 BF): where its row states 277 attribute 6, the related port decides — a T-CONT the model
+/*@ a shown queue's direction (W1443 BF): where its row states 277 attribute 6, the related port decides — a T-CONT the model
  * shows -> upstream, a UNI of the model (a row's 11 / 329, or the MIB's) -> downstream; else its id's bit 15 */
 static void queue_dirs(struct mib *mib)
 {
@@ -1576,7 +1576,7 @@ static void tcont_attach(struct mib *mib, struct sh *tc)
 /* a shown QoS id with no plan partner: SHOWN ALONE, on the engine's own layout (no engine instance: nothing driven); w / wrote: the
  * OLT's writes it carries over (a binding given up at first use) */
 static bool alloc_set(u16 v);
-static s32 unassigned_of(u16 id);   /* (W1444 UM, below: the model's marker, else the engine's unassigned value) */
+static s32 unassigned_of(u16 id);   /*@ (W1444 UM, below: the model's marker, else the engine's unassigned value) */
 static s32 g_unassigned = -1;   /* the Alloc-ID the engine's own T-CONTs read unassigned at the build (-1: none read) */
 
 static void alone_add(struct mib *mib, u32 k, const struct sh *s, bool autom, const u8 *w, u16 wrote)
@@ -1586,17 +1586,17 @@ static void alone_add(struct mib *mib, u32 k, const struct sh *s, bool autom, co
 	const struct me_attr *a1 = k == 0u ? attr_n(lay, 1) : NULL;
 	if (s->bound || !lay || !image_build(mib, s->r, s->id, &e, lay))
 		return;
-	/* (W1443 BF, from RL: a T-CONT shown alone whose row states no Alloc-ID presents the UNASSIGNED one, as the engine's own T-CONTs
+	/*@ (W1443 BF, from RL: a T-CONT shown alone whose row states no Alloc-ID presents the UNASSIGNED one, as the engine's own T-CONTs
 	 * read it — the OEM uploads unassigned for every T-CONT; a zero reads as an allocation — never a row's value: EA) */
 	if (a1 && a1->size == 2 && a1->offset + 2u <= OMCID_ME_DATA_MAX && unassigned_of(s->id) >= 0 && !iv_val(s->iv, 1, 2)) {
-		set_be16(e.me.data + a1->offset, (u16)unassigned_of(s->id));   /* (the model's marker where it states one: W1444 UM) */
+		set_be16(e.me.data + a1->offset, (u16)unassigned_of(s->id));   /*@ (the model's marker where it states one: W1444 UM) */
 		if (e.unknown & omci_attr_bit(1)) {
 			e.unknown &= (u16)~omci_attr_bit(1);
 			e.unknown_bytes = (u16)(e.unknown_bytes - 2u);
 		}
 	}
 	if (e.unknown && autom)
-		return;   /* D7: value unknown is presented on a device chosen by name alone */
+		return;   /* value unknown is presented on a device chosen by name alone */ /*@ D7 */
 	for (u8 i = 0; w && i < lay->nattr; i++)
 		if ((wrote & omci_attr_bit(lay->attrs[i].number)) && lay->attrs[i].offset + lay->attrs[i].size <= BND_DATA)
 			memcpy(e.me.data + lay->attrs[i].offset, w + lay->attrs[i].offset, lay->attrs[i].size);
@@ -1613,7 +1613,7 @@ static void bind_plan(struct mib *mib)
 	if (!mib || !shown_collect())
 		return;   /* THE DATA DOES NOT ENGAGE THE RULE: today's presentation, byte for byte */
 	g_engaged = true;
-	autom = !omcid_persona_consent_of(omcid_persona_get());   /* (W1443 PF: the one consent) */
+	autom = !omcid_persona_consent_of(omcid_persona_get());   /*@ (W1443 PF: the one consent) */
 	queue_dirs(mib);
 	{   /* the engine's unassigned Alloc-ID: what its first T-CONT reads at the build, where that is an unassigned value */
 		const struct me *t = mib_me_next(mib, 262, NULL);
@@ -1642,7 +1642,7 @@ static void bind_plan(struct mib *mib)
 	for (u32 t = 0; t < g_nsh[0]; t++)
 		if (g_sh[0][t].bound)
 			tcont_attach(mib, &g_sh[0][t]);
-	/* downstream queues of the module's UNI — first those naming it; then (W1440 S4c, the coordinator's ruling on the household)
+	/*@ downstream queues of the module's UNI — first those naming it; then (W1440 S4c, the coordinator's ruling on the household)
 	 * the queues of ONE UNI id no instance holds — neither the module's MIB nor a row of the model in force (the household's
 	 * 0x0000: its ONT's one PPTP is 0x0101) — onto the downstream queues of the module's UNI, where no shown queue names that UNI
 	 * itself. That such queues are the UNI's is the model's INFERENCE (they name no instance) */
@@ -1677,7 +1677,7 @@ static void bind_plan(struct mib *mib)
 		}
 }
 
-/* ==== THE DEFAULT ALLOCATION'S T-CONT (W1443 EA2; part HE: the Huawei firmwares set T-CONT 0x8000's Alloc-ID to the unit's ONU-ID
+/*@ ==== THE DEFAULT ALLOCATION'S T-CONT (W1443 EA2; part HE: the Huawei firmwares set T-CONT 0x8000's Alloc-ID to the unit's ONU-ID
  * at EVERY MIB upload — the default allocation — and answer a Get from that MIB: unassigned before the first upload). A shown
  * T-CONT its row names among default_alloc_ids is IN USE (shown alone, as EA's). When the upload's snapshot is taken
  * (omcid_mib.c mib_copy_ex: at a MIB rebuild, or at the upload where the data sync is not 0) the snapshot carries the ONU-ID the
@@ -1731,7 +1731,7 @@ void omcid_present_upload_seen(void)
 	}
 }
 
-/* ==== THE OEM'S "NO ALLOC-ID" MARKER (W1444 UM; the R694 ruling): G.988 allows 0x00ff and 0xffff for an unassigned T-CONT, and
+/*@ ==== THE OEM'S "NO ALLOC-ID" MARKER (W1444 UM; the R694 ruling): G.988 allows 0x00ff and 0xffff for an unassigned T-CONT, and
  * which one a firmware writes is a constant of that firmware (fgw6's recording uploads 0xffff, the engine holds 0x00ff). A model
  * states it on its T-CONT rows (`unassigned_alloc_id`, per mode as every row). While a shown T-CONT is unassigned — its attribute
  * 1 as the OLT would read it is 0x00ff or 0xffff — the upload and a Get read the marker instead: an engine instance's through
@@ -1784,7 +1784,7 @@ void omcid_present_marker_out(struct mib *mib, const struct omci_msg *m, struct 
 	set_be16(r->content + cur, (u16)mk);
 }
 
-/* ==== BIND ON FIRST USE (W1443 BF; design §2.5 "MORE T-CONTs", D5) — past the plan's T-CONTs the start-up binding above leaves
+/*@ ==== BIND ON FIRST USE (W1443 BF; design §2.5 "MORE T-CONTs", D5) — past the plan's T-CONTs the start-up binding above leaves
  * the later shown T-CONTs SHOWN ALONE. When the OLT first USES one — its Alloc-ID Set to a value that is not unassigned, or a
  * GEM port network CTP Create naming it or one of its upstream queues — it is bound, before the request runs, onto a plan T-CONT
  * no shown T-CONT is USING: first one no shown T-CONT is bound on, else the first whose bound partner the OLT does not use
@@ -1905,7 +1905,7 @@ static struct { u32 k; u16 id, wrote; u8 data[OMCID_ME_DATA_MAX]; } g_fu[FU_MAX]
 /* shown T-CONT t (g_sh[0] index) onto a free plan T-CONT: 0, or -1 none free */
 static int first_bind(struct omci_ctx *ctx, struct mib *mib, struct sh *tc)
 {
-	bool autom = !omcid_persona_consent_of(omcid_persona_get());   /* (W1443 PF: the one consent) */
+	bool autom = !omcid_persona_consent_of(omcid_persona_get());   /*@ (W1443 PF: the one consent) */
 	u32 np = plan_list(mib, 262, NULL, 0, NULL), nfu = 0;
 	s32 pick = -1;
 	struct sh *old = NULL;
@@ -2081,7 +2081,7 @@ u8 omcid_present_first_use(struct omci_ctx *ctx, struct mib *mib, const struct o
 	return (u8)OMCI_MR_PROC_ERR;
 }
 
-/* persona.json presented[] (STATUS_SCHEMA.md §24.1): a bound entity's row — its shown id, and BOTH ids a human reads (W1440 D12):
+/*@ persona.json presented[] (STATUS_SCHEMA.md §24.1): a bound entity's row — its shown id, and BOTH ids a human reads (W1440 D12):
  * `engine` the module's instance, `hw` the hardware index the engine programs from it (omcid_api_qos.c / omcid_api_gem.c: a
  * queue's egress queue index, a scheduler's index and a T-CONT's egress port are the engine id's low byte) */
 static void bound_render(const struct omcid_rb_ops *rb)
@@ -2100,7 +2100,7 @@ static void bound_render(const struct omcid_rb_ops *rb)
 	}
 }
 
-/* THE RECORD "configured, not run as asked" (above), as the members `not_run` [{class, instance, attrs: [n…], why}] and
+/*@ THE RECORD "configured, not run as asked" (above), as the members `not_run` [{class, instance, attrs: [n…], why}] and
  * `not_run_more` (the entries past its bound) — always present (STATUS_SCHEMA rule 3), empty while no binding is in force and the
  * engine carried nothing (W1439 part FHB: omcid_present_not_run_carried below) */
 void omcid_present_not_run_render(const struct omcid_rb_ops *rb)
@@ -2122,15 +2122,15 @@ void omcid_present_not_run_render(const struct omcid_rb_ops *rb)
 	rb->u32(rb->u, "not_run_more", g_nr_over);
 }
 
-/* W1439 part FHB: THE ENGINE'S OWN CARRIES go into the one list too, with or without a binding (omcid_me_datapath.c: a GEM port
+/* THE ENGINE'S OWN CARRIES go into the one list too, with or without a binding (omcid_me_datapath.c: a GEM port
  * network CTP whose upstream queue the module neither holds nor shows runs on its T-CONT's first queue; a GEM interworking TP whose
- * option stock2 has no arm for runs as a TP of no option's walk), why `carried` */
+ * option stock2 has no arm for runs as a TP of no option's walk), why `carried` */ /*@ W1439 part FHB */
 void omcid_present_not_run_carried(u16 cls, u16 inst, u16 attrs) { nr_note(cls, inst, attrs, NR_CARRIED); }
 
-/* W1439 part FHB: v is the id ptr_in sent a pointer to (nowhere: a QoS entity shown alone that nothing carries, an engine-internal
+/* v is the id ptr_in sent a pointer to (nowhere: a QoS entity shown alone that nothing carries, an engine-internal
  * id) — the engine's carry rules leave such a pointer to the refusal it was sent there for. The id is the same while the MIB holds
  * the same instances of cls (nowhere: the highest id nothing holds); an OLT naming that very id under a binding meets the refusal
- * too */
+ * too */ /*@ W1439 part FHB */
 bool omcid_present_nowhere(struct mib *mib, u16 cls, u16 v)
 {
 	return g_nb && mib && presented_class(cls) && v == nowhere(mib, cls);

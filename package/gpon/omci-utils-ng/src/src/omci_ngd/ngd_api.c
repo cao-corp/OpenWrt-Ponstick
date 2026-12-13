@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_api.c — TASKS #657 C1 + C3 (W895): the pure half of omci_ngd's ubus object (ngd_api.h has the contract). */
+/*@ ngd_api.c — TASKS #657 C1 + C3 (W895): the pure half of omci_ngd's ubus object (ngd_api.h has the contract). */
 #include "ngd_api.h"
 #include <string.h>
 
@@ -70,7 +70,7 @@ static const char *build(const struct ngd_ev *m, int r, u32 k, const struct ngd_
 		const struct ngd_ev_lk *e = &m->lk[k % NGD_EV_LK_N];
 		if (e->kind != NGD_LK_LINK) return NULL;
 		if (!rb) return "link";
-		/* the driver's raw values, as events.json's link[] (STATUS_SCHEMA §9): port, old / new link state, speed, duplex */
+		/* the driver's raw values, as events.json's link[]: port, old / new link state, speed, duplex */ /*@ STATUS_SCHEMA §9 */
 		rb->u32(u, "port", e->port);
 		rb->u32(u, "old", e->old);
 		rb->u32(u, "new", e->nw);

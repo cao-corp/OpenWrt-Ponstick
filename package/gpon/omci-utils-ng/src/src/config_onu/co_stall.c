@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_stall.c — the PURE half of the omcid stall capture (TASKS #583, W740): parsers for /proc text and the naming of
- * code addresses. No syscall here (unit-tested on the host with ASan/UBSan and on MIPS under qemu: test/co_test.c). */
+/* co_stall.c — the PURE half of the omcid stall capture: parsers for /proc text and the naming of
+ * code addresses. No syscall here (unit-tested on the host with ASan/UBSan and on MIPS under qemu: test/co_test.c). */ /*@ TASKS #583, W740 */
 #include "co_stall.h"
 #include "str/str.h"
 #include <string.h>

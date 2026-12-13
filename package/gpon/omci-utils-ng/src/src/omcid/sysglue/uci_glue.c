@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* uci_glue.c — libuci in-process for OUR omcid (TASKS #375, 2026-10-14; omcid_glue.h). A plain musl translation unit:
+/*@ uci_glue.c — libuci in-process for OUR omcid (TASKS #375, 2026-10-14; omcid_glue.h). A plain musl translation unit:
  * it includes <uci.h> and never rt.h.
  *
  * READS ONLY (TASKS #675): each call is one fresh context, as stock2's reads (DATA: @0x428a20 uci_alloc_context + uci_load). A
@@ -88,7 +88,7 @@ long omcid_glue_uci_get(const char *path, char *out, uint32_t cap)
 	return n;
 }
 
-/* TASKS #620: does /etc/config/<pkg> load (parses, readable)? 0 yes, -1 no. A reload resolves only from a readable file: an
+/*@ TASKS #620: does /etc/config/<pkg> load (parses, readable)? 0 yes, -1 no. A reload resolves only from a readable file: an
  * unreadable one reads as every option absent, which would rebuild the MIB from the defaults (config_onu's #574 rule). */
 int omcid_glue_uci_pkg_ok(const char *pkg)
 {

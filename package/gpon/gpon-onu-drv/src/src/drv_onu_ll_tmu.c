@@ -14,7 +14,7 @@
 #include "drv_onu_ll_tmu.h"
 #include "drv_onu_reg_tmu.h"
 
-/* 🔴🔴 #FAITHFUL-DEVIATION(tmu poll bound) — 39 SITES, AND THE SEVERITY IS OURS, NOT THE ORACLE'S.
+/*@ 🔴🔴 #FAITHFUL-DEVIATION(tmu poll bound) — 39 SITES, AND THE SEVERITY IS OURS, NOT THE ORACLE'S.
 
    THE ORACLE (W217, 2026-09-05, from mod_onu.ko): `tmu_qdct_read` @0x624d8 is 236 B with TEN
    control transfers and EXACTLY ONE BRANCH — and that branch IS the back edge:
@@ -89,7 +89,7 @@
 		_tmu_ret; \
 	})
 
-/* #FAITHFUL-DEVIATION(tmu poll fail loud): the ONE place a TMU poll timeout prints (see above). `reg' is
+/*@ #FAITHFUL-DEVIATION(tmu poll fail loud): the ONE place a TMU poll timeout prints (see above). `reg' is
    the control register's offset in struct onu_reg_tmu, `cmd' the word written to it (or the command that
    was to be written, for tmu_cfgcmd_write's pre-wait). Returns ONU_STATUS_ERR so a caller can
    `return TMU_POLL_FAIL(...)'. Level ERR: the only level mod_onu prints by default. */
@@ -109,7 +109,7 @@ STATIC int tmu_sched_blk_in_table_init(void);
 STATIC int tmu_sched_blk_out_table_init(void);
 STATIC int tmu_token_bucket_shaper_table_init(void);
 STATIC int tmu_packet_pointer_table_init(void);
-/* #FAITHFUL-999zzzzv8 (W379 6a): tentative definition -- tmu_init clears it; the table is defined with its accessors below. */
+/*@ #FAITHFUL-999zzzzv8 (W379 6a): tentative definition -- tmu_init clears it; the table is defined with its accessors below. */
 static uint16_t tmu_wred_curve_max_px[2][256];
 
 STATIC uint32_t tmu_tbs_tbu_conversion(uint32_t);
@@ -139,12 +139,12 @@ int tmu_init(void)
 	*/
 	sys_gpe_hw_activate_or_reboot(	SYS_GPE_ACT_TMU_SET |
 					SYS_GPE_ACT_CPUE_SET);
-	/* #FAITHFUL-999zzzzv8 (W379 6a): 7.5.1 clears the WRED max-px shadow here, between the reboot (@0x65374) and
+	/*@ #FAITHFUL-999zzzzv8 (W379 6a): 7.5.1 clears the WRED max-px shadow here, between the reboot (@0x65374) and
 	   tmu_enable(0) (@0x65394): memset(.bss+0x2cad4, 0, 0x400) @0x65388 -- the u16[2][256] table of
 	   tmu_wred_curve_max_px_set/get @0x62f50/0x62f70. Ours never cleared it. */
 	memset(tmu_wred_curve_max_px, 0, sizeof(tmu_wred_curve_max_px));
 	tmu_basic_init();
-	/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): each step stops at its first timed-out poll; so does
+	/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): each step stops at its first timed-out poll; so does
 	   tmu_init, and gpe_modules_init returns ONU_STATUS_ERR. On success the sequence is unchanged. */
 	ret = tmu_egress_queue_table_init();
 	if (ret)
@@ -165,7 +165,7 @@ int tmu_init(void)
 	if (ret)
 		return ret;
 
-	/* #FAITHFUL-999zzzzv8 (W379 6b): LPI for the four egress ports goes HERE, after the TFPP write that ends
+	/*@ #FAITHFUL-999zzzzv8 (W379 6b): LPI for the four egress ports goes HERE, after the TFPP write that ends
 	   tmu_packet_pointer_table_init (tmu+0x04 = 0x23ff0000 @0x659f0) and BEFORE the OMCI egress path
 	   (@0x65a3c): the oracle's loop is @0x659fc-0x65a24. It used to be the last thing in this function.
 	   #FAITHFUL D-wave8f / 999zzzzt7: tmu_low_power_idle_cfg_set @0x61c98 packs {2, 1, 0x1f} into
@@ -190,7 +190,7 @@ int tmu_init(void)
 	ret = tmu_equeue_drop_params_get(ONU_GPE_QUEUE_INDEX_OMCI_HI_US, &thx);
 	if (ret)
 		return ret;
-	/* #FAITHFUL-999zzzzv8 (W379 6e): SEVEN fields, not three. 7.5.1 @0x65a50-0x65a78: `addiu $17,$zero,0x8' then
+	/*@ #FAITHFUL-999zzzzv8 (W379 6e): SEVEN fields, not three. 7.5.1 @0x65a50-0x65a78: `addiu $17,$zero,0x8' then
 	   sp+0x24/0x28/0x2c/0x30/0x38/0x3c = 8 and sp+0x20 = 4 (the delay slot of the set @0x65a74) on the
 	   struct at sp+0x18 -- i.e. +0x0c qtth0, +0x10 qtth1, +0x14 mith0, +0x18 math0, +0x20 mith1,
 	   +0x24 math1 = 8 and +0x08 qrth = 4, offsets proven by the oracle set's own loads (@0x63030,
@@ -207,7 +207,7 @@ int tmu_init(void)
 	if (ret)
 		return ret;
 
-	/* #FAITHFUL-999zzzy2: the SECOND system egress queue, absent from our init until now.
+	/*@ #FAITHFUL-999zzzy2: the SECOND system egress queue, absent from our init until now.
 	   a4_specs/W144 walked the oracle's tmu_init call sequence in order; steps 79-84 are:
 	     79  tmu_create_flat_egress_path(1, 0x3f, 0x7e, 0xfe, 1)   @0x65a3c
 	     80  tmu_equeue_drop_params_get(0xfe, ...)                 @0x65a48
@@ -237,7 +237,7 @@ int tmu_init(void)
 	ret = tmu_equeue_drop_params_get(0xfa, &thx);
 	if (ret)
 		return ret;
-	/* #FAITHFUL-999zzzzv8 (W379 6e): the same seven stores for 0xfa, @0x65aa0-0x65abc. */
+	/*@ #FAITHFUL-999zzzzv8 (W379 6e): the same seven stores for 0xfa, @0x65aa0-0x65abc. */
 	thx.qtth0 = 8;
 	thx.qtth1 = 8;
 	thx.mith0 = 8;
@@ -337,7 +337,7 @@ STATIC void tmu_basic_init(void)
 	tmu_tacc_period_set(TMU_TOKEN_ACC_PERIOD_DEFAULT);
 }
 
-/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): every accessor below returns 0, or ONU_STATUS_ERR after
+/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): every accessor below returns 0, or ONU_STATUS_ERR after
    TMU_POLL_MAX polls. A reader then stores 0 in its outputs and reads no data register; the ERR line is
    printed after the release (TMU_POLL_FAIL). The success path is the oracle's, unchanged. */
 int tmu_qemt_write(const uint32_t qid, const uint32_t epn)
@@ -597,7 +597,7 @@ STATIC int tmu_egress_queue_table_init(void)
 	uint32_t qdc[4] = { 0, 0, 0, 0 };
 	uint32_t qfm[3] = { 0, 0x3FFF3FFF, 0 };
 
-	/* #FAITHFUL-999zzzzv8 (W379 6d): THE ORACLE'S FIVE QTHT WORDS. 7.5.1 tmu_init builds the array at sp+0x18 and
+	/*@ #FAITHFUL-999zzzzv8 (W379 6d): THE ORACLE'S FIVE QTHT WORDS. 7.5.1 tmu_init builds the array at sp+0x18 and
 	   passes it to tmu_qtht_write for every queue (@0x655e8): word0 = 0x00011320 (`lui $3,0x1' +
 	   `addiu $3,$3,0x1320' @0x65598/0x6559c), words 1/2 = 0x09000900 (@0x65574/0x65578), word3 =
 	   0x0fff0fff (@0x6558c/0x65590), word4 = 0x00000004 (`addiu $2,$zero,0x4' @0x655a4 -> 0x28($sp)).
@@ -611,7 +611,7 @@ STATIC int tmu_egress_queue_table_init(void)
 	   color 2 (yellow) mapped to Threshold Index 3 (MATH1)
 	   color 1 (green) mapped to Threshold Index 2 (MATH0)
 	   color 0 (unassigned) mapped to Threshold Index 0 (QTTH0) */
-	qtht[0] = 0x00011320;		/* 7.5.1 @0x65598/0x6559c */
+	qtht[0] = 0x00011320;		/*@ 7.5.1 @0x65598/0x6559c */
 	/* minimum threshold for WRED curve 0/1:
 	   in units of 8 segments, 0x900 = 2304, 2304*8=18432 is total SSB */
 	qtht[1] = 0x09000900;
@@ -620,11 +620,11 @@ STATIC int tmu_egress_queue_table_init(void)
 	qtht[2] = 0x09000900;
 	/* slope of WRED curve 0/1: set to max */
 	qtht[3] = 0x0fff0fff;
-	/* tail drop threshold word: 7.5.1 @0x655a4 */
+	/*@ tail drop threshold word: 7.5.1 @0x655a4 */
 	qtht[4] = 0x00000004;
 
 	for (i = 0; i < EGRESS_QUEUE_ID_MAX; i++) {
-		/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): stop at the first timed-out write. */
+		/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): stop at the first timed-out write. */
 		ret = tmu_qemt_write(i, EPNNULL_EGRESS_PORT_ID);
 		if (ret)
 			return ret;
@@ -640,7 +640,7 @@ STATIC int tmu_egress_queue_table_init(void)
 			return ret;
 
 		/*  write QOCT table */
-		/* Weight, used for WRED average calc: 2**(-WQ)
+		/*@ Weight, used for WRED average calc: 2**(-WQ)
 		   queue reservation threshold: 40 segments.
 		   #FAITHFUL-999zzzzs1 (#382, W313 row 1) -- 4.5.0 seeded every
 		   queue with "no reservation" (0) and we carried it; 7.5.1
@@ -872,7 +872,7 @@ STATIC int tmu_egress_port_table_init(void)
 	uint32_t i;
 	int ret;
 	uint32_t epoc[2] = { 0, 0 };
-	/* #FAITHFUL-550 (task #88): the oracle's tmu_init writes the EGRESS-PORT tail-drop
+	/*@ #FAITHFUL-550 (task #88): the oracle's tmu_init writes the EGRESS-PORT tail-drop
 	   default as 0x055f055f to BOTH words, for all 72 ports (epn 0..0x47), alongside
 	   epe=0 / sbid=0x7f. Verified in mod_onu.ko tmu_init@0x65348: `lui $2,0x55f` @0x6562c
 	   + `addiu $2,$2,0x55f` @0x65630 => 0x055f055f, stored to the tmu_eptt_write buffer at
@@ -930,7 +930,7 @@ STATIC int tmu_sched_blk_in_table_init(void)
 	unsigned long flags = 0;
 
 	for (i = 0; i < SCHEDULER_BLOCK_INPUT_ID_MAX; i++) {
-		/* #FAITHFUL-999zzzzv8 (W379 6c): the TMU lock is taken PER ENTRY, as in 7.5.1 (get at the loop head, release
+		/*@ #FAITHFUL-999zzzzv8 (W379 6c): the TMU lock is taken PER ENTRY, as in 7.5.1 (get at the loop head, release
 		   after the poll, back-edge to BEFORE the get: SBIT @0x656c4/0x65744/0x6574c, SBOT
 		   @0x65774/0x657d4/0x657dc, TBST @0x65804/0x658f4/0x658fc, PPT @0x6592c/0x659cc/0x659d8). */
 		onu_spin_lock_get(&tmu_lock, ONU_LOCK_MODE_NONE, &flags);
@@ -948,7 +948,7 @@ STATIC int tmu_sched_blk_in_table_init(void)
 		tmu_w32(TMU_SBITC_RW_W | TMU_SBITC_SEL | i, sbitc);
 		ret = TMU_POLL_WAIT((tmu_r32(sbitc) & TMU_SBITC_VAL) == 0);
 		onu_spin_lock_release(&tmu_lock, ONU_LOCK_MODE_NONE, flags);
-		if (ret)	/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721) */
+		if (ret)	/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721) */
 			return TMU_POLL_FAIL(sbitc, TMU_SBITC_RW_W | TMU_SBITC_SEL | i);
 	}
 	return 0;
@@ -966,7 +966,7 @@ STATIC int tmu_sched_blk_out_table_init(void)
 	unsigned long flags = 0;
 
 	for (i = 0; i < SCHEDULER_BLOCK_ID_MAX; i++) {
-		/* #FAITHFUL-999zzzzv8 (W379 6c): the TMU lock is taken PER ENTRY, as in 7.5.1 (get at the loop head, release
+		/*@ #FAITHFUL-999zzzzv8 (W379 6c): the TMU lock is taken PER ENTRY, as in 7.5.1 (get at the loop head, release
 		   after the poll, back-edge to BEFORE the get: SBIT @0x656c4/0x65744/0x6574c, SBOT
 		   @0x65774/0x657d4/0x657dc, TBST @0x65804/0x658f4/0x658fc, PPT @0x6592c/0x659cc/0x659d8). */
 		onu_spin_lock_get(&tmu_lock, ONU_LOCK_MODE_NONE, &flags);
@@ -984,7 +984,7 @@ STATIC int tmu_sched_blk_out_table_init(void)
 		tmu_w32(TMU_SBOTC_RW | TMU_SBOTC_SEL | i, sbotc);
 		ret = TMU_POLL_WAIT((tmu_r32(sbotc) & TMU_SBOTC_VAL) == 0);
 		onu_spin_lock_release(&tmu_lock, ONU_LOCK_MODE_NONE, flags);
-		if (ret)	/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721) */
+		if (ret)	/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721) */
 			return TMU_POLL_FAIL(sbotc, TMU_SBOTC_RW | TMU_SBOTC_SEL | i);
 	}
 	return 0;
@@ -1003,7 +1003,7 @@ STATIC int tmu_token_bucket_shaper_table_init(void)
 	unsigned long flags = 0;
 
 	for (i = 0; i <= TOKEN_BUCKET_MAX; i++) {
-		/* #FAITHFUL-999zzzzv8 (W379 6c): the TMU lock is taken PER ENTRY, as in 7.5.1 (get at the loop head, release
+		/*@ #FAITHFUL-999zzzzv8 (W379 6c): the TMU lock is taken PER ENTRY, as in 7.5.1 (get at the loop head, release
 		   after the poll, back-edge to BEFORE the get: SBIT @0x656c4/0x65744/0x6574c, SBOT
 		   @0x65774/0x657d4/0x657dc, TBST @0x65804/0x658f4/0x658fc, PPT @0x6592c/0x659cc/0x659d8). */
 		onu_spin_lock_get(&tmu_lock, ONU_LOCK_MODE_NONE, &flags);
@@ -1029,7 +1029,7 @@ STATIC int tmu_token_bucket_shaper_table_init(void)
 		tmu_w32(TMU_TBSTC_RW | TMU_TBSTC_SEL | i, tbstc);
 		ret = TMU_POLL_WAIT((tmu_r32(tbstc) & TMU_TBSTC_VAL) == 0);
 		onu_spin_lock_release(&tmu_lock, ONU_LOCK_MODE_NONE, flags);
-		if (ret)	/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721) */
+		if (ret)	/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721) */
 			return TMU_POLL_FAIL(tbstc, TMU_TBSTC_RW | TMU_TBSTC_SEL | i);
 	}
 	return 0;
@@ -1047,7 +1047,7 @@ STATIC int tmu_packet_pointer_table_init(void)
 
 	/* loop over all PPT entries */
 	for (i = 0; i < PACKET_POINTER_TABLE_INDEX_MAX; i++) {
-		/* #FAITHFUL-999zzzzv8 (W379 6c): the TMU lock is taken PER ENTRY, as in 7.5.1 (get at the loop head, release
+		/*@ #FAITHFUL-999zzzzv8 (W379 6c): the TMU lock is taken PER ENTRY, as in 7.5.1 (get at the loop head, release
 		   after the poll, back-edge to BEFORE the get: SBIT @0x656c4/0x65744/0x6574c, SBOT
 		   @0x65774/0x657d4/0x657dc, TBST @0x65804/0x658f4/0x658fc, PPT @0x6592c/0x659cc/0x659d8). */
 		onu_spin_lock_get(&tmu_lock, ONU_LOCK_MODE_NONE, &flags);
@@ -1061,7 +1061,7 @@ STATIC int tmu_packet_pointer_table_init(void)
 		tmu_w32(TMU_PPTC_RW | i, pptc);
 		ret = TMU_POLL_WAIT((tmu_r32(pptc) & TMU_PPTC_VAL) == 0);
 		onu_spin_lock_release(&tmu_lock, ONU_LOCK_MODE_NONE, flags);
-		if (ret)	/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): no TFPP write either */
+		if (ret)	/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): no TFPP write either */
 			return TMU_POLL_FAIL(pptc, TMU_PPTC_RW | i);
 	}
 
@@ -1070,7 +1070,7 @@ STATIC int tmu_packet_pointer_table_init(void)
 	return 0;
 }
 
-/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): from here on, a helper that reads before it writes stops
+/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): from here on, a helper that reads before it writes stops
    at a failed read -- nothing is written back -- and every helper hands the accessor's -1 to its caller. */
 int tmu_equeue_enable(const uint32_t qid, bool ena)
 {
@@ -1210,7 +1210,7 @@ void tmu_equeue_color_thr_map_get(const uint32_t qid,
 int tmu_equeue_drop_params_set(uint32_t qid,
 				struct tmu_equeue_drop_params *thx)
 {
-/*
+/*@
    QOCT[qid].WQ =    thx->wq;
    QOCT[qid].QRTH =  thx->qrth;
 
@@ -1236,7 +1236,7 @@ int tmu_equeue_drop_params_set(uint32_t qid,
 	uint32_t wq, qrth, qocc, qavg;
 	int ret;
 
-	/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): qocc/qavg are written back below -- not after a
+	/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): qocc/qavg are written back below -- not after a
 	   failed read. */
 	ret = tmu_qoct_read(qid, &wq, &qrth, &qocc, &qavg);
 	if (ret)
@@ -1370,9 +1370,9 @@ int tmu_equeue_drop_params_get(uint32_t qid,
 			     TMU_QTHT4_QTTH0_OFFSET);
 	thx->qtth1 = get_val(qtht[4], TMU_QTHT4_QTTH1_MASK,
 			     TMU_QTHT4_QTTH1_OFFSET);
-	/* 7.5.1 oracle (D43): thresholds are returned RAW (already in
+	/* 7.5.1 oracle: thresholds are returned RAW (already in
 	   512-byte segment units); no <<3 scaling, and the maxp recovery
-	   shift is >>7. */
+	   shift is >>7. */ /*@ D43 */
 	return 0;
 }
 
@@ -1479,11 +1479,11 @@ void tmu_equeue_status_get(const uint32_t qid,
 }
 #endif /* #ifdef INCLUDE_UNUSED_LL_FUNCTIONS*/
 
-/* #FAITHFUL-PORT(473 tmu cfgcmd order) — 999zzzzzzzzz876, W595: oracle tmu_cfgcmd_write @0x63338 waits for the
+/*@ #FAITHFUL-PORT(473 tmu cfgcmd order) — 999zzzzzzzzz876, W595: oracle tmu_cfgcmd_write @0x63338 waits for the
    PREVIOUS command (CFGCMD bit 16, `beqz` @0x6339c) BEFORE writing the new one (@0x633ac), and skips that wait on
    the very first call after module load (one-shot byte .data+0x8e0, initial 1, cleared @0x6337c). No wait after
    the write. The wait keeps A11's cap (#FAITHFUL-DEVIATION(tmu poll bound)). */
-static uint8_t tmu_cfgcmd_first = 1;		/* oracle .data+0x8e0 */
+static uint8_t tmu_cfgcmd_first = 1;		/*@ oracle .data+0x8e0 */
 
 int tmu_cfgcmd_write(const uint32_t cfgcmd)
 {
@@ -1491,14 +1491,14 @@ int tmu_cfgcmd_write(const uint32_t cfgcmd)
 	int ret = 0;
 
 	onu_spin_lock_get(&tmu_lock, ONU_LOCK_MODE_NONE, &flags);
-	if (tmu_cfgcmd_first)					/* @0x63370 */
-		tmu_cfgcmd_first = 0;				/* @0x6337c */
+	if (tmu_cfgcmd_first)					/*@ @0x63370 */
+		tmu_cfgcmd_first = 0;				/*@ @0x6337c */
 	else
-		ret = TMU_POLL_WAIT((tmu_r32(cfgcmd) & TMU_CFGCMD_VAL) == 0);	/* @0x6338c-0x6339c */
-	/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): the previous command never completed -- do not
+		ret = TMU_POLL_WAIT((tmu_r32(cfgcmd) & TMU_CFGCMD_VAL) == 0);	/*@ @0x6338c-0x6339c */
+	/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): the previous command never completed -- do not
 	   overwrite it with this one. */
 	if (ret == 0)
-		tmu_w32(cfgcmd, cfgcmd);			/* @0x633ac */
+		tmu_w32(cfgcmd, cfgcmd);			/*@ @0x633ac */
 	onu_spin_lock_release(&tmu_lock, ONU_LOCK_MODE_NONE, flags);
 	if (ret)
 		return TMU_POLL_FAIL(cfgcmd, cfgcmd);
@@ -1808,7 +1808,7 @@ int tmu_egress_port_tail_drop_thr_set(uint32_t epn,
 */
 	uint32_t ept[2] = { 0, 0 };
 
-	/* 7.5.1 oracle: raw 12-bit thresholds, no byte<->granule (x8) scaling
+	/*@ 7.5.1 oracle: raw 12-bit thresholds, no byte<->granule (x8) scaling
 	 * (the 4.5.0 >>3/<<3 convention was dropped; stock 7.5.1 omcid passes
 	 * raw values). Verified vs mod_onu.ko @0x63ec0/@0x63f18. */
 	set_val(ept[0], epth->epth[0], TMU_EPTT0_EPTH0_MASK,
@@ -2337,7 +2337,7 @@ int tmu_token_bucket_shaper_cfg_set(const uint32_t tbid,
 	uint32_t tbu0, tbu1, srm0, srm1;
 	int ret;
 
-	/* #FAITHFUL-PORT(473 shaper accuracy prints) — 999zzzzzzzzz88993, W595: 7.5.1 @0x645e4-0x64668, PIR first,
+	/*@ #FAITHFUL-PORT(473 shaper accuracy prints) — 999zzzzzzzzz88993, W595: 7.5.1 @0x645e4-0x64668, PIR first,
 	   `sltu' against 125000001 and a level-1 print of the value and 125000000, before tmu_tbst_read_cfg. */
 	if (para->pir > 125000000U)
 		ONU_DEBUG_WRN("PIR value %u > %lu may reduce shaper accuracy",
@@ -2481,7 +2481,7 @@ uint32_t tmu_tbs_rate_conversion(uint32_t tbu, uint32_t srm)
 
 	kbitrate = (1000*TMU_CORECLOCK*tbu_exp) / (srm<<1);
 
-	/* #FAITHFUL D-wave6: oracle truncates the result to 29 bits */
+	/*@ #FAITHFUL D-wave6: oracle truncates the result to 29 bits */
 	return ((kbitrate * 1000) >> 3) & 0x1FFFFFFFu;
 }
 
@@ -2512,7 +2512,7 @@ tmu_token_bucket_shaper_status_get(const uint32_t tbid,
 			    TMU_TBSTR9_QOSL_OFFSET);
 	sts->col = get_val(tbst[9], TMU_TBSTR9_COL_MASK,
 			   TMU_TBSTR9_COL_OFFSET);
-	/* #FAITHFUL-DEVIATION(shaper status filled) -- W648: TS from the same 11-word snapshot */
+	/*@ #FAITHFUL-DEVIATION(shaper status filled) -- W648: TS from the same 11-word snapshot */
 	sts->ts = get_val(tbst[10], TMU_TBSTR10_TS_MASK,
 			  TMU_TBSTR10_TS_OFFSET);
 	return 0;
@@ -2740,7 +2740,7 @@ void tmu_global_discard_counters_get(uint32_t *gpdc)
 void tmu_low_power_idle_cfg_set(const uint8_t lanport,
 				struct tmu_low_pwr_idle_params *lpi)
 {
-	/* #FAITHFUL-999zzzzt7 (W325 W4-§17): ORACLE tmu_low_power_idle_cfg_set @0x61c98 (88 B) packs the RAW
+	/*@ #FAITHFUL-999zzzzt7 (W325 W4-§17): ORACLE tmu_low_power_idle_cfg_set @0x61c98 (88 B) packs the RAW
 	   fields -- `sll $6,$6,0x18` (thx), `sll $7,$7,0xc` & 0x00FFF000 (tof), `andi $3,$3,0xfff`
 	   (ton) @0x61cb8-0x61cd8 -- with NO arithmetic. Ours applied 4.5.0's x10000/65536
 	   microsecond conversion (and the inverse in the getter), so the lan_port_lpi_enable
@@ -2770,7 +2770,7 @@ void tmu_low_power_idle_cfg_get(const uint8_t lanport,
 
 	lpic = tmu_r32(lpic[lanport]);
 
-	/* #FAITHFUL-999zzzzt7 (W325 W4-§16): ORACLE tmu_low_power_idle_cfg_get @0x61bf0 returns the RAW fields --
+	/*@ #FAITHFUL-999zzzzt7 (W325 W4-§16): ORACLE tmu_low_power_idle_cfg_get @0x61bf0 returns the RAW fields --
 	   `srl $4,$2,0x18`, `ext $3,$2,0xc,0xc`, `andi $2,$2,0xfff` @0x61c1c-0x61c24. Ours divided
 	   tof/ton by 10000/65536 (magic multiply 0xd1b71759), the inverse of the setter's stale
 	   conversion; see the setter for what the pair cost. */
@@ -2939,7 +2939,7 @@ int tmu_token_bucket_shaper_delete(const uint32_t tbid, const uint32_t sbin)
 	uint32_t sbit[4] = { 0 };
 	int ret;
 
-	/* #FAITHFUL-FIX(shaper reclaim) — DEVIATIONS §C, W620 §1, 999zzzzzzzzz95.
+	/*@ #FAITHFUL-FIX(shaper reclaim) — DEVIATIONS §C, W620 §1, 999zzzzzzzzz95.
 	   7.5.1 @0x651b0 stores 0x3F (63) here: a live SBI number, which gpe_shaper_create's free
 	   test (`link == 0x3ff`, @0x297bc/0x297e4) never matches, so a deleted shaper was never
 	   free again. 1023 is the marker tmu_init seeds into every entry (@0x65810) and the value
@@ -2991,7 +2991,7 @@ int tmu_create_flat_egress_path(const uint16_t num_ports,
 
 #if defined(INCLUDE_DUMP)
 
-/* #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
+/*@ #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
    had no prototype anywhere (GCC 15 -Wmissing-prototypes). The ORACLE binds them
    LOCAL (or has no symbol at all), so `static` moves our symbol table TOWARD 7.5.1,
    it does not diverge from it. Each was measured to be referenced from exactly ONE
@@ -3082,7 +3082,7 @@ void tmu_eqt_dump(struct seq_file *s)
 	for (i = 0; i < EGRESS_QUEUE_ID_MAX; i++) {
 		uint32_t tmp[18], k;
 
-		/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): a timed-out read ends the dump at this
+		/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): a timed-out read ends the dump at this
 		   row (the ERR line says why); no row is printed from data that was not read. */
 		if (tmu_qemt_read(i, &tmp[0]) ||
 		    tmu_qsmt_read(i, &tmp[1]) ||
@@ -3138,14 +3138,14 @@ void tmu_ept_dump(struct seq_file *s)
 	for (i = 0; i < EGRESS_PORT_ID_MAX; i++) {
 		uint32_t tmp[10], k;
 
-		/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): as in tmu_eqt_dump. */
+		/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): as in tmu_eqt_dump. */
 		if (tmu_epmt_read(i, &tmp[0], &tmp[1]) ||
 		    tmu_epot_read(i, &tmp[2]) ||
 		    tmu_eptt_read(i, &tmp[4]) ||
 		    tmu_epdt_read(i, &tmp[6]))
 			return;
 
-		/* #FAITHFUL-FIX(tmu ept epd3 column) — DEVIATIONS §C (W596): 7.5.1 loads epd2 once (`lw $2,0x58($sp)'
+		/*@ #FAITHFUL-FIX(tmu ept epd3 column) — DEVIATIONS §C (W596): 7.5.1 loads epd2 once (`lw $2,0x58($sp)'
 		   @0x664d0) and stores it into BOTH the 10th and 11th printf slots (@0x664e4/0x664f4) under an "epd3"
 		   header; epd3 (0x5c) is read from the hardware but never printed. We print epd3 in its column. */
 		seq_printf(s, "%03d", i);
@@ -3171,7 +3171,7 @@ void tmu_sbit_dump(struct seq_file *s)
 
 		tmu_w32(TMU_SBITC_SEL | i, sbitc);
 		if (TMU_POLL_WAIT((tmu_r32(sbitc) & TMU_SBITC_VAL) == 0)) {
-			/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): end the dump here */
+			/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): end the dump here */
 			(void)TMU_POLL_FAIL(sbitc, TMU_SBITC_SEL | i);
 			return;
 		}
@@ -3204,7 +3204,7 @@ void tmu_sbot_dump(struct seq_file *s)
 
 		tmu_w32(TMU_SBOTC_SEL | i, sbotc);
 		if (TMU_POLL_WAIT((tmu_r32(sbotc) & TMU_SBOTC_VAL) == 0)) {
-			/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): end the dump here */
+			/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): end the dump here */
 			(void)TMU_POLL_FAIL(sbotc, TMU_SBOTC_SEL | i);
 			return;
 		}
@@ -3235,7 +3235,7 @@ void tmu_tbst_dump(struct seq_file *s)
 
 		tmu_w32(TMU_TBSTC_SEL | i, tbstc);
 		if (TMU_POLL_WAIT((tmu_r32(tbstc) & TMU_TBSTC_VAL) == 0)) {
-			/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): end the dump here */
+			/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): end the dump here */
 			(void)TMU_POLL_FAIL(tbstc, TMU_TBSTC_SEL | i);
 			return;
 		}
@@ -3296,7 +3296,7 @@ int tmu_ppt_dump(struct seq_file *s, int pos)
 		loopcnt = 0;
 	}
 
-	/* #FAITHFUL-999zzzzgc: 7.5.1 bounds the walk by the free-list LENGTH and
+	/*@ #FAITHFUL-999zzzzgc: 7.5.1 bounds the walk by the free-list LENGTH and
 	   by nothing else -- sltu $16,$2,$16 @0x66b14 over N = reg[tmu+0x08],
 	   failing to "return -1" whose addiu sits in the j delay slot @0x66c24.
 	   It has NEITHER of the two list-chasing terminations 4.5.0 used
@@ -3308,7 +3308,7 @@ int tmu_ppt_dump(struct seq_file *s, int pos)
 
 	tmu_w32(pos, pptc);
 	if (TMU_POLL_WAIT((tmu_r32(pptc) & TMU_PPTC_VAL) == 0)) {
-		/* #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): -1 ends the walk, as at its other exits */
+		/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721): -1 ends the walk, as at its other exits */
 		(void)TMU_POLL_FAIL(pptc, pos);
 		return -1;
 	}
@@ -3329,7 +3329,7 @@ int tmu_ppt_dump(struct seq_file *s, int pos)
 	hlsa	= (ppt[3] & TMU_PPT3_HLSA_MASK) >> TMU_PPT3_HLSA_OFFSET;
 	tlsa	= (ppt[3] & TMU_PPT3_TLSA_MASK) >> TMU_PPT3_TLSA_OFFSET;
 
-	/* #FAITHFUL-999zzzzgc: FIFTEEN columns, not thirteen.  hfpp/tfpp are the
+	/*@ #FAITHFUL-999zzzzgc: FIFTEEN columns, not thirteen.  hfpp/tfpp are the
 	   last two, and they are NOT per-entry reads -- 7.5.1 takes them from the
 	   single reg[tmu+0x04] fetched in the preamble @0x66aa0, before the
 	   tmu+0x610 command write and outside the row loop, so they print the

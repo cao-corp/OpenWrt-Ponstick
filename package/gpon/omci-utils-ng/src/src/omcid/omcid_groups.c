@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_groups.c — the self-registering ME-group registry (TASKS #375, 2026-10-13 refactor).
+/*@ omcid_groups.c — the self-registering ME-group registry (TASKS #375, 2026-10-13 refactor).
  *
  * Each handler group registers ONE pointer with OMCID_GROUP() in its own .c; the linker gathers them in the
  * "omcid_groups" section and this file walks __start_/__stop_omcid_groups. Nothing here names a group, so a new

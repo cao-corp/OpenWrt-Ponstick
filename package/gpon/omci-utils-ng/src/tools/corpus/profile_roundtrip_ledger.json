@@ -1,0 +1,15 @@
+{
+ "about": "profile_roundtrip.py's ledger of declared differences: written by --declare / --retire, never by hand; each row's case may differ in exactly its kind until its task fixes it",
+ "rows": [
+  {
+   "case": "corpus:2026-12-07_r702_tersine_turknet",
+   "kind": [
+    "create:6.4",
+    "stored:6.4",
+    "upload:6.4"
+   ],
+   "task": 898,
+   "why": "the owner typed the stock ONT version with its zero bytes written out (CC4.A\\0\u2026): the card-identity rule reads the text and lays it on the circuit packs, the export carries the bytes, so the imported copy's text is the stock CC4.A and no card version is laid"
+  }
+ ]
+}

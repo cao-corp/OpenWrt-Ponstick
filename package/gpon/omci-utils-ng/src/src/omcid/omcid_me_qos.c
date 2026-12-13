@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_qos.c — the QoS handler group (TASKS #375): Priority queue (277), Traffic scheduler (278), Traffic
+/*@ omcid_me_qos.c — the QoS handler group (TASKS #375): Priority queue (277), Traffic scheduler (278), Traffic
  * descriptor (280). Copies groups 1-2's pattern: model attribute tables (DATA: src/omcid/me_desc/omcid751_me.json — stock2's
  * me_class records 0x46e980 / 0x4714f8 / 0x470e10), the shared dp_create / dp_set / omci_generic_get, and me_update hooks
  * driving omcid_api_qos.c.
@@ -14,10 +14,10 @@
  * class's update once (the tests do exactly that).
  */
 #include "omcid_qos.h"
-#include "omcid_olt.h"      /* W1457 UC: the OLT's identity this session (omcid_olt_named) */
-#include "omcid_config.h"   /* W1457 UC: ONU2-G attr 2 as presented (omcid_ident_get) */
-#include "omcid_equip.h"    /* W1457 UC: the OMCC version run (omcid_omcc_version) */
-#include "omcid_oltreq.h"   /* W1457 UC: the unit's change in one syslog line */
+#include "omcid_olt.h"      /*@ W1457 UC: the OLT's identity this session (omcid_olt_named) */
+#include "omcid_config.h"   /*@ W1457 UC: ONU2-G attr 2 as presented (omcid_ident_get) */
+#include "omcid_equip.h"    /*@ W1457 UC: the OMCC version run (omcid_omcc_version) */
+#include "omcid_oltreq.h"   /*@ W1457 UC: the unit's change in one syslog line */
 #include "sysglue/omcid_rb.h"
 #include "base/base.h"
 #include <stdio.h>
@@ -40,7 +40,7 @@ static const struct me_attr td_attrs[] = {
 	{ .number = 8, .size = 1, .offset = 19, .readable = 1, .writable = 1, .name = "Meter type" },
 };
 
-/* me_update (DATA: stock2 @0x424254): CIR = data 0-3, PIR = 4-7 (big-endian), both x125 when the IOP mask has 0x10
+/*@ me_update (DATA: stock2 @0x424254): CIR = data 0-3, PIR = 4-7 (big-endian), both x125 when the IOP mask has 0x10
  * (omci_iop_mask_isset(ctx, 16) @0x4242a0 — OLT rates in kbit/s -> bytes/s; MrLenin's DIVERGENCES §11b lists 5 isset
  * calls and misses this sixth); then omci_api_traffic_descriptor_update(me_id, cir, pir, cbs 8-11, pbs 12-15, color
  * mode 16, ingress 17, egress 18, meter type 19). Failure -> -13. CORRECTED vs 4.5.0 (no IOP x125).
@@ -68,7 +68,7 @@ static int td_program(struct omci_ctx *ctx, const struct me *me, bool kbit)
 						  d[19]);
 }
 
-/* ---- THE UNIT OF THE OLT'S TRAFFIC DESCRIPTORS (omcid_qos.h; W1457 UC, TASKS #835) — OMCID-FIX(td unit chosen) ---- */
+/*@ ---- THE UNIT OF THE OLT'S TRAFFIC DESCRIPTORS (omcid_qos.h; W1457 UC, TASKS #835) — OMCID-FIX(td unit chosen) ---- */
 static const u8 HWTC[4] = { 'H', 'W', 'T', 'C' };
 static struct omcid_td_unit g_tdu;   /* the decision the MIB's descriptors were last programmed under */
 static bool g_tdu_set;               /* a decision was made since the MIB was built or reset (the documents: null until then) */
@@ -87,7 +87,7 @@ bool omcid_td_unit_rule(bool olt_known, const u8 *olt, u8 omcc, const u8 *onu, u
 		*why = OMCID_TDU_WHY_OTHER_OLT;
 		return false;
 	}
-	if (omcc == 0x85u || omcc == 0xA0u) {   /* recorded: ds8's r682 at 0x85, the household and the Saudi line at 0xA0 */
+	if (omcc == 0x85u || omcc == 0xA0u) {   /*@ recorded: ds8's r682 at 0x85, the household and the Saudi line at 0xA0 */
 		*why = OMCID_TDU_WHY_HUAWEI_OMCC;
 		return false;
 	}
@@ -99,7 +99,7 @@ bool omcid_td_unit_rule(bool olt_known, const u8 *olt, u8 omcc, const u8 *onu, u
 		*why = OMCID_TDU_WHY_HUAWEI_VENDOR;
 		return false;
 	}
-	/* HWTC at 0x80: kbit/s on three OLTs (ds8's, the Saudi line's, the household's trial E5: 1,000,000 where the same line sends
+	/*@ HWTC at 0x80: kbit/s on three OLTs (ds8's, the Saudi line's, the household's trial E5: 1,000,000 where the same line sends
 	 * 125,000,000 to its PTIN ONT) */
 	*why = OMCID_TDU_WHY_HUAWEI_KBIT;
 	return true;
@@ -119,7 +119,7 @@ void omcid_td_unit_decide(struct omci_ctx *ctx, struct mib *mib, const struct me
 	bool k;
 	memset(u, 0, sizeof *u);
 	memset(u->onu, ' ', sizeof u->onu);
-	u->omcc = omcid_omcc_presented();   /* ONU2-G attr 2 as presented (W1462 AO4: the one statement, me_equip) */
+	u->omcc = omcid_omcc_presented();   /*@ ONU2-G attr 2 as presented (W1462 AO4: the one statement, me_equip) */
 	if (mib && (g = mib_me_find(mib, 256, 0)) != NULL)
 		memcpy(u->onu, g->data, 4);           /* ONU-G attr 1: what the OLT reads */
 	omcid_olt_named(mib, &olt, NULL);         /* (this MIB session's: blank until the OLT's OLT-G Set names a vendor) */
@@ -295,7 +295,7 @@ static const struct me_attr ts_attrs[] = {
 	{ .number = 4, .size = 1, .offset = 5, .readable = 1, .writable = 1, .name = "Priority/weight" },
 };
 
-/* me_validate (DATA: stock2 @0x4245b8): the generic validate; a T-CONT pointer in 1..0xfffe must resolve (else attr 1,
+/*@ me_validate (DATA: stock2 @0x4245b8): the generic validate; a T-CONT pointer in 1..0xfffe must resolve (else attr 1,
  * 0x8000), a scheduler pointer in 1..0xfffe must resolve (else attr 2, 0x4000). CONFIRMED vs 4.5.0 l.29-72. */
 static enum omci_result ts_validate(struct mib *mib, const struct me *me, const u8 *data, u16 *exec_mask)
 {
@@ -308,7 +308,7 @@ static enum omci_result ts_validate(struct mib *mib, const struct me *me, const 
 	return OMCI_MR_OK;
 }
 
-/* me_update (DATA: stock2 @0x424514): not initialized -> omci_api_traffic_scheduler_create, else _update, both (me_id,
+/*@ me_update (DATA: stock2 @0x424514): not initialized -> omci_api_traffic_scheduler_create, else _update, both (me_id,
  * T-CONT 0-1, scheduler 2-3, policy 4, weight 5). Failure -> -13. CONFIRMED vs 4.5.0 l.74-116. */
 static enum omci_result ts_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
@@ -368,7 +368,7 @@ static void pq_params(const u8 *d, struct omci_pq_params *p)
 	p->dpcm = d[37];
 }
 
-/* drop_precedence_color_marking_refresh (DATA: stock2 @0x4228f4): an upstream queue (me_id bit 15) sets LAN 0..3's US
+/*@ drop_precedence_color_marking_refresh (DATA: stock2 @0x4228f4): an upstream queue (me_id bit 15) sets LAN 0..3's US
  * marking, a downstream one only its UNI's LAN (uni2lan(related_port >> 16); failure: "uni2port get failed", stop) — a
  * set failure stops; then EVERY MAC bridge port configuration data ME (47) is re-applied (me_refresh @0x40b6a0 = its
  * me_update with all attributes), in instance order — unless the walk reaches 128 ports, where the collecting walker
@@ -397,7 +397,7 @@ static void pq_dpcm_refresh(struct omci_ctx *ctx, struct mib *mib, u16 me_id, u3
 		(void)omcid_me_refresh(ctx, mib, bp[i]);   /* me_refresh 0x40b6a0; "Refresh error %d" only logged */
 }
 
-/* me_update (DATA: stock2 @0x422a3c): not initialized -> omci_api_priority_queue_create(me_id, related port 9-12,
+/*@ me_update (DATA: stock2 @0x422a3c): not initialized -> omci_api_priority_queue_create(me_id, related port 9-12,
  * scheduler 13-14, the 15 parameters); else — a scheduler pointer of 0 first forces the weight (attr 8) to 0 in the
  * stored data (@0x422b2a-0x422b30) — omci_api_priority_queue_update(me_id, the 15). Then, when the OMCC version is in
  * mask 1020 and attr 16 (drop precedence colour marking, mask bit 0x0001) is in the update's attribute mask, the colour
@@ -433,7 +433,7 @@ static enum omci_result pq_set(struct omci_ctx *ctx, struct mib *mib, struct me 
 	return r;
 }
 
-/* Get: stock2's Get core (get_handle_helper 0x429aec -> me_attr_read_with_interval 0x40acc0 -> me_data_read 0x40ab28) reads
+/*@ Get: stock2's Get core (get_handle_helper 0x429aec -> me_attr_read_with_interval 0x40acc0 -> me_data_read 0x40ab28) reads
  * the WHOLE ME — every attribute's get handler — once per requested attribute that fits the reply, whatever it asks for:
  * attrs 2 and 3 both carry alloc_queue_size_get @0x422d00 -> omci_api_priority_queue_alloc_size_get @0x440654, so a Get of
  * ANY 277 attribute issues two FIO_GPE_EGRESS_QUEUE_CFG_GET per read (#375 2026-10-14: the readback Gets of attr 7, stock2
@@ -462,7 +462,7 @@ static enum omci_result pq_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 				at = &me->cls->attrs[i];
 		if (at && used + at->size > max)   /* an attribute the class lacks: size 0, still read (omcid_get_read_count) */
 			break;
-		for (u8 n = 2; n <= 3; n++) {   /* me_data_read: every getter, in attribute order; the first error ends
+		for (u8 n = 2; n <= 3; n++) {   /*@ me_data_read: every getter, in attribute order; the first error ends
 						 * the pass (the walker 0x40a9d4 returns it @0x40aab8-0x40aad0) */
 			u16 v = 0;
 			if (omci_api_priority_queue_alloc_size_get(ctx, me->instance, &v) != 0) {
@@ -480,7 +480,7 @@ static enum omci_result pq_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 	return omci_generic_get_failed(ctx, mib, &tmp, req, rsp, failed);
 }
 
-/* the same two getters inside the MIB-upload snapshot (stock2 me_data_read @0x40b9c6 runs every attribute's get handler; its
+/*@ the same two getters inside the MIB-upload snapshot (stock2 me_data_read @0x40b9c6 runs every attribute's get handler; its
  * result is not tested): attrs 2 and 3 into the copy, never into me.data (framework merge 2026-10-14 — DATA: the harness
  * startup stream's 144 FIO_GPE_EQUEUE_CFG_GET rows 412-555 = 72 priority queues x 2) */
 static int pq_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
@@ -497,11 +497,11 @@ static int pq_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *
 }
 
 /* ================================================================================ shutdowns (ctx-carrying) == */
-/* DATA: 277 me_shutdown @0x422c4c -> omci_api_priority_queue_destroy (stock2 also decrements a PQ counter at omci
+/*@ DATA: 277 me_shutdown @0x422c4c -> omci_api_priority_queue_destroy (stock2 also decrements a PQ counter at omci
  * ctx+5448, incremented by me_init @0x422ca8 — not modelled: nothing in this group reads it; ONU2-G's "Total priority
  * queue number" is the equipment group's); 278 @0x424664 -> omci_api_traffic_scheduler_destroy; 280 @0x424344 ->
  * omci_api_traffic_descriptor_destroy; 262 / 268 -> omcid_me_datapath.c. Failure -> -13. */
-/* the class shutdown hook (framework merge 2026-10-14): Delete and the MIB rebuild both reach it through mib_me_delete,
+/*@ the class shutdown hook (framework merge 2026-10-14): Delete and the MIB rebuild both reach it through mib_me_delete,
  * as stock2's generic delete and mib_destroy both run me_shutdown */
 void omcid_qos_shutdown_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
@@ -565,7 +565,7 @@ static const struct me_class me_td = {
 
 static const struct me_class *const qos_classes[] = { &me_pq, &me_ts, &me_td };
 
-/* W1457 UC: a MIB build or an OLT's MIB reset forgets the unit's decision (the descriptors went with it; the next OLT-G Set or
+/*@ W1457 UC: a MIB build or an OLT's MIB reset forgets the unit's decision (the descriptors went with it; the next OLT-G Set or
  * descriptor decides again, from bytes per second) */
 static void qos_reset(struct omci_ctx *ctx)
 {

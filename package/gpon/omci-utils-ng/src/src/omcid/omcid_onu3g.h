@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_onu3g.h — ME 441 ONU3-G, the persona capability (omcid_me_onu3g.c, W1303): its restart-reason source. */
+/*@ omcid_onu3g.h — ME 441 ONU3-G, the persona capability (omcid_me_onu3g.c, W1303): its restart-reason source. */
 #ifndef OMCID_ONU3G_H
 #define OMCID_ONU3G_H
 #include "omcid.h"
@@ -15,7 +15,7 @@ struct omcid_onu3g_boot {
 	char who[24];    /* the requester of our last reboot: "omci-ng: reboot requested by <who>:" in the previous boot's log ("" = none) */
 };
 
-/* Nokia's latest-restart-reason codes (sal_get_latest_restart_reason, libsal_misc.so 0x7a7c — W1303 §3) */
+/*@ Nokia's latest-restart-reason codes (sal_get_latest_restart_reason, libsal_misc.so 0x7a7c — W1303 §3) */
 enum { OMCID_ONU3G_UNKNOWN = 0, OMCID_ONU3G_OMCI = 1, OMCID_ONU3G_POWER = 2, OMCID_ONU3G_CRASH = 8, OMCID_ONU3G_APP = 9 };
 
 /* the facts -> Nokia's code (pure) */

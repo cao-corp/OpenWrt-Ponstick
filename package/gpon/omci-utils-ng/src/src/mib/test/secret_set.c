@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* secret_set.c — TEST ONLY (W813, 2026-10-18): prints the per-attribute credential rule (src/common/omci_cred.h; omio.h's until
+/*@ secret_set.c — TEST ONLY (W813, 2026-10-18): prints the per-attribute credential rule (src/common/omci_cred.h; omio.h's until
  * TASKS #632 step 3), compiled, so the copies of it
  * that are not C (mib.uc SECRET_ALL / SECRET_ATTRS; tester_report.py cred_attr — a superset since D38/W815) and the one that lives
  * in another tree (pon_watch.c cred_attr) can be compared with THE rule rather than with a regex over its text.

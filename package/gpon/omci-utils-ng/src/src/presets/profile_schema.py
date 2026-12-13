@@ -375,23 +375,29 @@ PRESENT = {
                         role="answer"),
     "ext_lengths": _p("Extended answer lengths", "The length of an answer in the extended message format, for given requests.",
                       "answers", "advanced"),
-    "mib_text": _p("Template text", "The model's template, as text.", "fixed", "fixed"),
+    #@ TASKS #896: role `lines` — a text of template lines ("[? ]CLASS INSTANCE …"): the editor reads which instances the model already
+    #@ gives there (the three members holding them; none of them is offered to the owner)
+    "mib_text": _p("Template text", "The model's template, as text.", "fixed", "fixed", role="lines"),
     "mib_rows_text": _p("Entity list", "The model's entities, their values and its upload, as one document.", "entities", "basic"),
-    "rows_in_force": _p("Evidence in force", "Which kinds of evidence were in force when the profile was made.", "fixed", "fixed"),
+    #@ TASKS #896: role `in_force` — the editor adds the evidence level of a row it writes (and takes it out with the last such row)
+    "rows_in_force": _p("Evidence in force", "Which kinds of evidence were in force when the profile was made.", "fixed", "fixed",
+                        role="in_force"),
     # the entity list document
     "format": _p("Format", "The format number of the document.", "fixed", "fixed"),
     "texts": _p("Entity templates", "The template text the entities stand beside.", "fixed", "fixed"),
     "instances": _p("Entities", "The entities the OLT is shown.", "entities", "basic"),
     "upload": _p("Upload order", "The records the OLT receives when it uploads the ONT's entities, in their order.", "upload", "basic"),
-    "provisional": _p("Template text (unconfirmed)", "The template text of the unconfirmed entities.", "fixed", "fixed"),
+    "provisional": _p("Template text (unconfirmed)", "The template text of the unconfirmed entities.", "fixed", "fixed", role="lines"),
     "rows": _p("Entities", "The entities the OLT is shown, with their instances and values.", "entities", "basic",
                section_by={"member": "class", "set": "engine_valued", "section": "plan"}),
     "not_created": _p("Entities the original ONT does not make", "Entity classes the OLT has to create, because the original ONT does not.",
                       "entities", "advanced"),
     "not_decoded": _p("Entity classes not read from the firmware", "Entity classes whose layout could not be read from the firmware.",
                       "fixed", "fixed"),
-    "ids_alone": _p("Entity classes known by their instances only", "Entity classes whose instances are known but not their values.",
-                    "fixed", "fixed"),
+    #@ TASKS #896: role `shows` — the editor that adds an entity the original does not have lists its class here (ascending) beside
+    #@ the entity's row; it stays out of "Add a statement" (level fixed): one statement, the row, and its bookkeeping
+    "ids_alone": _p("Entity classes shown by their instances", "Entity classes whose listed instances the OLT is shown even where "
+                    "the module has none of its own, read and set with nothing behind them.", "fixed", "fixed", role="shows"),
     "values_not_decoded": _p("Values not read from the firmware", "What the firmware's values did not reveal.", "fixed", "fixed"),
     "beside_text": _p("The list stands beside the template", "Whether the entities are added to the template text.", "fixed", "fixed"),
     "value_unknown": _p("Bytes no statement fixes", "How many bytes of the entities no statement gives.", "fixed", "fixed"),
@@ -406,7 +412,8 @@ PRESENT = {
     "not_uploaded": _p("Left out of the upload", "The entity, or the instances listed, is not part of the upload the OLT receives.",
                        "entities", "basic", says="not in the upload", role="hide"),
     "not_uploaded_in": _p("Left out of the upload under", "The OLT types under which the entity is not uploaded.", "entities", "advanced"),
-    "id_common": _p("Value in the upload", "The value every instance shows in the upload.", "entities", "basic", says="{v}", tag="upload"),
+    "id_common": _p("Value in the upload", "The value every instance shows in the upload.", "entities", "basic", says="{v}", tag="upload",
+                    role="values"),
     "id_values": _p("Value in the upload, per instance", "The value each instance shows in the upload.", "entities", "advanced",
                     says="{v}", tag="upload"),
     "id_get_common": _p("Value to a read", "The value every instance answers when the OLT reads it.", "entities", "basic", says="{v}",
@@ -453,7 +460,9 @@ PRESENT = {
     "creatable": _p("The OLT may create it", "Whether the OLT may create instances of this entity.", "entities", "advanced"),
     "attrs": _p("Attributes", "The entity's attributes with their sizes and access.", "entities", "advanced"),
     "get_values": _p("Values to a read", "What a read answers where it differs from the upload.", "entities", "advanced"),
-    "defaults": _p("Default values", "The values the attributes start with.", "entities", "advanced"),
+    #@ TASKS #896: role `defaults` — a class entry's default bytes per attribute ({attribute, hex}): the editor's starting value for an
+    #@ entity it adds (no entry of the class: zero bytes)
+    "defaults": _p("Default values", "The values the attributes start with.", "entities", "advanced", role="defaults"),
     "zero_defaults": _p("Every default is zero", "Whether every attribute starts at zero.", "entities", "advanced"),
     "access": _p("Access", "Whether the OLT may read the attribute, write it, or both.", "entities", "basic"),
     "absent": _p("Attributes it lacks", "Attributes the entity does not have.", "entities", "advanced"),
@@ -504,7 +513,7 @@ PRESENT_IN = {
     ("modes_of.mok", "when"): _p("Recognised by", "What the OLT reveals that marks it as this type.", "switches", "basic"),
     ("rows_frame.TOP", "id"): _p("List identifier", "The name of the entity list.", "fixed", "fixed"),
     ("oem_link.ok", "id"): _p("Table identifier", "The name of the original firmware's entity table.", "fixed", "fixed"),
-    ("rows_body.TEXTS", "model"): _p("Template text", "The template text the entities stand beside.", "fixed", "fixed"),
+    ("rows_body.TEXTS", "model"): _p("Template text", "The template text the entities stand beside.", "fixed", "fixed", role="lines"),
     ("shape_of.ok", "hex"): _p("Result bytes", "The bytes the test returns.", "answers", "basic"),
     ("one_class.gok", "hex"): _p("Bytes", "The attribute's bytes.", "entities", "basic"),
     ("inst_parents.ok", "class"): _p("Parent entity class", "The kind of parent entity, by its number.", "entities", "basic"),
@@ -873,10 +882,14 @@ def schema():
                    "raw_sources": mib_rows.RAW_SOURCES, "line": lib_dist.LINE_MAX, "token": lib_dist.TOKEN_MAX,
                    "local_profiles": 4},
         "classes": {"engine_owned": list(mib_rows.ENGINE_OWNED), "engine_valued": list(mib_rows.ENGINE_VALUED),
-                    "shown_over_owned": list(mib_rows.SHOWN_OVER_OWNED)},
+                    "shown_over_owned": list(mib_rows.SHOWN_OVER_OWNED), "module_made": list(mib_rows.MODULE_MADE)},
         "card_identity": card_identity(),
         "layouts": {"table": "/usr/share/omci-ng/oem_tables/<sha256>.json",
-                    "module": "/usr/share/omci-ng/assist/me751.json"},
+                    "module": "/usr/share/omci-ng/assist/me751.json",
+                    "module_attrs": "classes.<class>.attrs: [name, size, props, format, OMCC mask] per attribute, attribute n at "
+                                    "index n-1 (props: R readable, W writable, S set by create, T a table); `a4` the class's layout "
+                                    "at OMCC 0xA4 / 0xB4",
+                    "defaults": "an attribute's default is the model's class entry's (`classes[].defaults`), else zero bytes"},
     }
 
 

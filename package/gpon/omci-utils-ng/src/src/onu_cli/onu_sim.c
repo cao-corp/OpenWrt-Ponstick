@@ -1,19 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* onu_sim.c — TEST ONLY (never shipped): the fake /dev/onu0 behind `onu_cli_test`, the OURS side of
- * omci-utils-ng/tools/vendor_exec_diff's onu controls (TASKS #589, W761 §11.2). onu_cli_test = onu_cli.o +
+ * omci-utils-ng/tools/vendor_exec_diff's onu controls. onu_cli_test = onu_cli.o +
  * this file linked with -Wl,--wrap=ioctl, so every byte above ioctl (the argv join, the exchange, the
  * exit-code rule, the version/usage printing) is the SHIPPED applet code and only the driver call is faked.
  *
  * It MUST produce byte-identical records and replies to the VENDOR side's shim (tools/vendor_exec_diff/
  * fakedev.c), because the recorded /out/ioctl.log is compared across sides (axis 1, "primary"). The record
  * lines and the fixture layout below mirror fakedev.c exactly:
- *   CLI arm  (req 0x200001ff): "<seq> onu cli verb=<verb> text=[<p_data>]\n"; reply from /fix/cli/onu.<verb>.txt
- *     (missing → "errorcode=-1 "), copied over p_data, x.length = n+1, x.error = 0.
- *   typed arm (_IOR/_IOW/_IOWR): "<seq> onu req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n"; reply = IOC_SIZE
- *     bytes from /fix/ior/<reqhex>.bin into p_data; x.error forced from /fix/force/<reqhex> if present.
+ * CLI arm (req 0x200001ff): "<seq> onu cli verb=<verb> text=[<p_data>]\n"; reply from /fix/cli/onu.<verb>.txt
+ * (missing → "errorcode=-1 "), copied over p_data, x.length = n+1, x.error = 0.
+ * typed arm (_IOR/_IOW/_IOWR): "<seq> onu req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n"; reply = IOC_SIZE
+ * bytes from /fix/ior/<reqhex>.bin into p_data; x.error forced from /fix/force/<reqhex> if present.
  * <seq> is a per-process counter from 0 (one GPON ioctl per onu CLI / -v run), exactly as fakedev's g_seq.
  * Any non-GPON ioctl falls through to the real syscall. Fixed mode only (the onu CLI/-v paths do not fuzz).
- */
+ */ /*@ TASKS #589, W761 §11.2 */
 #include "base/base.h"
 #include "str/str.h"
 #include "io/io.h"
@@ -21,7 +21,7 @@
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include "../../tests/wrap_musl.h"            /* the fakes below wrap musl's functions (TASKS #608 (2), W833) */
+#include "../../tests/wrap_musl.h"            /*@ the fakes below wrap musl's functions (TASKS #608 (2), W833) */
 
 #define IOC_SIZE(r)  (((r) >> 16) & 0x1fffu)
 #define IOC_ISWRITE(r) ((((r) >> 29) & 4u) != 0u)

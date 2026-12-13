@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* qh_main.c — the front end of `omng qos_hw` and `omng vlan_hw` (W1355, TASKS #792 X4: until then each applet carried its own
+/*@ qh_main.c — the front end of `omng qos_hw` and `omng vlan_hw` (W1355, TASKS #792 X4: until then each applet carried its own
  * copy, byte for byte but the names): qh.h struct qh_tool says what differs — the name, the usage's second line, the section
  * when there is no device, the document buffer and the walk.
  *
@@ -31,7 +31,7 @@ _Static_assert(QH_REPLY_CAP == GPON_CLI_BUF, "the reply buffer is what gpon_cli 
 static char reply[QH_REPLY_CAP];
 static const struct qh_tool *g_tool;
 
-/* W855: --help on stdout (rc 0); a usage error names what was wrong, the usage on stderr, rc 2 (it was 1, unnamed) */
+/*@ W855: --help on stdout (rc 0); a usage error names what was wrong, the usage on stderr, rc 2 (it was 1, unnamed) */
 static void usage_to(int fd)
 {
 	dprintf(fd, "usage: %s [--gem-ids ID[,ID…] | --gem-max N]\n"
@@ -105,7 +105,7 @@ int qh_main(const struct qh_tool *t, int argc, char **argv)
 	if (fd < 0) {
 		sb_puts(&sb, t->empty);
 		rc = 2;
-		/* W855: a failure is said on stderr too (the document carries no_device) */
+		/* a failure is said on stderr too (the document carries no_device) */ /*@ W855 */
 		dprintf(2, "%s: cannot open the GPON driver (/dev/onu0); the document says no_device\n", t->name);
 	} else {
 		io.ctx = &fd;

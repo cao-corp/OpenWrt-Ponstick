@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_life.c — THE LIFETIME OF WHAT THE PERSONA LIBRARY HANDS OUT, under the daemon's own sequence (W1303 after the
+/*@ omcid_test_life.c — THE LIFETIME OF WHAT THE PERSONA LIBRARY HANDS OUT, under the daemon's own sequence (W1303 after the
  * W1310 review). The independent review replayed omcid_main.c's calls around the library on the host ASan build and found two
  * sequences an owner can produce that left the running MIB's class pointers and the running profile's base in freed memory
  * (its harness: ~/ma5671a_scratch_keep/agents/W1310/harness/omcid_test_w1310.c — these tests are its scenarios, in the tree).
@@ -47,7 +47,7 @@ struct lfile { const char *name, *text; };
 static const struct lfile *g_lf;
 static u32 g_nlf;
 static bool g_tables_fail;
-/* a file that CHANGES after its first read (W1334 part O6b): every later read of g_flip_name answers g_flip_text */
+/* a file that CHANGES after its first read: every later read of g_flip_name answers g_flip_text */ /*@ W1334 part O6b */
 static const char *g_flip_name, *g_flip_text;
 static u32 g_flip_reads;
 
@@ -326,7 +326,7 @@ static u32 copies(u32 *docs)
 }
 
 static const struct lkv ID_R[] = { { "gpon.onu.vendor_id", "ALCL" }, { "gpon.onu.equipment_id", "G-010G-R" }, { NULL, NULL } };
-/* (W1439 part RG: the ZTE F601 — an automatic rows model whose rows are provisional — since the G-010G-D became by name only) */
+/*@ (W1439 part RG: the ZTE F601 — an automatic rows model whose rows are provisional — since the G-010G-D became by name only) */
 static const struct lkv ID_Z[] = { { "gpon.onu.vendor_id", "ZTEG" }, { "gpon.onu.equipment_id", "F601" },
 				   { NULL, NULL } };
 static const struct lkv ID_F[] = { { "gpon.onu.vendor_id", "PTIN" }, { "gpon.onu.equipment_id", "GR141IG" }, { NULL, NULL } };
@@ -338,7 +338,7 @@ static const struct lkv ID_N[] = { { "gpon.onu.vendor_id", "HWTC" }, { "gpon.onu
 		      "'policy': {'unknown_class': '4', 'absent_instance': '5', 'get_undefined': '9_masks'}, 'omcc': 160, " \
 		      "'oem_tables': {'id': 'cig_3FE49717AOCK38', 'sha256': '" CIG_SHA "', 'label': 'Nokia G-010G-R (CIG G-97C)'}}}"
 
-/* W1310 M1: the G-010G-R in force by the identity; `omng profile import` of a profile the owner does not select (its dry-run
+/*@ W1310 M1: the G-010G-R in force by the identity; `omng profile import` of a profile the owner does not select (its dry-run
  * reload), then two Save & Apply. The import changes the library (another content key) and the plan re-registers nothing */
 static void t_persona_life_import(void)
 {
@@ -374,8 +374,8 @@ static void t_persona_life_import(void)
 }
 OMCID_UTEST(t_persona_life_import);
 
-/* a fixture ('…' quotes) as the installed ONE file (W1334 part O6b): its 'TMPL' the template text ini, inline as the export
- * writes it (omng_json_str); out (cap) */
+/* a fixture ('…' quotes) as the installed ONE file: its 'TMPL' the template text ini, inline as the export
+ * writes it (omng_json_str); out (cap) */ /*@ W1334 part O6b */
 #define L_DOC_MAX (OMCID_LIB_LOCAL_MODEL_MAX + 6u * OMCID_LIB_TMPL_MAX)
 static const char *with_tmpl(char *out, size_t cap, const char *fixture, const char *ini)
 {
@@ -390,7 +390,7 @@ static const char *with_tmpl(char *out, size_t cap, const char *fixture, const c
 	return at && sb_ok(&sb) ? out : "";
 }
 
-/* the owner's OWN profile on the G-010G-R's OEM table (its template inline), in force by name; its file then changes in a way
+/*@ the owner's OWN profile on the G-010G-R's OEM table (its template inline), in force by name; its file then changes in a way
  * the OLT cannot see (W1310's master hole: the label — the text really is replaced) or another profile appears beside it; two
  * reloads. The MIB was built from the first copy and keeps reading it until the next build */
 static void life_own(bool label)
@@ -463,7 +463,7 @@ static void t_persona_life_own(void)
 }
 OMCID_UTEST(t_persona_life_own);
 
-/* W1310 M2: an OEM-table device in force; a file of the profile directory that does not load appears (two libraries then share
+/*@ W1310 M2: an OEM-table device in force; a file of the profile directory that does not load appears (two libraries then share
  * the shipped text's own entry array), one reload, then a dry-run reload (nothing adopted, omcid_profile_set not called) */
 static void t_persona_life_bad_file(void)
 {
@@ -512,7 +512,7 @@ static void t_persona_life_changes(void)
 		d_lib_refresh();
 		c = copies(&docs);
 		b = G_cfg.prof.base;
-		/* (W1441 FLIP: a model with rows holds its attached copy too — the FGW6 since the flip — a table only with an OEM table) */
+		/*@ (W1441 FLIP: a model with rows holds its attached copy too — the FGW6 since the flip — a table only with an OEM table) */
 		over += c != (u32)(b && (b->oem_merged || b->inst)) || docs != (u32)(b && b->oem_merged);
 	}
 	expect(!bad, "persona life changes: across 24 changes no pointer of the MIB or of the running profile is in freed memory");
@@ -535,7 +535,7 @@ static void t_persona_life_previews(void)
 	for (u32 i = 0; i < 6; i++)
 		d_preview(i & 1u ? ID_R : ID_Z);
 	c = copies(&docs);
-	expect(c == (u32)(G_cfg.prof.base && G_cfg.prof.base->inst) && docs == 0,   /* (W1441 FLIP: the FGW6's own rows copy) */
+	expect(c == (u32)(G_cfg.prof.base && G_cfg.prof.base->inst) && docs == 0,   /*@ (W1441 FLIP: the FGW6's own rows copy) */
 	       "persona life previews: six previews of the two OEM devices with the FGW6 in force leave no OEM "
 	       "table in memory");
 	d_end();
@@ -564,7 +564,7 @@ static void t_persona_life_unreadable(void)
 }
 OMCID_UTEST(t_persona_life_unreadable);
 
-/* W1310 R2: reloads that change nothing cost nothing — no hold added per reload, and a pass of OLT Gets on every ME plus an upload
+/*@ W1310 R2: reloads that change nothing cost nothing — no hold added per reload, and a pass of OLT Gets on every ME plus an upload
  * snapshot costs as much after 300 such reloads as at the start.
  * "Costs" is the WORK an answer takes (a reload that leaves state behind makes the answer's walk longer), so the bound is on the
  * thread's CPU time, never on wall time (W1334 T6): a busy host stretches wall time without changing the work — the wall-time
@@ -607,7 +607,7 @@ static void t_persona_life_idle(void)
 }
 OMCID_UTEST(t_persona_life_idle);
 
-/* W1310 R3: an import's dry run moves the library; an OLT MIB reset under a template device (the FGW6) must still load the running
+/*@ W1310 R3: an import's dry run moves the library; an OLT MIB reset under a template device (the FGW6) must still load the running
  * base's own template (omcid_persona_template, by name — the daemon's tmpl_load reads it), so the template's MEs come back */
 static const struct omcid_cfg *g_tcfg;
 static int life_tmpl(struct omci_ctx *ctx, struct mib *mib)
@@ -658,7 +658,7 @@ static void t_persona_life_reset_template(void)
 }
 OMCID_UTEST(t_persona_life_reset_template);
 
-/* W1310 N9 (last look): a fact of the base the plan applies LIVE — the owner's own profile in force, one fixed answer edited
+/*@ W1310 N9 (last look): a fact of the base the plan applies LIVE — the owner's own profile in force, one fixed answer edited
  * (Set of ONU-G: result 3 -> 6). The plan re-registers nothing (fixed answers are live, omcid_profile.c keys_build), so the next
  * OLT request gets the new answer: live facts are the configuration's newest base, while the MIB's classes stay the build's */
 #define L_FA(res) "{'format': 4, 'device': {'name': 'x_mine', 'label': 'Mine', 'family': 'cig', 'mib_text': 'TMPL', " \
@@ -713,7 +713,7 @@ static void t_persona_life_live_fact(void)
 }
 OMCID_UTEST(t_persona_life_live_fact);
 
-/* W1310 N10 (master's own): EXPORT, INSTALL, CHOOSE — the profile in force exported (omcid_profile_export), installed as
+/*@ W1310 N10 (master's own): EXPORT, INSTALL, CHOOSE — the profile in force exported (omcid_profile_export), installed as
  * x_<name> (`omng profile import --install-only`; the library read again: a dry-run reload), then chosen by the import's one
  * write, gpon.onu.persona (Save & Apply).
  * The plan re-registers nothing (`persona resolve keep`), the device's NAME changes: every ME answers as before and the MIB's
@@ -737,7 +737,7 @@ static bool keep_local(const char *exp)
 	return sb_ok(&sb);
 }
 
-/* the configuration after the import's trial (W1334 §5.6 "Writers", part P1: its ONE write, gpon.onu.persona = the installed
+/*@ the configuration after the import's trial (W1334 §5.6 "Writers", part P1: its ONE write, gpon.onu.persona = the installed
  * copy g_kname) into u (at least 10 rows): every option of id as it was, the base the copy */
 static void plan_writes(const struct lkv *id, struct lkv *u)
 {
@@ -798,7 +798,7 @@ static void t_persona_life_keep_choose(void)
 OMCID_UTEST(t_persona_life_keep_choose);
 
 
-/* W1334 part O6b (piece 3): AN INSTALLED ROWS MODEL under the daemon's sequence. The ZTE F601 in force by its identity (its rows
+/*@ W1334 part O6b (piece 3): AN INSTALLED ROWS MODEL under the daemon's sequence. The ZTE F601 in force by its identity (its rows
  * model's rows provisional: held), its export installed as the owner's x_<name> beside another profile and chosen by name;
  * the file then changes under the daemon, model.rows_in_force by turns as exported ([]), absent (W1431 §4, part O6d: the file
  * does not load, by name — one spelling), ["provisional"] (every row of it), [] and ["model"] (a class no row of it is: the
@@ -874,7 +874,7 @@ static void t_persona_life_rows_installed(void)
 		{ NULL, "as exported ([\"provisional\"]: W1443 PF)", 1, false },   /* (state 1 in force, 0 held, -1 the model not in force,
 										 * -2 the file refused) */
 		{ NULL, "absent", -2, false },   /* (the base by identity: the same profile as the copy's — nothing to re-register) */
-		{ "[\"provisional\"]", "[\"provisional\"]", 1, false },   /* (W1443 PF: the base by identity presents the rows already) */
+		{ "[\"provisional\"]", "[\"provisional\"]", 1, false },   /*@ (W1443 PF: the base by identity presents the rows already) */
 		{ "[]", "[]", 0, true },
 		{ "[\"model\"]", "[\"model\"]", -1, true },
 	};
@@ -933,7 +933,7 @@ static void t_persona_life_rows_installed(void)
 		ok = (STEP[s].rereg ? n > 0 : n == 0) && !mib_dangling() && profile_live();
 		if (STEP[s].state >= 0)
 			ok = ok && by_name && in == (STEP[s].state > 0);
-		else if (STEP[s].state == -2)   /* W1431 §4 (part O6d): mib_rows_text without rows_in_force */
+		else if (STEP[s].state == -2)   /* mib_rows_text without rows_in_force */ /*@ W1431 §4 (part O6d) */
 			ok = ok && !by_name && !local_loaded(g_kfile) && strstr(local_error(g_kfile), "rows_in_force") &&
 			     local_loaded("x_one.json");
 		else
@@ -948,7 +948,7 @@ static void t_persona_life_rows_installed(void)
 	b = G_cfg.prof.base;
 	SAY("    persona life installed rows: left force: plan %u, base %s, rows held %u, the kept copy's rows %s\n", (unsigned)n,
 	    b ? b->name : "(none)", (unsigned)held, last && poisoned(last) ? "freed" : "not seen freed");
-	/* (W1334 part M5 (2b): the G-010G-R is a rows model — its own rows document is the one held; the kept copy's are freed) */
+	/*@ (W1334 part M5 (2b): the G-010G-R is a rows model — its own rows document is the one held; the kept copy's are freed) */
 	expect(n > 0 && b && str_eq(b->name, "g010g_r") && b->inst && held == 1 && last &&
 	       poisoned(last) == L_ASAN && !mib_dangling() && profile_live(),
 	       "persona life installed rows: the model leaves force — after the sweep only the G-010G-R's own rows are held, the "

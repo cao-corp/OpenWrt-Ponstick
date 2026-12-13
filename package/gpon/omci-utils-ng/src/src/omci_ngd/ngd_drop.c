@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_drop.c — the drop recorder (PURE: no syscalls; host tests too). TASKS #701, W1097. Contract: ngd_drop.h. */
+/*@ ngd_drop.c — the drop recorder (PURE: no syscalls; host tests too). TASKS #701, W1097. Contract: ngd_drop.h. */
 #include "ngd_drop.h"
 #include "ngd_live.h"
 #include "ngd.h"
@@ -155,7 +155,7 @@ static u32 first_held(u32 n, u32 N) { return n > N ? n - N : 0u; }
 
 /* ------------------------------------------------------------------------------------------------ triggers */
 static bool tl_trigger(const struct ngd_ev_tl *e) { return !e->initial && e->prev == 5u && e->state != 5u; }
-/* the driver's own "up" test of the link word is `new != 0` (7.5.1 onu_net_status_uni(port, new != 0), W222 §2, DATA) */
+/*@ the driver's own "up" test of the link word is `new != 0` (7.5.1 onu_net_status_uni(port, new != 0), W222 §2, DATA) */
 static bool lk_trigger(const struct ngd_ev_lk *e)
 {
 	return e->kind == NGD_LK_LINK && (e->has & NGD_LK_HAS_OLDNEW) && e->old != 0u && e->nw == 0u;

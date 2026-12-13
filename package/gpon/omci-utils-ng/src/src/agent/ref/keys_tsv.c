@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* keys_tsv.c — the host build of `config_onu keys` for the agent reference's generator (W1280, TASKS #777 R3): it prints what
+/*@ keys_tsv.c — the host build of `config_onu keys` for the agent reference's generator (W1280, TASKS #777 R3): it prints what
  * gk_keys_tsv() makes — the one printer `config_onu keys` runs (src/common/gpon_keys_tsv.c) — so gen_ref.py reads the program's
  * own serialisation of the option table, never a parse of the C source. The form of gpon.onu.persona names no
  * library here (config_onu asks omcid first; the reference does not print those forms).

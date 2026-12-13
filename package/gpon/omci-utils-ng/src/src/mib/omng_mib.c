@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_mib.c — the applet `omng mib …` (TASKS #520): runs /usr/bin/omci_mib with the same arguments.
+/*@ omng_mib.c — the applet `omng mib …` (TASKS #520): runs /usr/bin/omci_mib with the same arguments.
  * The MIB viewer's producer is ucode (src/mib/mib.uc + omci_mib.uc: it reuses model.uc's client of omcid's API and its
  * adapter — one reader for the Connection Assistant's model and the viewer), so this applet only replaces itself with it
  * (execve, no fork): `omng mib --json` == `omci_mib --json`. rc 2 when omci_mib is not installed (a BROKEN PROBE, never an

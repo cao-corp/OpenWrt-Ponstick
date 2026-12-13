@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag_issue.c — `omng agent issue`: a GitHub bug report / feature request from what the module knows (TASKS #669, W1007; the
+/*@ ag_issue.c — `omng agent issue`: a GitHub bug report / feature request from what the module knows (TASKS #669, W1007; the
  * user's decision 2026-10-30). TASKS #777 R2 (W1281): gh_issue OWNS composing and posting — the issue's title, body and labels,
  * the secret gist, the report rule (only the logger's no-consent pack, its size and SHA-256 from one read), the post and the
  * by-hand URL, the repository (PETERPON_REPO_URL), the owner's consent sentence and the one-send-at-a-time job.
@@ -129,7 +129,7 @@ static void wrong(const char *fmt, ...)
 	va_end(ap);
 }
 
-/* W1135 (TASKS #726 C): the module as `omng stick_id` identifies it — the board family it found (U-Boot + the flash map), the
+/*@ W1135 (TASKS #726 C): the module as `omng stick_id` identifies it — the board family it found (U-Boot + the flash map), the
  * models of that board its EEPROM verdict fits, the EEPROM verdict and the factory marks' maker. Until W1135 this line was the
  * device tree's model ("Huawei MA5671A" on every unit: the MA5671A, Nokia G-010S-P and FS images share ONE DTB —
  * port_scoping/STICK_IDENTIFICATION.md §1.2), which said what is not true on a G-010S-P; that model now says only what the
@@ -154,8 +154,8 @@ static void part_module(strbuf *sb, const char *model, const char *board)
 		jv_get_str(d, "stick_id.board.model", smodel, sizeof smodel);
 		jv_get_str(d, "stick_id.board.model_basis", basis, sizeof basis);
 		if (name[0] && smodel[0]) {
-			/* W1169 (TASKS #749): the ONE model stick_id names — the fit whose maker the factory marks name, or the only
-			 * fit — leads the line; the board and how sure stay beside it */
+			/* the ONE model stick_id names — the fit whose maker the factory marks name, or the only
+			 * fit — leads the line; the board and how sure stay beside it */ /*@ W1169 (TASKS #749) */
 			md_text(sb, smodel, 60);
 			sb_printf(sb, " (%s; board ", !strcmp(basis, "maker") ? "the maker's marks" : "the only model its EEPROM fits");
 			md_text(sb, name, 80);
@@ -269,7 +269,7 @@ static void part_services(strbuf *sb)
 			if (!strcmp(del, "yes")) {
 				char ts[16] = "";
 				yes++;
-				/* TASKS #727 (W1136): "delivered" is the set-up's; a TV service whose frames were not seen reaching the router says so */
+				/* "delivered" is the set-up's; a TV service whose frames were not seen reaching the router says so */ /*@ TASKS #727 (W1136) */
 				if (jv_get_str(el, "traffic.state", ts, sizeof ts) && !strcmp(ts, "not_seen") && listed++ < 12) {
 					id[0] = 0;
 					jv_get_str(el, "id", id, sizeof id);
@@ -422,7 +422,7 @@ static void part_experiments(strbuf *sb, u32 last)
 	if (!shown) sb_puts(sb, "- none recorded\n");
 }
 
-/* ------------------------------------------------------------------------------------------- gh_issue (TASKS #777 R2) */
+/*@ ------------------------------------------------------------------------------------------- gh_issue (TASKS #777 R2) */
 static char g_ghout[96 * 1024];
 
 /* gh_issue VERB [--dry-run] [--input FILE]: its one JSON answer in *d, its exit status in *st; false = no answer (*why says so) */
@@ -504,7 +504,7 @@ int ag_issue(int argc, char **argv)
 	}
 	g_nwrong = 0;
 
-	/* THE AGENT'S SECTION (the gist's agent_draft.md) */
+	/*@ THE AGENT'S SECTION (the gist's agent_draft.md) */
 	static char sec[48 * 1024];
 	strbuf sb;
 	sb_init(&sb, sec, sizeof sec);

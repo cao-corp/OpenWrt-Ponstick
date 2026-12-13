@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* img_test.c — unit tests of the PURE sfp_i2c code (sfp_img.c), host (ASan/UBSan) and MIPS (qemu).
+/*@ img_test.c — unit tests of the PURE sfp_i2c code (sfp_img.c), host (ASan/UBSan) and MIPS (qemu).
  * Expected values are stock's behaviour as decoded from the ELF (IMPL_SFP_I2C.md §3) — the sandbox differential
  * (sbx_diff.py) then checks the same paths end to end against the stock binary. */
 #include "sfp_img.h"
 #include "../common/omng_env.h"
 #include "sfp_rd.h"
+#include "sfp_chip.h"   /* section 19 */
+#include <errno.h>
 #include "sfp_flt.h"   /* sfp_ddm_temp (section 17) */
 #include "crc32/crc32.h"  /* section 18: the snapshot's CRC */
 #include <stdio.h>     /* snprintf "%.Nf" (musl on MIPS, glibc on the host — both exact) */
@@ -46,6 +48,165 @@ static void sn_case(const char *in, const u8 want[8])
 	sfp_sn_bytes(b, in);
 	CHECK(!MEMCMP(b, want, 8), "sn \"%s\" -> %02x %02x %02x %02x %02x %02x %02x %02x", in, b[0], b[1], b[2], b[3], b[4],
 	      b[5], b[6], b[7]);
+}
+
+/* 19. Writing the board's own chip (sfp_chip.c): the target image, the journal's bytes, the driver's two report lines, the
+ * reason table, the status object. Every expectation is written here: the field offsets of SFF-8472, the sums added up below,
+ * the journal's layout and a CRC computed with zlib outside this program. */ /*@ TASKS #893 b */
+static u8 sum8(const u8 *b, int from, int to) { u8 s = 0; for (int i = from; i <= to; i++) s = (u8)(s + b[i]); return s; }
+static void chip_write_section(void)
+{
+	static const struct { int off, len; const char *text; const char *bytes; } F[SFP_A0V_N] = {
+		{ 20, 16, "ACME", "ACME            " }, { 37, 3, "00:1a:2B", "\x00\x1a\x2b" }, { 40, 16, "XG-99", "XG-99           " },
+		{ 56, 4, "B2", "B2  " }, { 68, 16, "NEWSN99", "NEWSN99         " }, { 84, 8, "2403157X", "2403157X" } };
+	static u8 copy[256], t[256], want[SFP_A0V_N][SFP_A0V_MAXLEN];
+	for (int i = 0; i < 256; i++) copy[i] = (u8)(0x41 + i % 26);       /* letters everywhere: every field differs from F */
+	copy[0] = 0x03; copy[1] = 0x04;
+	copy[63] = sum8(copy, 0, 62);
+	copy[95] = (u8)(sum8(copy, 64, 94) ^ 0x5a);                      /* a WRONG CC_EXT: kept when nothing changes */
+	for (u32 f = 0; f < SFP_A0V_N; f++) CHECK(sfp_a0v_parse(f, F[f].text, want[f]) == SFP_A0V_SET, "chip: parse %u", f);
+	/* each field alone: its bytes, both sums right, nothing else moved */
+	for (u32 f = 0; f < SFP_A0V_N; f++) {
+		u32 ch = sfp_chip_target(copy, want, 1u << f, t);
+		bool rest = true;
+		for (int i = 0; i < 256; i++)
+			if ((i < F[f].off || i >= F[f].off + F[f].len) && i != 63 && i != 95 && t[i] != copy[i]) rest = false;
+		CHECK(ch == 1u << f && !MEMCMP(t + F[f].off, F[f].bytes, (size_t)F[f].len) && rest && t[63] == sum8(t, 0, 62) &&
+		      t[95] == sum8(t, 64, 94), "chip: field %u alone (changed 0x%x, rest same %d)", f, ch, rest);
+	}
+	/* all six */
+	u32 ch = sfp_chip_target(copy, want, 0x3f, t);
+	bool all = ch == 0x3f && t[63] == sum8(t, 0, 62) && t[95] == sum8(t, 64, 94) && t[0] == 3 && t[1] == 4;
+	for (u32 f = 0; f < SFP_A0V_N; f++) all = all && !MEMCMP(t + F[f].off, F[f].bytes, (size_t)F[f].len);
+	CHECK(all, "chip: all six fields, both sums");
+	/* an option left empty (not in the set) keeps the chip's field */
+	ch = sfp_chip_target(copy, want, 1u << SFP_A0V_PN, t);
+	CHECK(!MEMCMP(t + 20, copy + 20, 16) && !MEMCMP(t + 68, copy + 68, 16), "chip: unset fields keep the chip's bytes");
+	/* the chip already holds them: 0, and the target IS the copy (its wrong CC_EXT included: nothing to write) */
+	static u8 held[256];
+	MEMSET(held, 0, sizeof held);
+	sfp_chip_target(copy, want, 0x3f, held);
+	held[95] = (u8)(held[95] ^ 0x77);                                     /* a held chip with a wrong CC_EXT */
+	ch = sfp_chip_target(held, want, 0x3f, t);
+	CHECK(ch == 0 && !MEMCMP(t, held, 256), "chip: target == copy -> 0, byte for byte (got 0x%x)", ch);
+
+	/* the journal: layout, the zlib CRC of a fixed pair, damage of every kind refused */
+	static u8 j[SFP_CHIP_JRN_LEN + 1], b0[256], t0[256], ob[256], ot[256];
+	MEMSET(b0, 0, sizeof b0);
+	MEMSET(t0, 0x11, sizeof t0);
+	sfp_chip_jrn_build(j, b0, t0);
+	CHECK(SFP_CHIP_JRN_LEN == 524 && !MEMCMP(j, "SFPCJRN1", 8) && !MEMCMP(j + 8, b0, 256) && !MEMCMP(j + 264, t0, 256) &&
+	      j[520] == 0x8f && j[521] == 0xb2 && j[522] == 0x5f && j[523] == 0x34, "chip journal: layout and CRC 8fb25f34 (zlib)");
+	MEMSET(ob, 0xee, sizeof ob);
+	CHECK(sfp_chip_jrn_parse(j, 524, ob, ot) && !MEMCMP(ob, b0, 256) && !MEMCMP(ot, t0, 256), "chip journal: round trip");
+	CHECK(!sfp_chip_jrn_parse(j, 523, ob, ot) && !sfp_chip_jrn_parse(j, 525, ob, ot) && !sfp_chip_jrn_parse(j, 0, ob, ot) &&
+	      !sfp_chip_jrn_parse(j, -2, ob, ot), "chip journal: any other length is damaged");
+	for (int i = 0; i < 524; i += 37) {
+		j[i] ^= 0x01;
+		MEMSET(ob, 0xee, sizeof ob);
+		CHECK(!sfp_chip_jrn_parse(j, 524, ob, ot) && ob[0] == 0xee, "chip journal: one bit flipped at %d is damaged, nothing taken", i);
+		j[i] ^= 0x01;
+	}
+	j[523] ^= 0x80;
+	CHECK(!sfp_chip_jrn_parse(j, 524, ob, ot), "chip journal: the CRC's last bit");
+
+	/* the driver's report lines */
+	struct sfp_chip_stats s;
+	sfp_chip_stats_parse("engine: tc\nchip_wp: on\nchip_write: refused bus_busy pages 0 polls 0 retries 8 lost 3 away 1 at_us "
+			     "123456789\nbank: ff 51\n", &s);
+	CHECK(s.have_wp && s.wp == SFP_CWP_ON && s.have_write && s.state == SFP_CW_REFUSED && !STRCMP(s.reason, "bus_busy") &&
+	      s.pages == 0 && s.retries == 8 && s.lost == 3 && s.away == 1 && s.at_us == 123456789ull, "chip stats: a refusal");
+	sfp_chip_stats_parse("chip_wp: off\nchip_write: ok - pages 10 polls 31 retries 0 lost 0 away 0 at_us 18446744073709551\n", &s);
+	CHECK(s.wp == SFP_CWP_OFF && s.have_write && s.state == SFP_CW_OK && !s.reason[0] && s.pages == 10 && s.polls == 31 &&
+	      s.at_us == 18446744073709551ull, "chip stats: ok, '-' is no reason");
+	sfp_chip_stats_parse("chip_wp: unknown\nchip_write: never - pages 0 polls 0 retries 0 lost 0 away 0 at_us 0", &s);
+	CHECK(s.have_wp && s.wp == SFP_CWP_UNKNOWN && s.have_write && s.state == SFP_CW_NEVER, "chip stats: never, no newline at the end");
+	sfp_chip_stats_parse("chip_write: failed verify pages 3 polls 9 retries 0 lost 0 away 0 at_us 7\r\n", &s);
+	CHECK(s.have_write && s.state == SFP_CW_FAILED && !STRCMP(s.reason, "verify") && !s.have_wp, "chip stats: failed, CRLF, no wp line");
+	static const char *const BAD[] = {
+		"chip_write: ok - pages 1 polls 1 retries 0 lost 0 away 0\n",                     /* at_us missing */
+		"chip_write: ok - pages 1 polls 1 retries 0 lost 0 away 0 at_us 5 more\n",        /* a word too many */
+		"chip_write: never verify pages 0 polls 0 retries 0 lost 0 away 0 at_us 0\n",     /* never with a reason */
+		"chip_write: refused - pages 0 polls 0 retries 0 lost 0 away 0 at_us 1\n",        /* refused without one */
+		"chip_write: maybe - pages 0 polls 0 retries 0 lost 0 away 0 at_us 1\n",          /* no such state */
+		"chip_write: ok - pages x polls 0 retries 0 lost 0 away 0 at_us 1\n",             /* not a number */
+		"chip_write: ok - pages 4294967296 polls 0 retries 0 lost 0 away 0 at_us 1\n",    /* past 32 bits */
+		"chip_write: ok - polls 1 pages 1 retries 0 lost 0 away 0 at_us 1\n",             /* the labels out of order */
+		"chip_write ok - pages 1 polls 1 retries 0 lost 0 away 0 at_us 1\n",              /* no colon */
+		"xchip_write: ok - pages 1 polls 1 retries 0 lost 0 away 0 at_us 1\n" };          /* another key */
+	for (u32 i = 0; i < ARRAY_LEN(BAD); i++) {
+		sfp_chip_stats_parse(BAD[i], &s);
+		CHECK(!s.have_write, "chip stats: refused line %u", i);
+	}
+	sfp_chip_stats_parse("chip_wp: maybe\n", &s);
+	CHECK(!s.have_wp && s.wp == SFP_CWP_UNKNOWN, "chip stats: a wp word it does not know");
+	char l[256];
+	sfp_chip_stats_lines("engine: tc\nchip_wp: on\r\nloaded: 0 1\nchip_write: ok - pages 1 polls 3 retries 0 lost 0 away 0 at_us 9\n",
+			     l, sizeof l);
+	CHECK(!STRCMP(l, "chip_wp: on\nchip_write: ok - pages 1 polls 3 retries 0 lost 0 away 0 at_us 9"), "chip stats: the two lines (%s)", l);
+	sfp_chip_stats_lines("engine: tc\n", l, sizeof l);
+	CHECK(!l[0], "chip stats: no lines -> empty");
+
+	/* the reason table: every word of the driver's contract and this program's, each its own sentence; errno fallbacks */
+	static const char *const W[] = { "target", "no_chip", "second_device", "engine", "router_unlocked", "in_progress", "bus_busy",
+					 "wp_control", "not_ready", "nak", "unchanged", "verify", "unread", "kernel", "not_armed", "unreadable", "journal", "pending",
+					 "busy", "io", "error" };
+	for (u32 i = 0; i < ARRAY_LEN(W); i++) {
+		CHECK(sfp_chip_word_known(W[i]) && STRLEN(sfp_chip_say(W[i])) > 10, "chip say: %s", W[i]);
+		for (u32 k = 0; k < i; k++) CHECK(STRCMP(sfp_chip_say(W[i]), sfp_chip_say(W[k])), "chip say: %s and %s differ", W[i], W[k]);
+		CHECK(!strstr_local(sfp_chip_say(W[i]), "%"), "chip say: %s holds no format", W[i]);
+	}
+	CHECK(!sfp_chip_word_known("nope") && !sfp_chip_word_known(NULL) && !STRCMP(sfp_chip_say("nope"), sfp_chip_say("error")) &&
+	      !STRCMP(sfp_chip_say(NULL), sfp_chip_say("error")), "chip say: an unknown word -> the error sentence");
+	CHECK(!STRCMP(sfp_chip_errno_word(EINVAL), "target") && !STRCMP(sfp_chip_errno_word(ENODEV), "no_chip") &&
+	      !STRCMP(sfp_chip_errno_word(ENXIO), "second_device") && !STRCMP(sfp_chip_errno_word(EAGAIN), "bus_busy") &&
+	      !STRCMP(sfp_chip_errno_word(EBUSY), "busy") && !STRCMP(sfp_chip_errno_word(EIO), "io") &&
+	      !STRCMP(sfp_chip_errno_word(EACCES), "error") && !STRCMP(sfp_chip_errno_word(0), "error"), "chip errno words");
+
+	/* the status object */
+	struct sfp_chip_view v;
+	char o[512];
+	MEMSET(&v, 0, sizeof v);
+	v.supported = false;
+	v.why_not = "no_chip";
+	sfp_chip_fmt(o, sizeof o, &v);
+	CHECK(!STRCMP(o, "\"chip_write\": { \"supported\": false, \"why_not\": \"no_chip\", \"armed\": false, \"state\": null, \"reason\": null, "
+		      "\"at\": null, \"pages\": null, \"retries\": null, \"lost\": null, \"away\": null, \"journal\": \"none\" }"),
+	      "chip fmt: no stats lines (%s)", o);
+	sfp_chip_stats_parse("chip_write: failed not_ready pages 2 polls 40 retries 1 lost 2 away 3 at_us 65500000\n", &v.st);
+	v.supported = true;
+	v.armed = true;
+	v.journal = SFP_CJ_PENDING;
+	u32 n = sfp_chip_fmt(o, sizeof o, &v);
+	CHECK(n == STRLEN(o) && !STRCMP(o, "\"chip_write\": { \"supported\": true, \"why_not\": null, \"armed\": true, \"state\": \"failed\", "
+					 "\"reason\": \"not_ready\", \"at\": 65, \"pages\": 2, \"retries\": 1, \"lost\": 2, \"away\": 3, "
+					 "\"journal\": \"pending\" }"), "chip fmt: a failure, journal pending (%s)", o);
+	sfp_chip_stats_parse("chip_write: never - pages 0 polls 0 retries 0 lost 0 away 0 at_us 0\n", &v.st);
+	v.journal = SFP_CJ_BAD;
+	sfp_chip_fmt(o, sizeof o, &v);
+	CHECK(strstr_local(o, "\"state\": \"never\", \"reason\": null, \"at\": null, \"pages\": 0") && strstr_local(o, "\"journal\": \"bad\""),
+	      "chip fmt: never, journal bad (%s)", o);
+	sfp_chip_stats_parse("chip_write: failed unchanged pages 3 polls 9 retries 0 lost 0 away 0 at_us 2000000\n", &v.st);
+	sfp_chip_fmt(o, sizeof o, &v);
+	CHECK(strstr_local(o, "\"state\": \"failed\", \"reason\": \"unchanged\", \"at\": 2,"), "chip fmt: unchanged (%s)", o);
+	sfp_chip_stats_parse("chip_write: refused brand_new pages 0 polls 0 retries 0 lost 0 away 0 at_us 2000000\n", &v.st);
+	sfp_chip_fmt(o, sizeof o, &v);
+	CHECK(strstr_local(o, "\"reason\": \"brand_new\", \"at\": 2,"), "chip fmt: a word this program does not know is passed through (%s)", o);
+	sfp_chip_stats_parse("chip_write: refused Odd\"Word pages 0 polls 0 retries 0 lost 0 away 0 at_us 2000000\n", &v.st);
+	sfp_chip_fmt(o, sizeof o, &v);
+	CHECK(v.st.have_write && strstr_local(o, "\"reason\": \"error\", \"at\": 2,"), "chip fmt: a word that is no plain token -> error (%s)", o);
+	CHECK(sfp_chip_fmt(o, 40, &v) == 0, "chip fmt: too small -> 0");
+	/* the userland's own stop of the last attempt (amendment 2 D): refused with its word, at its time, the counters 0 —
+	 * over whatever the driver's line said before */
+	sfp_chip_stats_parse("chip_write: failed unread pages 2 polls 6 retries 1 lost 0 away 0 at_us 9000000\n", &v.st);
+	strcpy(v.stop, "pending");
+	v.stop_at_s = 77;
+	sfp_chip_fmt(o, sizeof o, &v);
+	CHECK(strstr_local(o, "\"state\": \"refused\", \"reason\": \"pending\", \"at\": 77, \"pages\": 0, \"retries\": 0, \"lost\": 0, "
+			      "\"away\": 0"), "chip fmt: a userland stop (%s)", o);
+	v.stop[0] = 0;
+	sfp_chip_fmt(o, sizeof o, &v);
+	CHECK(strstr_local(o, "\"state\": \"failed\", \"reason\": \"unread\", \"at\": 9, \"pages\": 2"), "chip fmt: unread (%s)", o);
 }
 
 #if defined(__mips__)
@@ -141,7 +302,7 @@ int main(void)
 		CHECK(sfp_strtol("-5", &e, 0) == -5 && e == 2, "-5");
 		CHECK(sfp_strtol("4", &e, 0) == 4 && e == 1, "4");
 	}
-	/* 7. the thresholds predicate, the volatile mask (W488 F4: exactly the bytes the unit rewrites), the MTD exe rule */
+	/*@ 7. the thresholds predicate, the volatile mask (W488 F4: exactly the bytes the unit rewrites), the MTD exe rule */
 	{
 		static u8 z[640];
 		CHECK(sfp_thresholds_zero(z), "zero region: no threshold");
@@ -160,7 +321,7 @@ int main(void)
 		CHECK(nv == 0, "volatile mask differs from the unit-rewritten set at %d bytes", nv);
 		CHECK(!sfp_a2_volatile(106) && !sfp_a2_volatile(114) && !sfp_a2_volatile(118) && !sfp_a2_volatile(123),
 		      "host-only bytes are persisted (106, 114, 118, 123)");
-		/* W862: a save keeps the STORED image's volatile bytes, every other byte is the live one's */
+		/* a save keeps the STORED image's volatile bytes, every other byte is the live one's */ /*@ W862 */
 		{
 			static u8 live[640], st[640], kv[640];
 			for (u32 i = 0; i < 640; i++) { live[i] = (u8)rnd(); st[i] = (u8)(live[i] ^ 0x5a); }
@@ -184,11 +345,11 @@ int main(void)
 		CHECK(!omng_exe_is("/usr/sbin/sfp_i2c (deleted)x", "/usr/sbin/sfp_i2c", true, &d), "deleted + junk");
 		CHECK(!omng_exe_is("/usr/sbin/sfp_i2c (del", "/usr/sbin/sfp_i2c", true, &d), "truncated deleted");
 		CHECK(!omng_exe_is("", "/usr/sbin/sfp_i2c", true, &d), "empty");
-		/* r626 D4: the same rule with config_onu's policy — "(deleted)" refused */
+		/*@ r626 D4: the same rule with config_onu's policy — "(deleted)" refused */
 		CHECK(omng_exe_is("/usr/sbin/omng", "/usr/sbin/omng", false, &d) && !d, "exact path, no (deleted) accepted");
 		CHECK(!omng_exe_is("/usr/sbin/omng (deleted)", "/usr/sbin/omng", false, &d) && !d, "config_onu policy: replaced file refused");
 	}
-	/* 8. the §9 integer formatters against an EXACT "%.Nf" of the -t float (this build's snprintf: musl on MIPS, glibc on the
+	/*@ 8. the §9 integer formatters against an EXACT "%.Nf" of the -t float (this build's snprintf: musl on MIPS, glibc on the
 	 *    host — both round the exact binary value half to even), ALL inputs. Equal everywhere except a temperature that is an
 	 *    exact tie at 2 decimals (raw * 100 % 256 == 128), where the integer formatter rounds half AWAY from zero like uClibc's
 	 *    "%.2f" (stock's -t). That the integer text IS uClibc's on every input is test/fp_diff.py's tfmt/vfmt/bfmt check against
@@ -227,7 +388,7 @@ int main(void)
 		CHECK(bad == 0, "integer status formatting != the exact float rendering in %d cases", bad);
 		CHECK(ties == 1024, "temperature ties at 2 decimals: %d, want 1024 (1 raw word in 64)", ties);
 	}
-	/* 9. D31: the factory table (against the spare's stored A2[0..39] as hex, decoded independently of sfp_img.c from
+	/*@ 9. D31: the factory table (against the spare's stored A2[0..39] as hex, decoded independently of sfp_img.c from
 	 *    the mtd1 dumps in device_backup/spare/ — every copy the same) and the MA5671A identity test */
 	{
 		static const char spare[] = "5f00ce005a00d3008ca0753088b87918afc8000088b800009b8222d07b862bd409cf000d07cb0010";
@@ -257,7 +418,7 @@ int main(void)
 		static u8 a0[256];
 		for (u32 i = 0; i < 256; i++) a0[i] = 0;
 		CHECK(!sfp_a0_is_ma5671a(a0), "all-zero A0 is not an MA5671A");
-		const char *ven = "HUAWEI          ", *pn = "MA5671A         ";          /* the spare's and live unit's A0 */
+		const char *ven = "HUAWEI          ", *pn = "MA5671A         ";          /*@ the spare's and live unit's A0 */
 		for (u32 i = 0; i < 16; i++) { a0[20 + i] = (u8)ven[i]; a0[40 + i] = (u8)pn[i]; }
 		CHECK(sfp_a0_is_ma5671a(a0), "space-padded HUAWEI / MA5671A");
 		for (u32 i = 6; i < 16; i++) a0[20 + i] = 0;
@@ -279,7 +440,7 @@ int main(void)
 		CHECK(!sfp_a0_is_ma5671a(a0), "another model's part number");
 		CHECK(!sfp_a0_is_ma5671a(sfp_default_a0), "the built-in default A0 (LANTIQ) is not an MA5671A");
 	}
-	/* 10. TASKS #545 (W646): the status `thresholds` members (sfp_thr.c). Known answers: the MA5671A factory table (D31), stock2's
+	/*@ 10. TASKS #545 (W646): the status `thresholds` members (sfp_thr.c). Known answers: the MA5671A factory table (D31), stock2's
 	 *     built-in `-d yes` A2 default, an all-zero (S2 victim) table, and an edge table (signed temperatures down to -128 and
 	 *     the -0.00 of 0xFFFF, u16 extremes, the 0 uW -> null dBm, 1.0 mW = 0.00 dBm). The expected strings were produced by this
 	 *     code and checked against an INDEPENDENT model (W646 §3: Python Decimal / exact log10, 3005 random tables + all 65 536
@@ -383,7 +544,7 @@ int main(void)
 			CHECK(!STRCMP(b, decade[i].dbm), "dbm(%u) = %s, want %s", decade[i].raw, b, decade[i].dbm);
 		}
 	}
-	/* 11. TASKS #546 PHASE 2 (W652): the read-presence buckets and the VPE1 counter view (sfp_rd.c). Expected values are
+	/*@ 11. TASKS #546 PHASE 2 (W652): the read-presence buckets and the VPE1 counter view (sfp_rd.c). Expected values are
 	 * written out by hand from the bucket edges (A0 0|128|256, A2 0|96|128|256), never computed from sfp_rd_buckets. */
 	{
 		static u8 f[256];
@@ -478,7 +639,7 @@ int main(void)
 		      "u32 overflow");
 		CHECK(sfp_vpe1_parse("state: present\nbusy_ticks: 12x\ntxn: 1\nseq: 1\nconsistent: yes\ncount_hz: 1\n", &v) == -1,
 		      "trailing junk");
-		/* OUR TC engine's PRESENT view (the default engine since W706): drv_sfp_i2c.c sfp_tc_stats_show's seq_printf formats,
+		/*@ OUR TC engine's PRESENT view (the default engine since W706): drv_sfp_i2c.c sfp_tc_stats_show's seq_printf formats,
 		 * filled in — SMP form (the sda_* lines and ", shared …"). Its extra keys must be skipped, and the two that share a
 		 * prefix or a suffix with a parsed key (busy_max_ticks, engine_state) must not be taken for busy_ticks / state:
 		 * distinct values below catch a prefix match. busy_ticks is CP0 Count ticks like the vendor view's (sfp_i2c_tc.h). */
@@ -486,7 +647,7 @@ int main(void)
 			"sda_irq: 41\nsda_irqs: 7\nsda_rearms: 0\nstate: present\nengine_state: busy\nwakes: 9\nstarts: 8\ntxn: 6\n"
 			"nomatch: 1\nrd_bytes: 512\nwr_bytes: 0\ntimeouts: 0\njoined_late: 0\nrefused: 0\nbusy_ticks: 12345\n"
 			"busy_max_ticks: 999\nseq: 77\nconsistent: yes\ncount_hz: 200000000\nwp_refused: 3\nstrays: 1234\n"
-			"clock_only: 56\nbit7_joins: 7\n";	/* the three W1239 counters (TASKS #761): skipped */
+			"clock_only: 56\nbit7_joins: 7\n";	/*@ the three W1239 counters (TASKS #761): skipped */
 		CHECK(sfp_vpe1_parse(tc_pres, &v) == 0 && v.present && v.consistent && v.busy_ticks == 12345 && v.txn == 6 &&
 		      v.seq == 77 && v.count_hz == 200000000u && v.have_wp && v.wp_refused == 3, "parse the TC engine's present view");
 		/* the UP form (no sda_* lines, no ", shared …"), the reads that did not agree */
@@ -495,7 +656,7 @@ int main(void)
 			"busy_ticks: 0\nbusy_max_ticks: 0\nseq: 0\nconsistent: no\ncount_hz: 200000000\nwp_refused: 0\n";
 		CHECK(sfp_vpe1_parse(tc_up, &v) == 0 && v.present && !v.consistent && v.txn == 0 && v.have_wp,
 		      "parse the TC engine's UP view (consistent: no)");
-		/* W1307 R-5: the engine header v3's calibration lines (margin_min -1 = none yet); an older engine has none */
+		/*@ W1307 R-5: the engine header v3's calibration lines (margin_min -1 = none yet); an older engine has none */
 		{
 			static const char v3[] = "state: present\nbusy_ticks: 1\ntxn: 1\nseq: 1\nconsistent: yes\ncount_hz: 200000000\n"
 				"aways: 42\naway_peak: 880\nmargin_min: 17\n";
@@ -573,7 +734,7 @@ int main(void)
 		CHECK(n && !STRCMP(o, "\"vpe1\": null"), "unreadable: %s", o);
 		sfp_vpe1_update(&t, 5, "junk\n", 15000);
 		CHECK(t.state == -1, "unparsable -> null");
-		/* #535: the engine's location (the TC engine's `engine:` line); the vendor view has none */
+		/* the engine's location (the TC engine's `engine:` line); the vendor view has none */ /*@ #535 */
 		{
 			struct sfp_engine e;
 			static const char tc_smp[] = "engine: tc (TC2 on VPE1, shared with Linux CPU)\nload_addr: 0x83f00000\nstate: present\n";
@@ -598,9 +759,9 @@ int main(void)
 		n = sfp_vpe1_fmt(o, sizeof o, &tw);
 		CHECK(n > 0 && n < 300, "widest vpe1: %u bytes", n);
 	}
-	/* 12. IO4 (W680): the A0h vendor fields a user may set (sfp_a0v_*). Known answers written here, not computed by the code
+	/* 12. IO4: the A0h vendor fields a user may set (sfp_a0v_*). Known answers written here, not computed by the code
 	 * under test: the field table against SFF-8472 Table 4-1 offsets, the padding (0x20), the validation refusals, the
-	 * checksum recomputation (CC_BASE = sum(0..62), CC_EXT = sum(64..94), summed independently below), the record codec. */
+	 * checksum recomputation (CC_BASE = sum(0..62), CC_EXT = sum(64..94), summed independently below), the record codec. */ /*@ W680 */
 	{
 		static const struct { u8 off, len; const char *opt, *st; } T[SFP_A0V_N] = {
 			{ 20, 16, "a0_vendor_name", "vendor" }, { 37, 3, "a0_vendor_oui", "vendor_oui" },
@@ -731,7 +892,7 @@ int main(void)
 		      sfp_hex_bytes("zz", hb, 10) == -1, "hex: separators, prefixes, non-hex letters refused");
 	}
 	{
-		/* #586 (W751): the auth mode after a LOID / LOID password write (sfp_loid_write_mode), every row of sfp_img.h's table */
+		/* the auth mode after a LOID / LOID password write (sfp_loid_write_mode), every row of sfp_img.h's table */ /*@ #586 (W751) */
 		u8 a2[256], envb[10], got[10];
 		static const u8 before[10] = { 'P', 'L', 'O', 'A', 'M', 'P', 'W', '0', '0', '1' };
 		static const u8 envpw[10] = { 'E', 'N', 'V', 'P', 'W', 0, 0, 0, 0, 0 };
@@ -752,7 +913,7 @@ int main(void)
 		MEMSET(a2 + 191, 0, 10);
 		CHECK(sfp_loid_write_mode(9, a2, 2, (const u8 *)"\0\0\0\0\0\0\0\0\0\0", true, 0, &pw) == 0 && pw,
 		      "loid mode: LOID clear on mode 2 with no password before -> 0");
-		/* W1036 (W1044 O1): a write of the PLOAM password field (sfp_pw_write_mode) — 2 only for a password */
+		/* a write of the PLOAM password field (sfp_pw_write_mode) — 2 only for a password */ /*@ W1036 (W1044 O1) */
 		{
 			static const u8 z[10], ffs[10] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
 			bool wr;
@@ -796,9 +957,9 @@ int main(void)
 		CHECK(!sfp_npw_canon("454e5650570000000000", envb) && !sfp_npw_canon("", envb) && !sfp_npw_canon("0x", envb) &&
 		      !sfp_npw_canon("0x4", envb), "npw: other forms, short strings refused");
 	}
-	/* 13. SFP-BR-LANE (TASKS #623): A0h byte 12 follows the host lane. Every expectation is written here (the lane table from
+	/* 13. SFP-BR-LANE: A0h byte 12 follows the host lane. Every expectation is written here (the lane table from
 	 * lib/falcon.sh falcon_sgmii_mode + lan.sh's SFP arm; CC_BASE summed by this test's own loop), never computed by the code
-	 * under test. The base is an MA5671A-like stored A0: byte 12 = 12 (both units' stored value), CC_BASE valid. */
+	 * under test. The base is an MA5671A-like stored A0: byte 12 = 12 (both units' stored value), CC_BASE valid. */ /*@ TASKS #623 */
 	{
 		static const struct { const char *v; int mode; } lanes[] = {
 			{ 0, 0 }, { "0", 0 }, { "1", 1 }, { "2", 2 }, { "3", 3 }, { "4", 4 }, { "5", 5 }, { "sgmii", 1 },
@@ -927,7 +1088,7 @@ int main(void)
 			      !STRCMP(sfp_br_src_text(SFP_BR_SRC_OVERRIDE), "override"), "br source texts");
 		}
 	}
-	/* §14 TASKS #624 (SFP-WP): the SDK write-protect set, the -p index split, the option, the status runs, the engine counter.
+	/*@ §14 TASKS #624 (SFP-WP): the SDK write-protect set, the -p index split, the option, the status runs, the engine counter.
 	 * Expectations written from the SDK script (sfp_eeprom.sh: -i 0 -l 128 -p 1, -i 256 -l 128 -p 1, -i 366 -p 2 -m 0x87) */
 	{
 		u8 w[256], z[256];
@@ -988,8 +1149,8 @@ int main(void)
 		      == -1, "vpe1 parse: a bad wp_refused refused");
 	}
 	(void)STRLEN;
-	/* W922 (TASKS #657 D2): the stored serial's rule (-g's, config_onu's credential check) and the identity fields a stored-image
-	 * change touches (the daemon's handover to config_onu) */
+	/* the stored serial's rule (-g's, config_onu's credential check) and the identity fields a stored-image
+	 * change touches (the daemon's handover to config_onu) */ /*@ W922 (TASKS #657 D2) */
 	{
 		static unsigned char a2[640], b2[640], a0[640];
 		char out[24], names[96];
@@ -1046,7 +1207,7 @@ int main(void)
 		sfp_ident_names(0, names, sizeof names);
 		CHECK(!names[0], "ident names: none");
 	}
-	/* §15 SFP-CC (W1238; DEVIATIONS §G "the EEPROM serves correct checksums"): sfp_cc_fix repairs exactly the wrong sums of an
+	/*@ §15 SFP-CC (W1238; DEVIATIONS §G "the EEPROM serves correct checksums"): sfp_cc_fix repairs exactly the wrong sums of an
 	 * image about to be served, with sfp_checksums' rule, and touches nothing else; the built-in defaults carry correct sums. */
 	{
 		u8 a0[640], a2[640], t[640], old[2];
@@ -1081,14 +1242,14 @@ int main(void)
 			      "cc A2 #%d: mask %u (want %u), CC_DMI %02x (want %02x), byte 63 never touched, rest kept %d", k, g2, want2,
 			      a2[95], s2, rest2);
 		}
-		/* the tester's case (W1236): only CC_EXT wrong — A0[95] 0xe0 over bytes that sum to 0xa0 */
+		/* the tester's case: only CC_EXT wrong — A0[95] 0xe0 over bytes that sum to 0xa0 */ /*@ W1236 */
 		for (int i = 0; i < 96; i++) t[i] = sfp_default_a0[i];
 		t[94] = (u8)(t[94] + (0xa0 - 0xc6));
 		t[95] = 0xe0;
 		CHECK(sfp_cc_fix(t, 0, old) == SFP_CC_EXT && t[95] == 0xa0 && t[63] == 0x2c && old[1] == 0xe0,
 		      "cc: the tester's CC_EXT 0xe0 -> 0xa0, CC_BASE kept (got mask, %02x, %02x)", t[95], t[63]);
 	}
-	/* section 16 — SFP-THR-ZERO (W1291, W1298 F11): sfp_ddm_flags = stock's fn_403998 where a quantity has limits, nothing where all
+	/*@ section 16 — SFP-THR-ZERO (W1291, W1298 F11): sfp_ddm_flags = stock's fn_403998 where a quantity has limits, nothing where all
 	 * four of its thresholds are zero (Tersine's G-010S-A: 0xAA80 on both flag words against an all-zero table) */
 	{
 		static const u16 v[5] = { 10429, 32999, 4324, 18222, 28 };	/* his readings: 40.7 C, 3.30 V, 8.6 mA, 1.82 mW, 2.8 uW */
@@ -1109,10 +1270,10 @@ int main(void)
 		CHECK(sfp_ddm_flags(thr, 1, v) == 0x0040 && sfp_ddm_flags(thr, 0, v) == 0, "thr-zero: RX low warning 0040 (got %04x)",
 		      sfp_ddm_flags(thr, 1, v));
 	}
-	/* section 17 — SFP-SIGNED-TEMP (W1439 part SM; DEVIATIONS §G): the DDM temperature word is SFF-8472's signed 1/256 °C below
+	/* section 17 — SFP-SIGNED-TEMP: the DDM temperature word is SFF-8472's signed 1/256 °C below
 	 * 0 °C (stock wrote 0x0000), stock's word at and above it. A zero slope makes the temperature the offset exactly; the stock
 	 * defaults (0.9211 / 2.1916, as the floats the daemon parses) give the realistic words. Then the flags against the MA5671A
-	 * factory table (low alarm -50 °C, low warning -45 °C): a cold reading raises them, as SFF-8472 means them to. */
+	 * factory table (low alarm -50 °C, low warning -45 °C): a cold reading raises them, as SFF-8472 means them to. */ /*@ W1439 part SM; DEVIATIONS §G */
 	{
 		static const struct { float off; u16 want; } k[] = {
 			{ -0.5f, 0xFF80 }, { -10.0f, 0xF600 }, { -40.0f, 0xD800 }, { -46.0f, 0xD200 }, { -55.0f, 0xC900 },
@@ -1149,7 +1310,7 @@ int main(void)
 		      "signed temp: 100 C raises the high alarm and warning, as before (%04x / %04x)", sfp_ddm_flags(thr, 0, v),
 		      sfp_ddm_flags(thr, 1, v));
 	}
-	/* section 18 — W1455 part EE2: env sfp_snapshot (sfp_img.h). THE FORMAT VECTOR is the driver's (the OpenWrt tree's
+	/*@ section 18 — W1455 part EE2: env sfp_snapshot (sfp_img.h). THE FORMAT VECTOR is the driver's (the OpenWrt tree's
 	 * package/gpon/gpon-sfp-i2c-drv/src/test/early_test.c VECTOR, checked there with Python's base64 + zlib.crc32): the same pages
 	 * give the same 528 characters here. The A2h image handed over is a LIVE one (DDM values, flags, A2h 110 ready, the page byte,
 	 * the credentials' bytes): none of it may reach the variable. */
@@ -1189,6 +1350,7 @@ int main(void)
 		      "snapshot: A2h not served -> all 0, no not-ready byte either");
 		CHECK(sfp_snap_bin(0, a0, a2, bin) == 0, "snapshot: nothing served -> 0 (the caller deletes the variable)");
 	}
+	chip_write_section();
 	PRINT("img_test: %d checks, %d failures\n", checks, fails);
 	return fails != 0;
 }

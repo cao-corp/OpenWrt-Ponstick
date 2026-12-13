@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sha256.c — SHA-256 (FIPS 180-4) and HMAC-SHA256 (RFC 2104) — PURE tier (TASKS #572, W747, 2026-10-09).
+/*@ sha256.c — SHA-256 (FIPS 180-4) and HMAC-SHA256 (RFC 2104) — PURE tier (TASKS #572, W747, 2026-10-09).
  *
  * The SHA-256 core moved here from src/uboot_inspect/ui_hash.c (TASKS #531, W636; written from the specification and held to
  * python's hashlib there on every length 0..300), so a second user (config_onu's credential-change check, TASKS #572) does

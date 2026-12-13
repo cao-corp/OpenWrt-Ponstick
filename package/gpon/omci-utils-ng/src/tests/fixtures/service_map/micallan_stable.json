@@ -394,7 +394,8 @@
     "placed": false,
     "why": "not in force: the VLAN handling of the router's port (LAN 0) is already taken by ME 78 0x0101 of the OLT's",
     "reason": "lan_slot_held",
-    "carried": null
+    "carried": null,
+    "olt_outer": null
    },
    {
     "router_vid": 3987,
@@ -405,7 +406,8 @@
     "placed": false,
     "why": "not in force: the VLAN handling of the router's port (LAN 0) is already taken by ME 78 0x0101 of the OLT's",
     "reason": "lan_slot_held",
-    "carried": null
+    "carried": null,
+    "olt_outer": null
    },
    {
     "router_vid": 3988,
@@ -416,7 +418,8 @@
     "placed": false,
     "why": "not in force: the VLAN handling of the router's port (LAN 0) is already taken by ME 78 0x0101 of the OLT's",
     "reason": "lan_slot_held",
-    "carried": null
+    "carried": null,
+    "olt_outer": null
    }
   ],
   "mgmt_vid": null,

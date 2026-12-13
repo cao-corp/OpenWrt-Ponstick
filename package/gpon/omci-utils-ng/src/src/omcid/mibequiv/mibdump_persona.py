@@ -24,6 +24,11 @@ unit with its library: usr/share/omci-ng/personas.json, persona/*.ini, oem_table
      dump by name, a MIB that differs in ME 256 #0 alone (the cell; the IOP mask changes no instance). Its controls: (U1) the same root with the section of another type (`config profil`: no custom
      profile, the resolver refuses the name) must fail U; (U2) omcid_mibdump rebuilt with its reader refusing a path without an
      option (as it was) must exit 2 with its own words on U's root — never dump the model alone with rc 0.
+  W  THE OWNER'S SHOWN INSTANCES (an entity the original ONT does not have, stated by a profile document): the custom profile
+     u_sh on the G-010G-R (its class rows 297 and 336 present), its document as the export writes it, its rows document given a
+     list row of 297 #0 and of 336 #0 (336's attribute 1 = 00) with both classes in ids_alone, installed and chosen by name — the
+     profile's dump uploads 297 #0 and 336 #0 (336 in one record, attribute 1 as its row states), the base's dump neither; W1 its
+     control: the same document without the two rows uploads neither.
   K  THE OWNER'S CARD IDENTITY OVER THE MODEL AND THE CLASS IMAGE (W1334 part O3's `policy` card_identity meeting part M4b's
      image): the G-010G-R (its model states card identity 1; its table states circuit-pack defaults, M4b's im_shipped) with the
      unit's identity typed. The card identity is no cell coordinate (PROFILE_FIELDS card_identity: no `cell`), so "never at a
@@ -343,6 +348,7 @@ def run(tool, library, work, verbose):
             sum(f.startswith("D ") for f in ctl), sum(f.startswith("O ") for f in ctl)))
     fails += custom_profile(tool, prt, lib, s2, tables, work, picks[0][0])
     fails += card_identity(tool, prt, lib, s2, tables, work)
+    fails += shown_owner(tool, prt, lib, s2, tables, work)
     bf, nb, kinds = by_name(tool, prt, library, s2, os.path.join(work, "b"), verbose=verbose)
     sf, ns = synth_controls(tool, prt, s2, work, verbose)
     fails += bf + sf
@@ -454,6 +460,70 @@ def card_identity(tool, prt, lib, s2, tables, work):
     return fails
 
 
+# W: the owner's shown instances — the custom profile u_sh on the G-010G-R (its class rows 297 / 336 present), its document as the
+# export writes it, its rows document given a list row of 297 #0 and of 336 #0 (336's attribute 1 = 00) with both classes in
+# ids_alone — what the custom-profile editor writes to add an entity the original does not have
+W_BASE = "g010g_r"
+W_ROWS = [{"class": 297, "evidence": "provisional", "ids": [0]},
+          {"class": 336, "evidence": "provisional", "ids": [0], "id_common": {"1": "00"}}]
+W_RECS = ("01290000", "01500000")   # (an upload record's class and instance: 297 #0, 336 #0)
+
+
+def w_records(lines):
+    """the upload records of 297 #0 and 336 #0 in a dump: {head: [record hex...]}"""
+    out = {h: [] for h in W_RECS}
+    for l in lines:
+        x = l.split(" ")
+        if x[0] == "upload" and len(x) > 2 and x[2][:8] in out:
+            out[x[2][:8]].append(x[2])
+    return out
+
+
+def shown_owner(tool, prt, lib, s2, tables, work):
+    """W and its control -> [failure text]; BROKEN when the owner's document cannot be made"""
+    fails = []
+    ra = os.path.join(work, "r_shown_a")
+    prt.make_root(ra, lib, {"persona": "u_sh"}, {}, s2, tables=tables,
+                  extra_sections={"u_sh": ("profile", {"base": W_BASE, "class": ["297=present", "336=present"]})})
+    exp = os.path.join(work, "shown_export.json")
+    r = subprocess.run([tool, "--root", ra, "--export", exp], capture_output=True, text=True, timeout=120)
+    try:
+        d = json.load(open(exp, encoding="utf-8"))
+        name, model = d["device"]["name"], d["model"]
+        rows = json.loads(model["mib_rows_text"])
+    except (OSError, ValueError, KeyError) as e:
+        raise Broken("W: the export of the custom profile u_sh on %s (rc %d): %s %s" % (W_BASE, r.returncode, e, r.stderr[-200:]))
+    got = {}
+    for tag, edit in (("W", True), ("W1", False)):
+        m = dict(model)
+        if edit:
+            ins = dict(rows["instances"])
+            ins["rows"] = W_ROWS + ins["rows"]
+            ins["ids_alone"] = sorted(set(ins.get("ids_alone") or []) | {297, 336})
+            m["mib_rows_text"] = json.dumps(dict(rows, instances=ins), separators=(",", ":"))
+            m["rows_in_force"] = sorted(set(m.get("rows_in_force") or []) | {"provisional"}, key=["model", "provisional"].index)
+        rb = os.path.join(work, "r_shown_" + tag)
+        prt.make_root(rb, lib, {"persona": name}, {}, s2, tables=tables)
+        with open(os.path.join(rb, "etc", "omci-ng", "models", name + ".json"), "w", encoding="utf-8") as f:
+            json.dump({"format": 4, "device": d["device"], "model": m}, f)
+        rc, lines, err = dump(tool, rb)
+        if rc != 0 or one(lines, "persona") != name:
+            raise Broken("W %s: rc %d, persona %s (want %s): %s" % (tag, rc, one(lines, "persona"), name, (err or "")[-200:]))
+        got[tag] = w_records(lines)
+    rbase = os.path.join(work, "r_shown_base")
+    prt.make_root(rbase, lib, {"persona": W_BASE}, {}, s2, tables=tables)
+    rc, lines, err = dump(tool, rbase)
+    got["base"] = w_records(lines) if rc == 0 else None
+    w = got["W"]
+    if not w["01290000"] or len(w["01500000"]) != 1 or w["01500000"][0][12:14] != "00":
+        fails.append("W the owner's shown 297 #0 / 336 #0 are not in the profile's upload as their rows state: %s" % w)
+    if got["base"] is None or any(got["base"].values()):
+        fails.append("W the base %s alone uploads 297 #0 / 336 #0 (or did not dump): %s" % (W_BASE, got["base"]))
+    if any(got["W1"].values()):
+        fails.append("W1 the owner's document without the two rows uploads 297 #0 / 336 #0: W measures nothing %s" % got["W1"])
+    return fails
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dump", required=True)
@@ -473,7 +543,8 @@ def main():
     for f in fails:
         print("  FAIL " + f)
     print("mibdump_persona: %s — %d model(s) with a text + the module; L P D O on each; the control without the library "
-          "failed %d check(s); U the custom profile read, U1 / U2 its controls; K the owner's card identity; %s" % (
+          "failed %d check(s); U the custom profile read, U1 / U2 its controls; K the owner's card identity; W the owner's shown "
+          "instances, W1 its control; %s" % (
               "FAIL" if fails else "PASS", n, nctl, b))
     return 1 if fails else 0
 

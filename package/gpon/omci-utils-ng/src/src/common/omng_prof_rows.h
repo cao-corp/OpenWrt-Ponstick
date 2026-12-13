@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_prof_rows.h — THE ROW GRAMMAR of the owner's identity changes (TASKS #734; the build spec
+/*@ omng_prof_rows.h — THE ROW GRAMMAR of the owner's identity changes (TASKS #734; the build spec
  * port_scoping/a4_specs/W1189_identity_build_spec.md §1.3, §1.8; W1334 §5.6, step 6). PURE: no syscall, no omcid header.
  *
  * WHAT: the list options of the custom profile (a section `config profile 'u_NAME'` of /etc/config/gpon, gpon_keys.h
@@ -82,14 +82,14 @@ struct omng_prow { unsigned char kind, on, any_inst, action, result, attr, acces
  * Get, Get next, Get current data; Set table: mask + rows) — the actions an answer row may key on a MASK */
 bool omng_prow_action_masked(unsigned action);
 
-/* one ITEM of a row option -> *out. false = not a row of that kind: why (cap bytes, may be NULL) says so in plain words,
+/*@ one ITEM of a row option -> *out. false = not a row of that kind: why (cap bytes, may be NULL) says so in plain words,
  * without a reference to this file (the page and the agent show it) */
 bool omng_prow_parse(enum omng_prow_kind kind, const char *item, struct omng_prow *out, char *why, size_t cap);
 /* the canonical text: parse(format(r)) == r */
 void omng_prow_format(const struct omng_prow *r, char *out, size_t cap);
 const char *const *omng_prow_action_words(void);   /* the eight actions an answer row may name */
-/* W1334 §5.6: the KINDs a switch may name, in order — the kind of every `sw` row of PROFILE_FACTS (the enum's order), then the id
- * of every PROFILE_FIELDS row with a cell coordinate; NULL past the last. Read from the tables, no list of its own */
+/* the KINDs a switch may name, in order — the kind of every `sw` row of PROFILE_FACTS (the enum's order), then the id
+ * of every PROFILE_FIELDS row with a cell coordinate; NULL past the last. Read from the tables, no list of its own */ /*@ W1334 §5.6 */
 const char *omng_prow_switch_word(unsigned i);
 /* a parsed switch's KIND as text (its row's kind, or its cell row's id; "" for a row that is no switch) */
 const char *omng_prow_switch_kind(const struct omng_prow *r);

@@ -20,7 +20,7 @@ enum gpe_arb_mode gpearb_mode_get(void)
 	return arbiter_mode;
 }
 
-/* #FAITHFUL-520 (task #91): the GPE ingress-arbiter slot tables are ORACLE data.
+/*@ #FAITHFUL-520 (task #91): the GPE ingress-arbiter slot tables are ORACLE data.
    mod_onu.ko gpearb_mode_set@0x5496c writes cntr=0x3F then 16 words from
    .rodata+0x1DAE0 (mode 1 = 2.5G) or .rodata+0x1DAA0 (mode 0 = default), then
    caches the mode. Our carried 4.5.0 tables DIVERGED from the oracle in 4 words
@@ -34,14 +34,14 @@ enum gpe_arb_mode gpearb_mode_get(void)
 void gpearb_mode_set(enum gpe_arb_mode arb_mode)
 {
 	uint8_t i;
-	/* .rodata+0x1DAE0 — oracle mode 1 (2.5G) */
+	/*@ .rodata+0x1DAE0 — oracle mode 1 (2.5G) */
 	static const uint32_t data_25g[16] = {
 		0x05000b0a, 0x070b090a, 0x090b0a04, 0x0a060201,
 		0x0a040900, 0x0904050b, 0x00090b0a, 0x000b0a07,
 		0x0b0a0905, 0x00040906, 0x0105090b, 0x0509000a,
 		0x0b090a06, 0x090a0502, 0x0a00070b, 0x05040b09
 	};
-	/* .rodata+0x1DAA0 — oracle mode 0 (default) */
+	/*@ .rodata+0x1DAA0 — oracle mode 0 (default) */
 	static const uint32_t data_default[16] = {
 		0x05000b0a, 0x000a0b07, 0x090b0a08, 0x0a060201,
 		0x0a040300, 0x090b050b, 0x00080b0a, 0x000b0a07,
@@ -54,7 +54,7 @@ void gpearb_mode_set(enum gpe_arb_mode arb_mode)
 		for (i = 0; i < 16; i++)
 			gpearb_w32(data_25g[i], pid[i]);
 	} else {
-		/* #FAITHFUL-999zzzx7: a PLAIN `else`, not `== ARB_MODE_DEFAULT`. The oracle has ONE
+		/*@ #FAITHFUL-999zzzx7: a PLAIN `else`, not `== ARB_MODE_DEFAULT`. The oracle has ONE
 		   predicate here -- mode == 1 (2.5G) -- and a DEFAULT arm that ALWAYS programs the
 		   arbiter (a4_specs/W139 Q1). Ours enumerated two arms and therefore programmed
 		   NOTHING for any third value, leaving the arbiter at whatever it held while still
@@ -83,7 +83,7 @@ void gpearb_mode_set(enum gpe_arb_mode arb_mode)
 
 void gpearb_init(enum gpe_arb_mode arb_mode)
 {
-	/* #FAITHFUL-999zzzzt6 (W325 W4-§11): ORACLE gpearb_init @0x54a0c (48 B) has NO predicate -- `addiu
+	/*@ #FAITHFUL-999zzzzt6 (W325 W4-§11): ORACLE gpearb_init @0x54a0c (48 B) has NO predicate -- `addiu
 	   $5,$zero,0x2000` @0x54a10, `jal ltq_sysctl_reboot` @0x54a20 with `addiu $4,$zero,0x2`
 	   in the delay slot, then `j gpearb_mode_set` @0x54a34 with the mode untouched. Clock
 	   enable + reset release run for EVERY accepted mode, ARB_MODE_NA (-1) included. Ours
@@ -97,7 +97,7 @@ void gpearb_init(enum gpe_arb_mode arb_mode)
 
 #if defined(INCLUDE_DUMP)
 
-/* #FAITHFUL-999zzzzgf: rewritten against 7.5.1's gpearb_dump @0x54a3c (820 B).
+/*@ #FAITHFUL-999zzzzgf: rewritten against 7.5.1's gpearb_dump @0x54a3c (820 B).
    Ours printed a two-line CSV of cntr + pid0..15 and nothing else; the oracle
    prints a Mode line, EIGHT named scalars, the sixteen pids, and a graphical
    timeslot map.  Six registers were not being read at all -- dscntctrl +0x44,

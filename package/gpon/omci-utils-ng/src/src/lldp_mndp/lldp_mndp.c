@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* lldp_mndp.c — `omng lldp_mndp`: the module announces itself to the router on its host link with LLDP and MNDP, TRANSMIT
+/*@ lldp_mndp.c — `omng lldp_mndp`: the module announces itself to the router on its host link with LLDP and MNDP, TRANSMIT
  * ONLY (TASKS #789, W1337; the wire formats and the reason only an LCT device is accepted: lm.h).
  *
  *   lldp_mndp run  --dev IFNAME     the sender (procd's command line, /etc/init.d/lldp_mndp): one round now, then every 30 s;

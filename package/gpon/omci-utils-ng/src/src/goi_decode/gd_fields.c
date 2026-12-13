@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gd_fields.c — every goi_config key stock `optic config_apply` (7.5.1, md5 b5296a957bdbec4bc283e2a7cf53cde1) reads,
+/*@ gd_fields.c — every goi_config key stock `optic config_apply` (7.5.1, md5 b5296a957bdbec4bc283e2a7cf53cde1) reads,
  * with its conversion, wire field, oracle setter, optic_control offset and the oracle functions that touch that offset.
  * Written from the W630 decode (port_scoping/a4_specs/W630_goi_config_decode.md §3-§5): `cli` = the address of the
  * `lw a1,<key string>` before the read in the stripped MIPS16 CLI (GNU objdump -m mips:16); `setter`/`ctrl` from

@@ -45,10 +45,10 @@ EXTERN_C_BEGIN
    @{
 */
 
-/* W1393 (999zzzzzzzzzzzzzzz1): struct optic_dcdc_core_config / _status, FIO_DCDC_CORE_CFG_SET / _CFG_GET /
+/* struct optic_dcdc_core_config / _status, FIO_DCDC_CORE_CFG_SET / _CFG_GET /
    _ENABLE / _DISABLE / _STATUS_GET and OPTIC_DCDC_CORE_MAX are deleted with the ours-only SoC core rail surface
    (7.5.1 has no such ioctls: magic 210 is its LDO family, OPTIC_LDO_MAGIC). The core rail's calibration fuses
-   (offset_dcdc_core / gain_dcdc_core) are struct optic_fuses members, drv_optic_common.h. */
+   (offset_dcdc_core / gain_dcdc_core) are struct optic_fuses members, drv_optic_common.h. */ /*@ W1393 (999zzzzzzzzzzzzzzz1) */
 
 
 /*! @} */

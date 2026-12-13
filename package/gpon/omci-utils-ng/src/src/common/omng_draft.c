@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_draft.c — the profile draft's ONE reader and its journal words (omng_draft.h; W1230). PURE. */
+/*@ omng_draft.c — the profile draft's ONE reader and its journal words (omng_draft.h; W1230). PURE. */
 #include "omng_draft.h"
 #include "gpon_keys.h"
 #include "json/json.h"
@@ -35,7 +35,7 @@ u32 omng_draft_profile_keys(void)
 	return n;
 }
 
-/* the registry's row of KEY when a draft may set it (GK_OLT; W1334 §5.6: an option of a custom profile section, gpon.u_NAME.OPTION
+/*@ the registry's row of KEY when a draft may set it (GK_OLT; W1334 §5.6: an option of a custom profile section, gpon.u_NAME.OPTION
  * judged by its TYPE key's row), else NULL */
 static const struct gpon_key *olt_key(const char *key)
 {
@@ -137,7 +137,7 @@ int omng_draft_parse(const char *text, u32 n, struct omng_draft *d, char *why, u
 			memset(d, 0, sizeof *d);
 			return no(why, cap, "the draft names more than %u options", (unsigned)OMNG_DRAFT_KEYS);
 		}
-		/* W1334 §5.6: the options of ONE custom profile section */
+		/* the options of ONE custom profile section */ /*@ W1334 §5.6 */
 		if (gk_profile_option(key, sec, sizeof sec)) {
 			if (d->section[0] && strcmp(d->section, sec)) {
 				char first[sizeof d->section];

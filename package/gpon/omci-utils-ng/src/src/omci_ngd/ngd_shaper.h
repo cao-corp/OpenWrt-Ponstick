@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_shaper.h — the live sampler's upload-shaper state (TASKS #546 phase 2, W650; design W648 §6). PURE tier: the scan, the
+/*@ ngd_shaper.h — the live sampler's upload-shaper state (TASKS #546 phase 2, W650; design W648 §6). PURE tier: the scan, the
  * status reads and the JSON over a caller-supplied CLI function (the host tests fake it; ngd_live_sys.c plugs in the sampler's
  * own /dev/onu0 handle). Notes: port_scoping/a4_specs/W650_shaper_state_sampling.md, STATUS_SCHEMA.md §12.1 `shaper_state`.
  *
@@ -26,20 +26,20 @@
 #include "ngd_live.h"
 
 #define NGD_SH_MAX 32u                 /* shapers listed (and read every SLOW tick) at most */
-#define NGD_SH_SHAPERS 256u            /* ONU_GPE_MAX_SHAPER: our gpetbssg refuses >= 256 (-5) — the read-only bound (W648) */
+#define NGD_SH_SHAPERS 256u            /* ONU_GPE_MAX_SHAPER: our gpetbssg refuses >= 256 (-5) — the read-only bound */ /*@ W648 */
 #define NGD_SH_QUEUES 256u             /* EGRESS_QUEUE_ID_MAX walk (qos_hw: 0..255) */
 #define NGD_SH_TCONTS 32u              /* ONU_GPE_MAX_TCONT */
 #define NGD_SH_SBINS 1024u             /* scheduler inputs: 128 schedulers x 8 */
 #define NGD_SH_EPORTS 72u              /* ONU_GPE_MAX_EGRESS_PORT */
 #define NGD_SH_ALLOC_NONE 255u         /* gpe_tcont_get's alloc_id of a T-CONT that is not valid (qos_hw) */
-#define NGD_SH_RATE_MAX 312500000u     /* ONU_GPE_TBS_CIR_MAX = ONU_GPE_TBS_PIR_MAX (W119: the setter rejects above it); the bench's
+#define NGD_SH_RATE_MAX 312500000u     /*@ ONU_GPE_TBS_CIR_MAX = ONU_GPE_TBS_PIR_MAX (W119: the setter rejects above it); the bench's
                                           67 start-up shapers sit at it (IMPL_QOS_HW.md §4, W631 §5) */
 #define NGD_SH_WINDOW 60u              /* the *_1h counters: the last 60 SLOW ticks (1 h at 60 s) */
 #define NGD_SH_RESCAN_TICKS 10u        /* a scan at least every 10 SLOW ticks (10 min) */
 #define NGD_SH_RESCAN_AFTER_RESET 3u   /* after an OMCI MIB reset, a scan at each of the next 3 SLOW ticks (provisioning follows) */
 #define NGD_SH_MAX_ERRORS 8u
 
-/* the status reply's nine words after `index`, in the reply's order (W648 §1.4) */
+/* the status reply's nine words after `index`, in the reply's order */ /*@ W648 §1.4 */
 enum { NGD_SH_PASS0 = 0, NGD_SH_PASS1, NGD_SH_SRC0, NGD_SH_SRC1, NGD_SH_TBC0, NGD_SH_TBC1, NGD_SH_COL, NGD_SH_QOSL, NGD_SH_TS,
        NGD_SH_NW };
 extern const char *const ngd_sh_words[NGD_SH_NW];   /* their reply field names (pass0 … ts_tacc) */
@@ -95,7 +95,7 @@ struct ngd_sh {
 /* "<verb> <arg>" into buf: its length, or -1 = refused (a verb not in the table, a never-list verb, an index out of its
  * table's range — gpe_tcont_get < 32, every other verb < 256 — or no room) */
 int ngd_sh_cmd(char *buf, u32 cap, const char *verb, u32 arg);
-/* 1 throttling (QOSL > 0, i.e. a PDU waits, and a bucket cannot pass it: PASS0 == 0 || PASS1 == 0 — W648 §6), 0 not, -1 not
+/*@ 1 throttling (QOSL > 0, i.e. a PDU waits, and a bucket cannot pass it: PASS0 == 0 || PASS1 == 0 — W648 §6), 0 not, -1 not
  * measurable: every word zero (what 7.5.1's getter returns: W648 §1.1) */
 int ngd_sh_throttling(const u32 w[NGD_SH_NW]);
 void ngd_sh_init(struct ngd_sh *S, ngd_sh_call_fn call, void *ctx, char *reply, u32 cap);
@@ -103,7 +103,7 @@ void ngd_sh_init(struct ngd_sh *S, ngd_sh_call_fn call, void *ctx, char *reply, 
 void ngd_sh_rescan(struct ngd_sh *S, u32 ticks);
 /* one SLOW tick at now_ms: the scan when due, then one status read per listed shaper, the counters */
 void ngd_sh_tick(struct ngd_sh *S, u64 now_ms);
-/* the value of "shaper_state" (STATUS_SCHEMA §12.1) through the chunked sink */
+/* the value of "shaper_state" through the chunked sink */ /*@ STATUS_SCHEMA §12.1 */
 void ngd_sh_body(struct ngd_live_out *o, const struct ngd_sh *S);
 /* the same, as ngd_live's slow_extra hook (arg = the struct ngd_sh) */
 void ngd_sh_body_hook(struct ngd_live_out *o, const void *arg);

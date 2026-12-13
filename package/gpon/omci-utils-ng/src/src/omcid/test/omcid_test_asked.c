@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_asked.c — W1158 (TASKS #738 / #737 item 3): "WHAT THE OLT ASKED" (omcid_asked.h), through the real dispatcher on
+/*@ omcid_test_asked.c — W1158 (TASKS #738 / #737 item 3): "WHAT THE OLT ASKED" (omcid_asked.h), through the real dispatcher on
  * omcid's own MIB and a fake driver:
  *
  *   t_asked_answers   every answer kind from the path that gives it: carried_out (ONU-G Get), kept (a Create of a class omcid
@@ -184,7 +184,7 @@ static void t_asked_answers(void)
 	       "asked answers: a Set of a PPTP the module lacks -> kept (configured, never driven)");
 	expect(olt_get(441, 0, 0x8000) == OMCI_MR_OK && (r = row(441, OMCI_ACT_GET, OMCID_ASK_AS_OEM)) && r->result == 0,
 	       "asked answers: a Get of what nobody created -> as_oem (answered as the stock ONT's present ME)");
-	/* Laz's and Micallan's OLTs got 3 to their ANI-G Test: the handler's answer to a select other than the self test (7) */
+	/*@ Laz's and Micallan's OLTs got 3 to their ANI-G Test: the handler's answer to a select other than the self test (7) */
 	expect(olt_test(263, 0x8001, 0x00) == OMCI_MR_PARAM_ERR && (r = row(263, OMCI_ACT_TEST, OMCID_ASK_REFUSED)) &&
 	       r->result == OMCI_MR_PARAM_ERR && r->why == OMCID_WHY_PARAMETER && r->inst[0] == 0x8001,
 	       "asked answers: an ANI-G Test the handler refuses (select 0, not the self test) -> refused, result 3, why parameter");
@@ -202,7 +202,7 @@ static void t_asked_answers(void)
 	       "asked answers: the totals per answer; a CLI frame is not recorded");
 	if (n.requests != 8)
 		dump_rows("rows");
-	/* a MIB upload: its answers carry no result byte (the command count, then each ME's class / instance / data: ONU-G's class
+	/*@ a MIB upload: its answers carry no result byte (the command count, then each ME's class / instance / data: ONU-G's class
 	 * 0x0100 starts with 1) — every one answered is carried out (Micallan's replay had 177 "refused 1" before this rule) */
 	afix(NULL);
 	(void)olt(OMCI_ACT_MIB_UPLOAD, 2, 0, NULL, 0);
@@ -383,7 +383,7 @@ static void t_asked_expects(void)
 }
 OMCID_UTEST(t_asked_expects);
 
-/* W1446 RU (TASKS #871, I3): asked_unknown — of a model's unknown attributes, those this line's OLT READ (Get / Get current data /
+/*@ W1446 RU (TASKS #871, I3): asked_unknown — of a model's unknown attributes, those this line's OLT READ (Get / Get current data /
  * Get next naming them), with the count; a Set naming one is the OLT's own value and does not count; a coordinate of another form
  * and an attribute never read are left out */
 static void t_asked_unknown(void)
@@ -565,11 +565,11 @@ static void t_asked_doc(void)
 OMCID_UTEST(t_asked_doc);
 
 /* ------------------------------------------------------------------------------------------------ an installed model */
-/* W1334 part O6g: under an INSTALLED model (a local document, /etc/omci-ng/models/x_<name>.json, whose text is whoever made the
+/* under an INSTALLED model (a local document, /etc/omci-ng/models/x_<name>.json, whose text is whoever made the
  * file's), the document's class names are omcid's own — the compiled model (omcid_model_find), never the classes the installed
  * document names. So olt_asked.json says nothing about where its model comes from and its names stay diagnostic: the document
- * renders no text the loader took (W1432 §8). Planted: synthetic contact-like names on a class of the model's own (65001) and
- * on its restatement of a class omcid models (256); the positive control: the persona in force holds both texts */
+ * renders no text the loader took. Planted: synthetic contact-like names on a class of the model's own (65001) and
+ * on its restatement of a class omcid models (256); the positive control: the persona in force holds both texts */ /*@ W1334 part O6g; W1432 §8 */
 #define AI_OWN "ZQ Contact61 zq.person61@example.invalid +00 5550161"
 #define AI_RST "ZQ Contact62 zq.person62@example.invalid +00 5550162"
 #define AI_DIR "ASKED_LOCAL/"

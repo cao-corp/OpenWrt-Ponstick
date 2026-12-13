@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_xparity.c — the provisioning-parity fixes found by the omcid exec-diff harness, phase 3 (#375, 2026-10-14):
+/*@ omcid_test_xparity.c — the provisioning-parity fixes found by the omcid exec-diff harness, phase 3 (#375, 2026-10-14):
  * each test pins one stock2 behaviour the harness showed ours lacked (its stock2 VA in the test's comment). The tests of
  * fixes that changed an existing handler's pinned sequence live beside that test (t_gal, t_gemctp in omcid_test.c; the
  * 268 option-2 test in omcid_test_qos.c). */
@@ -57,7 +57,7 @@ static void t_xp_gemiwtp_bridge_direction(void)
 }
 OMCID_UTEST(t_xp_gemiwtp_bridge_direction);
 
-/* a Set whose every requested attribute equals the stored value answers 0 and drives NOTHING (stock2 me_data_write
+/*@ a Set whose every requested attribute equals the stored value answers 0 and drives NOTHING (stock2 me_data_write
  * 0x40afd8: is_data_updated 0x40af44 false -> return 0 at 0x40b04c-0x40b056, no validate, no update); a changed one does.
  * dp_set's classes (ME 272 here: its update is the GPE_CFG_GET that ends at stock2's `beqz v0` @0x43b076) */
 static void t_xp_set_unchanged(void)
@@ -83,7 +83,7 @@ static void t_xp_set_unchanged(void)
 }
 OMCID_UTEST(t_xp_set_unchanged);
 
-/* the generic Get core (stock2 Get 0x42a44c: pre-check 0x429630 + get_handle_helper 0x429aec, budget 25 baseline):
+/*@ the generic Get core (stock2 Get 0x42a44c: pre-check 0x429630 + get_handle_helper 0x429aec, budget 25 baseline):
  * an attribute past the budget ends the walk unreported -> result 0, the response mask = the attributes read; a write-only
  * one -> 9 with mask 0 and its bit in the execution mask (@38); one the class lacks -> stock2 1 with every mask 0, ours by the
  * stock ONT's rule (TASKS #686, omcid_get_result: no persona -> G.988's 9 with the attribute in the optional-attribute mask) */
@@ -161,7 +161,7 @@ static void t_xp_retx(void)
 }
 OMCID_UTEST(t_xp_retx);
 
-/* an OLT Set of ONU data's MIB data sync is stored and then counted (stock2's action thread @0x409a72-0x409a7e: every
+/*@ an OLT Set of ONU data's MIB data sync is stored and then counted (stock2's action thread @0x409a72-0x409a7e: every
  * successful Create / Delete / Set -> seq inc 0x40c3c8, 255 -> 1): Set 5 reads 6, Set 0 reads 1, Set 255 reads 1 */
 static void t_xp_datasync_set(void)
 {
@@ -185,7 +185,7 @@ static void t_xp_datasync_set(void)
 }
 OMCID_UTEST(t_xp_datasync_set);
 
-/* every creatable class with a stock2 shutdown handler has stock2's generic Delete (0x42a928) and a shutdown hook: the
+/*@ every creatable class with a stock2 shutdown handler has stock2's generic Delete (0x42a928) and a shutdown hook: the
  * teardown lives in the hook, so a Delete, a failed init and mib_destroy (MIB reset / SIGTERM) run the same code (#375,
  * 2026-10-14: 45/47/130/266/272/78/84/171/281/309/310/65531 and the PM classes tore down on a Delete only) */
 static void t_xp_generic_delete(void)
@@ -198,7 +198,7 @@ static void t_xp_generic_delete(void)
 		bool gen = cls && (cls->actions[OMCI_ACT_DELETE] == omcid_generic_delete ||
 				   cls->actions[OMCI_ACT_DELETE] == NULL);
 		expect(gen, "xp delete: the class's Delete is the generic one");
-		if (cls_ids[i] != 311)   /* 311's shutdown @0x41f444 only logs */
+		if (cls_ids[i] != 311)   /*@ 311's shutdown @0x41f444 only logs */
 			expect(cls && (cls->shutdown_ex || cls->shutdown), "xp delete: the class carries its shutdown hook");
 	}
 }
@@ -350,7 +350,7 @@ OMCID_UTEST(t_xp_set_front);
 
 /* the Get pre-check (0x429630) covers EVERY requested attribute before the budgeted read: Get 297 mask 0xffff (attrs 10-16
  * do not exist) -> stock2 1, all masks 0, though attribute 3 already ends the 25-byte read (the fuzzer's Get_297: ours 0 +
- * 0xc000); ours with no persona: 9 with attrs 10-16 in the optional-attribute mask (TASKS #686) */
+ * 0xc000); ours with no persona: 9 with attrs 10-16 in the optional-attribute mask */ /*@ TASKS #686 */
 static void t_xp_get_precheck(void)
 {
 	static struct mib mib;
@@ -372,23 +372,23 @@ static void t_xp_get_precheck(void)
 	expect(xfer(&ctx, &mib, 0xa1, OMCI_ACT_GET, 268, 1, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_ATTR_FAILED &&
 	       get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0 && get_be16(r.content + 30) == 0x0500,
 	       "xp get: 268 attrs 1-9 -> 9, mask 0, opt 0, exec 0x0500 (the N attributes)");
-	/* an extended Get answers result · mask · optional mask · execution mask · values (stock2 @0x42a6a6-0x42a6c8; the
+	/*@ an extended Get answers result · mask · optional mask · execution mask · values (stock2 @0x42a6a6-0x42a6c8; the
 	 * differential fuzzer's F2: ours had result · mask · values) — ONU data's sync included */
 	set_be16(c, 0x8000);
 	expect(xp_ext(&ctx, &mib, 0xa4, OMCI_ACT_GET, 2, 0, c, 2, rsp, &r) == 0 && r.content_len == 8 &&
 	       r.content[0] == OMCI_MR_OK && get_be16(r.content + 1) == 0x8000 && get_be16(r.content + 3) == 0 &&
 	       get_be16(r.content + 5) == 0 && r.content[7] == mib_data_sync_get(&mib),
 	       "xp get: extended layout result, mask, opt, exec, value");
-	/* TASKS #686: an extended Get of an undefined attribute (ONU data has one) carries G.988's masks in the extended places —
-	 * result 9, attribute mask 0, optional-attribute mask = it, execution mask 0, no value */
+	/* an extended Get of an undefined attribute (ONU data has one) carries G.988's masks in the extended places —
+	 * result 9, attribute mask 0, optional-attribute mask = it, execution mask 0, no value */ /*@ TASKS #686 */
 	set_be16(c, 0x4000);
 	expect(xp_ext(&ctx, &mib, 0xa5, OMCI_ACT_GET, 2, 0, c, 2, rsp, &r) == 0 && r.content_len == 7 &&
 	       r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 3) == 0x4000 &&
 	       get_be16(r.content + 5) == 0, "xp get: extended, an undefined attribute -> 9, mask 0, optional 0x4000, exec 0");
-	/* an extended Get under 2 content bytes -> 1, length 1 (@0x42a5bc) — the generic core and the PM Get alike */
+	/*@ an extended Get under 2 content bytes -> 1, length 1 (@0x42a5bc) — the generic core and the PM Get alike */
 	expect(xp_ext(&ctx, &mib, 0xa2, OMCI_ACT_GET, 268, 1, c, 1, rsp, &r) == 0 && r.content_len == 1 &&
 	       r.content[0] == OMCI_MR_PROC_ERR, "xp get: a 1-byte extended Get -> 1, length 1");
-	/* a table attribute outside the session's OMCC version is invalid like an absent one: 310 attr 7 (mask 0x300) at the
+	/*@ a table attribute outside the session's OMCC version is invalid like an absent one: 310 attr 7 (mask 0x300) at the
 	 * launch default (bit 0x80) -> 1 (attr 6, stock2's own example, is valid at every version since W1060 —
 	 * OMCID-FIX(me310 a6 at any omcc), omcid_test_mcast.c t_mc_310) */
 	{
@@ -428,7 +428,7 @@ static void t_xp_validate_composite(void)
 }
 OMCID_UTEST(t_xp_validate_composite);
 
-/* a GEM port PMHD whose CTP is missing: the Create fails in the init (mib_me_find -11 -> 3) and its shutdown still runs
+/*@ a GEM port PMHD whose CTP is missing: the Create fails in the init (mib_me_find -11 -> 3) and its shutdown still runs
  * stock2's cnt_reset 0x43ba40 — the GTC reset; the GEM reset only with a GEM port (OMCID-FIX(gem pmhd reset index)) */
 static void t_xp_gem_pmhd_failed_create(void)
 {
@@ -447,7 +447,7 @@ static void t_xp_gem_pmhd_failed_create(void)
 }
 OMCID_UTEST(t_xp_gem_pmhd_failed_create);
 
-/* an accepted extended Test answers content length 1 + result 0 (OMCID-FIX(test ext len); stock2 length 0) */
+/*@ an accepted extended Test answers content length 1 + result 0 (OMCID-FIX(test ext len); stock2 length 0) */
 static void t_xp_test_ext_len(void)
 {
 	static struct mib mib;

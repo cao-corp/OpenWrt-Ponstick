@@ -28,7 +28,7 @@
 #include "drv_optic_dcdc_core.h"
 #include "drv_optic_ll_dcdc_core.h"
 
-/* #FAITHFUL-999zzzzzzz7 / W1393: the ours-only SoC CORE supply surface that lived here is DELETED (W1393,
+/*@ #FAITHFUL-999zzzzzzz7 / W1393: the ours-only SoC CORE supply surface that lived here is DELETED (W1393,
    999zzzzzzzzzzzzzzz1) — dcdc_core_function_table (FIO_DCDC_CORE_*), its five handlers
    dcdc_core_cfg_set / _cfg_get / _enable / _disable / _status_get, and optic_dcdc_core_voltage_get.
    7.5.1 has none of it: magics 210/211 and the ten FIO_DCDC_{CORE,DDR}_* ids occur 0x in the oracle (positive

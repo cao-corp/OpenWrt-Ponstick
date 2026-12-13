@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_goirec.c — see co_goirec.h (W1434 ZA). */
+/*@ co_goirec.c — see co_goirec.h (W1434 ZA). */
 #include "co_goirec.h"
 #include "co_goi.h"
 #include "co_inflate.h"
@@ -208,7 +208,7 @@ int co_goirec_extract(struct co_goirec *r, const u8 *rec, u32 len, const struct 
 	if (mm[2]) {
 		vd = mm[2]->data;
 		vn = mm[2]->size;
-	} else {                                                    /* V2.50's own start: Tref; VAPD_bd_ref (W1305 §2.3) */
+	} else {                                                    /* V2.50's own start: Tref; VAPD_bd_ref */ /*@ W1305 §2.3 */
 		u32 tl, bl;
 		const char *tv = opt_value(r->cfg, r->cfglen, "Tref", &tl), *bv = opt_value(r->cfg, r->cfglen, "VAPD_bd_ref", &bl);
 		if (!tv || !bv || !tl || !bl) {

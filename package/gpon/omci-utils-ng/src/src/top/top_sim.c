@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* top_sim.c — TEST ONLY (never shipped): the shared fake-device recorder behind gtop_cli_test / otop_cli_test, the
- * OURS side of omci-utils-ng/tools/vendor_exec_diff for the top tools (TASKS #589, W761 §11.2). Included by
+ * OURS side of omci-utils-ng/tools/vendor_exec_diff for the top tools. Included by
  * src/gtop/gtop_sim.c and src/otop/otop_sim.c, each #defining TOP_SIM_DNAME ("onu"/"optic") before the include; the
  * applet objects are linked with -Wl,--wrap=ioctl, so every byte above ioctl is the SHIPPED applet code and only
  * the driver call is faked.
  *
  * It MUST write /out/ioctl.log byte-identically to tools/vendor_exec_diff/fakedev.c (axis 1 is compared across sides).
  * The top tools use NO CLI arm; only the typed (_IOR/_IOWR) arm:
- *   record "<seq> <dname> req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n"; the reply (READ directions: IOC_SIZE
- *   bytes from /fix/ior/<reqhex>.seq or .bin, zero past EOF / missing) and x.error (/fix/force/<reqhex> = "<err>" or
- *   "<err>@<N>") come from tests/fakedev_reply.h, shared with ocal_sim.c / optic_sim.c (W843).
+ * record "<seq> <dname> req=0x<hex> size=<n> len=<x.length>[ in=<hex>]\n"; the reply (READ directions: IOC_SIZE
+ * bytes from /fix/ior/<reqhex>.seq or.bin, zero past EOF / missing) and x.error (/fix/force/<reqhex> = "<err>" or
+ * "<err>@<N>") come from tests/fakedev_reply.h, shared with ocal_sim.c / optic_sim.c.
  * <seq> is a per-process counter from 0, exactly as fakedev's g_seq. Any ioctl with no typed size (_IO, termios) falls
  * through to the real syscall. Fixed mode only (the ported proc-group / -h / -v paths issue CAPABILITY_GET /
- * SCE_STATUS_GET whose zero-filled reply they ignore). */
+ * SCE_STATUS_GET whose zero-filled reply they ignore). */ /*@ TASKS #589, W761 §11.2; W843 */
 #include "base/base.h"
 #include "str/str.h"
 #include "io/io.h"
@@ -20,8 +20,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "top.h"
-#include "../../tests/wrap_musl.h"            /* the fakes below wrap musl's functions (TASKS #608 (2), W833) */
-#include "../../tests/fakedev_reply.h"         /* .seq / .bin replies + fix/force "<err>[@N]" (shared with ocal, W843) */
+#include "../../tests/wrap_musl.h"            /*@ the fakes below wrap musl's functions (TASKS #608 (2), W833) */
+#include "../../tests/fakedev_reply.h"         /*@ .seq / .bin replies + fix/force "<err>[@N]" (shared with ocal, W843) */
 
 #ifndef TOP_SIM_DNAME
 #error "top_sim.c requires TOP_SIM_DNAME (\"onu\" or \"optic\")"
@@ -51,7 +51,7 @@ static int fake_ioctl(int fd, u32 req, void *arg)
 		return WM_REAL_IOCTL(fd, req, arg);   /* non-typed (TCGETS/TCSETS 0x540d/0x540e etc.): pass through */
 	/* TIOCGWINSZ (0x40087468) is _IOR-encoded with size 8, so it would otherwise be mistaken for a GPON fetch.
 	 * The interactive tty UI issues it on stdin; fakedev.c passes it to the real syscall (not a device fd), so we
-	 * must too — the window size then comes from the real pty, matching the vendor side (W761 §12.5). */
+	 * must too — the window size then comes from the real pty, matching the vendor side. */ /*@ W761 §12.5 */
 	if (req == 0x40087468u)
 		return WM_REAL_IOCTL(fd, req, arg);
 

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* live_bench.c — the live sampler's cost in instructions (TASKS #498 phase 1; IMPL_OMCI_NGD.md "§ live sampler"). MIPS only,
+/*@ live_bench.c — the live sampler's cost in instructions (TASKS #498 phase 1; IMPL_OMCI_NGD.md "§ live sampler"). MIPS only,
  * built with -DNGD_LIVE_BENCH (every path relative to the cwd, the PRODUCTION timing: FAST 1 s, SLOW 60 s).
  *
  *   live_bench <dir> <ticks> [--full-slow] [--idle]
@@ -28,7 +28,7 @@ static u64 bt[NGD_LIVE_FAST_CAP], st_[NGD_LIVE_SLOW_CAP];
 static s32 bv[NGD_LIVE_FAST_CAP * NGD_LIVE_MAX], sv[NGD_LIVE_SLOW_CAP * NGD_LIVE_SLOW_COLS];
 static u8 bin[NGD_LIVE_BIN2_HDR + NGD_LIVE_SLOW_CAP * (8 + 4 * NGD_LIVE_SLOW_COLS)] __attribute__((aligned(8)));
 
-/* a full SLOW ring of this boot in live_slow.bin, the version-2 file the daemon attaches where it is (W908: the version-1
+/*@ a full SLOW ring of this boot in live_slow.bin, the version-2 file the daemon attaches where it is (W908: the version-1
  * image it converted until then is no longer read) */
 static void seed_slow(u64 now)
 {
@@ -47,7 +47,7 @@ static void seed_slow(u64 now)
 	io_replace_file("./var/run/omci-ng/live_slow.bin", bin, len, 0644);
 }
 
-/* W900: the reply of a `live` call, counted (the method's own renderer runs; libubus is not in the count) */
+/* the reply of a `live` call, counted (the method's own renderer runs; libubus is not in the count) */ /*@ W900 */
 static u64 reply_bytes;
 static void r_u32(void *u, const char *n, uint32_t v) { (void)u; (void)n; (void)v; }
 static void r_u64(void *u, const char *n, uint64_t v) { (void)u; (void)n; (void)v; }

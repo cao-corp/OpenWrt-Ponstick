@@ -180,7 +180,7 @@ enum optic_errorcode optic_ll_tx_path_bert_set (const enum optic_activation
    - OPTIC_STATUS_OK - success,
 */
 
-/**
+/*@*
    Read back the TX-side BERT test datapath activation (getter sibling of
    optic_ll_tx_path_bert_set). #FAITHFUL-PORT oracle mod_optic.ko 0x16040
    optic_ll_tx_path_bert_get (module-local): *out = pma[gpon_tx_slice_pdi_datapath]
@@ -201,7 +201,7 @@ enum optic_errorcode optic_ll_tx_fifo_set ( const uint32_t delay_enable_arg,
                                             const uint16_t delay_disable,
                                             const uint16_t size_fifo )
 {
-	/* #FAITHFUL-PORT(473 tx fifo) — 999zzzzzzzzzzl3, W553. 7.5.1 @0x15df0:
+	/*@ #FAITHFUL-PORT(473 tx fifo) — 999zzzzzzzzzzl3, W553. 7.5.1 @0x15df0:
 	   · the enable delay is sign-extended HERE (`seh $4,$4`): mod_onu hands it over zero-extended
 	     (`lhu` @0x57094), so a callee that trusts an int16_t argument reads 0x8000..0xffff as positive;
 	   · the enable/disable nibbles ROUND ((x+2)>>2) but the FIFO size is `(sf<<6) & 0x3ff00`, i.e.
@@ -236,7 +236,7 @@ enum optic_errorcode optic_ll_tx_fifo_get ( int16_t *delay_enable,
 	uint8_t delay_disable_nibble;
 	uint16_t size_fifo_nibble;
 
-	/* #FAITHFUL-PORT(473 tx fifo get) — 999zzzzzzzzzzl93, W609 §0x15e54: 7.5.1 decodes the A21 layout
+	/*@ #FAITHFUL-PORT(473 tx fifo get) — 999zzzzzzzzzzl93, W609 §0x15e54: 7.5.1 decodes the A21 layout
 	   unconditionally — a 10-bit size (`ext 0x8,0xa` @0x15e6c) and the bit-18 sign (`ext 0x12,1` /
 	   `movn` @0x15e64/0x15e70) — with no chip-version test; the 4.5.0 A1x arm (7-bit size, no sign)
 	   is gone. */

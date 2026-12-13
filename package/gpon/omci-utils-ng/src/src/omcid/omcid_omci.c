@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_omci.c — the OMCI codec (PURE tier): baseline (dev-id 0x0A) + extended (0x0B) parse/build.
+/*@ omcid_omci.c — the OMCI codec (PURE tier): baseline (dev-id 0x0A) + extended (0x0B) parse/build.
  * The CRC-32 MIC (framework, 2026-10-13): our built frames carry one (tests round-trip on it), but stock2 neither checks
  * it on receive nor hands one to the driver on send (DATA: msg_handle @0x4095b8 has no CRC test; the send @0x432390
  * passes the body + trailer only, 44 B baseline) — so omci_parse only FLAGS a mismatch (omci_msg.mic_bad) and
@@ -30,7 +30,7 @@ int omci_parse(const u8 *buf, u32 len, struct omci_msg *m)
 	memset(m, 0, sizeof *m);
 	dev = buf[3];
 	if (dev != OMCI_DEV_BASELINE && dev != OMCI_DEV_EXTENDED)
-		return -EPROTO;                 /* unknown device id: drop (SPEC_transport §4.2) */
+		return -EPROTO;                 /*@ unknown device id: drop (SPEC_transport §4.2) */
 
 	m->tci      = get_be16(buf);
 	m->mt       = buf[2];
@@ -44,7 +44,7 @@ int omci_parse(const u8 *buf, u32 len, struct omci_msg *m)
 	m->extended = dev == OMCI_DEV_EXTENDED;
 
 	if (!m->extended) {
-		/* baseline: header + 32 content bytes. The MIC is NOT checked (framework, 2026-10-13, orchestrator + DATA:
+		/*@ baseline: header + 32 content bytes. The MIC is NOT checked (framework, 2026-10-13, orchestrator + DATA:
 		 * stock2's msg_handle @0x4095b8 tests only AK, DB, the action range 4..29 and the device id; the harness's
 		 * wrong-MIC control frame is answered). A mismatch only sets mic_bad (a diagnostic counter in the daemon).
 		 * OMCID-FIX(short baseline frame): a frame shorter than 40 bytes is dropped — stock2 would read the rest of
@@ -56,7 +56,7 @@ int omci_parse(const u8 *buf, u32 len, struct omci_msg *m)
 		m->content     = buf + OMCI_HDR_LEN;
 		m->content_len = OMCI_BASELINE_CONTENT;
 	} else {
-		/* extended: bytes 8-9 = content length (BE), content at byte 10, the MIC after the content.
+		/*@ extended: bytes 8-9 = content length (BE), content at byte 10, the MIC after the content.
 		 * DATA (stock2 msg_handle @0x40961a-0x40962c): a length >= 1967 is "Extended message is too long" -> dropped.
 		 * OMCID-FIX(short extended frame): a frame shorter than 10 + length is dropped (stock2 would read past it).
 		 * The MIC, when present, only sets mic_bad. */
@@ -116,7 +116,7 @@ int omci_frame_baseline(u8 *buf48, u16 tci, u8 mt, u16 class_id, u16 instance, c
 	return OMCI_BASELINE_LEN;
 }
 
-/* stock2 0x409538 (the response header from the request; callers msg_handle 0x4095b8, the action thread @0x409a40 /
+/*@ stock2 0x409538 (the response header from the request; callers msg_handle 0x4095b8, the action thread @0x409a40 /
  * @0x409a6a and the command pipe's software-upgrade path): TCI copied; the type byte = DB 0, AK = the request's AR, AR 0, the action;
  * the device id, class and instance copied. A baseline (device id 0x0a) response is zeroed whole first (52 bytes);
  * an extended one only clears the type byte — its length field bounds what is sent, as our clen does. */
@@ -128,7 +128,7 @@ void omci_rsp_start(struct omci_rsp *rsp, const struct omci_msg *req)
 	rsp->instance = req->instance;
 	rsp->dev_id   = req->dev_id;
 	rsp->extended = req->extended;
-	/* mt = action with AK set, AR cleared (DATA: SPEC_transport §1.4 "AK=AR(req)", AR=0). */
+	/*@ mt = action with AK set, AR cleared (DATA: SPEC_transport §1.4 "AK=AR(req)", AR=0). */
 	rsp->mt = (u8)((req->mt & OMCI_MT_ACTION) | (req->ar ? OMCI_MT_AK : 0));
 }
 
@@ -175,7 +175,7 @@ int omci_rsp_finalize(const struct omci_rsp *rsp, u8 *buf, u32 cap, u32 *out_len
 		*out_len = OMCI_BASELINE_LEN;
 		return 0;
 	}
-	/* extended: header(10) + content + MIC(4). TODO (§2.3 residual): the extended attribute layout is not
+	/*@ extended: header(10) + content + MIC(4). TODO (§2.3 residual): the extended attribute layout is not
 	 * byte-pinned; this frames the generic header/length/MIC correctly, which is all the skeleton needs. */
 	{
 		u32 frame = OMCI_EXT_HDR_LEN + rsp->clen + OMCI_MIC_LEN;

@@ -5,7 +5,7 @@
 #include "crc32/crc32.h"
 #include "crc32/crc32_tab.h"
 
-/* r626 D3 (W715 P8): slicing-by-4 — four bytes per step through four tables (crc32_ieee_tab + the three
+/*@ r626 D3 (W715 P8): slicing-by-4 — four bytes per step through four tables (crc32_ieee_tab + the three
  * crc32_ieee_slice[k], k+1 zero bytes further on): 11.0 -> ~7 MIPS instructions per byte. The word is read ALIGNED
  * (the head is done a byte at a time) and in little-endian byte order (the reflected CRC consumes the low byte first):
  * a byte swap on a big-endian CPU (MIPS32r2 wsbh + rotr). Results are bit-identical to the byte loop (tests/lib_test.c: every

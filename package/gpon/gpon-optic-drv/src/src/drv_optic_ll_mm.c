@@ -79,7 +79,7 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 
 		if (gain_selector >= 5)
 			reg |= PMA_M_SET_IREFVAL;                    /* 20 uA */
-		/* #FAITHFUL-NO-MCAL (W44): the chip test and the two FCSI transactions that used to
+		/*@ #FAITHFUL-NO-MCAL (W44): the chip test and the two FCSI transactions that used to
 		   follow are DELETED. 7.5.1's whole types 0-5 arm is FIVE instructions with ZERO
 		   calls -- `movz $3,$4,$6' @0x161a4 selecting 0x80c when gain >= 5 and 0x804
 		   otherwise, where 0x8 IS PMA_M_SET_IREFVAL, i.e. exactly the conditional kept
@@ -127,7 +127,7 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 			    PMA_M_SET_VREF_VAL_MASK);
 		break;
 	case OPTIC_MEASURE_VOLTAGE_PN:
-		/* 7.5.1 arm @0x161c0: `mode' selects the internal-Vref/IREF variant.
+		/*@ 7.5.1 arm @0x161c0: `mode' selects the internal-Vref/IREF variant.
 		 * DATA: the oracle emits `addiu $3,$zero,0x4014' / `addiu $4,$zero,0x112'
 		 * and then `movz $3,$4,$6' IN THE DELAY SLOT of its `j', i.e.
 		 *     reg |= (mode == 0) ? 0x112 : 0x4014
@@ -148,7 +148,7 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 			       PMA_M_SET_VREF;
 		break;
 	case OPTIC_MEASURE_VOLTAGE_DDMI:
-		/* #FAITHFUL-W57 §4 -- jump-table arm 16. The table lives at
+		/*@ #FAITHFUL-W57 §4 -- jump-table arm 16. The table lives at
 		 * .rodata+0x5940 (20 entries, R_MIPS_32 against .text, addend
 		 * in place because MIPS ET_REL is REL not RELA); entry 16 is
 		 * .text 0x161d0:
@@ -170,7 +170,7 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 			PMA_M_SET_TSTRP;
 		break;
 	case OPTIC_MEASURE_POWER_RSSI_1490:
-		/* #FAITHFUL (W43 §7.2 / W31 §1.8a(ii)): oracle arm @0x161d8 is `movz $3,$4,$6' --
+		/*@ #FAITHFUL (W43 §7.2 / W31 §1.8a(ii)): oracle arm @0x161d8 is `movz $3,$4,$6' --
 		   TOTAL on mode, with NO reject: mode ? 0xc00 : 0x1400. The inner switch and its
 		   `default: return OPTIC_STATUS_POOR' were an input reject 7.5.1 does not have, and
 		   they were USERLAND-OBSERVABLE: mm_cfg_set stores rssi_1490_mode with no range

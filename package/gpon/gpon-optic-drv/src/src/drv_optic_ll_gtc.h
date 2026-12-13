@@ -46,7 +46,7 @@ enum optic_errorcode optic_ll_gtc_pattern_config_get ( enum optic_patternmode
 						       *mode,
  						       uint32_t pattern[20],
  						       uint8_t *length );
-/* 7.5.1 oracle: mod_optic.ko @0x19760. Consumed by mod_onu gtc_delay_adjust(). */
+/*@ 7.5.1 oracle: mod_optic.ko @0x19760. Consumed by mod_onu gtc_delay_adjust(). */
 enum optic_errorcode optic_ll_gtc_dsdly_get ( uint8_t *dsdly );
 
 

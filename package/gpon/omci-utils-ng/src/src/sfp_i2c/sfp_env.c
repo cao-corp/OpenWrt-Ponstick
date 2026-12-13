@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* sfp_env.c — see sfp_env.h. SYS (MIPS). */
 #include "sfp_env.h"
-#include "../common/omng_env.h"   /* THE env open/lock/buffers and THE MTD guard (r626 D4); the installed path (W487 F2) */
+#include "../common/omng_env.h"   /*@ THE env open/lock/buffers and THE MTD guard (r626 D4); the installed path (W487 F2) */
 #include "uenv/uenv.h"
 #include "sfp_img.h"
 #include "str/str.h"
@@ -16,7 +16,7 @@
 #include <syslog.h>
 #include <sys/stat.h>
 
-/* r626 D4 (W715 P3/F4): the env images are MAPPED while a snapshot or a write needs them and unmapped by env_invalidate()
+/*@ r626 D4 (W715 P3/F4): the env images are MAPPED while a snapshot or a write needs them and unmapped by env_invalidate()
  * (before r626: 3 x 128 KiB of static images, the 2 x 64 KiB of this unit's env dirtied at daemon start and kept for the
  * daemon's life). Every daemon-loop access begins with env_invalidate (a fresh read, as before), so this costs no env
  * load: the sandbox's load counts (sbx_diff F7/F9: strace opens of /etc/fw_env.config) are unchanged. */
@@ -35,7 +35,7 @@ void env_invalidate(void) { g_state = 0; omng_uenv_release(&g_x); }
 void env_lock_wait_ms(u32 ms) { g_lock_ms = ms; }
 int env_read_error(void) { return g_read_err; }
 
-/* The lock is taken by omng_uenv_open with OUR wait bound (uenv's own is a fixed 10 s, and a timeout there was
+/*@ The lock is taken by omng_uenv_open with OUR wait bound (uenv's own is a fixed 10 s, and a timeout there was
  * indistinguishable, to every caller, from "the key is absent" — W488 F1). Same file, same open flags and the same
  * flock(LOCK_EX) as fw_env_main.c and uenv, so every fw_* tool still serialises with us. */
 static int open_locked(void)
@@ -129,11 +129,11 @@ static void stats_bump(int what, const char *key)
 void env_count_refused(const char *key) { stats_bump(1, key); }
 
 /* ------------------------------------------------------------------------------------------ the write */
-/* omng_env.h's ONE write sequence (W1363): the credential guard, the simulation, the tripwire, the MTD guard (a char-device
+/* omng_env.h's ONE write sequence: the credential guard, the simulation, the tripwire, the MTD guard (a char-device
  * env is written only by the drop-in build, SFP_I2C_MTD_WRITE=1, running as EXACTLY /usr/sbin/omng — "<path> (deleted)", the
  * running daemon after an in-place upgrade of that file, is accepted and logged once; config_onu refuses it — and only to
  * the mtdN /proc/mtd calls "uboot_env"), the env-safety verdict and the write. The texts and the counts below are this
- * program's (its tests read them). */
+ * program's (its tests read them). */ /*@ W1363 */
 /* the sequence's parameters for this program: its switch, and the "(deleted)" exe of the running daemon accepted (also what
  * test/mtd_guard_test.c runs the MTD step with) */
 static struct omng_uenv_wr sfp_wr(env_same_fn same, void *ctx)
@@ -171,10 +171,10 @@ int env_update(const char *const *names0, const char *const *values0, u32 n0, co
 	int r = open_locked();
 	if (r) {
 		slog(LOG_ERR, "U-Boot environment not written (%s): cannot read it (error %d).", why, r);
-		stats_bump(1, names0[0]);                 /* nothing opened for writing: a refusal, not a failure (W1368) */
+		stats_bump(1, names0[0]);                 /* nothing opened for writing: a refusal, not a failure */ /*@ W1368 */
 		return ENV_EUNREADABLE;
 	}
-	/* same(): the keys whose stored value is equivalent leave the batch, under this lock, on this read (W488 F9, W862) */
+	/*@ same(): the keys whose stored value is equivalent leave the batch, under this lock, on this read (W488 F9, W862) */
 	struct omng_uenv_wr w = sfp_wr(same, ctx);
 	r = omng_uenv_write(&g_x, names0, values0, n0, &w);
 	const char *first = w.nb ? names0[w.idx[0]] : names0[0];
@@ -217,7 +217,7 @@ int env_update(const char *const *names0, const char *const *values0, u32 n0, co
 		slog(LOG_ERR, "U-Boot environment write failed (%s): error %d.", why, r);
 		break;
 	}
-	/* W1368: refused (nothing written, the media untouched) vs FAILED (the media may have been touched) — omng_env.h's ONE
+	/*@ W1368: refused (nothing written, the media untouched) vs FAILED (the media may have been touched) — omng_env.h's ONE
 	 * classification; until W1368 a fit / tripwire / env-safety refusal was counted as a failure */
 	if (w.step != OMNG_UENV_WR_OK) stats_bump(omng_uenv_wr_outcome(&w) == OMNG_UENV_OUT_FAILED ? 2 : 1, first);
 	close_locked();

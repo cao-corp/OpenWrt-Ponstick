@@ -55,7 +55,7 @@ enum optic_quality {
 };
 
 /** Debug mode control and status. used by \ref FIO_CAL_DEBUG_STATUS_GET. */
-/* #FAITHFUL-999zzzg (cal slot 4) — WIDENED bool -> uint32_t. The oracle's
+/*@ #FAITHFUL-999zzzg (cal slot 4) — WIDENED bool -> uint32_t. The oracle's
    FIO_CAL_DEBUG_STATUS_GET declares size_out 4 and we declared 1.
    Spec: port_scoping/a4_specs/W20_CAL_SLOTS_4_41_48_PAYLOADS.md.
 
@@ -332,22 +332,22 @@ struct optic_dbg_gain {
 	uint8_t tia_gain_selector;
 } __PACKED__;
 
-/** 999z — Debug override of the MPD gain-correction factors.  Used by
+/*@* 999z — Debug override of the MPD gain-correction factors.  Used by
    \ref FIO_CAL_DBG_GAIN_CORRECTION_SET and \ref FIO_CAL_DBG_GAIN_CORRECTION_GET
    (oracle cal slots 64/65).
    ⭐ ONE struct serves BOTH slots: the oracle's slot-64 IN layout and slot-65 OUT layout are
      byte-identical, and NEITHER carries a powerlevel — these are plain SCALARS at
      7.5.1 ctrl+0x544 / ctrl+0x546, not array cells.  Contrast slots 62/63 below. */
 struct optic_gain_correction_dbg {
-	/** P0 gain correction factor
+	/*@* P0 gain correction factor
 	    (<< \ref OPTIC_FLOAT2INTSHIFT_CORRFACTOR).  7.5.1 ctrl+0x544. */
 	uint16_t corrfactor_p0;
-	/** P1 gain correction factor
+	/*@* P1 gain correction factor
 	    (<< \ref OPTIC_FLOAT2INTSHIFT_CORRFACTOR).  7.5.1 ctrl+0x546. */
 	uint16_t corrfactor_p1;
 } __PACKED__;
 
-/** 999z — MPD gain-correction setting.  Used by \ref FIO_CAL_GAIN_CORRECTION_SET (slot 62).
+/*@* 999z — MPD gain-correction setting.  Used by \ref FIO_CAL_GAIN_CORRECTION_SET (slot 62).
    🔴🔴 THE WIRE CARRIES THREE FIELDS AND THE ORACLE APPLIES ONLY TWO OF THEM.
      `corrfactor_p1` is declared, is part of the 8-byte payload, and is NEVER LOADED: the
      oracle's whole 64-byte body is 16 instructions with EXACTLY ONE `sh`, targeting
@@ -358,7 +358,7 @@ struct optic_gain_correction_dbg {
 struct optic_gain_correction_set {
 	/** Power level selector 0..2.  7.5.1: scales the ctrl offset by 2*pl. */
 	enum optic_powerlevel pl;
-	/** P0 gain correction factor
+	/*@* P0 gain correction factor
 	    (<< \ref OPTIC_FLOAT2INTSHIFT_CORRFACTOR).  7.5.1 ctrl+0x526 + 2*pl. */
 	uint16_t corrfactor_p0;
 	/** P1 gain correction factor
@@ -376,10 +376,10 @@ struct optic_gain_correction_get_in {
 /** 999z — MPD gain-correction output value (slot 63 OUT).  BOTH cells are published here,
    even though slot 62 can only write the p0 one. */
 struct optic_gain_correction_get_out {
-	/** P0 gain correction factor for the requested power level
+	/*@* P0 gain correction factor for the requested power level
 	    (<< \ref OPTIC_FLOAT2INTSHIFT_CORRFACTOR).  7.5.1 ctrl+0x526 + 2*pl. */
 	uint16_t corrfactor_p0;
-	/** P1 gain correction factor for the requested power level
+	/*@* P1 gain correction factor for the requested power level
 	    (<< \ref OPTIC_FLOAT2INTSHIFT_CORRFACTOR).  7.5.1 ctrl+0x52c + 2*pl. */
 	uint16_t corrfactor_p1;
 } __PACKED__;
@@ -396,7 +396,7 @@ union optic_gain_correction_get {
 	struct optic_gain_correction_get_out out;
 };
 
-/** 999y — MPD crosstalk debug override.  Used by \ref FIO_CAL_DBG_MPDXT_SET and
+/*@* 999y — MPD crosstalk debug override.  Used by \ref FIO_CAL_DBG_MPDXT_SET and
    \ref FIO_CAL_DBG_MPDXT_GET (oracle cal slots 66/67).
    ⚠ SIGNED, with three independent confirmations: the oracle's own CLI help declares
      `int16_t mpd_xt`, both CLI formats are `%hd`, and both consumers of ctrl+0x720 load it
@@ -406,7 +406,7 @@ struct optic_dbg_mpdxt {
 	int16_t mpd_xt;
 } __PACKED__;
 
-/** 999y — Imod scale-factor debug override.  Used by \ref FIO_CAL_DBG_SCALEFACTOR_SET and
+/*@* 999y — Imod scale-factor debug override.  Used by \ref FIO_CAL_DBG_SCALEFACTOR_SET and
    \ref FIO_CAL_DBG_SCALEFACTOR_GET (oracle cal slots 58/59).
    ⚠ UNSIGNED — all five oracle readers use `lhu`, never `lh`.
    ⚠ THE FIELD NAME IS `inferred`, not `abi_string`: this pair has no usage[] block, no
@@ -422,7 +422,7 @@ struct optic_dbg_scalefactor {
 	uint16_t scalefactor_mod;
 } __PACKED__;
 
-/** 999y — MPD trimming flags.  Used by \ref FIO_CAL_MPD_TRIMMING_SET and
+/*@* 999y — MPD trimming flags.  Used by \ref FIO_CAL_MPD_TRIMMING_SET and
    \ref FIO_CAL_MPD_TRIMMING_GET (oracle cal slots 52/53).
    ⚠⚠ FIVE INDIVIDUALLY NAMED WORDS, **NOT** `uint32_t[5]`.  The oracle's ctrl destinations
      are 0x5b8, 0x5bc, 0x5c0, 0x5c8, 0x5cc — note the JUMP from 0x5c0 to 0x5c8, a 4-byte hole
@@ -439,15 +439,15 @@ struct optic_dbg_scalefactor {
      immediately before a slash CLOSES a C comment early — the typo that broke
      drv_optic_mpd_interface.h's first build. */
 struct optic_mpd_trimming {
-	/** Use the old P0 gain-calibration behaviour.    7.5.1 ctrl+0x5b8. */
+	/*@* Use the old P0 gain-calibration behaviour.    7.5.1 ctrl+0x5b8. */
 	uint32_t p0_gain_cal;		/* wire +0  */
-	/** Use the old P1 gain-calibration behaviour.    7.5.1 ctrl+0x5bc. */
+	/*@* Use the old P1 gain-calibration behaviour.    7.5.1 ctrl+0x5bc. */
 	uint32_t p1_gain_cal;		/* wire +4  */
-	/** Use the old TIA-offset calibration behaviour. 7.5.1 ctrl+0x5c0. */
+	/*@* Use the old TIA-offset calibration behaviour. 7.5.1 ctrl+0x5c0. */
 	uint32_t tia_offset_cal;	/* wire +8  */
-	/** Use the old P1 delta-offset behaviour.        7.5.1 ctrl+0x5c8. */
+	/*@* Use the old P1 delta-offset behaviour.        7.5.1 ctrl+0x5c8. */
 	uint32_t p1_delta_offset;	/* wire +12 */
-	/** Use the old P0 MPD-crosstalk behaviour.       7.5.1 ctrl+0x5cc. */
+	/*@* Use the old P0 MPD-crosstalk behaviour.       7.5.1 ctrl+0x5cc. */
 	uint32_t p0_mpdxt_cal;		/* wire +16 */
 } __PACKED__;
 
@@ -575,7 +575,7 @@ struct optic_tia_offset_set {
 	int16_t mpd_offset_coarse;
 	/** Fine offset (offset DAC) */
 	int16_t mpd_offset_fine;
-	/** 999o / #204 — +0x08 the P0 level-DAC delta pair.  ⚠ THESE TWO WERE ABSENT AND THE
+	/*@* 999o / #204 — +0x08 the P0 level-DAC delta pair.  ⚠ THESE TWO WERE ABSENT AND THE
 	    PAYLOAD WAS 12 BYTES WHERE THE ORACLE DECLARES 16, so this ioctl's _IOC_SIZE differed
 	    from stock's and there was NO WAY for userland to deliver a P0 delta at all.
 	    The oracle's field order is coarse · fine · P0coarse · P0fine · P1coarse · P1fine,
@@ -601,7 +601,7 @@ struct optic_tia_offset_get_out {
 	int16_t mpd_offset_coarse;
 	/** Fine offset (offset DAC) */
 	int16_t mpd_offset_fine;
-	/** 999o / #204 — +0x04 the P0 level-DAC delta pair.  ⚠ THESE TWO WERE ABSENT AND THE
+	/*@* 999o / #204 — +0x04 the P0 level-DAC delta pair.  ⚠ THESE TWO WERE ABSENT AND THE
 	    PAYLOAD WAS 8 BYTES WHERE THE ORACLE DECLARES 12, so this ioctl's _IOC_SIZE differed
 	    from stock's and there was NO WAY for userland to deliver a P0 delta at all.
 	    The oracle's field order is coarse · fine · P0coarse · P0fine · P1coarse · P1fine,
@@ -630,7 +630,7 @@ struct optic_dbg_tia_offset {
 	int16_t mpd_offset_coarse;
 	/** Fine offset (offset DAC) */
 	int16_t mpd_offset_fine;
-	/** 999o / #204 — +0x04 the P0 level-DAC delta pair.  ⚠ THESE TWO WERE ABSENT AND THE
+	/*@* 999o / #204 — +0x04 the P0 level-DAC delta pair.  ⚠ THESE TWO WERE ABSENT AND THE
 	    PAYLOAD WAS 8 BYTES WHERE THE ORACLE DECLARES 12, so this ioctl's _IOC_SIZE differed
 	    from stock's and there was NO WAY for userland to deliver a P0 delta at all.
 	    The oracle's field order is coarse · fine · P0coarse · P0fine · P1coarse · P1fine,
@@ -651,7 +651,7 @@ struct optic_level_set {
 	    - 0: "zero" level.
 	    - 1: "one" level. */
 	uint8_t level_select;
-	/** +0x01 codeword P0/P1 target, << OPTIC_FLOAT2INTSHIFT_DREF. Renamed from 4.5.0's
+	/*@* +0x01 codeword P0/P1 target, << OPTIC_FLOAT2INTSHIFT_DREF. Renamed from 4.5.0's
 	    `level_value` to the 7.5.1 name (#192, patch 930).
 	    ⚠ The struct is 5 bytes and that is ONLY possible PACKED — natural alignment would
 	    put this at +4 and make sizeof 8. It is the cleanest single proof that this header
@@ -671,7 +671,7 @@ struct optic_level_get_in {
 } __PACKED__;
 
 /** MPD level output value. */
-/** 7.5.1 FIO_CAL_MPD_LEVEL_GET output — slot 40, size_out **12** (#192, patch 930).
+/*@* 7.5.1 FIO_CAL_MPD_LEVEL_GET output — slot 40, size_out **12** (#192, patch 930).
     🔴 OURS WAS 6 BYTES. The oracle declares 12 and writes all 12, so stock userland reading
     this verb got the first 6 bytes and garbage/short data for the rest — a real wire-ABI
     defect of the #186 class, and `optic_wire_check` has been reporting it as
@@ -689,13 +689,13 @@ struct optic_level_get_in {
 struct optic_level_get_out {
 	/** +0x00 P0/P1 gain correction factor (<< OPTIC_FLOAT2INTSHIFT_CORRFACTOR), `%hu` */
 	uint16_t gain_correction;
-	/** +0x02 codeword P0/P1 target, << OPTIC_FLOAT2INTSHIFT_DREF. `%d`, sign-extended
+	/*@* +0x02 codeword P0/P1 target, << OPTIC_FLOAT2INTSHIFT_DREF. `%d`, sign-extended
 	    from the 16-bit ctrl+0x5b0/0x5b2. Renamed from 4.5.0's `level_value`. */
 	int32_t mpd_target;
-	/** +0x06 measured MPD level, `%d`, sign-extended from ctrl+0x5b4/0x5b6.
+	/*@* +0x06 measured MPD level, `%d`, sign-extended from ctrl+0x5b4/0x5b6.
 	    ⚠ Always 0 — its only oracle writer is ORACLE-DEAD; see drv_optic_common.h. */
 	int32_t mpd_actual;
-	/** +0x0a MPD current variation, `%hd`, from ctrl+0x548/0x54a.
+	/*@* +0x0a MPD current variation, `%hd`, from ctrl+0x548/0x54a.
 	    ⚠ Always 0, same reason. */
 	int16_t variation;
 } __PACKED__;
@@ -711,7 +711,7 @@ union optic_level_get {
 /** MPD level finding with or without offset cancelation.
     Used by \ref FIO_CAL_MPD_LEVEL_FIND */
 struct optic_level_find_in {
-	/** Run optic_mpd_ota_calibration() first.  BOOLEAN, but FOUR BYTES on the wire
+	/*@* Run optic_mpd_ota_calibration() first.  BOOLEAN, but FOUR BYTES on the wire
 	    (7.5.1 `lwl $2,0x0($5)` / `lwr $2,0x3($5)` @0x11eb4/0x11ec0, tested with
 	    `beqz $2,0x11ed8`). */
 	uint32_t offset_cancellation;
@@ -784,16 +784,16 @@ union optic_target_level_find {
     Used as the OUTPUT of \ref FIO_CAL_CFRATIO_GET (slot 55) and
     \ref FIO_CAL_DBG_CFRATIO_GET (slot 57), and as the INPUT of
     \ref FIO_CAL_DBG_CFRATIO_SET (slot 56).
-    999za — WIDENED 4 B -> 6 B and the two old members RENAMED.  Ours was the 4.5.0
+    999za — WIDENED 4 B -> 6 B and the two old members RENAMED. Ours was the 4.5.0
       ancestor {ratio_p0, ratio_p1}: two fields where the oracle has three, and at the
       WRONG wire offsets (the oracle's p0/p1 sit at +2/+4, not +0/+2), so even the two
       we already had were misplaced on the wire.
     ⭐ ONE declaration on purpose: the oracle shares a single sprintf format string
-      ($LC25, .rodata.str1.4+0x3bc4) between slots 55 and 57, which is its own evidence
-      that one struct backs all three.  Three identical declarations is how a payload
-      drifts apart later (#186).
+      ($LC25,.rodata.str1.4+0x3bc4) between slots 55 and 57, which is its own evidence
+      that one struct backs all three. Three identical declarations is how a payload
+      drifts apart later.
     ⚠ `errorcode` is NOT a member — it is the handler's return value at arg+0 of the
-      12-byte ioctl header and is not counted in size_in/size_out. */
+      12-byte ioctl header and is not counted in size_in/size_out. */ /*@ #186 */
 struct optic_cfratio {
 	/** MPD OTA offset DAC coarse/fine ratio
 	    << \ref OPTIC_FLOAT2INTSHIFT_COARSEFINERATIO */
@@ -806,7 +806,7 @@ struct optic_cfratio {
 	uint16_t coarse_fine_ratio_p1;
 } __PACKED__;
 
-/** MPD coarse/fine-ratio, per transmit power level. Used by \ref FIO_CAL_CFRATIO_SET.
+/*@* MPD coarse/fine-ratio, per transmit power level. Used by \ref FIO_CAL_CFRATIO_SET.
     ⚠ The power level is taken FROM THE WIRE, not from calibrate.powerlevel: the oracle
       loads wire bytes 0..3 as an unaligned uint32_t (@0x108e8 `lwl $2,0x0($5)` +
       @0x108f4 `lwr $2,0x3($5)`) and indexes ctrl+0x514 / 0x51a / 0x520 with
@@ -834,7 +834,7 @@ struct optic_cfratio_get_in {
 	enum optic_powerlevel pl;
 } __PACKED__;
 
-/** MPD coarse/fine-ratio read-back. Used by \ref FIO_CAL_CFRATIO_GET.
+/*@* MPD coarse/fine-ratio read-back. Used by \ref FIO_CAL_CFRATIO_GET.
     🔴 THE TWO MEMBERS SHARE STORAGE, AND THAT IS NOT A CONVENIENCE — IT IS THE ABI.
       optic_ll_copy passes ONE buffer as both `in` and `out` (drv_optic_linux.c:629), so
       the handler's 6-byte output physically overwrites its own 4-byte input.  The union
@@ -951,7 +951,7 @@ struct optic_measure_rssi_1490_get_out {
 	/** Average value. */
 	uint16_t average;
 	/** sign flag */
-/* #FAITHFUL-999zzzzf4 -- the ours-only `is_positive' byte is DELETED, taking this payload
+/*@ #FAITHFUL-999zzzzf4 -- the ours-only `is_positive' byte is DELETED, taking this payload
    from 3 bytes to the oracle's 2.  cal_function_table[47] declares size_out = sizeof(this
    struct) and optic_ll_copy copies exactly that many bytes, so the extra byte was a 1-byte
    OVER-write into stock userland's 2-byte buffer.
@@ -1945,7 +1945,7 @@ struct optic_rx_offset {
 */
 #define FIO_CAL_RX_OFFSET_FIND _IO(OPTIC_CAL_MAGIC, 51)
 
-/* ─────────────────────────────────────────────────────────────────────────────────────
+/*@ ─────────────────────────────────────────────────────────────────────────────────────
    999za / #209 — THE 21 ids THE ORACLE HAS AT 34-38 AND 52-67 AND WE DID NOT.
 
    ⭐ Seven of the 21 are RENAMES, not new verbs: 34-38 are the tia_offset -> offset

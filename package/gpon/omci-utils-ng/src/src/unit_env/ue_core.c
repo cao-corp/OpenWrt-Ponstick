@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ue_core.c — the PURE part of `omng unit_env` (see ue.h): the unit decision, the calibration vote and THE RESTORE RULES.
+/*@ ue_core.c — the PURE part of `omng unit_env` (see ue.h): the unit decision, the calibration vote and THE RESTORE RULES.
  *
  * THE RESTORE RULES (W834 §4.1 as built, W841). Source of each value: the archive's SNAPSHOT (its unit's env at backup time) or
  * the CONFIGURATION the restore leaves (the archive's /etc/config files). "set/keep" = write only when it differs.
@@ -58,7 +58,7 @@
 #include "uenv/uenv.h"
 #include "sfp_img.h"
 #include "omng_board.h"
-#include "gpon_keys.h"   /* W1280: gk_flag, THE flag truth rule */
+#include "gpon_keys.h"   /* gk_flag, THE flag truth rule */ /*@ W1280 */
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -161,9 +161,9 @@ const struct ue_row *ue_plan_find(const struct ue_plan *p, const char *name)
 	return NULL;
 }
 
-/* W876: an identity row of THIS module's own archive — only with its snapshot (the backup's env): a value SET only as that env
+/* an identity row of THIS module's own archive — only with its snapshot (the backup's env): a value SET only as that env
  * held it (nSerial also to a factory-form serial: a backup with no serial at all), a credential DELETED only where that env held
- * none (sv NULL), nSerial never deleted, the A2 image SET (its identity fields the backup's own image's) */
+ * none (sv NULL), nSerial never deleted, the A2 image SET (its identity fields the backup's own image's) */ /*@ W876 */
 static bool own_identity_ok(const struct ue_row *r, const struct ue_snap *snap, const char *sv, const char *v)
 {
 	char fs[13];
@@ -179,8 +179,8 @@ bool ue_write_ok(const struct ue_row *r, const struct ue_unit *u, const struct u
 {
 	if (r->act != UE_A_SET && r->act != UE_A_DELETE) return false;
 	if (r->act == UE_A_SET && (!r->value || !r->value[0])) return false;      /* an empty value is a delete */
-	/* Q4 (W848): the arming of the envguard's exception (nPassword's delete) in a restore — an identity row on ANOTHER
-	 * module's archive — and (W876) a credential's delete on THIS module's archive whose snapshot holds none of it */
+	/* Q4: the arming of the envguard's exception (nPassword's delete) in a restore — an identity row on ANOTHER
+	 * module's archive — and a credential's delete on THIS module's archive whose snapshot holds none of it */ /*@ W848; W876 */
 	bool foreign_id = !u->same && r->cls == UE_C_IDENTITY;
 	const char *sv = snap && r->cls == UE_C_IDENTITY ? ue_snap_get(snap, r->name) : NULL;
 	if (sv && !sv[0]) sv = NULL;                                                /* an empty value is no value */
@@ -213,7 +213,7 @@ bool ue_write_ok(const struct ue_row *r, const struct ue_unit *u, const struct u
 struct ctx {
 	const struct ue_in *in;
 	struct ue_plan *p;
-	const struct omng_board_row *board;  /* W1178: this unit's board row (omng_board.h: the console rule, its off value) */
+	const struct omng_board_row *board;  /* this unit's board row (omng_board.h: the console rule, its off value) */ /*@ W1178 */
 	int err;
 };
 
@@ -290,12 +290,12 @@ static void pass_lct(struct ctx *c, bool has_network)
 		row(c, "ipaddr", UE_A_SKIP, NULL, ip && ip[0] ? "address_invalid" : "address_absent");
 		row(c, "netmask", UE_A_SKIP, NULL, ip && ip[0] ? "address_invalid" : "address_absent");
 	}
-	/* W861 (co_lct_gw, co_pure.h): only a usable host of the LCT subnet; one that is not is what lct.sh drops at the next boot,
+	/* only a usable host of the LCT subnet; one that is not is what lct.sh drops at the next boot,
 	 * so it is restored as NO gateway (as config_onu's apply_lct_net does); a value that is not even an IPv4 address is
-	 * skipped as before */
+	 * skipped as before */ /*@ W861 (co_lct_gw, co_pure.h) */
 	int gwv = co_lct_gw(ip ? ip : "", mask ? mask : "", gw, p->lct[2], sizeof p->lct[2]);
 	if (!gw || !gw[0]) {
-		/* no gateway configured -> none in the env (a removed gateway is removed). W876: when the gateway the env or the
+		/*@ no gateway configured -> none in the env (a removed gateway is removed). W876: when the gateway the env or the
 		 * backup's env holds is no usable host of the LCT subnet, THAT is why the configuration has none — lct.sh drops such a
 		 * gateway at every boot since W861 (a unit on stock's env: 192.168.2.0 beside 192.168.1.10/24), so every backup made
 		 * since lacks it — and the row says so (reason gateway_unusable, one plain line in the restore's output) */
@@ -326,7 +326,7 @@ static void pass_console(struct ctx *c, bool has_gpon)
 	const char *why;
 	const char *uasc = has_gpon ? uci(c, "gpon.onu.asc") : NULL;
 	if (c->in->snap) {
-		want_on = omng_board_console_on(c->board, snapv(c, "asc0"));   /* the board's ONE rule (W1410 UART) */
+		want_on = omng_board_console_on(c->board, snapv(c, "asc0"));   /*@ the board's ONE rule (W1410 UART) */
 		why = "from_snapshot";
 		if (has_gpon && gk_flag("gpon.onu.asc", uasc) != want_on) conflict(c, "asc0");
 	} else if (has_gpon) {
@@ -350,9 +350,9 @@ static const char *const SETTINGS[] = { "olt_type", "sgmii_mode", "bertEnable", 
 static const char *const ANCHORS[] = { "nOntVersion", "nOmcidVersion" };
 /* the settings whose configuration mirror exists: the env value wins at start (falcon.sh) — a disagreement is noted */
 static const char *const MIRROR[][2] = { { "olt_type", "gpon.default.olt_type" } };
-/* W1189 (§2 G5, the user 2026-11-10): stock2's U-Boot inputs of the MIB template and the IOP mask — this firmware reads neither
+/* stock2's U-Boot inputs of the MIB template and the IOP mask — this firmware reads neither
  * (gpon.onu.mib_file / omci_iop_mask are their one home), so a restore never writes them: listed, skipped (the U-Boot page names
- * one still set, finding unused_variable, and removes it on the owner's word) */
+ * one still set, finding unused_variable, and removes it on the owner's word) */ /*@ W1189 (§2 G5, the user 2026-11-10) */
 static const char *const NO_READER[] = { "mib_file", "omci_iop_mask" };
 
 static void pass_snapshot_rows(struct ctx *c, bool has_gpon)
@@ -446,7 +446,7 @@ static void pass_factory(struct ctx *c, bool has_network)
 	if (!u->same) {
 		if (snapv(c, "ethaddr") || cur(c, "ethaddr")) row(c, "ethaddr", UE_A_SKIP, NULL, "other_module_kept");
 	} else {
-		/* N3 (#CLONE-DELTA(MAC one home)): the host's CONFIGURED MAC as THE resolver reads it (omng_mac_home.h: its device
+		/*@ N3 (#CLONE-DELTA(MAC one home)): the host's CONFIGURED MAC as THE resolver reads it (omng_mac_home.h: its device
 		 * section, else network.host.macaddr where none names host) — config_onu's apply_host_mac reads the same */
 		struct omng_mac_pick hp;
 		char nd[OMNG_MAC_NETDEV_MAX + 8];
@@ -487,13 +487,13 @@ static void pass_factory(struct ctx *c, bool has_network)
 
 static const char *const IDENTITY[] = { "nSerial", "nPassword", "omci_loid", "omci_lpwd", "sfp_a2_info" };
 
-/* Q4 (W848): ANOTHER module's archive brings EXACTLY its GPON identity — never a mix with this module's. The backup's identity is
+/* Q4: ANOTHER module's archive brings EXACTLY its GPON identity — never a mix with this module's. The backup's identity is
  * what the restored configuration holds (unit_env.c edit_identity has copied into it the credentials the other module held only
  * in its env); config_onu init applies it at the next start. What this module still holds and the backup has NOT is removed here,
- * with the reset's own machinery (W844): env nPassword (the envguard's one exception, armed by ue_write_ok for this case only),
+ * with the reset's own machinery: env nPassword (the envguard's one exception, armed by ue_write_ok for this case only),
  * the LOID pair, and the stored A2 image's identity fields (ue_a2_reset: sfp_i2c's codec must reproduce the image exactly, else
  * the restore is refused — p->id_refused); nSerial is never deleted: a backup with none takes this module's factory serial
- * (gSerial), as the reset does. Only when the archive carries /etc/config/gpon (without it there is no identity to restore). */
+ * (gSerial), as the reset does. Only when the archive carries /etc/config/gpon (without it there is no identity to restore). */ /*@ W848; W844 */
 struct cred { const char *env, *opt; };
 static const struct cred CREDS[] = { { "nPassword", "gpon.onu.ploam_password" }, { "omci_loid", "gpon.onu.omci_loid" },
 				     { "omci_lpwd", "gpon.onu.omci_lpwd" } };
@@ -541,7 +541,7 @@ static void pass_identity_foreign(struct ctx *c)
 	}
 }
 
-/* W876: THIS module's own archive leaves EXACTLY the backup's identity too. The r660 spare procedure (W852 §6 C) found the
+/*@ W876: THIS module's own archive leaves EXACTLY the backup's identity too. The r660 spare procedure (W852 §6 C) found the
  * other way: after another module's archive and then this module's own one, the other module's PLOAM password stayed in the
  * env (nPassword) and its LOID pair in the A2 image — the own archive kept whatever the env held, and the next boot's
  * `sfp_i2c -g` mirrored the A2 image's PLOAM password back into nPassword. With the archive's snapshot (the backup's env) and
@@ -695,7 +695,7 @@ int ue_plan_restore(const struct ue_in *in, struct ue_plan *p)
 	struct ctx c = { in, p, omng_board_default(), 0 };
 	memset(p, 0, sizeof *p);
 	const char *ver = ue_env_get(in->env, in->envlen, "ver");
-	/* W1178: the board fact's env tier (omng_board.h: `ver` holds a board row's exact U-Boot release) — config_onu's co_board() */
+	/* the board fact's env tier (omng_board.h: `ver` holds a board row's exact U-Boot release) — config_onu's co_board() */ /*@ W1178 */
 	const struct omng_board_row *brd = omng_board_match(NULL, NULL, 0, ver, NULL);
 	if (brd) c.board = brd;
 	bool has_network = in->uci && in->uci(in->uci_ctx, "network") != NULL;
@@ -719,8 +719,8 @@ int ue_plan_restore(const struct ue_in *in, struct ue_plan *p)
 	return 0;
 }
 
-/* ============================================================================================== the reset (W844, TASKS #637)
- * The batch and the writer's rule: ue.h "the reset". */
+/* ============================================================================================== the reset
+ * The batch and the writer's rule: ue.h "the reset". */ /*@ W844, TASKS #637 */
 bool ue_factory_serial(const char *g, char out[13])
 {
 	static const char hx[] = "0123456789ABCDEF";
@@ -772,8 +772,8 @@ int ue_a2_reset(const char *cur, const char *serial, u8 auth_mode, char *out, u3
 	return 0;
 }
 
-/* W876: ITS identity fields from `from` — sfp_img.c sfp_fields 6 equipment id, 7 vendor id, 8 serial, 9 LOID, 10 LOID password
- * (11, the PLOAM password, lies inside 9) — and the auth-mode byte A2[232]; every other byte stays cur's */
+/* ITS identity fields from `from` — sfp_img.c sfp_fields 6 equipment id, 7 vendor id, 8 serial, 9 LOID, 10 LOID password
+ * (11, the PLOAM password, lies inside 9) — and the auth-mode byte A2[232]; every other byte stays cur's */ /*@ W876 */
 int ue_a2_identity_from(const char *cur, const char *from, char *out, u32 cap, bool *changed, const char **why)
 {
 	static const char hdr[] = "begin-base64 644 ";
@@ -821,7 +821,7 @@ bool ue_marker_parse(const char *v, int *slot, int *stage)
 	return false;
 }
 
-/* W880 (ue.h): the ip= value U-Boot's addip builds from the env the reset leaves, field by field */
+/* the ip= value U-Boot's addip builds from the env the reset leaves, field by field */ /*@ W880 (ue.h) */
 int ue_reset_boot_ip(const char *ip, const char *const was[UE_BIP_N], const char *const now[UE_BIP_N], char *out, u32 cap)
 {
 	static const u8 pos[UE_BIP_N] = { 0, 2, 3 };              /* client-ip, gw-ip, netmask in the kernel's ip= order */
@@ -969,7 +969,7 @@ bool ue_reset_write_ok(const struct ue_row *r, const struct ue_rw *w, bool prese
 	if (w->running != 0 && w->running != 1) return false;
 	bool set = r->act == UE_A_SET;
 	const char *v = set ? r->value : "";
-	/* a RETIRED slot (W840's flash_bad) is never marked anything but invalid, in any mode (W852) */
+	/*@ a RETIRED slot (W840's flash_bad) is never marked anything but invalid, in any mode (W852) */
 	for (int s = 0; s < 2; s++) {
 		char nv[24];
 		snprintf(nv, sizeof nv, "image%d_is_valid", s);

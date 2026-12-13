@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_goi.h — complete parser and update validator for the goi_config U-Boot variable (PURE, host-tested).
+/*@ co_goi.h — complete parser and update validator for the goi_config U-Boot variable (PURE, host-tested).
  *
  * FORMAT (DATA, 2026-09-25): goi_store_uboot.sh (stock2 /opt/lantiq/bin) builds the value as
  *     tar cz -C / <files of /etc/goiupgrade.conf> | uuencode -m goi_config | tr '\n' '@'
@@ -67,7 +67,7 @@ u32 co_goi_allowlist(const char *text, size_t len, char *buf, size_t bufcap, con
 int co_goi_parse(struct co_goi *g, const char *value, const char *const *allow, u32 nallow, struct arena *scratch,
 		 strbuf *why);
 
-/* The archive alone (TASKS #539, omng goi_decode): envelope, base64, gunzip, tar with safe member names and the
+/*@ The archive alone (TASKS #539, omng goi_decode): envelope, base64, gunzip, tar with safe member names and the
  * required etc/config/goi_config — no size range, no allowlist, no content rule. 0 = OK, < 0 = refused (*why). */
 int co_goi_unpack(struct co_goi *g, const char *value, strbuf *why);
 
@@ -80,8 +80,8 @@ const struct co_goi_member *co_goi_find(const struct co_goi *g, const char *name
  * checksums, GNU / POSIX magic, member names as busybox tar forms them (refused when unsafe), regular files only, sizes <=
  * member_max, no member twice, the end-of-archive marker and only zeros after it; allow (NULL = any safe name) lists the
  * names a member may have. With CO_TAR_SKIP_DIRS a directory entry (type '5', size 0) is passed over and not counted: the
- * record's archive carries its directories (W1305 §2.3); the goi_config value's never has one and refuses it. The members
- * (data pointing into tar) go to mm[0..*n), at most max. 0 = OK, < 0 = refused (*why). */
+ * record's archive carries its directories; the goi_config value's never has one and refuses it. The members
+ * (data pointing into tar) go to mm[0..*n), at most max. 0 = OK, < 0 = refused (*why). */ /*@ W1305 §2.3 */
 #define CO_TAR_SKIP_DIRS 1u
 int co_tar_walk(const u8 *tar, u32 tarlen, struct co_goi_member *mm, u32 max, u32 *n, u32 member_max, u32 flags,
 		const char *const *allow, u32 nallow, strbuf *why);

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* pol_det.h — TASKS #632 N2.7 (DESIGN_N2_POLICY_STAGE.md §2.9, §3.8; W828): THE ENGINE'S DETECTORS INSIDE OUR omcid. PURE tier
+/*@ pol_det.h — TASKS #632 N2.7 (DESIGN_N2_POLICY_STAGE.md §2.9, §3.8; W828): THE ENGINE'S DETECTORS INSIDE OUR omcid. PURE tier
  * (host ASan + MIPS): no syscall, no file, no clock — every input is a call with its time, every output a return value.
  *
  * WHAT MOVED: until N2.7 omci_ngd decided, at its 2-s tick and from the hook's stats page, when something happened that can change
@@ -29,15 +29,15 @@
 #define POL_DET_H
 
 #include "base/base.h"
-#include "omci_wire.h"     /* OMIO_DEV_* / OMIO_MT_* / OMIO_ACT_* (ngd.h carried it until W978) */
+#include "omci_wire.h"     /*@ OMIO_DEV_* / OMIO_MT_* / OMIO_ACT_* (ngd.h carried it until W978) */
 #include "str/str.h"
 
 
-/* ---- the provisioning tracker (the recipe's fallback run's until TASKS #672 deleted the recipe, W975; the names kept): the
+/*@ ---- the provisioning tracker (the recipe's fallback run's until TASKS #672 deleted the recipe, W975; the names kept): the
  * downstream Create / Delete / Set / Set table / MIB upload / MIB upload next / MIB reset messages counted ----
  * act = those messages (a wrapping sum: only its changes matter), up = the MIB upload requests, next = the downstream MIB
  * upload next messages. */
-/* the detectors' limits (W978: moved here from omci_ngd's ngd.h, where the compatibility engine they were tuned for lived — E5,
+/*@ the detectors' limits (W978: moved here from omci_ngd's ngd.h, where the compatibility engine they were tuned for lived — E5,
  * W685; the engine is deleted, TASKS #672). STALL_MS: a downstream silence that long is a stall (> the assistant's
  * OMCI_SILENT_S, 60 s); SIG_N: refusal signatures remembered per MIB-reset cycle. omci_ngd's sandbox build shortened STALL_MS
  * to 5 s; no omcid build ever had that (omcid never defined NGD_SANDBOX). */
@@ -103,7 +103,7 @@ void pol_det_init(struct pol_det *d);
 u32  pol_det_rx(struct pol_det *d, const u8 *m, u32 len, u64 now);
 /* one upstream message as the driver accepted it (the policy stage's rewrites included): true = a refused answer, *r filled */
 bool pol_det_tx(struct pol_det *d, const u8 *m, u32 len, struct pol_det_refusal *r);
-/* TASKS #632 N2.7: what the stats page saw BEFORE this omcid (the page lives for the boot; omci_ngd's first look at it took the
+/*@ TASKS #632 N2.7: what the stats page saw BEFORE this omcid (the page lives for the boot; omci_ngd's first look at it took the
  * same until N2.7): down_before = a downstream message ever (the silence then counts from now, as omci_ngd's did from its first
  * look), svc_before = the provider's GEM / bridge port / interworking TP Creates. Once, when the page is first available; a
  * message counted since raises nothing twice (svc is the larger of the two, the page's including this omcid's) */
@@ -115,7 +115,7 @@ void pol_det_ploam(struct pol_det *d, u32 cur, u32 prev, u64 now);
 u32  pol_det_tick(struct pol_det *d, u64 now, u32 quiet_ms, bool *routine);
 /* the next time pol_det_tick has something to decide (0 = nothing pending) */
 u64  pol_det_next(const struct pol_det *d, u32 quiet_ms);
-/* (omcid.json / status `detect` is rendered by omcid_facts.c omcid_detect_render from this state — TASKS #658, W906 F10 / W907:
+/*@ (omcid.json / status `detect` is rendered by omcid_facts.c omcid_detect_render from this state — TASKS #658, W906 F10 / W907:
  *  pol_det_json, its text twin, is gone) */
 
 #endif

@@ -23,7 +23,7 @@ EXTERN_C_BEGIN
 
 #define OPTIC_TIMER_ID_MEASURE 0
 #define OPTIC_TIMER_ID_APD_ADAPT 1
-/* #FAITHFUL-999zzzzzzzzzze2 — 7.5.1 HAS THREE TIMERS, NOT TWO, AND THE THIRD IS THE
+/*@ #FAITHFUL-999zzzzzzzzzze2 — 7.5.1 HAS THREE TIMERS, NOT TWO, AND THE THIRD IS THE
    POST-POWER-LEVEL OTA RE-CALIBRATION.  Oracle DATA, re-verified here against
    port_scoping/oracle_751/ko/mod_optic.ko:
      · `optic_timer' is .bss+0x9f0, 84 bytes = 3 x 0x1c (`readelf -sW');

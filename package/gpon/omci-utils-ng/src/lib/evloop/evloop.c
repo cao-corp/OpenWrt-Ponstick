@@ -24,7 +24,7 @@ int selfpipe_install(const int *sigs, u32 n)
 {
 	if (sigpipe_fds[0] < 0 && pipe2(sigpipe_fds, O_NONBLOCK | O_CLOEXEC)) return -errno;
 	for (u32 i = 0; i < n; i++)
-		/* no old action asked for: qemu-user 8.2 installs sa_flags = 0 when both are given (measured 2026-09-25) */
+		/*@ no old action asked for: qemu-user 8.2 installs sa_flags = 0 when both are given (measured 2026-09-25) */
 		if (sigaction(sigs[i], &(struct sigaction){ .sa_handler = sigpipe_handler, .sa_flags = SA_RESTART }, NULL))
 			return -errno;
 	return 0;

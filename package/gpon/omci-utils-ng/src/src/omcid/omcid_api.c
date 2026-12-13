@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_api.c — the driver-facing transport (SYS tier, MIPS only): the dev_ctl ioctl wrapper, the 4-fd context
+/*@ omcid_api.c — the driver-facing transport (SYS tier, MIPS only): the dev_ctl ioctl wrapper, the 4-fd context
  * open/close, and the OMCI RX (event-FIFO pop) / TX (GPE send) paths.
  *
  * (framework, 2026-10-13 — the harness findings (a)-(c), each re-derived from stock2's code):
@@ -36,18 +36,18 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include "omcid_hook.h"
-#include "omcid_detect.h"   /* TASKS #632 N2.7: every answer sent, to the engine's detectors */
+#include "omcid_detect.h"   /*@ TASKS #632 N2.7: every answer sent, to the engine's detectors */
 
 #if defined(__mips__)
 
-#define OMCID_RX_XLEN 1992u          /* DATA: the exchange length stock2 passes for the FIFO read (li v0,1992 @0x433a7a) */
+#define OMCID_RX_XLEN 1992u          /*@ DATA: the exchange length stock2 passes for the FIFO read (li v0,1992 @0x433a7a) */
 #define OMCID_RX_BUF  2048u          /* the driver copies the whole element regardless of length (gpon/gpon.h) */
 
 
 _Static_assert(OMCID_IOC_OMCI_SEND == OMIO_HOOK_SEND && OMCID_IOC_EVENT_FIFO == OMIO_HOOK_EVENT,
 		 "the hook's two ids are omcid's RX and TX ids");
 
-/* the driver behind the hook (its "next"): ioctl, as 0 / -errno — the hook tests the sign only and returns the value, and
+/*@ the driver behind the hook (its "next"): ioctl, as 0 / -errno — the hook tests the sign only and returns the value, and
  * dev_ctl hands the smaller of it and the driver's error on (kept -errno, W833: dev_ctl's callers saw -errno before) */
 static int dev_next(int fd, unsigned long request, void *arg)
 {
@@ -97,7 +97,7 @@ static int dev_issue_fd(struct omci_ctx *ctx, int fd, u32 cmd, void *data, u32 s
 	return dev_ctl(0, f, cmd, data, size);
 }
 
-/* omci_api_init 0x432538 opens /dev/onu0, /dev/optic0, /dev/onu0, /dev/optic0 in that order (api+8, +12, +16, +20 —
+/*@ omci_api_init 0x432538 opens /dev/onu0, /dev/optic0, /dev/onu0, /dev/optic0 in that order (api+8, +12, +16, +20 —
  * DATA: the four IFXOS_DeviceOpen calls @0x4325cc-0x4325e6; objdump 2.46 mis-resolves two of their PC-relative pool
  * loads, recomputed from the encoding) and fails if either onu or either optic open failed. The event fds are opened
  * O_NONBLOCK here (ours: the RX loop polls them; stock2 select()s and reads blocking — the FIFO read itself never
@@ -142,7 +142,7 @@ void omci_ctx_close(struct omci_ctx *ctx)
 	ctx->onu_fd = ctx->onu_fd_nfc = ctx->optic_fd = ctx->optic_fd_nfc = -1;
 }
 
-/* one ONU event-FIFO pop, ANY id (stock2 event thread 0x433a76; its per-id arms hand each element to its subsystem):
+/*@ one ONU event-FIFO pop, ANY id (stock2 event thread 0x433a76; its per-id arms hand each element to its subsystem):
  * 1 = an element: *id, and in out (*out_len bytes) for id 4 the OMCI frame (element +12, the repeated length @+8 minus 4 —
  * stock2 @0x433c30), for any other id the payload after the {id, len} header (element +8, len @+4); 0 = the FIFO is empty
  * or an OMCI element was dropped for its length; -errno = the ioctl failed. */
@@ -170,7 +170,7 @@ int omci_rx_event(struct omci_ctx *ctx, u32 *id, u8 *out, u32 cap, u32 *out_len)
 		*out_len = len;
 		return 1;
 	}
-	len = get_be32(elem + 8);                       /* the repeated length (stock2 @0x433c30) */
+	len = get_be32(elem + 8);                       /*@ the repeated length (stock2 @0x433c30) */
 	if (len >= 1977u || len < 4u)
 		return 0;   /* >= 1981 "Wrong OMCI message length"; 1977..1980 omci_msg_recv's bounds error — both dropped */
 	if (len - 4u > cap || 12u + len - 4u > OMCID_RX_BUF)
@@ -180,7 +180,7 @@ int omci_rx_event(struct omci_ctx *ctx, u32 *id, u8 *out, u32 cap, u32 *out_len)
 	return 1;
 }
 
-/* one optic event-FIFO pop (stock2 event thread @0x434152-0x4341a6: dev_ctl(api+20, FIO_OPTIC_EVENT_FIFO 0x4010dc00, 16 B)
+/*@ one optic event-FIFO pop (stock2 event thread @0x434152-0x4341a6: dev_ctl(api+20, FIO_OPTIC_EVENT_FIFO 0x4010dc00, 16 B)
  * when select says the optic fd is readable; < 0 -> "optic fifo event get failed"). The element is {id, len, data[8]}:
  * stock2 tests word 0 == 4 (an alarm) and reads its code at +8. 1 = an element (*id, the 8 payload bytes in out[8]),
  * 0 = nothing, -errno = the ioctl failed. */
@@ -208,7 +208,7 @@ int omci_tx(struct omci_ctx *ctx, const u8 *msg, u32 len)
 	set_be32(ex, n);
 	memcpy(ex + 4, msg, n);
 	rc = dev_ctl(0, ctx->onu_fd, OMCID_IOC_OMCI_SEND, ex, 4 + n);
-	/* TASKS #632 N2.7: the engine's detectors see the message AS SENT — the in-process hook's policy stage rewrites ex in place,
+	/*@ TASKS #632 N2.7: the engine's detectors see the message AS SENT — the in-process hook's policy stage rewrites ex in place,
 	 * and the stats page counts what the driver accepted (omcid_detect.h) */
 	if (rc >= 0)
 		omcid_det_tx(ex + 4, n);

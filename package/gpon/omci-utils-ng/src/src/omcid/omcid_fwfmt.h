@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_fwfmt.h — the version of an OLT-pushed image read from its CONTAINER (W1451 FWB, after the uImage trailer and the cramfs
+/*@ omcid_fwfmt.h — the version of an OLT-pushed image read from its CONTAINER (W1451 FWB, after the uImage trailer and the cramfs
  * readers of omcid_fwver.h), and the format-agnostic SHAPE SCAN — both on the stream, in bounded memory, whatever the image's size.
  * PURE tier (host + mips): no file, no syscall; the input is the OLT's, every offset and length is bounded before use.
  *
@@ -28,7 +28,7 @@
 #include "omcid_fwver.h"
 
 #define OMCID_FWFMT_TAIL          16384u   /* the image's last bytes held (D-Link's version: 8,436 / 10,260 B from the end) */
-#define OMCID_FWFMT_SHAPE_PREFIX  4u       /* the shared prefix the shape scan needs (measured: FWB.md §1) */
+#define OMCID_FWFMT_SHAPE_PREFIX  4u       /*@ the shared prefix the shape scan needs (measured: FWB.md §1) */
 #define OMCID_FWFMT_HWNP_ITEMS    64u      /* items looked at (the 35 HWNP measured: 2..13) */
 
 struct omcid_fwfmt_shape {

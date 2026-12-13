@@ -127,7 +127,7 @@ void gtc_total_berr_update(struct onu_control *ctrl);
 */
 uint64_t gtc_total_berr_get(struct onu_control *ctrl);
 
-/* #151 ORACLE gtc_counter_update @0x3EB24, frame 0x100. `fec_tick` is the 5th
+/*@ #151 ORACLE gtc_counter_update @0x3EB24, frame 0x100. `fec_tick` is the 5th
    parameter and was MISSING: a0=ctrl, a1=u64-alignment PAD, a2:a3=reset_mask,
    sp+0x113=curr (@0x3EB28), sp+0x117=fec_tick (@0x3EB64, in the beqz DELAY
    SLOT), sp+0x118=data (@0x3F25C). It gates the 20th onu_counter_value_update

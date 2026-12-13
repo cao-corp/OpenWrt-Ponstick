@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gpon_keys_facts.h — THE FACTS OF ONE OPTION as JSON (gpon_keys_facts.c, W1334 part R4): the one printer of `omng agent get
+/*@ gpon_keys_facts.h — THE FACTS OF ONE OPTION as JSON (gpon_keys_facts.c, W1334 part R4): the one printer of `omng agent get
  * key:` / `get uci:`'s `key` and of `config_onu key_facts` (what the agent API's journal, agent.uc, reads — never through the
  * API's own door). */
 #ifndef GPON_KEYS_FACTS_H

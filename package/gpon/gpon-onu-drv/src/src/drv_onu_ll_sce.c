@@ -36,7 +36,7 @@
 static const uint32_t sce_offset = ONU_PE0_SIZE/4;
 
 #if defined(INCLUDE_SCE_DEBUG)
-/* #FAITHFUL-999zzzzt8 (W325 W4-§25/§26): THE BREAKPOINT TABLE IS THE DEBUG-SESSION BLOCK. ORACLE .bss-0x353c is
+/*@ #FAITHFUL-999zzzzt8 (W325 W4-§25/§26): THE BREAKPOINT TABLE IS THE DEBUG-SESSION BLOCK. ORACLE .bss-0x353c is
    the single session pointer: MemAlloc'd (0x900 = 6 x 32 x 12 B) by sce_fw_debug_session_start,
    freed + NULLed by _stop, and sce_fw_breakpoint_set/_get/_remove each test it (`lw -0x353c; bnez`
    @0x5d6f4 / @0x5d870 / @0x5d958 -> "SCE debug session not started" at level 2, -1) and index
@@ -187,7 +187,7 @@ MACRO void vm_thread_inten(enum operation op)
 	}
 }
 
-/* #FAITHFUL-AUDIT SCE (D40, transplant of oracle sce_ictrl_set@0x5cd30, llvm-objdump -d -r
+/*@ #FAITHFUL-AUDIT SCE (D40, transplant of oracle sce_ictrl_set@0x5cd30, llvm-objdump -d -r
    verified): read-modify-write one of the four shadowed SCE interrupt-control registers
    pctrl.ictrl0..3 (0x70/0x74/0x78/0x7c). mode 0 = set the masked bits, mode 1 = clear them.
    ICTRL1..3 are shadow registers whose programmed value only latches when ICTRL0 is written,
@@ -724,10 +724,10 @@ int sce_fw_init(const struct sce_fw_init *param, const uint8_t num_pe)
 
 		/* enable hardware for breakpoints */
 		vm_break(~group_empty, ON);
-		/* #FAITHFUL-999zzzzt8: 4.5.0 cleared a per-PE breakpoint table here; the oracle's download path
+		/*@ #FAITHFUL-999zzzzt8: 4.5.0 cleared a per-PE breakpoint table here; the oracle's download path
 		   touches no breakpoint state (see the session-block note at the top of this file). */
 	}
-	/* #FAITHFUL-610: DO NOT re-add vm_thread_inten(ON) HERE.
+	/*@ #FAITHFUL-610: DO NOT re-add vm_thread_inten(ON) HERE.
 	 *
 	 * 4.5.0 unmasked 0x03FF87FF in ALL FOUR pctrl.ictrl banks at this point
 	 * ("enable the CPU signal interrupt for all PEs"). The 7.5.1 oracle does
@@ -854,7 +854,7 @@ int sce_fw_code_read(struct sce_fw_data *param)
 	return 0;
 }
 
-/* #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
+/*@ #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
    had no prototype anywhere (GCC 15 -Wmissing-prototypes). The ORACLE binds them
    LOCAL (or has no symbol at all), so `static` moves our symbol table TOWARD 7.5.1,
    it does not diverge from it. Each was measured to be referenced from exactly ONE
@@ -903,7 +903,7 @@ static int sce_io_fw_pe_read16(const uint8_t pe_index, const uint16_t cmd,
 	return data & CMD_ERR ? -1 : 0;
 }
 
-/* #B9-UNUSED(999zzzzf2): DEAD IN THE ORACLE TOO (0 callers, 0 relocations). See the read32 note.
+/*@ #B9-UNUSED(999zzzzf2): DEAD IN THE ORACLE TOO (0 callers, 0 relocations). See the read32 note.
    Surfaced by GCC 15 -Wunused-function, which could only SEE it once 999zzzzf1 made the
    function static — the GLOBAL binding had been hiding it. */
 __maybe_unused static int sce_io_fw_pe_write32(const uint8_t pe_index, const uint16_t cmd_high,
@@ -916,7 +916,7 @@ __maybe_unused static int sce_io_fw_pe_write32(const uint8_t pe_index, const uin
 	return -1;
 }
 
-/* #B9-UNUSED(999zzzzf2): DEAD IN THE ORACLE TOO (0 callers, 0 relocations). Its 16-bit siblings
+/*@ #B9-UNUSED(999zzzzf2): DEAD IN THE ORACLE TOO (0 callers, 0 relocations). Its 16-bit siblings
    sce_io_fw_pe_read16/write16 are called only by this 32-bit pair, on both sides (oracle
    re_callees --callers: read16 <- read32 2x, write16 <- write32 2x), so all four are dead.
    Surfaced by GCC 15 -Wunused-function, which could only SEE it once 999zzzzf1 made the
@@ -933,7 +933,7 @@ __maybe_unused static int sce_io_fw_pe_read32(const uint8_t pe_index, const uint
 	return -1;
 }
 
-/* #B9-UNUSED(999zzzzf2): DEAD IN THE ORACLE TOO: 0 callers and 0 relocations naming it in mod_onu.ko
+/*@ #B9-UNUSED(999zzzzf2): DEAD IN THE ORACLE TOO: 0 callers and 0 relocations naming it in mod_onu.ko
    (positive control on the same sweep: onu_microcode_load = 2 relocations). 7.5.1 compiles it
    and never calls it, exactly like optic_ll_mpd_exit. ⚠ The oracle KEEPS all five unreferenced
    statics (this one, sce_io_fw_pe_{read,write}{16,32}) as LOCAL FUNCs; GCC drops every one of them
@@ -1058,9 +1058,9 @@ int sce_fw_breakpoint_set(const enum vm vm, const uint32_t addr)
 	uint8_t pe_idx = vm_to_pe(vm);
 
 	if (vm_is_member(group_serviced, vm) == false)
-		return -1;				/* @0x5d6e4 -> @0x5d838: -1, silent */
+		return -1;				/*@ @0x5d6e4 -> @0x5d838: -1, silent */
 
-	/* #FAITHFUL-999zzzzt8 (W325 W4-§25): ORACLE @0x5d6f4-0x5d714 -- no session, no breakpoint: level-2 print of
+	/*@ #FAITHFUL-999zzzzt8 (W325 W4-§25): ORACLE @0x5d6f4-0x5d714 -- no session, no breakpoint: level-2 print of
 	   $LC2 (.rodata.str1.4+0x16740) and -1, before any PE access. */
 	if (sce_dbg_session == NULL) {
 		ONU_DEBUG_ERR("SCE debug session not started");
@@ -1073,19 +1073,19 @@ int sce_fw_breakpoint_set(const enum vm vm, const uint32_t addr)
 			continue;
 		data = pe_prog_read(pe_idx, addr);
 		pe_prog_write(pe_idx, addr, data | (1<<17));
-		/* @0x5d82c / @0x5d828: addr and in_use only -- +0x4 (vm) keeps the session memset's 0 */
+		/*@ @0x5d82c / @0x5d828: addr and in_use only -- +0x4 (vm) keeps the session memset's 0 */
 		sce_dbg_session->bp[pe_idx][i].addr = addr;
 		sce_dbg_session->bp[pe_idx][i].in_use = 1;
 		return 0;
 	}
-	return -1;					/* @0x5d758: no free slot, silent */
+	return -1;					/*@ @0x5d758: no free slot, silent */
 }
 
 int sce_fw_breakpoint_get(const enum vm vm, const uint32_t idx, uint32_t *addr)
 {
 	uint8_t pe_idx = vm_to_pe(vm);
 
-	/* #FAITHFUL-999zzzzt8: ORACLE sce_fw_breakpoint_get @0x5d86c (160 B, decoded 2026-09-16): session NULL ->
+	/*@ #FAITHFUL-999zzzzt8: ORACLE sce_fw_breakpoint_get @0x5d86c (160 B, decoded 2026-09-16): session NULL ->
 	   level-2 $LC2 print and -1 WITHOUT touching *addr (@0x5d880-0x5d8a4); then `sltiu 0x6` on pe,
 	   `sltiu 0x20` on idx, `lbu +0x8` on the entry -> *addr = 0 and -1 (@0x5d8f0); else the
 	   entry's addr and 0 (@0x5d8fc-0x5d908). No group_serviced test in this one. */
@@ -1102,7 +1102,7 @@ int sce_fw_breakpoint_get(const enum vm vm, const uint32_t idx, uint32_t *addr)
 	return 0;
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════════════════════
+/*@ ═══════════════════════════════════════════════════════════════════════════════════════════
  * #FAITHFUL-PORT the SCE firmware-debug SESSION LIFECYCLE — oracle sce_fw_debug_session_start
  * @0x5d628 (124 B) and sce_fw_debug_session_stop @0x5dab4 (224 B). Decoded personally 2026-08-27
  * from the disassembly; the coverage-ledger rows carried the control flow and the callee sets.
@@ -1134,36 +1134,36 @@ int sce_fw_breakpoint_get(const enum vm vm, const uint32_t idx, uint32_t *addr)
  * ⚠ `_stop` always returns 0 — including the "no session" path.
  * ═══════════════════════════════════════════════════════════════════════════════════════════ */
 
-/* oracle .bss-0x353c — the single debug-session context pointer: `sce_dbg_session`, declared at the
+/*@ oracle .bss-0x353c — the single debug-session context pointer: `sce_dbg_session`, declared at the
    top of this file since 999zzzzt8 so that sce_fw_breakpoint_set/_get/_remove index it. */
 
 int sce_fw_debug_session_start(void)
 {
-	if (sce_dbg_session != NULL) {			/* @0x5d638 */
-		/* #FAITHFUL-PORT(print level): `addiu $4,$zero,0x1` + `jal onu_debug_print` @0x5d648 — level 1 is
+	if (sce_dbg_session != NULL) {			/*@ @0x5d638 */
+		/*@ #FAITHFUL-PORT(print level): `addiu $4,$zero,0x1` + `jal onu_debug_print` @0x5d648 — level 1 is
 		   ONU_DBG_WRN (KERN_WARNING), not MSG.
 		   #FAITHFUL-PORT(473 sce debug texts) — 999zzzzzzzzz879, W592: both texts are now the oracle's own
 		   ($LC0 / $LC1 of sce_fw_debug_session_start), capital "SCE" and the "alloction" typo included. */
 		ONU_DEBUG_WRN("SCE debug session already started");	/* level 1 = WRN, $LC0 */
-		return 0;				/* @0x5d654, DELAY SLOT — NOT an error */
+		return 0;				/*@ @0x5d654, DELAY SLOT — NOT an error */
 	}
 
 	sce_dbg_session = (struct sce_dbg_session *)IFXOS_MemAlloc(sizeof(*sce_dbg_session));
-	if (sce_dbg_session == NULL) {			/* @0x5d660 */
+	if (sce_dbg_session == NULL) {			/*@ @0x5d660 */
 		ONU_DEBUG_ERR("SCE breakpoints info alloction failed");	/* level 2, $LC1 */
-		return -1;				/* @0x5d67c */
+		return -1;				/*@ @0x5d67c */
 	}
-	memset(sce_dbg_session, 0, sizeof(*sce_dbg_session));	/* @0x5d688, len 0x900 */
-	return 0;					/* @0x5d690 */
+	memset(sce_dbg_session, 0, sizeof(*sce_dbg_session));	/*@ @0x5d688, len 0x900 */
+	return 0;					/*@ @0x5d690 */
 }
 
 int sce_fw_debug_session_stop(void)
 {
 	uint32_t pe, i;
 
-	if (sce_dbg_session == NULL) {			/* @0x5dad8 */
-		/* #FAITHFUL-999zzzzhc: oracle text is $LC2 = 'SCE debug session not started'. */
-		/* #FAITHFUL-PORT(print level): `addiu $4,$zero,0x1` @0x5daf4 + `jal onu_debug_print` @0x5daf8 —
+	if (sce_dbg_session == NULL) {			/*@ @0x5dad8 */
+		/*@ #FAITHFUL-999zzzzhc: oracle text is $LC2 = 'SCE debug session not started'. */
+		/*@ #FAITHFUL-PORT(print level): `addiu $4,$zero,0x1` @0x5daf4 + `jal onu_debug_print` @0x5daf8 —
 		   level 1 = ONU_DBG_WRN (KERN_WARNING), not MSG (W444). */
 		ONU_DEBUG_WRN("SCE debug session not started");	/* level 1 = WRN */
 		return 0;				/* always 0, even here */
@@ -1173,7 +1173,7 @@ int sce_fw_debug_session_stop(void)
 		for (i = 0; i < SCE_DBG_SESSION_BP; i++) {	/* inner limit 32, $18 */
 			struct sce_dbg_bp *bp;
 
-			/* Re-load the pointer every iteration — the oracle does (@0x5db34), and
+			/*@ Re-load the pointer every iteration — the oracle does (@0x5db34), and
 			   sce_fw_breakpoint_remove touches the same subsystem. */
 			if (sce_dbg_session == NULL)
 				return 0;
@@ -1184,9 +1184,9 @@ int sce_fw_debug_session_stop(void)
 		}
 	}
 
-	IFXOS_MemFree(sce_dbg_session);			/* @0x5db60 */
-	sce_dbg_session = NULL;				/* @0x5db68 */
-	return 0;					/* @0x5db88 */
+	IFXOS_MemFree(sce_dbg_session);			/*@ @0x5db60 */
+	sce_dbg_session = NULL;				/*@ @0x5db68 */
+	return 0;					/*@ @0x5db88 */
 }
 
 int sce_fw_breakpoint_remove(const enum vm vm, const uint32_t addr)
@@ -1196,9 +1196,9 @@ int sce_fw_breakpoint_remove(const enum vm vm, const uint32_t addr)
 	uint8_t pe_idx = vm_to_pe(vm);
 
 	if (vm_is_member(group_serviced, vm) == false)
-		return -1;				/* @0x5d94c -> @0x5da80: -1, silent */
+		return -1;				/*@ @0x5d94c -> @0x5da80: -1, silent */
 
-	/* #FAITHFUL-999zzzzt8 (W325 W4-§26): ORACLE @0x5d954-0x5d978 -- no session: level-2 $LC2 print and -1,
+	/*@ #FAITHFUL-999zzzzt8 (W325 W4-§26): ORACLE @0x5d954-0x5d978 -- no session: level-2 $LC2 print and -1,
 	   before any table walk or PE access. With no session, or after _stop freed and NULLed the
 	   block, ours still found a matching entry in its own table, cleared bit 17 in PE program
 	   memory and returned 0 where stock returns -1 and writes nothing. */
@@ -1214,7 +1214,7 @@ int sce_fw_breakpoint_remove(const enum vm vm, const uint32_t addr)
 			continue;
 		data = pe_prog_read(pe_idx, addr);
 		pe_prog_write(pe_idx, addr, data & ~(1<<17));
-		/* @0x5da48 reloads the session pointer after the two register writes; @0x5da64 /
+		/*@ @0x5da48 reloads the session pointer after the two register writes; @0x5da64 /
 		   @0x5da68 clear addr and in_use only -- +0x4 (vm) is left alone. */
 		sce_dbg_session->bp[pe_idx][i].addr = 0;
 		sce_dbg_session->bp[pe_idx][i].in_use = 0;
@@ -1509,7 +1509,7 @@ void sce_dump(struct seq_file *s)
 
 void merge_dump(struct seq_file *s)
 {
-	/* #FAITHFUL-999zzzzge: 7.5.1's merge_dump @0x5e530 gates on the MERGER
+	/*@ #FAITHFUL-999zzzzge: 7.5.1's merge_dump @0x5e530 gates on the MERGER
 	   bit ALONE -- `addiu $4,$zero,0x400` @0x5e53c, jal @0x5e548,
 	   `bnez $2,0x5e57c` @0x5e550 -- and on zero tail-calls
 	   seq_printf(s, "MERGER not activated\n") ($LC5, .rodata.str1.4+0x1677c,
@@ -1549,7 +1549,7 @@ void merge_dump(struct seq_file *s)
 
 #endif
 
-/* #FAITHFUL-AUDIT SCE (transplant of oracle sce_istat_get@0x5e71c, llvm-objdump -d -r
+/*@ #FAITHFUL-AUDIT SCE (transplant of oracle sce_istat_get@0x5e71c, llvm-objdump -d -r
    verified): read + W1C-ACK the four SCE interrupt-status registers pctrl.istat0..3
    (phys 0x1D600080/0x84/0x88/0x8c). Each register is read, stored to the caller's
    4-word buffer, then the read value is written straight back — writing the set bits

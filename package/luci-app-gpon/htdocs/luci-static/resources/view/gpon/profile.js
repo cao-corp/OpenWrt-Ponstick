@@ -682,6 +682,14 @@ return view.extend({
 					},
 					onChange: function() { if (self.doc && self.doc.ed) self.doc.ed.reset(self.doc.st.value()); ppt.content(self.doc.say, ''); },
 					onLine: function() { const s2 = document.getElementById('ppg-line'); if (s2) ppt.reveal(s2, { behavior: ppt.reducedMotion() ? 'auto' : 'smooth', block: 'start' }); },
+					/* the search's "Show it": the statement of an entity the original does not have, below the fold, its class filled */
+					showEntity: function(cls) {
+						const f = document.querySelector('.gpp-doc .gpp-fold-all'), g = f && f.querySelector('details[data-group="model"]');
+						if (f) f.open = true;
+						if (g) g.open = true;
+						const card = self.doc && self.doc.ed ? self.doc.ed.showEntity(cls) : null;
+						if (card) ppt.reveal(card, { behavior: ppt.reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+					},
 					/* door 1: what the module presents (the model in force), whether the edited profile is that model, the identity
 					 * coordinates of this unit, its use, the sealed path, the strip */
 					mes: function() {

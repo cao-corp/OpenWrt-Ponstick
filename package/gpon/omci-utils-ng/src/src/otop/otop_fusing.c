@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* otop_fusing.c — the FORMATTED `otop -b -g f` fusing registers group (TASKS #589, W761 §12.5), OUR musl re-derivation
+/*@ otop_fusing.c — the FORMATTED `otop -b -g f` fusing registers group (TASKS #589, W761 §12.5), OUR musl re-derivation
  * of the vendor otop's fusing fetch (table_get @0x402824) + formatter (entry_get @0x402848). NO live caller reads it
  * (only the `-b` dump-all path). Byte-identity with the shipped uClibc otop (ioctl stream + stdout) is proven by
  * omci-utils-ng/tools/vendor_exec_diff (otop fusing controls). No %f fields — all integers — so stdout is compared EXACT.

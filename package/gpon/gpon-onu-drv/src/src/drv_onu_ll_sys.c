@@ -82,7 +82,7 @@ int sys_eth_sgmii_data_rate_set(const enum lan_mode_speed speed)
 	return 0;
 }
 
-/* #FAITHFUL-PORT(1409 sys dump getters) — W1409: 7.5.1 @0x61008 is ltq_sysctl_is_activated(1, 0x80), `sltu $2,$zero,$2`;
+/*@ #FAITHFUL-PORT(1409 sys dump getters) — W1409: 7.5.1 @0x61008 is ltq_sysctl_is_activated(1, 0x80), `sltu $2,$zero,$2`;
    ours read SYS_ETH ACTS itself until W1409. */
 bool sys_eth_mdio_is_active(void)
 {
@@ -150,7 +150,7 @@ void sys_eth_gphy_reboot(uint8_t phyno)
 	/* enable the interrupt for gphy */
 	eim_w32_mask(0, ier, top_pdi.eim_ier);
 
-	/* #FAITHFUL-PORT(473 gphy reboot) — 999zzzzzzzzz877, W594: the second step is ltq_sysctl_reboot(1, mask) again
+	/*@ #FAITHFUL-PORT(473 gphy reboot) — 999zzzzzzzzz877, W594: the second step is ltq_sysctl_reboot(1, mask) again
 	   (the shared tail @0x610d4, a1 set in the delay slots @0x61174/0x611b0), not a raw RBT write. */
 	sys_eth_hw_activate_or_reboot((phyno == 0) ? SYS_ETH_ACT_GPHY0 :
 						     SYS_ETH_ACT_GPHY1);
@@ -236,10 +236,10 @@ const char *sys_gpe_names[32] = {
 	"COP4", "COP5", "COP6", "COP7"
 };
 
-/* #FAITHFUL-PORT(473 sys dump rows) — 999zzzzzzzzz877, W594: oracle sys_dump @0x612c0 prints the sys_eth and
+/*@ #FAITHFUL-PORT(473 sys dump rows) — 999zzzzzzzzz877, W594: oracle sys_dump @0x612c0 prints the sys_eth and
    (when active) sys_gpe name/acts/clks rows and "\n" — nothing else. Our sds / sdset / sys_gpe_sscfg / sscfg rows,
    their three register reads and their name table (none of whose strings is in the .ko) are gone. */
-/* #FAITHFUL-PORT(1409 sys dump getters) — W1409: 7.5.1 asks the KERNEL for every printed bit — per named bit
+/*@ #FAITHFUL-PORT(1409 sys dump getters) — W1409: 7.5.1 asks the KERNEL for every printed bit — per named bit
    ltq_sysctl_is_activated(module, 1 << i) on the acts rows (@0x6137c SYS_ETH, @0x6150c SYS_GPE) and
    ltq_sysctl_is_clocked(module, 1 << i) on the clks rows (@0x613f4, @0x61588), then strlen, then the "%c%s" print —
    and opens the SYS_GPE block with ltq_sysctl_sys_gpe_hw_is_activated(0) (@0x61430). Ours read ACTS / CLKS once per

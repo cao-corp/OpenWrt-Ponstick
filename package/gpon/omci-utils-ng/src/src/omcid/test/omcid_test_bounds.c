@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_bounds.c — W874 (TASKS #648 (4) + the omcid-wide census, port_scoping/a4_specs/W874_omcid_bounds.md): the
+/*@ omcid_test_bounds.c — W874 (TASKS #648 (4) + the omcid-wide census, port_scoping/a4_specs/W874_omcid_bounds.md): the
  * growable pool (omcid_pool.h) and the mapper caps raised to the 7.5.1 driver's index spaces. Every check is named "w874 pool" /
  * "w874 map" (the mutants' groups, cli_mutants.py). The bounds of each class are tested in its own file (t_w874_* in
  * omcid_test_mcast.c, _vlan.c, _alarm.c, _pm.c, _misc.c). */
@@ -80,7 +80,7 @@ static void t_w874_pool(void)
 }
 OMCID_UTEST(t_w874_pool);
 
-/* the mapper's pairs: 256 = the largest index space of a map type on the 7.5.1 driver (gpix < 256, 256 meters) — the 129th
+/*@ the mapper's pairs: 256 = the largest index space of a map type on the 7.5.1 driver (gpix < 256, 256 meters) — the 129th
  * GEM IWTP / GEM CTP / meter used to be refused by the 128-pair cap */
 static void t_w874_map(void)
 {

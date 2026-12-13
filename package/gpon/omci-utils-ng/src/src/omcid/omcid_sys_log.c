@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_sys_log.c — OUR omcid's OMCI log, the recording's ONE writer (TASKS #632 N2.6, DESIGN_N2_POLICY_STAGE.md §2.11;
+/*@ omcid_sys_log.c — OUR omcid's OMCI log, the recording's ONE writer (TASKS #632 N2.6, DESIGN_N2_POLICY_STAGE.md §2.11;
  * the format and the protocol: src/common/omci_log.h). SYS tier (the daemon and the harness builds: hub_inproc, the hook test).
  *
  * What it does:
@@ -211,10 +211,10 @@ u32 omio_record(u32 dir, u32 flags, const u8 *m, u32 len)
 		sec = now_parts(&ms);
 		origin = dir == OMIO_DIR_DOWN ? (u32)OMCID_ORIGIN_OLT + 1u : g_origin ? (u32)*g_origin + 1u : OLOG_O_UNKNOWN;
 		seq = olog_put(g_map, dir, flags, origin, sec, ms, m, len, NULL, 0);
-		/* TASKS #737 (W1157): the provisioning pins and the refused requests, kept apart from the ring for the boot */
+		/* the provisioning pins and the refused requests, kept apart from the ring for the boot */ /*@ TASKS #737 (W1157) */
 		omcid_keep_record(g_map, seq, dir, flags, origin, sec, ms, m, len);
 	}
-	/* TASKS #632 N1.0: the omcid.omci event stream, at the same point, the message AS IT WAS (D38), with the record's number
+	/*@ TASKS #632 N1.0: the omcid.omci event stream, at the same point, the message AS IT WAS (D38), with the record's number
 	 * (0-based, as the ring's was) when it was recorded */
 	if (len >= 8u && omio_inproc_tap_on())
 		omio_inproc_tap(dir, m, len > 2048u ? 2048u : len, flags & (OMIO_TRF_DROPPED | OMIO_TRF_INTERNAL),

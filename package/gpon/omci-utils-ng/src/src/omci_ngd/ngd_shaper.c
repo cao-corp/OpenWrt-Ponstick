@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_shaper.c — the upload shapers' live token-bucket state (TASKS #546 phase 2, W650): the PURE tier (contract: ngd_shaper.h).
+/*@ ngd_shaper.c — the upload shapers' live token-bucket state (TASKS #546 phase 2, W650): the PURE tier (contract: ngd_shaper.h).
  * No system call here: the host tests run all of it against a fake CLI. */
 #include "ngd_shaper.h"
 #include "omng_status.h"
@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <errno.h>
 
-/* Every verb this module may send, with its ORACLE class (IMPL_QOS_HW.md §2 for the scan getters — the same table qos_hw uses;
+/*@ Every verb this module may send, with its ORACLE class (IMPL_QOS_HW.md §2 for the scan getters — the same table qos_hw uses;
  * gpetbssg: W648 §1.3/§4, TBST 0x550 written with a READ command (RW = 0) and TBSTR0..10 read, under the driver's tmu_lock).
  * ⛔ A getter only — never a *_set, a reset, a counter getter with a reset mask, a clear-on-read register. */
 static const struct { const char *verb; u32 bound; } sh_verbs[] = {
@@ -17,7 +17,7 @@ static const struct { const char *verb; u32 bound; } sh_verbs[] = {
 	{ "gpetbsg", NGD_SH_SHAPERS },        /* IND: gpe_token_bucket_shaper_get, TBST 0x550 */
 	{ "gpeeqcg", NGD_SH_QUEUES },         /* IND: gpe_egress_queue_cfg_get, QMTC 0x270 / SBIT 0x410 */
 	{ "gpeeqg", NGD_SH_QUEUES },          /* IND: gpe_egress_queue_get, QMTC 0x270 */
-	{ "gpetbssg", NGD_SH_SHAPERS },       /* IND: gpe_token_bucket_shaper_status_get (ours: DEVIATIONS B36; 7.5.1: zeros) */
+	{ "gpetbssg", NGD_SH_SHAPERS },       /*@ IND: gpe_token_bucket_shaper_status_get (ours: DEVIATIONS B36; 7.5.1: zeros) */
 };
 
 const char *const ngd_sh_words[NGD_SH_NW] = { "pass0", "pass1", "src0", "src1", "tbc0", "tbc1", "col", "qosl", "ts_tacc" };
@@ -31,7 +31,7 @@ int ngd_sh_cmd(char *buf, u32 cap, const char *verb, u32 arg)
 		if (str_eq(verb, sh_verbs[i].verb)) break;
 	if (i == ARRAY_LEN(sh_verbs)) return -1;        /* ⛔ the table above, and nothing else */
 	if (ngd_live_verb_forbidden(verb)) return -1;       /* ⛔ and never a verb of the live sampler's never-list */
-	if (arg >= sh_verbs[i].bound) return -1;             /* ⛔ gpetbssg: >= 256 would reach bit 16 of TBSTC (W648 §1.3) */
+	if (arg >= sh_verbs[i].bound) return -1;             /* ⛔ gpetbssg: >= 256 would reach bit 16 of TBSTC */ /*@ W648 §1.3 */
 	sb_init(&sb, buf, cap);
 	sb_printf(&sb, "%s %u", verb, arg);
 	return sb_ok(&sb) ? (int)sb.len : -1;

@@ -104,7 +104,7 @@ enum optic_errorcode optic_ll_dcdc_apd_init ( void )
 	dcdc_apd_w8( 0x00, pdi_pwm1);
 	/* vreg_sel = nominal value 1.05V */
 	dcdc_apd_w8( 0x10, pdi_bias_vreg);
-	/* 🔴 THE `pdi_dig_ref` WRITE IS DELETED: 7.5.1 DOES NOT TOUCH dcdc_apd+0x2c AT INIT.
+	/*@ 🔴 THE `pdi_dig_ref` WRITE IS DELETED: 7.5.1 DOES NOT TOUCH dcdc_apd+0x2c AT INIT.
 	   We wrote `dcdc_apd_w8( 0x53, pdi_dig_ref )` here -- an APD reference setpoint stock never
 	   programs during init. Two INDEPENDENT instruments agree, which is why this is a deletion
 	   and not a question:
@@ -287,7 +287,7 @@ enum optic_errorcode optic_ll_dcdc_apd_get ( enum optic_activation *mode )
 	(>1 ms wait time between the voltage steps, 1 V per step).
 
 */
-/** #FAITHFUL-PORT(999zzzzzzzzz1 / F0): THE ORACLE'S ACTUAL LEAF —
+/*@* #FAITHFUL-PORT(999zzzzzzzzz1 / F0): THE ORACLE'S ACTUAL LEAF —
     7.5.1 `optic_ll_dcdc_apd_voltage_set` @0x19c00, 208 B, FOUR scalars, no out pointer.
 
     ⛔ NO ARGUMENT CHECK, DELIBERATELY. There is no `beqz`/`sltiu` on $4..$7 anywhere in the
@@ -315,46 +315,46 @@ enum optic_errorcode optic_ll_dcdc_apd_voltage_set ( const int8_t offset_dcdc_ap
 	uint32_t temp;
 
 	temp = optic_shift_u32 ( vapd,
-				 OPTIC_FLOAT2INTSHIFT_EXTATT + 7, &ret );	/* @0x19c28 */
+				 OPTIC_FLOAT2INTSHIFT_EXTATT + 7, &ret );	/*@ @0x19c28 */
 	if (ret != OPTIC_STATUS_OK)
-		return ret;						/* @0x19c34 */
+		return ret;						/*@ @0x19c34 */
 
-	temp = optic_div_round_u32 ( temp, ext_att, &ret );		/* @0x19c44 */
+	temp = optic_div_round_u32 ( temp, ext_att, &ret );		/*@ @0x19c44 */
 	if (ret != OPTIC_STATUS_OK)
-		return ret;						/* @0x19c50 */
+		return ret;						/*@ @0x19c50 */
 
 	/* ⛔ THE -384 MUST STAY BETWEEN THE DIVIDE AND THE MULTIPLY (W54): fusing that pair
 	   mis-scales the term by (gain+288). */
-	temp -= (3 << (OPTIC_FLOAT2INTSHIFT_VOLTAGE-2));		/* @0x19c58 addiu -0x180 */
+	temp -= (3 << (OPTIC_FLOAT2INTSHIFT_VOLTAGE-2));		/*@ @0x19c58 addiu -0x180 */
 
-	temp = optic_mult_u32 ( temp, 288 + gain_dcdc_apd, &ret );	/* @0x19c60, $5=$17+0x120 */
+	temp = optic_mult_u32 ( temp, 288 + gain_dcdc_apd, &ret );	/*@ @0x19c60, $5=$17+0x120 */
 	if (ret != OPTIC_STATUS_OK)
-		return ret;						/* @0x19c6c */
+		return ret;						/*@ @0x19c6c */
 
 	temp = optic_div_round_u32 ( temp,
-				     320 << OPTIC_FLOAT2INTSHIFT_VOLTAGE, &ret ); /* @0x19c80 */
+				     320 << OPTIC_FLOAT2INTSHIFT_VOLTAGE, &ret ); /*@ @0x19c80 */
 	if (ret != OPTIC_STATUS_OK)
-		return ret;						/* @0x19c8c */
+		return ret;						/*@ @0x19c8c */
 
-	reg_write = temp + offset_dcdc_apd;				/* @0x19c98 addu */
+	reg_write = temp + offset_dcdc_apd;				/*@ @0x19c98 addu */
 
-	reg_read = dcdc_apd_r8 ( pdi_dig_ref );				/* @0x19c9c/@0x19ca0 */
-	if (reg_read != reg_write) {					/* @0x19ca4 */
+	reg_read = dcdc_apd_r8 ( pdi_dig_ref );				/*@ @0x19c9c/@0x19ca0 */
+	if (reg_read != reg_write) {					/*@ @0x19ca4 */
 #if (OPTIC_APD_DEBUG == ACTIVE)
 		OPTIC_DEBUG_ERR("writing pdi_dig_ref = %d now...", reg_write);
 #endif
-		/* 7.5.1 clears the PID controller status BEFORE moving the setpoint —
+		/*@ 7.5.1 clears the PID controller status BEFORE moving the setpoint —
 		   @0x19cac `sw $zero,0x54($4)` then @0x19cb0 `sw $18,0x2c($4)`. Both stores sit
 		   INSIDE this arm, in this order, so the regulator's accumulated status is
 		   discarded whenever the reference moves and never touched when it does not. */
-		dcdc_apd_w8 ( 0, pdi_pid_status );			/* @0x19cac */
-		dcdc_apd_w8 ( reg_write, pdi_dig_ref );			/* @0x19cb0 */
+		dcdc_apd_w8 ( 0, pdi_pid_status );			/*@ @0x19cac */
+		dcdc_apd_w8 ( reg_write, pdi_dig_ref );			/*@ @0x19cb0 */
 	}
 
-	return ret;							/* @0x19cc4 */
+	return ret;							/*@ @0x19cc4 */
 }
 
-/** OURS-ONLY: the SW ramp / regulation state machine that 7.5.1 keeps in the CALLER
+/*@* OURS-ONLY: the SW ramp / regulation state machine that 7.5.1 keeps in the CALLER
     (`optic_dcdc_apd_voltage_set` ARM A @0x12734 / ARM B @0x12808).
     ⭐ RENAMED from `optic_ll_dcdc_apd_voltage_set` by 999zzzzzzzzz1 so a symbol-keyed instrument
     stops pairing a 568-byte state machine with the oracle's 208-byte 4-argument leaf. That
@@ -374,7 +374,7 @@ enum optic_errorcode optic_ll_dcdc_apd_ramp_step (
 	uint16_t vapd_regulation = (1 << OPTIC_FLOAT2INTSHIFT_VOLTAGE)/4;
 	/* dig. representation of 1V at the ADC output, used for voltage ramp */
 	uint16_t vapd_step = (1 << OPTIC_FLOAT2INTSHIFT_VOLTAGE);
-	/* 999zzzzt apd_vapd_min_configured — THE FLOOR WAS A HARDCODED 20 V. This was
+	/*@ 999zzzzt apd_vapd_min_configured — THE FLOOR WAS A HARDCODED 20 V. This was
 	   `uint16_t vapd_min = (20 << OPTIC_FLOAT2INTSHIFT_VOLTAGE)` = 10240, a literal, while the
 	   ORACLE clamps against ctrl+0x62a — our `config.range.vapd_min`, i.e. the SAME bound this
 	   unit's own calibration already uses for `optic_search_apd_saturation`'s range check.
@@ -391,7 +391,7 @@ enum optic_errorcode optic_ll_dcdc_apd_ramp_step (
 	   over-high target is supposed to reach the rangecheck and come back -4504. */
 
 
-	/* #FAITHFUL-PORT(473 apd zero target) — 999zzzzzzzzzzl92, W607 §0x126c0 (2): the
+	/*@ #FAITHFUL-PORT(473 apd zero target) — 999zzzzzzzzzzl92, W607 §0x126c0 (2): the
 	   `vapd_desired == 0 → -1` early return that stood here is gone. 7.5.1 has no such test: with
 	   T = 0 its ARM B computes `v < T+512` / `v <= T-512` as SIGNED 32-bit compares (`slt`
 	   @0x12810) and clamps the new target up to vapd_min — which the arithmetic below already
@@ -405,7 +405,7 @@ enum optic_errorcode optic_ll_dcdc_apd_ramp_step (
 					      ext_att,
 					      &vapd_read,
 					      &regulation_error );
-	/* #FAITHFUL-DEVIATION(apd measure failure stops ramp), DEVIATIONS A61 (999zzzzzzzzzzl92, W607
+	/*@ #FAITHFUL-DEVIATION(apd measure failure stops ramp), DEVIATIONS A61 (999zzzzzzzzzzl92, W607
 	   §0x126c0 (3)): 7.5.1 IGNORES this rc (@0x12710, $2 never tested) and goes on with its stack
 	   slots sp+0x18/0x1a — which its leaf leaves UNWRITTEN on every failure arm (the only stores
 	   are after the fifth checked helper, @0x19da4/@0x19dd0), i.e. it ramps the APD rail from
@@ -418,7 +418,7 @@ enum optic_errorcode optic_ll_dcdc_apd_ramp_step (
 
 	/* DCDC APD not ready for next step: regulation error < threshold */
 	if (abs(regulation_error) > vapd_regulation) {
-		/* #FAITHFUL-PORT(999zzzzzzzzz2 / F3): THE CALLER NEEDS THE MEASURED VOLTAGE. 7.5.1
+		/*@ #FAITHFUL-PORT(999zzzzzzzzz2 / F3): THE CALLER NEEDS THE MEASURED VOLTAGE. 7.5.1
 		   keeps this decision in `optic_dcdc_apd_voltage_set`, where the measurement is a
 		   stack slot the caller already owns (`sp[0x1a]`, filled by its own
 		   `optic_ll_dcdc_apd_voltage_get` @0x12710) and ARM A @0x12734 reads it directly.
@@ -482,7 +482,7 @@ enum optic_errorcode optic_ll_dcdc_apd_ramp_step (
 
 	*/
 
-	/* #FAITHFUL (W54, oracle optic_ll_dcdc_apd_voltage_set @0x19c00, 4 jal). All four
+	/*@ #FAITHFUL (W54, oracle optic_ll_dcdc_apd_voltage_set @0x19c00, 4 jal). All four
 	   constants verified against the oracle first and all four already matched:
 	     EXTATT(9) + 7 == 16 (the shift)      3 << (VOLTAGE-2) == 384 == 0x180
 	     288 + gain                            320 << VOLTAGE(9) == 163840 == 0x28000
@@ -494,7 +494,7 @@ enum optic_errorcode optic_ll_dcdc_apd_ramp_step (
 	   (which is what calls this one, at 0x128e4/0x12950). THIS PATCH CONVERTS THE ARITHMETIC
 	   ONLY and makes no claim about the ramp logic or the signature; that split is a separate,
 	   pre-existing divergence and is not silently fixed here. */
-	/* 🔴 #FAITHFUL-PORT(999zzzzzzzzz6 / D8): THE VOLTAGE WRITE MOVED OUT OF THIS FUNCTION,
+	/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzzz6 / D8): THE VOLTAGE WRITE MOVED OUT OF THIS FUNCTION,
 	   AND THAT IS THE WHOLE POINT OF THE PATCH.  F0 (999zzzzzzzzz1) put the oracle's own
 	   208-byte leaf here, called with the ramped target — correct as far as it went, and it
 	   left the ORDER inverted, which is what D8 is.
@@ -514,7 +514,7 @@ enum optic_errorcode optic_ll_dcdc_apd_ramp_step (
 	   ⇒ This function now only DECIDES and publishes the target; `optic_dcdc_apd_voltage_set`
 	     programs it after the saturation, at both of the sites that correspond to the
 	     oracle's ARM B. */
-	/* Publish the programmed target on BOTH arms.  ⚠ It used to be written only on the RAMP
+	/*@ Publish the programmed target on BOTH arms.  ⚠ It used to be written only on the RAMP
 	   arm, so a caller reading it on the CHANGE arm got a STALE value; nothing read it there
 	   before, and D8 makes the caller read it on both. */
 	*vapd_actual = vapd_target;
@@ -602,7 +602,7 @@ enum optic_errorcode optic_ll_dcdc_apd_voltage_get ( const int8_t
 	if (tempi < 0)
 		tempi = 0;
 
-	/* #FAITHFUL (W54 inverse-pair spec, oracle optic_ll_dcdc_apd_voltage_get @0x19cd0, 6 jal):
+	/*@ #FAITHFUL (W54 inverse-pair spec, oracle optic_ll_dcdc_apd_voltage_get @0x19cd0, 6 jal):
 	   every arithmetic step goes through a checked helper. ⭐ ALL SIX CONSTANTS WERE VERIFIED
 	   AGAINST THE ORACLE BEFORE CONVERTING and every one already matched:
 	     1280 << VOLTAGE(9) == 655360 == 0xa0000     288          512 (twice)

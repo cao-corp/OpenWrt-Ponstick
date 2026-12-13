@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* boot_readahead.c — read the files the boot is about to open, in the order they are packed, on the second hardware thread
+/*@ boot_readahead.c — read the files the boot is about to open, in the order they are packed, on the second hardware thread
  * (TASKS #876, W1454 part BO).
  *
  * WHY. The root is EROFS with LZMA clusters of up to 512 KiB; the first read of any page of a cluster decodes the whole cluster

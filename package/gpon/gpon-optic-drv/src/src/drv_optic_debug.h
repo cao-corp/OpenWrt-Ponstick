@@ -68,7 +68,7 @@ int optic_debug_print_msg ( const char *format, ... );
 #  define DEBUG_ENABLE_WRN
 #  define DEBUG_ENABLE_MSG
 
-/* #OPTIC-STATIC(999zzzzzzzzzzb3): this used to expand to NOTHING, which made every one of the
+/*@ #OPTIC-STATIC(999zzzzzzzzzzb3): this used to expand to NOTHING, which made every one of the
    71 STATIC-marked function definitions in this driver a GLOBAL symbol. It sits inside
    #ifdef INCLUDE_DEBUG_SUPPORT (defined at line 36 of this file), so the
    `#ifndef STATIC / #define STATIC static` fallback further down NEVER fired.

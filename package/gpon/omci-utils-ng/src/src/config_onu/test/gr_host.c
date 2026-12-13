@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gr_host.c — co_goirec.c (the calibration record block, W1434 ZA) on the host with ASan/UBSan, for co_goirec_test.py.
+/*@ gr_host.c — co_goirec.c (the calibration record block, W1434 ZA) on the host with ASan/UBSan, for co_goirec_test.py.
  *   gr_host --extract REC SIZE STORE FILE DIR OUTDIR   co_goirec_extract on the file REC with that format; the result files
  *                                                      written under OUTDIR/<path> (nothing when it refuses); one JSON line:
  *                                                      {"rc":N,"why":"…","vapd_built":0|1,"files":[["path",size,mode],…]}

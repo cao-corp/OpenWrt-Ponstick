@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* sha256.h — FIPS 180-4 SHA-256 and RFC 2104 HMAC over it (PURE: host tests too).
  * Why ours: musl has no hash (its crypt's SHA-256 is internal); a keyed digest of a credential that never leaves the unit
- * (TASKS #572) and uboot_inspect's partition digests need one. Streaming: init, update any number of times, final.
- * hmac_sha256_final wipes the context; the key is copied into the two prepared hash states only (wiped from the stack). */
+ * and uboot_inspect's partition digests need one. Streaming: init, update any number of times, final.
+ * hmac_sha256_final wipes the context; the key is copied into the two prepared hash states only (wiped from the stack). */ /*@ TASKS #572 */
 #ifndef LIB_SHA256_H
 #define LIB_SHA256_H
 

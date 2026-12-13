@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_line.c — the ONE deliberate leave of the PON line (TASKS #672 (3), #688); the rules and their evidence: omng_line.h. */
+/*@ omng_line.c — the ONE deliberate leave of the PON line (TASKS #672 (3), #688); the rules and their evidence: omng_line.h. */
 #include "base/base.h"
 #include <string.h>
 #include "omng_line.h"
-#include "omng_status.h"   /* OMNG_PERSONA_DOC, OMNG_PERSONA_DOC_MAX (W1408) */
-#include "json/json.h"     /* W1334 part R1: the identity document walked to its one row */
+#include "omng_status.h"   /* OMNG_PERSONA_DOC, OMNG_PERSONA_DOC_MAX */ /*@ W1408 */
+#include "json/json.h"     /* the identity document walked to its one row */ /*@ W1334 part R1 */
 
 const char *omng_line_why_name(enum omng_line_why why)
 {
@@ -46,7 +46,7 @@ static u32 be32_at(const u8 *b, u32 off)
 	return (u32)b[off] << 24 | (u32)b[off + 1] << 16 | (u32)b[off + 2] << 8 | b[off + 3];
 }
 
-/* the Dying_Gasp: only in O5 (a PLOAMu reaches the OLT only while ranged; W967 §1.3), with the ONU-ID the GTC holds */
+/*@ the Dying_Gasp: only in O5 (a PLOAMu reaches the OLT only while ranged; W967 §1.3), with the ONU-ID the GTC holds */
 static void dying_gasp(const struct omng_line_ops *ops, struct omng_line_res *r)
 {
 	u32 st[3] = { 0, 0, 0 };
@@ -89,7 +89,7 @@ int omng_line_leave(const struct omng_line_ops *ops, enum omng_line_why why, boo
 	if (why == OMNG_LINE_REREGISTER) announce = false; /* line-mutant:rereg-quiet (the line is back within ~1 s: omng_line.h) */
 	if (announce)                                      /* line-mutant:wanted */
 		dying_gasp(ops, r);
-	/* 7.5.1 (W967 Q2): a reboot / upgrade leaves the line to the SoC reset; only a Dying_Gasp makes us switch it off first */
+	/*@ 7.5.1 (W967 Q2): a reboot / upgrade leaves the line to the SoC reset; only a Dying_Gasp makes us switch it off first */
 	if (why != OMNG_LINE_REREGISTER && !r->gasp_sent) return r->rc;   /* line-mutant:stock-reset */
 	u32 off = 0, le = 1;
 	int e = ops->ioctl(ops->user, OMNG_LINE_FIO_LINE_ENABLE_SET, &off, sizeof off);
@@ -102,11 +102,11 @@ int omng_line_leave(const struct omng_line_ops *ops, enum omng_line_why why, boo
 	return r->rc;
 }
 
-/* W1334 part R1 (§5.6 "THE ANSWER RULE AND THE DYING GASP RULE HAVE ONE CARRIER EACH: THEIR ROWS"): the decision is the row
+/* the decision is the row
  * `dying_gasp` of persona.cells[] — its in_force.value, on | off (what the module runs; `model` is what the layers under the
  * owner give, never the decision). The document is first checked to be ONE whole JSON text (a cut or a corrupt file decides
  * nothing: a truncated document could still hold the row before its cut), then walked by lib/json to that one row: the
- * members before `cells` and the rows before it are skipped as spans, never interpreted. */
+ * members before `cells` and the rows before it are skipped as spans, never interpreted. */ /*@ W1334 part R1 (§5.6 "THE ANSWER RULE AND THE DYING GASP RULE HAVE ONE CARRIER EACH: THEIR ROWS") */
 int omng_line_doc_dying_gasp(const char *doc, u32 len)
 {
 	struct jv d, whole, cells, row;

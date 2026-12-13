@@ -60,7 +60,7 @@
 #endif
 
 /** Driver version, what string */
-/* 🔴 #FAITHFUL-PORT(999zzzzzzzzzz7): THE DRIVER ANNOUNCED ITSELF AS 4.5.0 AND THE VERSION
+/*@ 🔴 #FAITHFUL-PORT(999zzzzzzzzzz7): THE DRIVER ANNOUNCED ITSELF AS 4.5.0 AND THE VERSION
    IOCTL RETURNED 4.5.0. Stock is 7.5.1.
    ⭐ MEASURED FROM THE ORACLE, BOTH FORMS, because 7.5.1 carries TWO different version
       strings and using the wrong one for the wrong consumer is the whole trap here:
@@ -117,7 +117,7 @@ EXTERN_C_BEGIN
 #define _IOWR(a,b,c) ((a)<<8 | (b))
 #endif
 
-/** Device-specific buffer size used for ioctl().
+/*@* Device-specific buffer size used for ioctl().
     #FAITHFUL-PORT(999zzzzzzzzzzg2) 4096 -> 5120: 7.5.1's own value, measured three ways in
     mod_optic.ko and NOT an ABI number we may pick.  (a) optic_cli @.text+0x16a8 tail-calls
     optic_cli_command_execute with a2 = 0x1400 (`addiu $6,$zero,0x1400' in the j's delay slot).
@@ -172,7 +172,7 @@ EXTERN_C_BEGIN
 #define OPTIC_UPDATE_LASERAGE_TIME              3600
 
 
-/* Table type definitions.
+/*@ Table type definitions.
    #FAITHFUL-710: 7.5.1 has FIVE internal table types (wire values 2..6), not nine.
    TEMP_CORR is 2..5 and TEMP_NOM is 6..6, so:
        quality[TEMP_CORR_MAX+1-TEMP_CORR_MIN] -> 4  (was 8)
@@ -199,7 +199,7 @@ EXTERN_C_BEGIN
 #define OPTIC_BOSA_MAGIC                       207
 #define OPTIC_CAL_MAGIC                        208
 #define OPTIC_DCDC_APD_MAGIC                   209
-/* #FAITHFUL-999zzzzzzzzzzi2 (W381 item 1): LDO IS MAGIC 210 (0xd2) IN 7.5.1, NOT 212.
+/*@ #FAITHFUL-999zzzzzzzzzzi2 (W381 item 1): LDO IS MAGIC 210 (0xd2) IN 7.5.1, NOT 212.
    Oracle optic_ioctl @0x1af48: `addiu $3,$zero,0xd2' @0x1b65c, `bne $2,$3' @0x1b698, `sltiu $2,$7,0x3'
    @0x1b6a0, then R_MIPS_HI16/LO16 ldo_function_table @0x1b6b4/0x1b6bc; the table's own ids
    (.rodata 0x17a0, stride 28) are 0x2000d200, 0x2000d201, 0x4004d202. There is no 0xd3 or 0xd4 compare
@@ -226,7 +226,7 @@ enum optic_activation {
 };
 
 /* Table types in driver stored / only transferred (higher block) */
-/** Table type definition.
+/*@* Table type definition.
 
     #FAITHFUL-710: these are the 7.5.1 WIRE VALUES. The stock userland `optic` binary
     issues goi_table_set with the type in the payload (`ERROR: goi_table_set ioctl access
@@ -255,9 +255,9 @@ enum optic_activation {
     renamed-in-7.5.1 survivors are annotated rather than renamed, so that the ~86 existing
     switch arms stay bit-identical and this patch's diff is auditable. */
 enum optic_tabletype {
-	/** Rejected by 7.5.1 (-0xfa1); name not recoverable from the oracle. */
+	/*@* Rejected by 7.5.1 (-0xfa1); name not recoverable from the oracle. */
 	OPTIC_TABLETYPE_INVALID0 = 0,
-	/** Rejected by 7.5.1 (-0xfa1). 4.5.0 called this "unknown". */
+	/*@* Rejected by 7.5.1 (-0xfa1). 4.5.0 called this "unknown". */
 	OPTIC_TABLETYPE_UNKNOWN = 1,
 	/** Bias/modulation current table. 7.5.1 type 2, cal_ibiasimod_table_{set,get}.
 	    Set by the DRIVER, never by userland -- the TABLE_INIT gate skips it. */
@@ -276,7 +276,7 @@ enum optic_tabletype {
 	    (cal_tcorrext_table_{set,get}), goi_table_text_corr.csv. 4-byte rows in
 	    table_temperature_nom, which is exactly what our TEMPTRANS path already writes. */
 	OPTIC_TABLETYPE_TEMPTRANS = 6,
-	/* --- no 7.5.1 counterpart: deliberately ABOVE OPTIC_TABLETYPE_INTERN_MAX, so every
+	/*@ --- no 7.5.1 counterpart: deliberately ABOVE OPTIC_TABLETYPE_INTERN_MAX, so every
 	   range check in the driver rejects them and userland can no longer reach them.
 	   Verified against a complete FIO_* census of the oracle (spec §7): the only table
 	   ioctls are LASERREF / IBIASIMOD / VAPD / CORR / TCORREXT plus GOI_TABLE_{SET,GET}.
@@ -317,7 +317,7 @@ enum optic_tableval_quality {
 };
 
 /** Optical interface configuration type. */
-/**
+/*@*
    #FAITHFUL-620: the 7.5.1 `config_read[]` SLOT MAP, taken from the oracle.
 
    This enum exists ONLY to index `optic_control.state.config_read[]` (verified: no
@@ -391,7 +391,7 @@ enum optic_cfactor {
 	/** Maximum conversion factor. */
 	OPTIC_CFACTOR_MAX
 };
-/* #FAITHFUL-999zzzzzzzzzzh5 (W338, TASKS #411): 7.5.1's temperature-correction row (32 B at optic_control+0x784) holds
+/*@ #FAITHFUL-999zzzzzzzzzzh5 (W338, TASKS #411): 7.5.1's temperature-correction row (32 B at optic_control+0x784) holds
    ONE correction factor, at byte 0 (u16 Q11, quality byte at 0x1F), and the oracle's own proc
    string names it "RX1490 factor". The five-slot factor[] above is 4.5.0's layout; the oracle's
    cfactor_table_set/get accept type 0 only and every reader of the factor -- optic_calc_power_rssi1490
@@ -533,7 +533,7 @@ enum optic_irq {
 
 /** Interrupt definition. */
 typedef void (*optic_isr) (enum optic_irq);
-/* #FAITHFUL-PORT(473 tx enable status) — 999zzzzzzzzzzl5: returns the backend's status (7.5.1 @0xe3e0 tail-jumps). */
+/*@ #FAITHFUL-PORT(473 tx enable status) — 999zzzzzzzzzzl5: returns the backend's status (7.5.1 @0xe3e0 tail-jumps). */
 extern int optic_tx_enable (bool enable);
 
 /** Data exchange structure for all ioctl() calls. */
@@ -598,7 +598,7 @@ struct optic_debuglevel {
 struct optic_versionstring {
 	/** Version string. */
 	char version[80];
-	/** Chip-variant name string.
+	/*@* Chip-variant name string.
 	    🔴 #FAITHFUL-PORT — THIS FIELD WAS MISSING AND ITS ABSENCE WAS A WIRE DEFECT, not a
 	    cosmetic gap.  `optic_function_table[4] FIO_OPTIC_VERSION_GET` declares
 	    `size_out = sizeof(struct optic_versionstring)`, and `optic_table_dump` measured the
@@ -638,7 +638,7 @@ struct optic_current {
 /** Optical receiver voltage level. */
 struct optic_voltage_fine {
 	/** Voltage, [V] << OPTIC_FLOAT2INTSHIFT_VOLTAGE_FINE */
-	/* #FAITHFUL-W46 F1 -- 7.5.1 makes this uint32_t, and the oracle SAYS SO IN ITS OWN
+	/*@ #FAITHFUL-W46 F1 -- 7.5.1 makes this uint32_t, and the oracle SAYS SO IN ITS OWN
 	   .rodata: its CLI help text contains the literal "- uint32_t voltage_fine_val" and
 	   its printer is "voltage_fine_val=%u", not %hu. Independently, EVERY mm ioctl id
 	   carrying this payload encodes _IOC_SIZE 4 (nr 5, 8, 9, 10 are all 0x4004cb0N),
@@ -650,7 +650,7 @@ struct optic_voltage_fine {
 } __PACKED__;
 
 /** Optical transmit laser current value. */
-/* #FAITHFUL-999zzzg (cal slot 48) — the ours-only `is_positive` byte is DELETED, taking the payload
+/*@ #FAITHFUL-999zzzg (cal slot 48) — the ours-only `is_positive` byte is DELETED, taking the payload
    from 3 bytes to the oracle's 2.
 
    THE ORACLE'S REPLY IS ONE unsigned uint16_t, BIG-ENDIAN, AT OFFSET 0, and nothing else:
@@ -681,7 +681,7 @@ struct optic_current_fine {
 
 /** Optical receiver power level. */
 struct optic_power {
-	/** Power, [mW] << OPTIC_FLOAT2INTSHIFT_POWER
+	/*@* Power, [mW] << OPTIC_FLOAT2INTSHIFT_POWER
 
 	    999m / #195 — WAS `uint16_t`, AND THAT WAS A LIVE WIRE-ABI DEFECT of the #186
 	    class (a uint16 where the oracle has a uint32, which on BIG-ENDIAN hands

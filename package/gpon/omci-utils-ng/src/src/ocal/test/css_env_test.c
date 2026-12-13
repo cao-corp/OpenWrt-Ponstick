@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* css_env_test.c — ocal_calibration_status_set (h_css) on ONE input from the command line, inside
+/*@ css_env_test.c — ocal_calibration_status_set (h_css) on ONE input from the command line, inside
  * src/ocal/test/css_env_test.py's chroot (a FILE-backed env, /etc/fw_env.config naming it): the handler's REAL write — since
  * W1363 omng_env.h's write sequence in this process — on a real env image. Prints "reply=<the reply text>". The driver compares
  * the env before / after: only goi_calibrated may ever change (W523 envguard style, #CLONE-DELTA(ocal mtd1 fail-close)).

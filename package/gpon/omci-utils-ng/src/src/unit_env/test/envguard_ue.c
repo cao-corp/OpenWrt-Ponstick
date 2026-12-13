@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* envguard_ue.c — W844 (TASKS #637): the FOURTH env writer of the tree, `omng unit_env`'s (W841 restore, W844 reset), on ONE batch
+/*@ envguard_ue.c — W844 (TASKS #637): the FOURTH env writer of the tree, `omng unit_env`'s (W841 restore, W844 reset), on ONE batch
  * from the command line inside src/common/envguard_test.py's chroot (a FILE-backed env; UNIT_ENV_MTD_WRITE is off here):
  *   envguard_ue restore|reset|reset-unarmed NAME=VALUE [NAME=VALUE ...]       (an empty VALUE deletes)
  * Each argument becomes a row the way the engine's planners make them — a delete of an absent variable or a set to the value it
@@ -49,7 +49,7 @@ int main(int argc, char **argv, char **envp)
 	struct ue_rw w = { UE_RW_RUN, 0, str_eq(mode, "reset"), NULL };
 	for (u32 i = 0; i < nr; i++) {
 		bool present = uenv_get(now, nl, rows[i].name) != NULL;
-		/* (no snapshot: this module's own archive then writes no identity variable at all, W876) */
+		/*@ (no snapshot: this module's own archive then writes no identity variable at all, W876) */
 		bool ok = str_eq(mode, "restore") ? ue_write_ok(&rows[i], &same, NULL, present) : ue_reset_write_ok(&rows[i], &w, present);
 		if (!ok) {
 			omng_uenv_release(&x);

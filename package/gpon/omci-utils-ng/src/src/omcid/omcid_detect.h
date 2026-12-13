@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_detect.h — TASKS #632 N2.7 (DESIGN_N2_POLICY_STAGE §2.9, §3.8; W828): THE ENGINE'S DETECTORS INSIDE OUR omcid, the SYS
+/*@ omcid_detect.h — TASKS #632 N2.7 (DESIGN_N2_POLICY_STAGE §2.9, §3.8; W828): THE ENGINE'S DETECTORS INSIDE OUR omcid, the SYS
  * half (omcid_sys_detect.c, MIPS: the daemon and the exec-diff build). The rules are the PURE machine's (src/omcid/pol/pol_det.h);
  * this file feeds it from omcid's own frames and publishes what it finds as events on the `omcid` object (omcid_ubusapi.h
  * omcid_api_ev_provisioned / _refused / _stall), which omci_ngd subscribes to:

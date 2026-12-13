@@ -16,13 +16,13 @@
 #include <string.h>
 #include <unistd.h>
 
-/* W1029: LeakSanitizer's leak check while a tracer is attached. Both tests' CHILD is the test binary itself (sanitised, as the
+/* LeakSanitizer's leak check while a tracer is attached. Both tests' CHILD is the test binary itself (sanitised, as the
  * parent), and lib/proc starts every child with ITS OWN environment (proc.c default_envp: PATH only — the product's rule), so
  * the ASAN_OPTIONS=detect_leaks=0 the suite's traced run gives the parent (suite_stamp.py run_rows: LSan "does not work under
  * ptrace") never reaches the child: under strace -f each child that exited 0 died in LSan's check ("LeakSanitizer has
  * encountered a fatal error", exit 1) and its "exited 0" check failed — test-proc-host and test-sfp_i2c-spawn passed only
  * untraced. LSan asks this hook first (CheckForLeaks): the check is skipped only while /proc/self/status names a tracer, so the
- * untraced run (the row's verdict) keeps leak detection in parent and child alike. No allocation: it runs inside LSan. */
+ * untraced run (the row's verdict) keeps leak detection in parent and child alike. No allocation: it runs inside LSan. */ /*@ W1029 */
 int __lsan_is_turned_off(void);
 int __lsan_is_turned_off(void)
 {

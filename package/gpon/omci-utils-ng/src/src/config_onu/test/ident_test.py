@@ -106,6 +106,7 @@ gpon.onu.veip_layout change reregister
 gpon.onu.ip_hosts change reregister
 gpon.onu.olt_fw_download change reregister
 gpon.onu.olt_fw_version change live
+gpon.onu.power_saving change live
 gpon.onu.olt_image_sink change live
 gpon.onu.vendor_id change reregister
 gpon.onu.equipment_id change reregister

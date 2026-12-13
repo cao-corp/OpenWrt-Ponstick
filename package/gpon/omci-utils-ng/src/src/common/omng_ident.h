@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_ident.h — the ONU identity text grammar of OUR OpenWrt image (DECISIONS.md D17, TASKS #462, W510).
+/*@ omng_ident.h — the ONU identity text grammar of OUR OpenWrt image (DECISIONS.md D17, TASKS #462, W510).
  *
  * The three identity values in /etc/config/gpon (vendor_id, equipment_id, ont_version) are what the OLT receives. They
  * are fixed-width byte fields on the wire (ONU-G vendor id 4 bytes, ONU-G version 14, ONU2-G equipment id 20), so the

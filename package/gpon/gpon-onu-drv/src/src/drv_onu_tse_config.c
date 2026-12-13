@@ -22,7 +22,7 @@ Write the array (one 32-bit-word at a time) to TableID=0 starting with INDEX=4.
 With every uint32_t, increment INDEX by 1.
 */
 
-/* #FAITHFUL-999zzzzhr `const' == the oracle's .rodata placement. See drv_onu_ll_cop.c's
+/*@ #FAITHFUL-999zzzzhr `const' == the oracle's .rodata placement. See drv_onu_ll_cop.c's
    cop_table_init: the microcode descriptors are now COMPARED, not assigned in, so nothing
    writes this table at runtime. ⚠ That does not make id 42 safe: its static row (ew 64,
    klen 96) underflows `wordsize - key_words' in stock too (W360 §A.5); the guard is the
@@ -92,7 +92,7 @@ const struct sce_table_cfg cop_tbl_cfg[] = {
 	{ONU_GPE_COP_UNDEF, 0, 0, 0, 0, "ONU_UNDEF"},  /* id 60 */
 	{ONU_GPE_COP_UNDEF, 0, 0, 0, 0, "ONU_UNDEF"},  /* id 61 */
 	{ONU_GPE_COP_UNDEF, 0, 0, 0, 0, "ONU_UNDEF"},  /* id 62 */
-	/* #FAITHFUL-PORT(473 cop row 63 name) — 999zzzzzzzzz88993, W567: 7.5.1's row 63 name word is 0 (no relocation at
+	/*@ #FAITHFUL-PORT(473 cop row 63 name) — 999zzzzzzzzz88993, W567: 7.5.1's row 63 name word is 0 (no relocation at
 	   .rodata+0x1ed78; row 62's at +0x1ed60 has one) — the COP table-0 dump prints it as "(null)" there too. */
 	{ONU_GPE_COP_UNDEF, 0, 0, 0, 0, NULL},  /* id 63 */
 };

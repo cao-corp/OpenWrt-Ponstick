@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* trace_test.c — TEST ONLY: the OMCI recording (TASKS #486 P1). The recording is OUR omcid's log (src/common/omci_log.h, its
+/*@ trace_test.c — TEST ONLY: the OMCI recording (TASKS #486 P1). The recording is OUR omcid's log (src/common/omci_log.h, its
  * writer olog_put); the reader and decoder trace_dec.c's, #included here with a hook that plays a concurrent writer; the
  * export's redaction is omci_cred.h's. Host (ASan/UBSan) and MIPS (qemu). Every check has a name; the mutants (mutate_trace.py)
  * name the one they must fail. (W1352: the old hook library's version-2 ring — its writer, torn-slot and truncation groups —
@@ -33,7 +33,7 @@
 
 #include "omci_cred.h"
 static void lap_writer(void);
-#define OLOG_AFTER_COPY() lap_writer()          /* TASKS #632 N2.6: a writer between the log's copy and the tpos re-read */
+#define OLOG_AFTER_COPY() lap_writer()          /*@ TASKS #632 N2.6: a writer between the log's copy and the tpos re-read */
 #include "../trace_dec.c"
 #include "omci_keep.h"
 #include "str/str.h"
@@ -222,7 +222,7 @@ static void t_redact(void)
 
 	/* R8 the whole-content classes: every value byte, whatever the mask */
 	{
-		/* (W681, #526: + ZTE's 250 PPPoE settings, 65296 PPPoE test — Nokia's ONT generic V2 on a Nokia OLT, masked whole on
+		/*@ (W681, #526: + ZTE's 250 PPPoE settings, 65296 PPPoE test — Nokia's ONT generic V2 on a Nokia OLT, masked whole on
 		 * every OLT — and 65317 IPoE test; W1439: + FiberHome's 65323 PPPoE user names and passwords, whole on every OLT, and
 		 * its 65349, strings of unknown content) */
 		static const u16 whole[] = { 65530, 148, 250, 65296, 65317, 65323, 65349 };
@@ -255,9 +255,9 @@ static void t_redact(void)
 			expect(ok, name);
 		}
 	}
-	/* R8b (D38, W815) the IP host MEs (134 IPv4, 347 IPv6: a MAC, addresses, the ONT identifier) and the large string (157)
+	/* R8b the IP host MEs (134 IPv4, 347 IPv6: a MAC, addresses, the ONT identifier) and the large string (157)
 	 * are PERSONAL, not credentials: the export's credential rule leaves them alone (a no-consent report masks them by the
-	 * data-class table instead — pon_watch ME_STRUCT, mib.uc DIAG) */
+	 * data-class table instead — pon_watch ME_STRUCT, mib.uc DIAG) */ /*@ D38, W815 */
 	{
 		static const u16 personal[] = { 134, 157, 347 };
 		bool ok = true;
@@ -275,7 +275,7 @@ static void t_redact(void)
 		}
 		expect(ok, "R8b [134, 157, 347] Set / upload next: personal, not a credential — untouched by the export's rule (D38)");
 	}
-	/* R15 (W681, #526 Z12-03) ZTE's ONT3-G (ME 247): attribute 10, the ONU password the OLT provisions, blanked — walked with
+	/*@ R15 (W681, #526 Z12-03) ZTE's ONT3-G (ME 247): attribute 10, the ONU password the OLT provisions, blanked — walked with
 	 * ZTE's own sizes (1,1,14,4,1,4,4,4,4,10,…); attribute 3 (the ONU type = the equipment id) stays readable */
 	{
 		bool ok;
@@ -291,7 +291,7 @@ static void t_redact(void)
 		r = putm(OMIO_DIR_DOWN, m, 48);
 		ok = ok && (r->flags & OMIO_TRF_SECRET) && same(r->msg, m, 0, 10) && zero(r->msg, 10, 20);
 		expect(ok, "R15 [247 attr 10] Set: ZTE's ONU password blanked, attribute 3 and the mask kept");
-		c[0] = 0; c[1] = 0x20; c[2] = 0x00;                 /* Wacke's Get: attribute 3 only */
+		c[0] = 0; c[1] = 0x20; c[2] = 0x00;                 /*@ Wacke's Get: attribute 3 only */
 		memcpy(c + 3, "ZXHNF601V6.0\0\0", 14);
 		memset(c + 17, 0, 15);
 		msg(m, OMIO_MT_AK | OMIO_ACT_GET, 247, 0, c, 32, true);
@@ -299,9 +299,9 @@ static void t_redact(void)
 		expect(!(r->flags & OMIO_TRF_SECRET) && !memcmp(r->msg, m, 48),
 		       "R15b [247 attr 3] Get response: the ONU type stays readable, untouched");
 	}
-	/* R16 (W813, D12) the circuit pack (ME 6): attribute 3, the serial number, is the GTC serial number omcid answers ONU-G 3
+	/* R16 the circuit pack (ME 6): attribute 3, the serial number, is the GTC serial number omcid answers ONU-G 3
 	 * with — blanked in a Get response and a MIB upload next; walked with the circuit pack's own sizes (1, 1, 8, 14, 4, 1, 1,
-	 * 1, 20, ...), so its type, ports, version, vendor id, operational state and equipment id stay readable */
+	 * 1, 20,...), so its type, ports, version, vendor id, operational state and equipment id stay readable */ /*@ W813, D12 */
 	{
 		bool ok;
 		c[0] = 0; c[1] = 0xF0; c[2] = 0x00;                 /* Get response, attrs 1-4: type, ports, serial, version */
@@ -333,11 +333,11 @@ static void t_redact(void)
 		r = putm(OMIO_DIR_UP, m, 48);
 		expect(!(r->flags & OMIO_TRF_SECRET) && !memcmp(r->msg, m, 48), "R16d [6] AVC of attribute 7: readable");
 	}
-	/* R17 (W813) THE WALK AGREES WITH THE PER-ATTRIBUTE RULE: for every walked class and every attribute it knows that fits a
+	/* R17 THE WALK AGREES WITH THE PER-ATTRIBUTE RULE: for every walked class and every attribute it knows that fits a
 	 * baseline Get response (25 value bytes), a Get response, a Set request and a MIB upload next carrying that attribute
 	 * alone, its value all 0xA5: the value bytes are marked exactly when omio_secret_attr says so (the rule mib.uc and
 	 * pon_watch are held to) — a rule the walk does not apply fails here (the sizes come from the walk's own table: a wrong
-	 * SIZE is R1 / R15 / R16's to see) */
+	 * SIZE is R1 / R15 / R16's to see) */ /*@ W813 */
 	{
 		static const u16 walked[] = { 256, 247, 6 };
 		char bad[160];
@@ -448,7 +448,7 @@ static void t_redact(void)
 		expect((r->flags & OMIO_TRF_SECRET) && same(r->msg, m, 0, 8) && zero(r->msg, 8, 48),
 		       "R10e a device id other than 0x0A/0x0B: everything after the 8-byte header blanked");
 	}
-	/* TASKS #521 / D38: the log keeps the real bytes, the masked form loses every canary */
+	/* the log keeps the real bytes, the masked form loses every canary */ /*@ TASKS #521 / D38 */
 	expect(kept_real && viewed >= 30u, "R0 every message of the rule's table is recorded with its REAL bytes (nothing blanked)");
 	{
 		bool kept = has(lg, sizeof lg, SERIAL) && has(lg, sizeof lg, LOGID) && has(lg, sizeof lg, LPWD) &&
@@ -517,7 +517,7 @@ static void t_decode(void)
 	trc_text(&sb, &r);
 	expect(has(b, sb.len, "attr 6 Received frame VLAN tagging operation table = f8000000f8000000000f800000000324") &&
 	       has(b, sb.len, "inner prio 0 vid 100 tpid/dei 4"), "decode: ME 171 row fields (text)");
-	/* an ONU-G Get response with the serial (TASKS #521): shown and marked; masked: gone, still marked */
+	/* an ONU-G Get response with the serial: shown and marked; masked: gone, still marked */ /*@ TASKS #521 */
 	c[0] = 0; c[1] = 0xA0; c[2] = 0;
 	memcpy(c + 3, "HWTC", 4);
 	memcpy(c + 7, "CANARYSN", 8);
@@ -570,7 +570,7 @@ static void t_decode(void)
 	expect(!has(b, sb.len, "43414e41") && !memcmp(b + sb.len - 10, " [secret]\n", 10), "decode: masked raw — hex blanked, tag kept");
 	r.flags = 0;
 	trc_prepare(&r);
-	/* K40 §3: an answer held back (not sent) — the one held kind since the notification rules went with the rules engine */
+	/*@ K40 §3: an answer held back (not sent) — the one held kind since the notification rules went with the rules engine */
 	r.flags = OMIO_TRF_DROPPED | OMIO_TRF_INTERNAL;
 	trc_prepare(&r);
 	sb_init(&sb, b, sizeof b);
@@ -604,7 +604,7 @@ static void t_decode(void)
 	(void)n;
 }
 
-/* ------------------------------------------------------------------------------------------------ log (format 3)
+/*@ ------------------------------------------------------------------------------------------------ log (format 3)
  * TASKS #632 N2.6: OUR omcid's log (src/common/omci_log.h) — the writer, the snapshot protocol, and the reader */
 static u8 lbuf[OLOG_FILE_BYTES] __attribute__((aligned(8)));
 static u32 lap_records;                  /* OLOG_AFTER_COPY: records the "writer" adds between the copy and the tpos re-read */
@@ -674,11 +674,11 @@ static void render(const struct trc_src *s, u32 i, bool mask, struct four *f)
 	f->pl = trc_pcap_rec(f->p, &r);
 }
 
-/* W996 (W991 G13): a Create request's body — the set-by-create attributes in attribute order (G.988: no mask). The fixture
+/* a Create request's body — the set-by-create attributes in attribute order (G.988: no mask). The fixture
  * VALUES are a real OLT's Creates as a third-party ONU stack logged them, field by field (external_repos/Anime4000_RTL960x
  * Firmware/V2801F/files/omci_log.log lines 497, 499, 501, 505: MacBriServProf / MacBriPortCfgData / ExtVlanTagOperCfgData /
  * McastOperProf Create of 0x0101 — DATA); the bytes are those values laid out in that log's field order, which is the order and
- * the sizes of trc_sbc_table (the log names every field of 45, 47 a1-a9 + a13, 171 a1 + a7 and 309 a1-a6, a10-a13, a16) */
+ * the sizes of trc_sbc_table (the log names every field of 45, 47 a1-a9 + a13, 171 a1 + a7 and 309 a1-a6, a10-a13, a16) */ /*@ W996 (W991 G13) */
 static void t_create(void)
 {
 	static char b[8192];
@@ -759,7 +759,7 @@ static void t_create(void)
 		   "      attr 10 Robustness = 2\n      attr 11 Querier IP address = 00000000\n      attr 12 Query interval = 30\n"
 		   "      attr 13 Query max response time = 100\n      attr 16 Downstream IGMP and multicast TCI = 000000\n"),
 	       "create: ME 309 — the eleven set-by-create attributes (1-6, 10-13, 16) at their sizes, 26 bytes");
-	/* a class OUR omcid does not let the OLT create: header only, as before W996 */
+	/*@ a class OUR omcid does not let the OLT create: header only, as before W996 */
 	msg(r.msg, OMIO_MT_AR | OMIO_ACT_CREATE, 350, 0x0001, c45, sizeof c45, true);
 	trc_prepare(&r);
 	sb_init(&sb, b, sizeof b);
@@ -928,7 +928,7 @@ static void t_log(void)
 	h->data_size = 100;
 	expect(olog_check(lg, sizeof lg) == -4, "L8 log: a ring below its minimum is refused");
 
-	/* L9 the reader: every record loads, renders (text, raw, pcap) and its JSON carries its time and origin — never a
+	/*@ L9 the reader: every record loads, renders (text, raw, pcap) and its JSON carries its time and origin — never a
 	 * before-image slot (TASKS #672: no producer writes one; W1353: not read); L10 --mask leaves no credential */
 	{
 		static const struct { u32 dir, mt, cls, inst, flags; const char *c; u32 clen; bool bi; } S[] = {
@@ -1027,7 +1027,7 @@ static void t_log(void)
 	       s3.skipped == i3.held - s3.count, "L12 reader: records released while it copied count as skipped");
 }
 
-/* ---- TASKS #737 (W1157): the KEPT logs (src/common/omci_keep.h) driven as omcid_sys_log.c drives them: every record into
+/*@ ---- TASKS #737 (W1157): the KEPT logs (src/common/omci_keep.h) driven as omcid_sys_log.c drives them: every record into
  * omci.log (lg), then okeep_record. K1-K16; each name says the rule. */
 static u8 kbuf[OKEEP_N][OLOG_KEEP_PIN_BYTES] __attribute__((aligned(8)));
 static u32 kmade[OKEEP_N];

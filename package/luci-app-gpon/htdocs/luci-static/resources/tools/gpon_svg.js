@@ -53,6 +53,18 @@
  *   turn. spec.titles = { <service id>: name } for every service (the other GPON views name a service the same way).
  *   ⚠ LANES LIMITATIONS: three fixed ends (one router port); the layout is the same at every width, so below ~330 px the pills cut
  *   their text; p-bits and TPIDs are not drawn; a side the map does not state reads "?".
+ *   A lane the owner delivers with two tags on one side (delivery.choice 'nested' or 'stacked') draws each side's FRAME STRIP in
+ *   its side pill and, in the middle, what the module does to the outer tag in each direction (two lines); where the strips and the
+ *   middle pill do not fit side by side, the two strips go on a row of their own above the lane, at its two ends.
+ * FRAME STRIPS: an Ethernet frame as a row of chips — one per VLAN tag, OUTER FIRST, then a grey "data" chip. A tag is { kind, vid }:
+ *   'op' the operator's VLAN (solid, in the service's colour) · 'own' the router's own VLAN (outline, the service's colour) · 'extra'
+ *   an outer VLAN the router adds (outline, the warning tone); a vid that is not a VLAN 1-4094 (an empty input) reads "?"; no tag =
+ *   an untagged frame. Every chip carries data-kind (op / own / extra / data) and data-vid.
+ *   gsvg.deliveryFrames(choice, v, x) -> { router, operator } | null   PURE: the two frames of a delivery choice for the operator's
+ *                                                            VLAN v, x the router's own typed VLAN ('vlan', 'nested') or outer VLAN ('stacked')
+ *   gsvg.frameSvg(tags, o)      -> <svg>                     one frame as a small drawing for a page (o = { tone, kind, label })
+ *   gsvg.laneClass(lane)        -> 'gsvg-lc lt-N'            the class giving a container a lane's colour, for the strips inside it
+ *   gsvg.frameWords(tags)       -> text                      PURE: "VLAN 1001 around VLAN 100" · "VLAN 30" · "untagged"
  *
  *   spec  = { title, desc, stages: [ [ node, … ], … ], links: [ link, … ], minBox?: 150, gap?: px between columns (default 14 % of the width,
  *             70-170), gaps?: [ px after column 0, after column 1, … ] (per gap; a missing entry takes `gap`) }
@@ -143,7 +155,7 @@ function injectStyle() {
 		/* the owner's delivery choice (TASKS #717): the router-side label of a changeable service opens Change… */
 		'.gsvg-lanes .pill.act { cursor:pointer }',
 		'.gsvg-lanes .lane.act { cursor:pointer }',
-		'.gsvg-lanes .pill.act:hover rect, .gsvg-lanes .pill.act:focus-visible rect { fill:color-mix(in oklch, var(--lc) 18%, var(--background-color-high, #fff)) }',
+		'.gsvg-lanes .pill.act:hover > rect, .gsvg-lanes .pill.act:focus-visible > rect { fill:color-mix(in oklch, var(--lc) 18%, var(--background-color-high, #fff)) }',
 		'.gsvg-lanes .pill.act:focus-visible { outline:2px solid var(--lc); outline-offset:2px }',
 		'.gsvg-lanes .pill.act .act-dot { fill:var(--background-color-high, #fff); stroke:var(--lc); stroke-width:1.8 }',
 		'.gsvg-lanes .pill.act .ic { stroke:var(--lc); stroke-width:2.4 }',
@@ -163,6 +175,25 @@ function injectStyle() {
 		'.gsvg-lanes .lane-flow.on { opacity:.95; animation:gsvg-flow var(--fd, 2s) linear infinite }',
 		'@keyframes gsvg-flow { to { stroke-dashoffset:-13.1 } }',
 		'@media (prefers-reduced-motion: reduce) { .gsvg-lanes .lane-flow.on { animation:none } }',		/* full text colour: .9 fill-opacity was 4.49:1 on the legacy openwrt theme (#498) */
+		/* frame strips (frameStrip): a chip per VLAN tag in the service's colour (--lc: the lane's, or laneClass()'s on a page's
+		 * container or on the standalone drawing), pulled toward the pole as the operation pill is, so a chip's text keeps the
+		 * operation pill's contrast */
+		'.gsvg-lc { --lc:var(--pp-lane-0, #00897b) } .gsvg-lc.lt-1 { --lc:var(--pp-lane-1, #e65100) }',
+		'.gsvg-lc.lt-2 { --lc:var(--pp-lane-2, #777) } .gsvg-lc.lk-tv { --lc:var(--pp-lane-tv, #8e44ad) }',
+		'.gsvg .fr-chip text { font-size:12.5px; font-weight:bold }',
+		'.gsvg .fr-chip.op rect { fill:var(--lc); fill:color-mix(in oklch, var(--lc) 60%, var(--pp-pole, #000)); stroke:none }',
+		'.gsvg .fr-chip.op text { fill:var(--background-color-high, #fff) }',
+		'.gsvg .fr-chip.own rect { fill:var(--background-color-high, #fff); stroke:var(--lc); ' +
+			'stroke:color-mix(in oklch, var(--lc) 60%, var(--pp-pole, #000)); stroke-width:1.8 }',
+		'.gsvg .fr-chip.own text { fill:var(--lc); fill:color-mix(in oklch, var(--lc) 60%, var(--pp-pole, #000)) }',
+		'.gsvg .fr-chip.extra rect { fill:var(--background-color-high, #fff); stroke:var(--pp-warn-fg, #a64b00); stroke-width:1.8 }',
+		'.gsvg .fr-chip.extra text { fill:var(--pp-warn-fg, #a64b00) }',
+		'.gsvg .fr-chip.data rect { fill:color-mix(in srgb, currentColor 8%, var(--background-color-high, #fff)); stroke:none }',
+		'.gsvg .fr-chip.data text { font-size:11.5px; font-weight:normal; fill:var(--pp-muted-fg, currentColor) }',
+		/* a QinQ lane: its side pills hold the strips, its middle pill two lines (towards the operator · towards the router) */
+		'.gsvg-lanes .pill.fr > rect { fill:var(--background-color-high, #fff); stroke:currentColor; stroke-opacity:.3; stroke-width:1 }',
+		'.gsvg-lanes .pill.op.qq > rect { fill:var(--background-color-high, #fff); stroke:var(--lc); stroke-width:1.5 }',
+		'.gsvg-lanes .pill.op.qq text { fill:currentColor } .gsvg-lanes .pill.op.qq text.qq2 { font-weight:normal; fill:var(--pp-muted-fg, currentColor) }',
 		/* a halo in the background colour so the dotted pillars never run through a word */
 		/* flash map (flashLayout) */
 		'.gsvg-flash .kern { fill:var(--primary-color-high, #1976d2); fill-opacity:.22; stroke:none }',
@@ -530,7 +561,7 @@ function reasonText(code, svc) {
  * yes is STRUCTURAL — the set-up can reach the router —, so the lane says "Delivered" only once omcid counted TV frames passing
  * the module to the router (seen); otherwise "set up", and what the counters show. 1000 = omcid_svc.c SVC_MC_SEEN_FRAMES
  * -> 'seen' | 'waiting' (counted, nothing arrived) | 'arrives' (arrives, the module holds no channel for the router) | 'blocked'
- * (arrives, channels held, none passes) | 'pending' (not read yet: the first seconds after a set-up) | 'unknown' (not counted,
+ * (arrives, channels held, NONE passes) | 'trickle' (channels held and some frames passed, fewer than `seen` needs: TASKS #891) | 'pending' (not read yet: the first seconds after a set-up) | 'unknown' (not counted,
  * or a map before #727) */
 function tvTraffic(svc) {
 	const t = (svc && svc.traffic && typeof svc.traffic === 'object') ? svc.traffic : null;
@@ -541,7 +572,8 @@ function tvTraffic(svc) {
 	if (t.state === 'seen')
 		return 'seen';
 	const arr = (typeof t.arrived === 'number') ? t.arrived : 0, ch = (typeof t.channels === 'number') ? t.channels : 0;
-	return (arr < 1000) ? 'waiting' : ch ? 'blocked' : 'arrives';
+	const fwd = (typeof t.forwarded === 'number') ? t.forwarded : 0;
+	return (arr < 1000) ? 'waiting' : !ch ? 'arrives' : (fwd > 0) ? 'trickle' : 'blocked';
 }
 
 /* a local setting (ONU Configuration: PVID / VLAN translation) the compile placed on this service's VLANs */
@@ -556,9 +588,13 @@ function laneLocal(map, ov) {
  * the owner's own outer tag (delivery.choice stacked) */
 function stackedLines(svc) {
 	const st = Array.isArray(svc.stacked) ? svc.stacked : [];
-	return st.map(function(x) {
+	const nested = !!(svc.delivery && svc.delivery.choice === 'nested');
+	return st.map(function(x, i) {
 		const ro = (x && typeof x.router_outer === 'number') ? x.router_outer : null;
 		const oo = (x && typeof x.olt_outer === 'number') ? x.olt_outer : null;
+		/* the owner's nested form leads the list: the router's own VLAN carried inside the operator's */
+		if (nested && i === 0 && ro == null && oo != null && typeof x.inner === 'number')
+			return _('The router\'s VLAN %d is carried inside the operator\'s VLAN %d: the module adds it towards the operator and removes it towards the router.').format(x.inner, oo);
 		/* the owner's form (TASKS #822): olt_outer null — the module removes the outer tag before the operator */
 		if (oo == null)
 			return (ro != null && typeof x.inner === 'number')
@@ -582,30 +618,124 @@ function upLimitText(map, svc) {
 		((td && td.unit === 'kbit') ? _('(its number %d, read in kbit/s)') : _('(its number %d, read in bytes per second)')).format(+r.pir);
 }
 
+/* ---- FRAME STRIPS (see the head of this file): chip sizes as drawn in the design — 22 px high, radius 5, 4 px apart, a VID chip
+ * 8 px per digit plus 16, the data chip 46 px (wider for a longer translation); data 'short' = a 12 px stub without its word */
+const CHIP = { H: 22, RX: 5, GAP: 4, DIGIT: 8, PAD: 16, MIN: 24, DATA: 46, STUB: 12, DATA_FONT: 11.5 };
+
+/* a tag's VID as its chip shows it: '1'..'4094', or null (not a VLAN yet: the chip reads "?") */
+function chipVid(v) {
+	const s = String(v == null ? '' : v).trim();
+	return (/^[0-9]+$/.test(s) && +s >= 1 && +s <= 4094) ? String(+s) : null;
+}
+
+/* the chips of a frame, left to right from x = 0 -> { w, h, chips: [ { kind, vid, text, x, w } ] }; data 'full' | 'short' | 'none' */
+function frameLayout(tags, data) {
+	const chips = [];
+	let x = 0;
+	(Array.isArray(tags) ? tags : []).forEach(function(t) {
+		const vid = chipVid(t && t.vid), text = vid || '?';
+		const w = Math.max(CHIP.MIN, text.length * CHIP.DIGIT + CHIP.PAD);
+		chips.push({ kind: (t && (t.kind === 'own' || t.kind === 'extra')) ? t.kind : 'op', vid: vid, text: text, x: x, w: w });
+		x += w + CHIP.GAP;
+	});
+	if (data !== 'none') {
+		const text = (data === 'short') ? '' : _('data', 'the payload of an Ethernet frame');
+		const w = (data === 'short') ? CHIP.STUB : Math.max(CHIP.DATA, Math.ceil(textWidth(text, CHIP.DATA_FONT)) + 16);
+		chips.push({ kind: 'data', vid: null, text: text, x: x, w: w });
+		x += w + CHIP.GAP;
+	}
+	return { w: Math.max(0, x - CHIP.GAP), h: CHIP.H, chips: chips };
+}
+
+/* a frame in words, outer tag first: "VLAN 1001 around VLAN 100" · "VLAN 30" · "untagged" */
+function frameWords(tags) {
+	const t = (Array.isArray(tags) ? tags : []).map(function(x) { return _('VLAN %s').format(chipVid(x && x.vid) || '?'); });
+	return !t.length ? _('untagged') : t.reduceRight(function(inner, outer) { return _('%s around %s').format(outer, inner); });
+}
+
+/* the two frames of a delivery choice for the operator's VLAN v; x = the router's own VLAN ('vlan', 'nested') or the outer VLAN the
+ * router adds ('stacked') -> { router: [tags], operator: [tags] } | null (not delivered, or a choice with no fixed frames) */
+function deliveryFrames(choice, v, x) {
+	const op = { kind: 'op', vid: v };
+	switch (choice) {
+	case 'tagged': return { router: [ op ], operator: [ op ] };
+	case 'untagged': return { router: [], operator: [ op ] };
+	case 'vlan': return { router: [ { kind: 'own', vid: x } ], operator: [ op ] };
+	/* the module adds the operator's VLAN around the router's own */
+	case 'nested': return { router: [ { kind: 'own', vid: x } ], operator: [ op, { kind: 'own', vid: x } ] };
+	/* the router adds an outer VLAN around the operator's; the module removes it */
+	case 'stacked': return { router: [ { kind: 'extra', vid: x }, op ], operator: [ op ] };
+	}
+	return null;
+}
+
+/* a service the owner delivers with two tags on one side (services[].delivery.choice 'nested' / 'stacked') -> { kind, s (the outer
+ * VLAN the module adds or removes), router, operator, lines: [ towards the operator, towards the router ], sentence } | null */
+function laneQinq(svc) {
+	const d = (svc && svc.delivery && typeof svc.delivery === 'object') ? svc.delivery : {};
+	const n = function(x) { const v = chipVid(x); return v ? +v : null; };
+	if (d.choice === 'nested') {
+		const st0 = Array.isArray(svc.stacked) ? svc.stacked[0] : null;
+		const s = n(d.olt_vid), r = n(svc.router && svc.router.vid) || n(st0 && st0.inner);
+		return (s && r && s !== r) ? Object.assign({ kind: 'nested', s: s,
+			lines: [ _('adds %d towards the operator').format(s), _('removes %d towards the router').format(s) ],
+			sentence: _('The router sends VLAN %d → the module adds VLAN %d around it.').format(r, s) }, deliveryFrames('nested', s, r)) : null;
+	}
+	if (d.choice === 'stacked') {
+		const v = n(d.olt_vid), s = n(d.outer);
+		return (v && s) ? Object.assign({ kind: 'stacked', s: s,
+			lines: [ _('removes %d towards the operator').format(s), _('adds %d towards the router').format(s) ],
+			sentence: _('The router sends VLAN %d around VLAN %d → the module removes VLAN %d.').format(s, v, s) }, deliveryFrames('stacked', v, s)) : null;
+	}
+	return null;
+}
+
 function serviceLanes(map, o) {
 	o = o || {};
 	const svcs = (map && Array.isArray(map.services)) ? map.services : [];
 	const titles = {};
 	let tone = 0;
-	const lanes = svcs.map(function(svc) {
-		const kind = (svc.mc || svc.role === 'multicast') ? 'tv' : 'other';
+	/* a service's two sides: a service that does not reach the router is in no VLAN rule of the router's port, so it has no rows:
+	 * its operator VLANs are the ones of the OLT's plan (services[].plan.vids) — never "?" for a VLAN the map names */
+	const sides = function(svc) {
 		const cut = svc.absent_uni || svc.delivered === 'no';
-		/* a service that does not reach the router is in no VLAN rule of the router's port, so it has no rows: its operator VLANs
-		 * are the ones of the OLT's plan (services[].plan.vids) — never "?" for a VLAN the map names */
 		const ov0 = sideVids(svc, 'olt_vid');
 		const pv = (cut && !ov0.length && svc.plan && Array.isArray(svc.plan.vids)) ? svc.plan.vids.map(vidKey).filter(function(k) { return k != null; }) : [];
-		const r = sideVids(svc, 'router_vid'), ov = ov0.length ? ov0 : pv;
+		return { cut: cut, pv: pv, r: sideVids(svc, 'router_vid'), ov: ov0.length ? ov0 : pv };
+	};
+	/* where the page would name a service by a number (no purpose, not TV or broadcast, not ONE router form, not one plan VLAN of
+	 * a service not delivered), it names it by the OLT's VLAN(s) of it instead, one or two of them — unless another such service of
+	 * the line would get the same name, or the OLT's side is not a plain VLAN: those keep the number */
+	const byOlt = {}, used = {};
+	svcs.forEach(function(svc) {
+		const x = sides(svc);
+		if (purposeName(svc.purpose) || svc.mc || svc.role === 'multicast' || svc.role === 'broadcast' ||
+		    (x.r.length === 1 && x.r[0] !== 'any') || (x.cut && x.pv.length === 1 && /^[0-9]+$/.test(x.pv[0])))
+			return;
+		const on = x.ov.every(function(k) { return /^[0-9]+$/.test(k); }) ? x.ov.map(function(k) { return +k; }) : [];
+		const t = (on.length === 1) ? _('Service on the OLT\'s VLAN %d').format(on[0])
+			: (on.length === 2) ? _('Service on the OLT\'s VLANs %d, %d').format(on[0], on[1]) : null;
+		if (t) {
+			byOlt[String(svc.id)] = t;
+			used[t] = (used[t] || 0) + 1;
+		}
+	});
+	const lanes = svcs.map(function(svc) {
+		const kind = (svc.mc || svc.role === 'multicast') ? 'tv' : 'other';
+		const x = sides(svc), cut = x.cut, pv = x.pv, r = x.r, ov = x.ov;
 		/* a TV lane runs downstream: the operator's VLAN taken off is "− tag" there, not the upstream "+ tag" (W1140 O4) */
 		const op0 = laneOp(r, ov);
 		const op = (kind === 'tv') ? ((op0 === 'add') ? 'remove' : (op0 === 'remove') ? 'add' : op0) : op0;
 		/* short: the title also names the service's box in the QoS diagram (tools/pp_qos.js); the tip says the rest */
 		const pn = purposeName(svc.purpose);
+		const ob = byOlt[String(svc.id)];
 		const title = (pn && kind !== 'tv') ? pn
 			: (kind === 'tv') ? _('Multicast (TV)')
 			: (svc.role === 'broadcast') ? _('Broadcast')
 			: (r.length === 1 && r[0] !== 'any') ? ((r[0] === 'u') ? _('Untagged at the router') : (r[0] === 'p') ? _('Priority-tagged at the router')
 				: _('VLAN %d at the router').format(+r[0]))
 			: (cut && pv.length === 1 && /^[0-9]+$/.test(pv[0])) ? _('Operator VLAN %d').format(+pv[0])
+			: (ob && used[ob] === 1) ? ob
 			: _('Service %d').format(tone + 1);
 		const gems = gemText(svc.gems);
 		/* a service the OLT set up for an Ethernet port this module does not have (absent_uni) is neither working nor broken here */
@@ -634,6 +764,7 @@ function serviceLanes(map, o) {
 				: !held ? _('Set up only for seconds at a time: the operator keeps disconnecting the module.')
 				: (tv === 'seen') ? _('Delivered: TV traffic reaches the router.')
 				: (tv === 'blocked') ? _('Set up for the router, but no TV traffic reaches it: TV arrives from the operator and channels are held for the router, yet none passes.')
+				: (tv === 'trickle') ? _('Set up for the router. Little TV traffic has reached it so far: too few frames for a programme being watched.')
 				: (tv === 'arrives') ? _('Set up for the router. No TV traffic has reached it yet: TV arrives from the operator, possibly other subscribers\' channels, and the module holds no channel request from the router.')
 				: (tv === 'waiting') ? _('Set up for the router. No TV traffic has reached it yet: a channel passes once the router asks for it.')
 				: (tv === 'pending') ? _('Set up for the router. The module has not counted its TV traffic yet.')
@@ -660,7 +791,9 @@ function serviceLanes(map, o) {
 			: (svc.decision === 'passed' && olt && !olt.length && op !== 'unknown') ? _('passed on for the router')
 			: null;
 		const why = cut ? why0.text : null;
-		return { id: String(svc.id), members: [ String(svc.id) ], kind: kind, tone: (kind === 'other') ? (tone++ % 3) : 0,
+		/* the owner's QinQ choices: each side's frame in words (the strips are drawn from qq), the module's two steps in the middle */
+		const qq = (cut || kind === 'tv') ? null : laneQinq(svc);
+		const lane = { id: String(svc.id), members: [ String(svc.id) ], kind: kind, tone: (kind === 'other') ? (tone++ % 3) : 0,
 			title: title, name: title, left: sideText(ov), right: cut ? ((svc.reason === 'owner_off') ? _('off') : '') : sideText(r), mid: cut ? _('not delivered') : vlanOp(op), op: op,
 			dir: (kind === 'tv') ? 'down' : 'both',
 			text: (pv.length && pv.every(function(k) { return /^[0-9]+$/.test(k); })) ? _('The operator carries this service on %s.').format(sideText(pv))
@@ -668,6 +801,14 @@ function serviceLanes(map, o) {
 			status: st, tip: tip, gems: gems,
 			cut: cut, plan: plan, planHl: !!(bind && !bind.present), decision: decision, why: why,
 			aside: !!(cut && (svc.absent_uni || (why0 && why0.normal))) };
+		if (qq) {
+			lane.left = frameWords(qq.operator);
+			lane.right = frameWords(qq.router);
+			lane.mid = qq.lines.join('; ');
+			lane.text = qq.sentence;
+			lane.qq = { kind: qq.kind, router: qq.router, operator: qq.operator, lines: qq.lines };
+		}
+		return lane;
 	});
 	/* what the router gets comes first: a service that is not delivered by design (another port of the operator's ONT, a VLAN the
 	 * router already gets, …) is information and goes after the services in use — each keeps its own colour */
@@ -729,6 +870,11 @@ function laneLayout(spec, width) {
 	const lanes = ((spec && spec.lanes) || []).map(function(l) {
 		const ly = { y: y, full: l };
 		ly.title = fit(l.title, W - 2 * E0 - LANE.INDENT, LANE.TITLE, true);
+		if (l.qq && !l.cut) {
+			qqLayout(ly, l, spec, W, xs, lx);
+			y += ly.h;
+			return ly;
+		}
 		const midW = Math.min(cw - 16, Math.max(40, textWidth(l.mid || '', LANE.PILL, true) + 18));
 		ly.mid = { x: xs[1], w: midW, lines: wrap(l.mid || '', midW - 10, LANE.PILL, true) };
 		const room = function(a, b) { return Math.max(24, (b - a) - midW / 2 - 18); };
@@ -769,6 +915,62 @@ function laneLayout(spec, width) {
 	}
 	return { width: W, height: Math.ceil(y + E0), xs: xs, cw: cw, ends: ends, links: links, lanes: lanes, heads: heads, emptyY: emptyY, emptyText: emptyText,
 		pillars: { y1: LANE.TOP + 2 * R + 44, y2: lanes.length ? lanes[lanes.length - 1].lineY : emptyY + emptyText.length * LANE.LINE + 6 } };
+}
+
+/* a QinQ lane's geometry (laneLayout's lane <ly> for lane <l>, xs / lx as there): the operator's strip in the left pill, the router's
+ * in the right one (with room for the change pencil when it has one), the module's two lines in the middle pill. Where the strips
+ * and the middle pill (up to 300 px, its lines on one row each if it can) do not fit side by side, the strips go on a row of their
+ * own ABOVE the lane, at its two ends, and the middle pill takes the lane's width. The arrows point at the side they go to: the
+ * operator is on the left in every page (the drawing stays left-to-right, ppt.coords) */
+function qqLayout(ly, l, spec, W, xs, lx) {
+	const y = ly.y, act = !!(spec && spec.change && spec.change[l.id]), pen = act ? 27 : 0;
+	const qa = [ '◂ ' + l.qq.lines[0], l.qq.lines[1] + ' ▸' ];
+	const ow = frameLayout(l.qq.operator, 'full').w + 12, rw = frameLayout(l.qq.router, 'full').w + 12;
+	const half = xs[1] - lx[0];
+	const midText = Math.max(textWidth(qa[0], LANE.PILL, true), textWidth(qa[1], LANE.PILL)) + 24;
+	const want = Math.min(midText, 300, (lx[1] - lx[0]) / 3);
+	/* side by side: both strips inside their room (laneLayout's: from the lane's end to 18 px short of the middle pill) and the
+	 * pencil inside the drawing */
+	const wide = 2 * (half - 18 - Math.max(ow, rw)) >= want && (xs[1] + want / 2 + lx[1]) / 2 + rw / 2 + pen <= W - LANE.EDGE;
+	const midW = wide ? want : Math.min(midText, lx[1] - lx[0] - 16);
+	const l1 = wrap(qa[0], midW - 20, LANE.PILL, true), l2 = wrap(qa[1], midW - 20, LANE.PILL);
+	const midH = 26 + (l1.length + l2.length - 1) * LANE.CAPLINE;
+	ly.qq = { wide: wide };
+	ly.mid = { x: xs[1], w: midW, h: midH, l1: l1, l2: l2, lines: l1.concat(l2) };
+	ly.x0 = lx[0];
+	ly.x2 = lx[1];
+	let up, down;
+	if (wide) {
+		/* what reaches past a one-line pill (22 px), above and below the lane: the strip pills are 34 px high */
+		up = down = Math.max(17, midH / 2) - 11;
+		ly.lineY = y + 34 + up;
+		ly.left = { x: (lx[0] + xs[1] - midW / 2) / 2, y: ly.lineY, w: ow, tags: l.qq.operator, data: 'full', lines: [] };
+		ly.right = { x: (xs[1] + midW / 2 + lx[1]) / 2, y: ly.lineY, w: rw, tags: l.qq.router, data: 'full', lines: [] };
+	}
+	else {
+		const rowY = y + 23 + 17;
+		ly.lineY = rowY + 17 + 8 + midH / 2;
+		up = ly.lineY - (y + 34);
+		down = midH / 2 - 11;
+		ly.left = { x: lx[0] + ow / 2, y: rowY, w: ow, tags: l.qq.operator, data: 'full', lines: [] };
+		ly.right = { x: lx[1] - pen - rw / 2, y: rowY, w: rw, tags: l.qq.router, data: 'full', lines: [] };
+	}
+	const third = Math.max(40, (lx[1] - lx[0]) / 3 - 8);
+	const cx = wide ? [ ly.left.x, xs[1], ly.right.x ] : [ lx[0] + third / 2 + 4, xs[1], lx[1] - third / 2 - 4 ];
+	ly.capY = ly.lineY + 24 + down;
+	ly.caps = [
+		{ x: cx[0], lines: wrap(l.plan || '', third, LANE.CAP), hl: !!l.planHl },
+		{ x: cx[1], lines: wrap(l.decision || '', third, LANE.CAP), hl: true },
+		{ x: cx[2], lines: [], hl: false, rate: true }
+	];
+	ly.rateLines = (textWidth(RATE_SAMPLE, LANE.CAP) > third) ? 2 : 1;
+	const capN = Math.max.apply(null, ly.caps.map(function(c) { return c.rate ? ly.rateLines : Math.max(1, c.lines.length); }));
+	ly.third = third;
+	ly.cutX = xs[1] - midW / 2;
+	ly.text = wrap(l.text || '', W - 2 * LANE.EDGE - LANE.INDENT, LANE.SENT);
+	ly.textY = ly.lineY + 46 + down + (capN - 1) * LANE.CAPLINE;
+	ly.h = 34 + 46 + up + down + (capN - 1) * LANE.CAPLINE + Math.max(0, ly.text.length - 1) * LANE.LINE + 22;
+	return ly;
 }
 /* FLASH MAP (TASKS #497, the U-Boot page): the 16 MiB SPI flash as one bar of partitions, each slot's kernel extent filled
  * in, and under each slot U-Boot's `sf read` WINDOW (kernelN_offs + max_kernel_size) — green when it covers the kernel, red
@@ -978,18 +1180,74 @@ function pill(p, y, cls) {
 /* TASKS #717: the router-side label as a button — click, Enter or Space opens the page's Change… for that service; a pencil
  * beside it says it can be changed (spec.change[id] = its accessible name, spec.onchange(id) = the action) */
 function actPill(p, y, label, act) {
-	const g = pill(p, y, 'side act');
+	return actOn(pill(p, y, 'side act'), p.x + p.w / 2 + 16, y, label, act);
+}
+
+/* a pill group <g> made a button, its pencil centred at (px, y) */
+function actOn(g, px, y, label, act) {
 	g.setAttribute('tabindex', '0');
 	g.setAttribute('role', 'button');
 	g.setAttribute('aria-label', label);
 	g.insertBefore(el('title', {}, [ label ]), g.firstChild);
-	g.appendChild(el('circle', { 'class': 'act-dot', 'cx': (p.x + p.w / 2 + 16).toFixed(1), 'cy': y, 'r': 11 }));
-	g.appendChild(iconAt('pencil', p.x + p.w / 2 + 16, y, 13));
+	g.appendChild(el('circle', { 'class': 'act-dot', 'cx': px.toFixed(1), 'cy': y, 'r': 11 }));
+	g.appendChild(iconAt('pencil', px, y, 13));
 	g.addEventListener('click', function(ev) { ev.stopPropagation(); act(); });
 	g.addEventListener('keydown', function(ev) {
 		if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); act(); }
 	});
 	return g;
+}
+
+/* a frame strip (frameLayout's chips) with its left edge at x, centred on y */
+function frameStrip(tags, x, y, data) {
+	const f = frameLayout(tags, data);
+	return el('g', { 'class': 'fr' }, f.chips.map(function(c) {
+		return el('g', { 'class': 'fr-chip ' + c.kind, 'data-kind': c.kind, 'data-vid': (c.kind === 'data') ? null : (c.vid || '?') }, [
+			el('rect', { 'x': (x + c.x).toFixed(1), 'y': (y - CHIP.H / 2).toFixed(1), 'width': c.w, 'height': CHIP.H, 'rx': CHIP.RX }),
+			c.text ? el('text', { 'x': (x + c.x + c.w / 2).toFixed(1), 'y': (y + 4.5).toFixed(1), 'text-anchor': 'middle' }, [ c.text ]) : null
+		]);
+	}));
+}
+
+/* a QinQ lane's side pill (qqLayout's left / right): the strip centred in a capsule 34 px high */
+function framePill(p, cls) {
+	const f = frameLayout(p.tags, p.data);
+	return el('g', { 'class': 'pill fr' + (cls ? ' ' + cls : '') }, [
+		el('rect', { 'x': (p.x - p.w / 2).toFixed(1), 'y': (p.y - 17).toFixed(1), 'width': p.w.toFixed(1), 'height': 34, 'rx': 17 }),
+		frameStrip(p.tags, p.x - f.w / 2, p.y, p.data)
+	]);
+}
+
+/* a QinQ lane's middle pill: the step towards the operator (bold), then the step towards the router */
+function qqPill(p, y) {
+	const n = p.l1.length + p.l2.length, y0 = y + 4 - (n - 1) * LANE.CAPLINE / 2;
+	return el('g', { 'class': 'pill op qq' }, [
+		el('rect', { 'x': (p.x - p.w / 2).toFixed(1), 'y': (y - p.h / 2).toFixed(1), 'width': p.w.toFixed(1), 'height': p.h, 'rx': Math.min(20, p.h / 2) }),
+		el('text', { 'class': 'qq1', 'x': p.x.toFixed(1), 'y': y0.toFixed(1), 'text-anchor': 'middle' }, capLines(p.x, p.l1)),
+		el('text', { 'class': 'qq2', 'x': p.x.toFixed(1), 'y': (y0 + p.l1.length * LANE.CAPLINE).toFixed(1), 'text-anchor': 'middle' }, capLines(p.x, p.l2))
+	]);
+}
+
+/* the class that gives an element (and the frame strips inside it) a lane's colour: lane = a serviceLanes() lane, or { tone, kind } */
+function laneClass(lane) {
+	injectStyle();
+	const l = lane || {};
+	return 'gsvg-lc' + ((l.kind === 'tv') ? ' lk-tv' : l.tone ? ' lt-' + l.tone : '');
+}
+
+/* one frame as a small drawing for a page: o = { tone, kind (its own lane colour, laneClass; without them the drawing takes the
+ * colour of the element it is in), label (its accessible name; default the frame in words), data } — the chips keep left-to-right
+ * order (outer tag first) in every page, as the lanes do */
+function frameSvg(tags, o) {
+	injectStyle();
+	o = o || {};
+	const data = o.data || 'full', f = frameLayout(tags, data), w = Math.ceil(f.w) + 2, h = CHIP.H + 2;
+	const label = o.label || frameWords(tags);
+	return el('svg', { 'class': 'gsvg gsvg-fr' + ((o.tone != null || o.kind) ? ' ' + laneClass(o) : ''), 'xmlns': NS, 'role': 'img',
+		'width': w, 'height': h, 'viewBox': '-1 -1 ' + w + ' ' + h, 'aria-label': label }, [
+		el('title', {}, [ label ]),
+		frameStrip(tags, 0, CHIP.H / 2, data)
+	]);
 }
 
 function renderLanes(spec, width) {
@@ -1073,10 +1331,20 @@ function renderLanes(spec, width) {
 				g.appendChild(el('path', { 'class': 'lane-arrow', 'd': 'M' + (x2 - 22) + ',' + (y - 6) + ' L' + (x2 - 12) + ',' + y + ' L' + (x2 - 22) + ',' + (y + 6) }));
 			else if (l.dir === 'up')
 				g.appendChild(el('path', { 'class': 'lane-arrow', 'd': 'M' + (x0 + 22) + ',' + (y - 6) + ' L' + (x0 + 12) + ',' + y + ' L' + (x0 + 22) + ',' + (y + 6) }));
-			g.appendChild(pill(ly.left, y, 'side'));
-			g.appendChild((spec.onchange && spec.change && spec.change[l.id]) ? actPill(ly.right, y, spec.change[l.id], function() { spec.onchange(l.id); })
-				: pill(ly.right, y, 'side'));
-			g.appendChild(pill(ly.mid, y, 'op'));
+			if (ly.qq) {
+				/* a QinQ lane: the frames at both ends, the module's two steps in the middle */
+				g.appendChild(framePill(ly.left));
+				g.appendChild((spec.onchange && spec.change && spec.change[l.id])
+					? actOn(framePill(ly.right, 'act'), ly.right.x + ly.right.w / 2 + 16, ly.right.y, spec.change[l.id], function() { spec.onchange(l.id); })
+					: framePill(ly.right));
+				g.appendChild(qqPill(ly.mid, y));
+			}
+			else {
+				g.appendChild(pill(ly.left, y, 'side'));
+				g.appendChild((spec.onchange && spec.change && spec.change[l.id]) ? actPill(ly.right, y, spec.change[l.id], function() { spec.onchange(l.id); })
+					: pill(ly.right, y, 'side'));
+				g.appendChild(pill(ly.mid, y, 'op'));
+			}
 		}
 		ly.caps.forEach(function(c) {
 			if (c.lines.length || c.rate)
@@ -2126,6 +2394,10 @@ return baseclass.extend({
 	laneBrief: laneBrief,
 	purposeName: purposeName,
 	laneFlow: laneFlow,
+	deliveryFrames: deliveryFrames,
+	frameSvg: frameSvg,
+	frameWords: frameWords,
+	laneClass: laneClass,
 	vidKey: vidKey,
 	vlanText: sideText,
 	mount: mount,

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_me_rdebug.c — ME 158 ONU remote debug: the OLT's Set, ACCEPTED, NEVER EXECUTED, LOGGED (TASKS #622, DECISIONS D35,
+/*@ omcid_me_rdebug.c — ME 158 ONU remote debug: the OLT's Set, ACCEPTED, NEVER EXECUTED, LOGGED (TASKS #622, DECISIONS D35,
  * user 2026-10-15 verbatim: "we should tell the OLT we are ok but never execute what the OLT wants. We log everything the
  * OLT wants to do."). The class itself (attributes, the empty reply table, the template-path init) stays in the misc
  * group (omcid_me_misc.c `me_ord`); its Set action is THIS function.

@@ -170,7 +170,7 @@ enum optic_errorcode optic_ll_pll_calibrate ( void )
 	      PMA_A_CTRL3_PWD;
 	pma_w32 ( reg, gpon_pll_slice_pdi_a_ctrl3 );
 
-	/* #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§12): ORACLE optic_ll_pll_calibrate @0x14e74 `jal optic_udelay` a0=0x64 (100 us)
+	/*@ #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§12): ORACLE optic_ll_pll_calibrate @0x14e74 `jal optic_udelay` a0=0x64 (100 us)
 	   before optic_ll_pll_start, and @0x14e9c another 100 us after it, before the PWD clear. Ours had
 	   neither, so the analog PLL was powered and the lock poll started ~200 us early. */
 	optic_udelay(100);
@@ -190,7 +190,7 @@ enum optic_errorcode optic_ll_pll_calibrate ( void )
 	      ((0x83 << PMA_CTRL2_CONST_SDM_OFFSET) & PMA_CTRL2_CONST_SDM_MASK);
 	pma_w32 ( reg, gpon_pll_slice_pdi_ctrl2 );
 
-	/* 999zzzzl pll_a_ctrl2_never_written — THE a_ctrl2 WRITE IS DELETED: 7.5.1 NEVER TOUCHES
+	/*@ 999zzzzl pll_a_ctrl2_never_written — THE a_ctrl2 WRITE IS DELETED: 7.5.1 NEVER TOUCHES
 	   THAT REGISTER, ANYWHERE IN THE MODULE.
 	   We wrote gpon_pll_slice_pdi_a_ctrl2 (pma+0x2A4, per drv_optic_reg_pma.h) with
 	   LDO_VREF_SEL=3 | CURR_SEL_PI=3 | CURR_SEL_DIV2=5, which the compiler folds to 0x00018304
@@ -232,7 +232,7 @@ enum optic_errorcode optic_ll_pll_calibrate ( void )
 		optic_udelay(10);
 	}
 
-	/* #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§12): the oracle settles 1000 us after the STARTUP_RDY poll on BOTH exits
+	/*@ #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§12): the oracle settles 1000 us after the STARTUP_RDY poll on BOTH exits
 	   (`addiu $4,$zero,0x3e8` @0x14f08 and @0x14f30); ours waited 100 us, so the LOCK bit was read
 	   ~0.9 ms early. */
 	optic_udelay(1000);
@@ -416,7 +416,7 @@ enum optic_errorcode optic_ll_pll_start ( const enum optic_manage_mode mode )
 }
 
 
-/* #FAITHFUL-999zzzzzzzzzze8 (W261, task #351(b)). ORACLE optic_ll_pll_laser_set @0x14f54,
+/*@ #FAITHFUL-999zzzzzzzzzze8 (W261, task #351(b)). ORACLE optic_ll_pll_laser_set @0x14f54,
    44 B, fully disassembled: `lw $3,pma' / `addiu $5,$zero,-0x2' / `sltu $4,$zero,$4' /
    `lw $6,0x2b0($3)' / `and $5,$6,$5' / `or $4,$4,$5' / `sw $4,0x2b0($3)' / return 0. The
    argument is a full WORD reduced to 0/1 HERE, by `sltu' — bit 0 of pma+0x2b0. Ours took a
@@ -557,7 +557,7 @@ static enum optic_errorcode optic_ll_pll_dump_status ( void )
 }
 #endif
 
-/**
+/*@*
    Power down / power up the DLL.
 
    7.5.1 ORACLE optic_ll_pll_dll_pd_enable @0x15238 — PMA +0x280, bit 11 = !!enable:
@@ -580,7 +580,7 @@ enum optic_errorcode optic_ll_pll_dll_pd_enable ( const uint32_t enable )
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
    Assert / release the DLL reset-not line.
 
    🔴 7.5.1 ORACLE optic_ll_pll_dll_rstn_enable @0x15268 — SAME shape as _pd_enable
@@ -604,7 +604,7 @@ enum optic_errorcode optic_ll_pll_dll_rstn_enable ( const uint32_t enable )
 	return OPTIC_STATUS_OK;
 }
 
-/* #FAITHFUL-PORT(473 pll read dsm) 999zzzzzzzzzzl9995 — 7.5.1 .rodata+0x1a70..0x58f8: 2001 {DSM average, word}
+/*@ #FAITHFUL-PORT(473 pll read dsm) 999zzzzzzzzzzl9995 — 7.5.1 .rodata+0x1a70..0x58f8: 2001 {DSM average, word}
    pairs, keys ascending. Copied byte for byte from the oracle by the generator (no relocation inside it);
    read only by optic_ll_pll_read_dsm. The first key and the span are the range test's constants
    (0xf44d6 @0x15178, 0xa314 @0x15160). */
@@ -1122,7 +1122,7 @@ static const struct optic_pll_dsm_point optic_pll_dsm_table[OPTIC_PLL_DSM_POINTS
 	{ -958915, -20971 },
 };
 
-/**
+/*@*
    #FAITHFUL-PORT(473 pll read dsm) 999zzzzzzzzzzl9995 — 7.5.1 optic_ll_pll_read_dsm @0x1506c (460 B).
    Sole caller: optic_thread_measure, only while ctrl+0x908 (sgmii_clk_set) is non-NULL (@0x554-0x568).
 
@@ -1138,61 +1138,61 @@ static const struct optic_pll_dsm_point optic_pll_dsm_table[OPTIC_PLL_DSM_POINTS
 */
 int32_t optic_ll_pll_read_dsm ( struct optic_control *p_ctrl )
 {
-	static int32_t dsm_avg;					/* .bss+0x990 */
-	static int32_t dsm_sample[OPTIC_PLL_DSM_SAMPLES];	/* .bss+0x994 */
-	static int32_t dsm_count;				/* .bss+0x9a8 */
-	enum optic_errorcode err;				/* sp+0x14 */
+	static int32_t dsm_avg;					/*@ .bss+0x990 */
+	static int32_t dsm_sample[OPTIC_PLL_DSM_SAMPLES];	/*@ .bss+0x994 */
+	static int32_t dsm_count;				/*@ .bss+0x9a8 */
+	enum optic_errorcode err;				/*@ sp+0x14 */
 	int32_t avg, dsm, i, c, word;
 
-	if (dsm_count < OPTIC_PLL_DSM_SAMPLES) {		/* slti @0x1507c */
+	if (dsm_count < OPTIC_PLL_DSM_SAMPLES) {		/*@ slti @0x1507c */
 		c = dsm_count;
-		dsm = (int32_t) pma_r32 ( gpon_rx_slice_pdi_cdr3dsmread );	/* @0x150b8 */
-		dsm_count = c + 1;				/* @0x150c8 */
-		dsm_sample[c] = dsm;				/* @0x150d0 */
-		if (c + 1 != OPTIC_PLL_DSM_SAMPLES)		/* bne @0x150d4 */
+		dsm = (int32_t) pma_r32 ( gpon_rx_slice_pdi_cdr3dsmread );	/*@ @0x150b8 */
+		dsm_count = c + 1;				/*@ @0x150c8 */
+		dsm_sample[c] = dsm;				/*@ @0x150d0 */
+		if (c + 1 != OPTIC_PLL_DSM_SAMPLES)		/*@ bne @0x150d4 */
 			return 0;
 
-		avg = dsm_avg;					/* @0x150e0 */
-		for (i = 0; i < OPTIC_PLL_DSM_SAMPLES; i++)	/* @0x150ec-0x150f8 */
+		avg = dsm_avg;					/*@ @0x150e0 */
+		for (i = 0; i < OPTIC_PLL_DSM_SAMPLES; i++)	/*@ @0x150ec-0x150f8 */
 			avg += dsm_sample[i];
-		dsm_avg = avg;					/* @0x1510c */
-		avg = optic_div_round_i32 ( avg, OPTIC_PLL_DSM_SAMPLES, &err );	/* @0x15108 */
-		dsm_avg = avg;					/* @0x15114 */
-		if (err != OPTIC_STATUS_OK)			/* bnez @0x1511c */
+		dsm_avg = avg;					/*@ @0x1510c */
+		avg = optic_div_round_i32 ( avg, OPTIC_PLL_DSM_SAMPLES, &err );	/*@ @0x15108 */
+		dsm_avg = avg;					/*@ @0x15114 */
+		if (err != OPTIC_STATUS_OK)			/*@ bnez @0x1511c */
 			return err;
 	} else {
-		avg = dsm_avg;					/* @0x1509c */
+		avg = dsm_avg;					/*@ @0x1509c */
 	}
 
-	dsm = (int32_t) pma_r32 ( gpon_rx_slice_pdi_cdr3dsmread );	/* @0x15130 */
-	if (dsm >= 0x800000)					/* slt @0x15134 */
-		dsm = (int32_t) ((uint32_t) dsm + 0xff000000u);	/* @0x15140 */
-	/* @0x15144-0x15170: ((avg << 2) + dsm) << 1, then a signed truncating / 10 */
+	dsm = (int32_t) pma_r32 ( gpon_rx_slice_pdi_cdr3dsmread );	/*@ @0x15130 */
+	if (dsm >= 0x800000)					/*@ slt @0x15134 */
+		dsm = (int32_t) ((uint32_t) dsm + 0xff000000u);	/*@ @0x15140 */
+	/*@ @0x15144-0x15170: ((avg << 2) + dsm) << 1, then a signed truncating / 10 */
 	avg = ((int32_t) ((((uint32_t) avg << 2) + (uint32_t) dsm) << 1)) / 10;
-	dsm_avg = avg;						/* @0x15188 (delay slot) */
+	dsm_avg = avg;						/*@ @0x15188 (delay slot) */
 
 	if ((uint32_t) (avg - OPTIC_PLL_DSM_KEY_MIN) >= (uint32_t) OPTIC_PLL_DSM_KEY_SPAN)
-		return 1;					/* @0x15164/0x15184 */
+		return 1;					/*@ @0x15164/0x15184 */
 
-	for (i = OPTIC_PLL_DSM_POINTS - 2; ; ) {		/* 0x7cf @0x15194 */
-		if (avg >= optic_pll_dsm_table[i].dsm) {	/* slt/bnez @0x151a0 */
+	for (i = OPTIC_PLL_DSM_POINTS - 2; ; ) {		/*@ 0x7cf @0x15194 */
+		if (avg >= optic_pll_dsm_table[i].dsm) {	/*@ slt/bnez @0x151a0 */
 			if ((avg - optic_pll_dsm_table[i + 1].dsm) >=
-			    (optic_pll_dsm_table[i].dsm - avg))	/* slt/movz @0x151cc/0x151d4 */
+			    (optic_pll_dsm_table[i].dsm - avg))	/*@ slt/movz @0x151cc/0x151d4 */
 				i = i + 1;
 			break;
 		}
-		if (--i == -1) {				/* @0x151d8-0x151dc */
-			i = 0;					/* @0x151e8 */
+		if (--i == -1) {				/*@ @0x151d8-0x151dc */
+			i = 0;					/*@ @0x151e8 */
 			break;
 		}
 	}
 
-	word = optic_pll_dsm_table[i].word;			/* @0x151f8 */
-	if (word < 0)						/* bgez @0x151fc */
-		word += 0x00ffffff;				/* @0x15204-0x15208 */
-	p_ctrl->sgmii_clk_set ( &word );			/* jalr @0x15214, a0 = sp+0x10 */
+	word = optic_pll_dsm_table[i].word;			/*@ @0x151f8 */
+	if (word < 0)						/*@ bgez @0x151fc */
+		word += 0x00ffffff;				/*@ @0x15204-0x15208 */
+	p_ctrl->sgmii_clk_set ( &word );			/*@ jalr @0x15214, a0 = sp+0x10 */
 
-	return 0;						/* @0x1521c */
+	return 0;						/*@ @0x1521c */
 }
 
 /*! @} */

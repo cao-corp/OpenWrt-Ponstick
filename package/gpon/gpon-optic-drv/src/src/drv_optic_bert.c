@@ -106,7 +106,7 @@
 		- false: BERT_CONTROL.LOOPBACK_ENABLE = 0
 
 */
-/* #FAITHFUL-999zzzzd9 — RESTORING THE ORACLE'S TWO-LAYER SPLIT.
+/*@ #FAITHFUL-999zzzzd9 — RESTORING THE ORACLE'S TWO-LAYER SPLIT.
    7.5.1 keeps a thin ioctl verb and a ctrl-level body:
        bert_cfg_set            8 B  ->  optic_bert_config_set   524 B
        bert_mode_set          ...   ->  optic_bert_mode_set     416 B
@@ -140,7 +140,7 @@ enum optic_errorcode optic_bert_config_set ( struct optic_control *p_ctrl,
 		break;
 	case 1:
 		ret = optic_ll_bert_analyzer_set ( OPTIC_DISABLE );
-		/* 🔴🔴 995 — DELIBERATE NON-FAITHFULNESS, AND IT FIXES A LIVE KERNEL STACK SMASH.
+		/*@ 🔴🔴 995 — DELIBERATE NON-FAITHFULNESS, AND IT FIXES A LIVE KERNEL STACK SMASH.
 		   The loop bound is `(param->pattern_length[0] + 3) / 4` where pattern_length[0] is a
 		   uint8_t taken STRAIGHT FROM THE IOCTL PAYLOAD (the table entry is
 		   `TE1in(FIO_BERT_CFG_SET, sizeof(struct optic_bert_cfg), ...)`, so the caller supplies
@@ -164,7 +164,7 @@ enum optic_errorcode optic_bert_config_set ( struct optic_control *p_ctrl,
 		     semantics of every pattern.
 		   ⭐ Found by a reconcile agent and verified here against the struct: fixed_pattern[78],
 		     pattern_length[4], both uint8_t (drv_optic_bert_interface.h:78+). */
-		/* #FAITHFUL-DEVIATION(bert pattern bound) — DEVIATIONS A62 (999zzzzzzzzzzl96 names the
+		/*@ #FAITHFUL-DEVIATION(bert pattern bound) — DEVIATIONS A62 (999zzzzzzzzzzl96 names the
 		   995 clamp): 7.5.1 loops `k < (p[5]+3)>>2` with no bound (`slt` @0xdd44) into its 80-byte
 		   stack array; pattern_length[0] <= 80 behaves identically. */
 		words = ((uint32_t) param->pattern_length[0] + 3u) / 4u;
@@ -232,16 +232,16 @@ enum optic_errorcode optic_bert_config_set ( struct optic_control *p_ctrl,
 	else
 		ret = optic_ll_bert_loop_set (OPTIC_DISABLE );
 
-	/* #FAITHFUL-PORT(473 bert cfg mode) — 999zzzzzzzzzzl96, W605 §0xdc84: 7.5.1's tail
+	/*@ #FAITHFUL-PORT(473 bert cfg mode) — 999zzzzzzzzzzl96, W605 §0xdc84: 7.5.1's tail
 	   @0xde30-0xde74, whatever loop_set returned: a one-byte fixed pattern of 0x00 / 0xff on
 	   pattern type 2 records bert mode 0 / 1 in ctrl+0x914 (= bert_mode, the word
 	   optic_bert_mode_set stores @0xe1d4 and bert_mode_get / optic_mpd_actual_levels /
 	   optic_target_level_find read). Ours had no tail. */
 	if ((param->pattern_type[0] == 2) && (param->pattern_length[0] == 1)) {
 		if (param->fixed_pattern[0] == 0x00)
-			p_ctrl->bert_mode = 0;		/* @0xde5c */
+			p_ctrl->bert_mode = 0;		/*@ @0xde5c */
 		if (param->fixed_pattern[0] == 0xff)
-			p_ctrl->bert_mode = 1;		/* @0xde74 */
+			p_ctrl->bert_mode = 1;		/*@ @0xde74 */
 	}
 
 	return ret;
@@ -254,7 +254,7 @@ enum optic_errorcode bert_cfg_set ( struct optic_device *p_dev,
 	return optic_bert_config_set ( p_dev->p_ctrl, param );
 }
 
-/**
+/*@*
    The bert_cfg_get function is used to read back the basic configuration
    of measurement unit within the GOI module.
 
@@ -368,7 +368,7 @@ enum optic_errorcode bert_start ( struct optic_control *p_ctrl )
 	enum optic_errorcode ret = OPTIC_STATUS_OK;
 	bool invert;
 
-	/* ORACLE_FAITHFUL — oracle `bert_start` @0xe22c, 144 B, arity 1 (ctrl).
+	/*@ ORACLE_FAITHFUL — oracle `bert_start` @0xe22c, 144 B, arity 1 (ctrl).
 	   Factored out of bert_enable by patch 990 so that oracle slots 9 and 10
 	   (`bert_enable_wo_calib` / `bert_disable_wo_calib`) have the leaf they tail-call.
 	   The body is UNCHANGED from what bert_enable already did — this is a pure
@@ -399,14 +399,14 @@ enum optic_errorcode bert_start ( struct optic_control *p_ctrl )
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* oracle step 2, @0xe258: a1 = `sltiu $5,$5,0x1` on ctrl+0x5e8, UNCONDITIONAL.
+	/*@ oracle step 2, @0xe258: a1 = `sltiu $5,$5,0x1` on ctrl+0x5e8, UNCONDITIONAL.
 	   The `is_falcon_chip_a1x() ? true : ...` arm this replaces was live (both chip
 	   CONFIGs are defined ⇒ runtime chip_version) and the oracle has no counterpart. */
 	invert = !(p_ctrl->config.bias_polarity_regular);
 	
 	/* bias path: flip, invert, burst, power forced */
 	optic_ll_tx_path_activate (OPTIC_BIAS, invert);
-	/* oracle step 3, @0xe25c: ONE call site, `a0 = 0xf` in the delay slot @0xe260.
+	/*@ oracle step 3, @0xe25c: ONE call site, `a0 = 0xf` in the delay slot @0xe260.
 	   The A12 `data_prg = 0` arm removed here was LIVE, not folded — see the note above. */
 	optic_ll_tx_biaspath_data_set (0xF);
 	/* invert modulation polarity is mode dependend */
@@ -428,11 +428,11 @@ enum optic_errorcode bert_start ( struct optic_control *p_ctrl )
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* oracle @0xe2a8: this last call is a TAIL CALL (`j`), a0 = 2 set before the jump */
+	/*@ oracle @0xe2a8: this last call is a TAIL CALL (`j`), a0 = 2 set before the jump */
 	return optic_ll_bert_counter_config (OPTIC_BERTCNT_RUN);
 }
 
-/**
+/*@*
    Enable the BERT unit (ABI slot 2, FIO_BERT_ENABLE).
 
    The oracle's `bert_enable` @0xe2bc has EXACTLY two callees, verified with
@@ -453,7 +453,7 @@ enum optic_errorcode bert_enable ( struct optic_device *p_dev )
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 	enum optic_errorcode ret;
 
-	/* #FAITHFUL-999zzzzf6 -- 7.5.1's bert_enable is NOT a bare tail call into
+	/*@ #FAITHFUL-999zzzzf6 -- 7.5.1's bert_enable is NOT a bare tail call into
 	   bert_start: that is what its SIBLING bert_enable_wo_calib does (oracle 8 B,
 	   a single `j bert_start'), and OUR bert_enable had been a copy of the sibling.
 	   The real one runs the OTA calibration afterwards.
@@ -479,7 +479,7 @@ enum optic_errorcode bert_enable ( struct optic_device *p_dev )
 	return optic_mpd_ota_calibration ( p_ctrl );
 }
 
-/**
+/*@*
    Enable the BERT unit without the OTA calibration (ABI slot 9).
 
    ORACLE_FAITHFUL — oracle `bert_enable_wo_calib` @0xe308, 8 B: a single `j bert_start`
@@ -498,7 +498,7 @@ enum optic_errorcode bert_stop ( struct optic_control *p_ctrl )
 {
 	enum optic_errorcode ret = OPTIC_STATUS_OK;
 
-	/* ORACLE_FAITHFUL — oracle `bert_stop` @0xe310, 100 B, arity 1 (ctrl). Factored out of
+	/*@ ORACLE_FAITHFUL — oracle `bert_stop` @0xe310, 100 B, arity 1 (ctrl). Factored out of
 	   bert_disable, body unchanged.
 	   ⚠ optic_ll_tx_path_init's return value is DISCARDED, and that is faithful, not sloppy:
 	   the oracle's `bnez $2` @0xe350 tests the value returned by the analyzer_set call at
@@ -517,7 +517,7 @@ enum optic_errorcode bert_stop ( struct optic_control *p_ctrl )
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/* oracle @0xe360: TAIL CALL (`j`), a0 = 0 set at 0xe35c */
+	/*@ oracle @0xe360: TAIL CALL (`j`), a0 = 0 set at 0xe35c */
 	return optic_ll_tx_path_bert_set (OPTIC_DISABLE);
 }
 
@@ -533,7 +533,7 @@ enum optic_errorcode bert_disable ( struct optic_device *p_dev )
 	struct optic_control *p_ctrl = p_dev->p_ctrl;
 	enum optic_errorcode ret;
 
-	/* #FAITHFUL-999zzzzf6 -- 7.5.1's bert_disable is NOT a bare tail call into
+	/*@ #FAITHFUL-999zzzzf6 -- 7.5.1's bert_disable is NOT a bare tail call into
 	   bert_stop: that is what its SIBLING bert_disable_wo_calib does (oracle 8 B,
 	   a single `j bert_stop'), and OUR bert_disable had been a copy of the sibling.
 	   The real one runs the OTA calibration afterwards.
@@ -559,7 +559,7 @@ enum optic_errorcode bert_disable ( struct optic_device *p_dev )
 	return optic_mpd_ota_calibration ( p_ctrl );
 }
 
-/**
+/*@*
    Disable the BERT unit (ABI slot 10).
 
    ORACLE_FAITHFUL — oracle `bert_disable_wo_calib` @0xe3c0, 8 B, pure tail call into
@@ -570,7 +570,7 @@ enum optic_errorcode bert_disable_wo_calib ( struct optic_device *p_dev )
 	return bert_stop ( p_dev->p_ctrl );
 }
 
-/* #FAITHFUL-PORT 7.5.1 optic_bert_disable @0xe3c8 (12 B) — #192, patch 999.
+/*@ #FAITHFUL-PORT 7.5.1 optic_bert_disable @0xe3c8 (12 B) — #192, patch 999.
    The whole function, all three instructions:
        lui   $4, %hi(optic_ctrl)          ; R_MIPS_HI16 optic_ctrl
        j     bert_stop                    ; R_MIPS_26 — a TAIL CALL, not a jal
@@ -608,7 +608,7 @@ enum optic_errorcode bert_synchronize ( struct optic_device *p_dev )
 }
 
 
-/**
+/*@*
    The bert_status_get function is used to read back the status
    of measurement unit within the GOI module.
 
@@ -623,7 +623,7 @@ enum optic_errorcode bert_status_get ( struct optic_device *p_dev,
 
 	memset(param, 0x00, sizeof(struct optic_bert_status));
 
-	/* #FAITHFUL-999zzzzfd -- WE WERE READING THE WRONG REGISTER, and it is wire-visible.
+	/*@ #FAITHFUL-999zzzzfd -- WE WERE READING THE WRONG REGISTER, and it is wire-visible.
 	   `bert_enable' is FIO_BERT_STATUS_GET's payload word at +0x00 (W74 SS8, uint32_t, named
 	   from the oracle's own help blob AND its printf format).  The oracle sources it from
 	   `optic_ll_tx_path_bert_get' -- we used `optic_ll_bert_analyzer_get'.  Those are two
@@ -693,7 +693,7 @@ enum optic_errorcode optic_bert_mode_set ( struct optic_control *p_ctrl,
 		bert_cfg.datarate_rx_high = false;
 		bert_cfg.loop_enable = false;
 		break;
-	/* 7.5.1 optic_bert_mode_set @0xe058 — the FAST_CLOCK (2) and CLOCK (3) arms. #192, patch 999,
+	/*@ 7.5.1 optic_bert_mode_set @0xe058 — the FAST_CLOCK (2) and CLOCK (3) arms. #192, patch 999,
 	   #FAITHFUL-PORT(999zzzzzzzzzzj5) (W405 OR-01).
 	   ⭐ THE ARMS ARE NOT IN SOURCE ORDER: the oracle dispatches through `jr $2` on a table at
 	     `.rodata + 0x970 + 4*mode` (bounded by `sltiu $2,$5,0x20`): mode 0 -> 0xe098, 1 -> 0xe0c8,
@@ -726,7 +726,7 @@ enum optic_errorcode optic_bert_mode_set ( struct optic_control *p_ctrl,
 		bert_cfg.datarate_rx_high = true;
 		bert_cfg.loop_enable = false;
 		break;
-	/* THE CLOCK ARM @0xe10c: lane 0 length=2, the rest 0; clock_period=4, clock_high=2 (a square wave),
+	/*@ THE CLOCK ARM @0xe10c: lane 0 length=2, the rest 0; clock_period=4, clock_high=2 (a square wave),
 	   prbs_type=0, rx_high=1 as above. (Its datarate_rx_high was `true` in 4.5.0, set false by patch 999
 	   on the 93-byte reading, and is `true` again since 999zzzzzzzzzzj5.) */
 	case OPTIC_BERT_CLOCK:
@@ -767,7 +767,7 @@ enum optic_errorcode optic_bert_mode_set ( struct optic_control *p_ctrl,
 		return OPTIC_STATUS_POOR;
 	}
 
-	/* 7.5.1 optic_bert_mode_set @0xe1d4 `sw $5,0x914($4)` — RECORD THE MODE.
+	/*@ 7.5.1 optic_bert_mode_set @0xe1d4 `sw $5,0x914($4)` — RECORD THE MODE.
 	   🔴 THIS STORE WAS MISSING and it is a real omission, not a cosmetic one: without it
 	   ctrl->bert_mode stays 0, so bert_mode_get would report CONST_ZERO for every mode, and
 	   the two un-ported readers (optic_mpd_actual_levels, optic_target_level_find) would
@@ -789,7 +789,7 @@ enum optic_errorcode bert_mode_set ( struct optic_device *p_dev,
 	return optic_bert_mode_set ( p_dev->p_ctrl, (uint32_t) param->mode );
 }
 
-/* #FAITHFUL-PORT 7.5.1 bert_mode_get @0xdb90 (32 B) — #192, patch 970. Table slot 7.
+/*@ #FAITHFUL-PORT 7.5.1 bert_mode_get @0xdb90 (32 B) — #192, patch 970. Table slot 7.
    Oracle body, all eight instructions:
        beqz  $5, 0xdba8              ; if (param == NULL) -> return -1
        lw    $2, 0x1460($4)          ; DELAY SLOT, UNCONDITIONAL: ctrl = p_dev->p_ctrl

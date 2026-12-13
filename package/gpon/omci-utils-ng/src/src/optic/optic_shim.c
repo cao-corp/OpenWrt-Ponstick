@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* optic_shim.c — TEST ONLY (never shipped): the fake /dev/optic0 injected into the VENDOR `optic` ELF for
+/*@ optic_shim.c — TEST ONLY (never shipped): the fake /dev/optic0 injected into the VENDOR `optic` ELF for
  * omci-utils-ng/tools/vendor_exec_diff's config_apply / config_save controls (TASKS #589, W630/W792, W792b table pass).
  *
  * WHY A TOOL-SPECIFIC SHIM (not the harness's shared fakedev.c): config_apply's per-Kelvin table step issues FOUR

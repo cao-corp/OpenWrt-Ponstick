@@ -55,7 +55,7 @@ struct onu_notifier_device *onu_get_by_name(const char *name)
 		return NULL;
 
 	for (i=0;i<MAX_ONU_NOTIFIER_DEVICE;i++) {
-		/* #FAITHFUL-KEEP(999zzzze7): this comparison IS always false -- `name` is
+		/*@ #FAITHFUL-KEEP(999zzzze7): this comparison IS always false -- `name` is
 		   `char name[IFNAMSIZ]`, so `onu_nfc_device[i].name` decays to
 		   `&onu_nfc_device[i]` and can never be NULL. GCC 15's -Waddress is RIGHT.
 		   ⛔ DO NOT "FIX" IT: 7.5.1 EMITS THE SAME DEAD TEST, so changing it would

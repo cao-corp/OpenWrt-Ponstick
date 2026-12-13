@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_reload.c — TASKS #620: the in-process reload of OUR omcid (omcid_reload.c). The plan per key (each effect
+/*@ omcid_test_reload.c — TASKS #620: the in-process reload of OUR omcid (omcid_reload.c). The plan per key (each effect
  * class of DESIGN_NATIVE_CONFIG §3.1 that omcid owns), the re-registration's driver sequence and its failure arms, the
  * credentials inside the line-off window (W762's cases, moved from config_onu's ident_test `live_*`), the teardown and the
  * build in a process restart's order, and THE ORDER RULE: no LAN-port call (enable, disable, a configuration clearing
@@ -25,9 +25,9 @@
 #include <stdio.h>
 #endif
 #include "../config_onu/co_pure.h"
-#include "../common/omng_line.h"   /* TASKS #688: the leave's Dying_Gasp requests */
-#include "omcid_persona.h"         /* TASKS #688: the running persona decides it */
-#include "omcid_library.h"         /* W1091: a changed persona library re-registers */
+#include "../common/omng_line.h"   /* the leave's Dying_Gasp requests */ /*@ TASKS #688 */
+#include "omcid_persona.h"         /* the running persona decides it */ /*@ TASKS #688 */
+#include "omcid_library.h"         /* a changed persona library re-registers */ /*@ W1091 */
 
 struct kv { const char *k, *v; };
 struct tio { const struct kv *uci, *env; };
@@ -59,7 +59,7 @@ static void conf(struct omcid_cfg *c, struct omcid_opts *o, const struct kv *uci
 {
 	static struct tio t;
 	static char *av[OMCID_CFG_ARGV_MAX + 2];
-	struct omcid_cfg_io io = { &t, t_uci, t_env, t_file, NULL, 0 };   /* no netifd (W1035) */
+	struct omcid_cfg_io io = { &t, t_uci, t_env, t_file, NULL, 0 };   /*@ no netifd (W1035) */
 	int n = 0;
 	t.uci = uci;
 	t.env = env;
@@ -113,8 +113,8 @@ static void t_rl_plan(void)
 	static const struct kv tmold[] = { { "gpon.onu.tm_option", "1" }, { NULL, NULL } };
 	static const struct kv tm1bad[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.cell", "256.4=1 257.3=x" },
 					    { NULL, NULL } };
-	/* W1334 §5.6 (part O2, the second coder): the cells only a custom profile states beside the TM option — ONU2-G's product code,
-	 * ME 7's flags and cells — compared by effect too */
+	/* the cells only a custom profile states beside the TM option — ONU2-G's product code,
+	 * ME 7's flags and cells — compared by effect too */ /*@ W1334 §5.6 (part O2, the second coder) */
 	static const struct kv pc1[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.cell", "257.3=340" },
 					 { NULL, NULL } };
 	static const struct kv me7c[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.cell", "7.1.3=1" },
@@ -130,7 +130,7 @@ static void t_rl_plan(void)
 					    { "gpon.onu.vendor_id", "ALCL" }, { "gpon.onu.equipment_id", "G-010S-P" }, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.policy", "card_identity=1" }, { NULL, NULL } };
 	static const struct kv vendsp[] = { { "gpon.onu.vendor_id", " TEST " }, { NULL, NULL } };
 	static const struct kv oldf[] = { { "gpon.onu.vendor_id", "TEST" }, { "gpon.onu.mib_customized", "1" }, { NULL, NULL } };
-	/* W1189 (R3): a typed software version applies — the on / off option that gated it is gone */
+	/* a typed software version applies — the on / off option that gated it is gone */ /*@ W1189 (R3) */
 	static const struct kv sw1[] = { { "gpon.onu.omcid_version", "V1" }, { NULL, NULL } };
 	static const struct kv sw2[] = { { "gpon.onu.omcid_version", "V2" }, { NULL, NULL } };
 	static const struct kv swnul1[] = { { "gpon.onu.omcid_version", "\\0V1" }, { NULL, NULL } };
@@ -149,7 +149,7 @@ static void t_rl_plan(void)
 	expect(str_eq(plan(none, none, mib_pptp, none), "mib_file"), "rl: mib_file");
 	expect(str_eq(plan(none, none, slot2, none), "pon_slot"), "rl: pon_slot set");
 	expect(str_eq(plan(slot14, none, slot014, none), "-"), "rl: pon_slot 14 -> 0x0e is the same slot (014 would be octal 12, as omcid.sh read it)");
-	/* W866 (TASKS #633 MT1): ip_hosts by effect — 1, unset and an ignored text add nothing, so between them nothing moves */
+	/* ip_hosts by effect — 1, unset and an ignored text add nothing, so between them nothing moves */ /*@ W866 (TASKS #633 MT1) */
 	{
 		static const struct kv ih3[] = { { "gpon.onu.ip_hosts", "3" }, { NULL, NULL } };
 		static const struct kv ih03[] = { { "gpon.onu.ip_hosts", "03" }, { NULL, NULL } };
@@ -172,7 +172,7 @@ static void t_rl_plan(void)
 	expect(str_eq(plan(none, none, lvl7, none), "-") && P.nlive == 0 && P.nref == 1 &&
 	       str_eq(P.ref[0].key, "omci_log_level") && P.dbg_level == -1 && strstr(P.ref[0].why, "it is not a level 0-4") &&
 	       !strstr(P.ref[0].why, "'7'") && strstr(P.ref[0].why, "uses level 3"), "rl: a stored level 7 is REFUSED (0..4), the default 3 already runs");
-	/* W855: ONE range — 42 and "abc" are refused like 7 (until W855 42 read as "applied" and "abc" said nothing); from level
+	/*@ W855: ONE range — 42 and "abc" are refused like 7 (until W855 42 read as "applied" and "abc" said nothing); from level
 	 * 1 the default 3 is put in force WITH the refusal; the same refused text again says nothing new */
 	expect(str_eq(plan(none, none, lvl42, none), "-") && P.nlive == 0 && P.nref == 1 && str_eq(P.ref[0].key, "omci_log_level")
 	       && strstr(P.ref[0].why, "it is not a level 0-4") && !strstr(P.ref[0].why, "42"),
@@ -185,7 +185,7 @@ static void t_rl_plan(void)
 	expect(str_eq(plan(lvl42, none, lvl42, none), "-") && P.nlive == 0 && P.nref == 0 && P.dbg_level == -1,
 	       "rl: the same refused text again: nothing to say");
 	expect(str_eq(plan(lvl42, none, lvlabc, none), "-") && P.nref == 1, "rl: another refused text is said again");
-	/* W1036: an omcc_version the registry refuses (and, W1334 §5.6 part O3, an iop_mask item the profile's grammar refuses) is
+	/*@ W1036: an omcc_version the registry refuses (and, W1334 §5.6 part O3, an iop_mask item the profile's grammar refuses) is
 	 * answered as refused, naming what runs instead; the default then running is a change of the running value like any other
 	 * (163 -> 160: re-registers) */
 	{
@@ -216,7 +216,7 @@ static void t_rl_plan(void)
 	expect(str_eq(plan(tm1, none, tm1bad, none), "-") && P.nref == 1 && str_eq(P.ref[0].key, "cell") &&
 	       strstr(P.ref[0].why, "1 of its items is refused"),
 	       "rl: a refused item of the custom profile's cells presents nothing new — answered as refused, named, nothing re-registers");
-	/* TASKS #621: the identity compared BY EFFECT (omcid_reload.c ident_plan) */
+	/* the identity compared BY EFFECT (omcid_reload.c ident_plan) */ /*@ TASKS #621 */
 	expect(str_eq(plan(none, none, pad, none), "-"), "rl: ident_pad with no identity text moves nothing");
 	expect(str_eq(plan(nopadv, none, padv, none), "-"), "rl: gpon.onu.ident_pad is read no more (W1334 §5.6): over a set version too");
 	expect(str_eq(plan(me6ver, none, me6all, none), "policy"), "rl: card_identity 1 -> all (ME 6 attrs 5 / 9: the custom "
@@ -229,9 +229,9 @@ static void t_rl_plan(void)
 	expect(str_eq(plan(swnul1, none, swnul2, none), "-"), "rl: an omcid_version that decodes to nothing is not sent");
 	expect(str_eq(plan(sw1, none, none, none), "omcid_version"), "rl: the software version removed");
 	expect(str_eq(plan(sw2a, none, sw2b, none), "omcid_version2"), "rl: omcid_version2 (D34)");
-	/* TASKS #672 (W975): gpon.onu.iopmask (the VLAN recipes' switch) is retired with the recipes — omcid reads it no more */
+	/* gpon.onu.iopmask (the VLAN recipes' switch) is retired with the recipes — omcid reads it no more */ /*@ TASKS #672 (W975) */
 	expect(str_eq(plan(iopm1, none, iopm0, none), "-") && !P.nlive, "rl: iopmask 1 -> 0 moves nothing (retired with the recipes)");
-	/* TASKS #672 (W970 §1.3 (2)): the local intent is LIVE — no re-registration, the key named applied at once */
+	/* the local intent is LIVE — no re-registration, the key named applied at once */ /*@ TASKS #672 (W970 §1.3 (2)) */
 	{
 		static const struct kv uv1[] = { { "gpon.onu.uvlan", "100" }, { NULL, NULL } };
 		static const struct kv uv2[] = { { "gpon.onu.uvlan", "200" }, { "gpon.onu.tvlan", "10:20" },
@@ -244,6 +244,22 @@ static void t_rl_plan(void)
 	expect(str_eq(plan(none, none, refuse, none), "olt_fw_download") && P.swdl && P.swdl_mode == OMCID_SWDL_REFUSE,
 	       "rl: olt_fw_download");
 	expect(str_eq(plan(none, none, fsd, none), "-") && !P.nlive, "rl: failsafe_delay is not omcid's (next boot)");
+	/* power saving: LIVE by effect (the next Set of ME 336), never a re-registration; a new refused text is answered as refused */
+	{
+		static const struct kv pso[] = { { "gpon.onu.power_saving", "olt" }, { NULL, NULL } };
+		static const struct kv psn[] = { { "gpon.onu.power_saving", "never" }, { NULL, NULL } };
+		static const struct kv psb[] = { { "gpon.onu.power_saving", "sometimes" }, { NULL, NULL } };
+		bool up, down;
+		up = str_eq(plan(none, none, pso, none), "-") && P.nlive == 1 && str_eq(P.live[0], "power_saving") && !P.nref;
+		down = str_eq(plan(pso, none, psn, none), "-") && P.nlive == 1 && str_eq(P.live[0], "power_saving") && !P.nref;
+		expect(up && down, "rl: power_saving never -> olt -> never is LIVE, no re-registration");
+		expect(str_eq(plan(none, none, psn, none), "-") && !P.nlive && !P.nref,
+		       "rl: power_saving absent -> never moves nothing (the same default)");
+		up = str_eq(plan(none, none, psb, none), "-") && !P.nlive && P.nref == 1 && str_eq(P.ref[0].key, "power_saving") &&
+		     strstr(P.ref[0].why, "stays awake") != NULL;
+		down = str_eq(plan(pso, none, psb, none), "-") && P.nlive == 1 && str_eq(P.live[0], "power_saving") && P.nref == 1;
+		expect(up && down, "rl: power_saving a refused text is answered refused and runs never");
+	}
 	expect(str_eq(plan(none, none, loid, none), "-"), "rl: the LOID is not the pure plan's (omcid_main.c plan_loid compares what the build read, D37)");
 	{
 		static const struct kv many[] = { { "gpon.onu.uni_type", "veip" }, { "gpon.onu.omcc_version", "163" },
@@ -256,7 +272,7 @@ static void t_rl_plan(void)
 }
 OMCID_UTEST(t_rl_plan);
 
-/* W1091 (TASKS #695): a changed persona library (W1189: a local profile installed) re-registers — the reload key `persona` —
+/*@ W1091 (TASKS #695): a changed persona library (W1189: a local profile installed) re-registers — the reload key `persona` —
  * and the same library (files unchanged) does not */
 static long rl_local_read(void *user, const char *path, char *buf, u32 cap)
 {
@@ -292,8 +308,8 @@ static void t_rl_plan_persona(void)
 		omcid_test_lib_sweep();
 		return;
 	}
-	/* W1189: the plan compares the RESOLVED profile, not the library — a local profile installed (or removed) that is not
-	 * the base in force changes nothing the OLT sees: no re-registration (until C2 any library change re-registered) */
+	/* the plan compares the RESOLVED profile, not the library — a local profile installed (or removed) that is not
+	 * the base in force changes nothing the OLT sees: no re-registration (until C2 any library change re-registered) */ /*@ W1189 */
 	conf(&A, &AO, none, NULL);
 	again[0] = omcid_test_lib_load(NULL, "RL/", rl_local_read, rl_local_list);   /* the same files: the same library, current */
 	conf(&B, &BO, none, NULL);
@@ -319,8 +335,8 @@ static void t_rl_plan_persona(void)
 }
 OMCID_UTEST(t_rl_plan_persona);
 
-/* W1153: the owner's device (gpon.onu.persona) re-registers when the device IN FORCE moves — by effect, like the identity — and a
- * name the library does not have is answered as refused */
+/* the owner's device (gpon.onu.persona) re-registers when the device IN FORCE moves — by effect, like the identity — and a
+ * name the library does not have is answered as refused */ /*@ W1153 */
 static void t_rl_plan_persona_owner(void)
 {
 	static const struct kv hw[] = { { "gpon.onu.vendor_id", "HWTC" }, { "gpon.onu.equipment_id", "HG8010H" }, { NULL, NULL } };
@@ -353,10 +369,10 @@ static void t_rl_plan_persona_owner(void)
 }
 OMCID_UTEST(t_rl_plan_persona_owner);
 
-/* W1189 (package C2): the options of the profile, by the RESOLVED profile's keys — the stack, the answer rule, a quirk, an
+/* the options of the profile, by the RESOLVED profile's keys — the stack, the answer rule, a quirk, an
  * attribute, a class or a fact row that moves what the OLT reads re-registers and is named; the same row over a base that
  * already says so moves nothing; the owner's answer rows and the Dying Gasp rule are live; a text the profile refuses is
- * answered as refused and costs no other value */
+ * answered as refused and costs no other value */ /*@ W1189 (package C2) */
 static bool live_is(const char *key)
 {
 	return P.nlive == 1 && str_eq(P.live[0], key);
@@ -365,7 +381,7 @@ static bool ref_is(const char *key, const char *part)
 {
 	return P.nref == 1 && str_eq(P.ref[0].key, key) && strstr(P.ref[0].why, part) != NULL;
 }
-/* THE CLASS ROWS' OWN LIBRARY (W1334 landing L4, W1431 §6): a class row's verdict depends on the class set the device in force
+/*@ THE CLASS ROWS' OWN LIBRARY (W1334 landing L4, W1431 §6): a class row's verdict depends on the class set the device in force
  * states, so the planner's two verdicts (a row that changes the set; a row that says what the set already says) are read on a
  * SYNTHETIC model, never on a shipped one — this pair ran on the ZTE F601's identity while that model stated no class set, and
  * inverted the day its table document landed (T21's sweep moved the tests that name a shipped model by name and left this one:
@@ -415,7 +431,7 @@ static void t_rl_plan_profile(void)
 #define PT { "gpon.onu.vendor_id", "PTIN" }, { "gpon.onu.equipment_id", "GR141IG" }
 #define ENDKV { NULL, NULL }
 	static const struct kv pt[] = { PT, ENDKV };
-	/* W1334 §5.6 (part O3): the owner's changes are the lists of a custom profile — its section over the same identity, empty */
+	/* the owner's changes are the lists of a custom profile — its section over the same identity, empty */ /*@ W1334 §5.6 (part O3) */
 #define PTU PT, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }
 	static const struct kv ptu[] = { PTU, ENDKV };
 	/* the synthetic library's (RLXLIB): rl_tab states a class set (synth_tables: 171 in it, 336 not) */
@@ -448,12 +464,12 @@ static void t_rl_plan_profile(void)
 	static const struct kv dg[] = { PTU, { "gpon.u_t.policy", "dying_gasp=off" }, ENDKV };
 	static const struct kv dg_same[] = { PTU, { "gpon.u_t.policy", "dying_gasp=on" }, ENDKV };
 	static const struct kv dg_bad[] = { PTU, { "gpon.u_t.policy", "dying_gasp=yes" }, ENDKV };
-	/* W1334 §5.6 (part O5a (4)): the custom profile's label — the pages' name for it, read and shown (persona.base.profile) */
+	/* the custom profile's label — the pages' name for it, read and shown (persona.base.profile) */ /*@ W1334 §5.6 (part O5a (4)) */
 	static const struct kv lab[] = { PTU, { "gpon.u_t.label", "My profile" }, ENDKV };
 	static const struct kv lab2[] = { PTU, { "gpon.u_t.label", "Another name" }, ENDKV };
 	static const struct kv two[] = { PTU, { "gpon.u_t.answer", "257.get=6" }, { "gpon.u_t.policy", "unsupported=refuse unknown_class=4" }, ENDKV };
-	/* the family (W1334 §5.5): a LAYER under the model, never the owner's choice — it follows the model: another device by the
-	 * identity brings its own family, and that re-registers as the device does (named persona) */
+	/* the family: a LAYER under the model, never the owner's choice — it follows the model: another device by the
+	 * identity brings its own family, and that re-registers as the device does (named persona) */ /*@ W1334 §5.5 */
 	rlx = omcid_library_refresh(RLX_PATH, RLX_TMPL, NULL, rlx_read, NULL, NULL);   /* (THE loader: current until the next load) */
 	expect(rlx && rlx->loaded, "rl: profile, the class rows' synthetic library loads");
 	if (rlx && !rlx->loaded)
@@ -469,7 +485,7 @@ static void t_rl_plan_profile(void)
 	       "rl: profile, a class row (the stock ONT lacks a class its model's set holds) re-registers, named class");
 	expect(str_eq(plan(rtu, NULL, rt_cls_same, NULL), "-") && !P.nref,
 	       "rl: profile, a class row that says what is already so (the model's set lacks the class) re-registers nothing");
-	/* THE RUN apart from what the OLT reads (W1432 §4.2, omcid_config.c row_same): rl_omcc presents 163, the module runs its 160.
+	/*@ THE RUN apart from what the OLT reads (W1432 §4.2, omcid_config.c row_same): rl_omcc presents 163, the module runs its 160.
 	 * The owner's omcc_version 163 leaves ONU2-G attribute 2 as it was and moves the version the module runs (omcid_omcc_set at
 	 * the re-registration: the attribute layouts, the extended-message bit) — the line re-registers, named by the owner's option,
 	 * and removing it again does the same. Each side's two versions are checked (the presented one: a layer's, else -1 = the
@@ -567,7 +583,7 @@ static struct {
 	int build_rc;
 	bool went_off;                 /* a switch-off happened (SET 0 accepted) */
 	u32 lpe, lan_off;              /* LAN-port enables; LAN-port calls (enable / cfg set) while the line was switched off */
-	u32 onu_id;                    /* TASKS #688: FIO_GTC_STATUS_GET word 7 */
+	u32 onu_id;                    /* FIO_GTC_STATUS_GET word 7 */ /*@ TASKS #688 */
 	u8 dg_msg[13];                 /* the last FIO_GTC_PLOAM_SEND's bytes */
 } D;
 
@@ -632,7 +648,7 @@ static int fk(struct omci_ctx *ctx, int fd, u32 cmd, void *data, u32 size)
 		memcpy(data, st, sizeof st);
 		return 0;
 	}
-	case OMNG_LINE_FIO_GTC_STATUS_GET:             /* TASKS #688: the Dying_Gasp's ONU-ID */
+	case OMNG_LINE_FIO_GTC_STATUS_GET:             /* the Dying_Gasp's ONU-ID */ /*@ TASKS #688 */
 		lg("gtcst");
 		if (size != OMNG_LINE_GTC_STATUS_SIZE)
 			return -1;
@@ -740,7 +756,7 @@ static void t_rereg_seq(void)
 	struct omcid_rr_ops ops = { NULL, fsleep, fnow, fdrain, fteardown, fbuild };
 	struct omcid_rr_res r;
 
-	/* TASKS #688 (W1107): step 3 never sends a Dying_Gasp — not with no persona, not under one whose OEM announces a clean
+	/*@ TASKS #688 (W1107): step 3 never sends a Dying_Gasp — not with no persona, not under one whose OEM announces a clean
 	 * stop (the FGW6), not under ma5671a_own — in O5 with an ONU-ID: 7.5.1's leave exactly (no PLOAM read, no send, no
 	 * wait), the 200 ms count from the line off. On the MEO Nokia OLT a Dying_Gasp before a quick return delayed
 	 * re-admission (ISSUE_MEO_NOKIA_REJOIN.md §5) */
@@ -805,7 +821,7 @@ static void t_rereg_seq(void)
 	expect(r.build_rc == -13 && r.up && D.line == 1 && !logged("scever"),
 	       "rereg: a failed build: the line is on (before it), no omci_api_start");
 
-	/* the multicast core's start-up step runs again AFTER the MIB build, whose omci_mcc_reset (mcast_reset) forgets the io
+	/*@ the multicast core's start-up step runs again AFTER the MIB build, whose omci_mcc_reset (mcast_reset) forgets the io
 	 * the socket set up — omcid_exec_diff's config-change step found it skipped (2026-10-16: the exception queue and the SCE
 	 * VLAN-unaware row only in the restarted process) */
 	{
@@ -823,7 +839,7 @@ static void t_rereg_seq(void)
 }
 OMCID_UTEST(t_rereg_seq);
 
-/* ---------------------------------------------------------------------------------------------- credentials (W762) */
+/* ---------------------------------------------------------------------------------------------- credentials */ /*@ W762 */
 static void t_rereg_cred(void)
 {
 	static const char *tok_new = "0x4e 0x45 0x57 0x50 0x4c 0x4f 0x41 0x4d 0x30 0x31";   /* NEWPLOAM01 */
@@ -832,7 +848,7 @@ static void t_rereg_cred(void)
 		{ "gpon.ploam.rogue_msg_id_upstream_reset", "255" }, { "gpon.ploam.rogue_msg_repeat_upstream_reset", "3" },
 		{ "gpon.ploam.rogue_msg_id_device_reset", "255" }, { "gpon.ploam.rogue_msg_repeat_device_reset", "3" },
 		{ "gpon.ploam.rogue_msg_enable", "0" }, { "gpon.ploam.ploam_timeout_1", "10" }, { "gpon.ploam.ploam_timeout_2", "10" },
-		/* W922 step 4: the RETIRED option, holding another password — never read (the vendor default is) */
+		/*@ W922 step 4: the RETIRED option, holding another password — never read (the vendor default is) */
 		{ "gpon.ploam.nPassword", "0x51 0x58 0x43 0x41 0x4e 0x41 0x52 0x59 0x37 0x37" }, { NULL, NULL } };
 	struct kv env_both[] = { { "nSerial", "SYNT12345678" }, { "nPassword", tok_new }, { NULL, NULL } };
 	struct kv env_pw[] = { { "nSerial", "SYNT00000001" }, { "nPassword", tok_new }, { NULL, NULL } };
@@ -840,7 +856,7 @@ static void t_rereg_cred(void)
 	struct kv env_nopw[] = { { "nSerial", "SYNT00000001" }, { NULL, NULL } };
 	struct kv env_badsn[] = { { "nSerial", "SY*T12345678" }, { "nPassword", tok_old }, { NULL, NULL } };
 	static struct tio t;
-	struct omcid_cfg_io io = { &t, t_uci, t_env, t_file, NULL, 0 };   /* no netifd (W1035) */
+	struct omcid_cfg_io io = { &t, t_uci, t_env, t_file, NULL, 0 };   /*@ no netifd (W1035) */
 	struct omcid_rr_ops ops = { NULL, fsleep, fnow, fdrain, fteardown, fbuild };
 	struct omcid_rr_res r;
 	struct omcid_cred c;
@@ -864,8 +880,8 @@ static void t_rereg_cred(void)
 	       !strstr(line, "SYNT1234") && !strstr(line, "0x4e"), "cred: one line, no value");
 	expect(str_eq(omcid_cred_word(&c), "set"), "cred: reply word set");
 
-	/* W1023: a refused / empty gpon.ploam option no longer costs the password — the boot hands gtccs the registry's default for
-	 * it, so the live plan takes the password as the next boot will */
+	/* a refused / empty gpon.ploam option no longer costs the password — the boot hands gtccs the registry's default for
+	 * it, so the live plan takes the password as the next boot will */ /*@ W1023 */
 	{
 		static const struct kv ploam_bad[] = {
 			{ "gpon.ploam.rogue_msg_id_upstream_reset", "255" }, { "gpon.ploam.rogue_msg_repeat_upstream_reset", "4" },
@@ -897,7 +913,7 @@ static void t_rereg_cred(void)
 	omcid_cred_plan(&C, &io, &c);
 	expect(c.outcome == OMCID_CRED_SAME && !c.sn && !c.pw, "cred: the same values = nothing to set");
 
-	/* no env nPassword: the vendor default (W922 step 4; onu.sh's uci fallback gpon.ploam.nPassword, shipped with that value, is
+	/*@ no env nPassword: the vendor default (W922 step 4; onu.sh's uci fallback gpon.ploam.nPassword, shipped with that value, is
 	 * retired — a value left in it is not read) */
 	dreset(1);
 	t.env = env_nopw;
@@ -962,9 +978,9 @@ static void t_rereg_cred(void)
 }
 OMCID_UTEST(t_rereg_cred);
 
-/* W922 (TASKS #657 D2 step 1): the re-registration's values are the boot's — a CONFIGURED serial / password the driver can take
+/* the re-registration's values are the boot's — a CONFIGURED serial / password the driver can take
  * wins over a different env anchor; a blank configuration takes the anchor; a configured value the driver cannot take falls to
- * the anchor too (never half-applied). Synthetic values only. */
+ * the anchor too (never half-applied). Synthetic values only. */ /*@ W922 (TASKS #657 D2 step 1) */
 static void t_rereg_cred_config(void)
 {
 	static const char *tok_env = "0x45 0x4e 0x56 0x50 0x4c 0x4f 0x41 0x4d 0x30 0x31";   /* ENVPLOAM01 */
@@ -982,7 +998,7 @@ static void t_rereg_cred_config(void)
 #undef PLOAM7
 	struct kv env[] = { { "nSerial", "ENVS12345678" }, { "nPassword", tok_env }, { NULL, NULL } };
 	static struct tio t;
-	struct omcid_cfg_io io = { &t, t_uci, t_env, t_file, NULL, 0 };   /* no netifd (W1035) */
+	struct omcid_cfg_io io = { &t, t_uci, t_env, t_file, NULL, 0 };   /*@ no netifd (W1035) */
 	struct omcid_cred c;
 	t.env = env;
 
@@ -1060,7 +1076,7 @@ static void t_rereg_rebuild(void)
 }
 OMCID_UTEST(t_rereg_rebuild);
 
-/* ------------------------------------------------------------------------- THE ORDER over a REAL teardown + build
+/*@ ------------------------------------------------------------------------- THE ORDER over a REAL teardown + build
  * TASKS #620. The rule: no LAN-port call (FIO_LAN_PORT_ENABLE / _DISABLE, a FIO_LAN_PORT_CFG_SET clearing uni_port_en)
  * between FIO_ONU_LINE_ENABLE_SET 0 and SET 1. Why: mod_onu's per-port handler refreshes the port's cached link status
  * only while the line flag is set (W795 §0: 7.5.1 anon@0x48720's gate @0x48ba4, ours lan_port_en @0x50500), so a toggle
@@ -1097,7 +1113,7 @@ static struct {
 	struct lan_port_cfg_751 cfg[8];
 	struct lan_port_status st[8];
 	char ev[128];                  /* the order: O line off, N line on, C a CFG_SET clearing uni_port_en, E enable, D disable,
-					* V (W1035) the host link's GPE LAN-port row (table 67, row 0) written with its valid bit clear */
+					* V the host link's GPE LAN-port row (table 67, row 0) written with its valid bit clear */ /*@ W1035 */
 	u32 nev, lpe, lan_off;
 	u64 clock;
 } L;
@@ -1120,7 +1136,7 @@ static int lo_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 		memcpy(data, &L.line, 4);
 		break;
 	case OMCID_IOC_ONU_LINE_ENABLE_SET:
-		L.line = *(u32 *)data != 0;      /* 7.5.1 onu_line_enable_set stores word != 0 (W795 §2) */
+		L.line = *(u32 *)data != 0;      /* 7.5.1 onu_line_enable_set stores word != 0 */ /*@ W795 §2 */
 		if (!L.line)
 			L.went_off = true;
 		lo_ev(L.line ? 'N' : 'O');
@@ -1233,7 +1249,7 @@ static void lo_tmpl_uni(const char *base, long n, u16 uni)
 		memcpy(p, to264, strlen(to264));
 }
 
-/* TASKS #620 (W795) + W1023: what the in-process re-registration does to the LAN ports. Two rules, two templates:
+/*@ TASKS #620 (W795) + W1023: what the in-process re-registration does to the LAN ports. Two rules, two templates:
  *  · the HOST LINK (LAN 0, ME 11 0x0101; OMCID-FIX(host link kept), W1022 20 / 53: every re-registration took the router's link
  *    1 -> 0 -> 1): the teardown leaves its port enabled and the build has nothing to switch on — NO LAN-port call that clears,
  *    disables or enables it, anywhere in the sequence;
@@ -1275,7 +1291,7 @@ static void t_rereg_lan_order(void)
 	       "lan order: NO LAN-port call between LINE_ENABLE_SET 0 and LINE_ENABLE_SET 1 (LAN 1)");
 	strlcpy(wl1, L.ev, sizeof wl1);
 
-	/* LAN 0 = the host link (W1023): never taken down */
+	/* LAN 0 = the host link: never taken down */ /*@ W1023 */
 	lo_tmpl_uni(base, n, 0x0101);
 	expect(lo_run(&ops, &r) && str_eq(omcid_rr_line_word(&r), "cycled") && r.build_rc == 0,
 	       "lan order: the re-registration ran on the host link's UNI (cycled, built)");
@@ -1290,7 +1306,7 @@ static void t_rereg_lan_order(void)
 }
 OMCID_UTEST(t_rereg_lan_order);
 
-/* TASKS #666 — OMCID-FIX(mib build fallback), the MIB half (omcid_main.c start_fallback / rr_build: the daemon's part is
+/*@ TASKS #666 — OMCID-FIX(mib build fallback), the MIB half (omcid_main.c start_fallback / rr_build: the daemon's part is
  * omcid_exec_diff.py --fallback on the real daemon): a template whose ONU-G line is refused (attribute 5 = 1, limit 0..0)
  * stops the build at that line with -7 before ME 11 exists — the host link's port is never enabled — and the fallback's
  * sequence, the failed build torn down and the MIB built again (omcid_rereg_teardown + omcid_rereg_build) from a template
@@ -1347,7 +1363,7 @@ static void t_fallback_rebuild(void)
 }
 OMCID_UTEST(t_fallback_rebuild);
 
-/* --------------------------------------------------------------------- THE STATE A FRESH START HAS (TASKS #634, W802)
+/*@ --------------------------------------------------------------------- THE STATE A FRESH START HAS (TASKS #634, W802)
  * W801 D1: after an in-process re-registration every ME 309 / 65531 Create answered 1 — the ANI exception meter's RECORD (the
  * multicast group's) was emptied by the MIB build and only omci_api_start sets it, which returned at once with the line up.
  * The class (port_scoping/a4_specs/W802_634_rereg_state.md): what a fresh start establishes must be what a re-registration

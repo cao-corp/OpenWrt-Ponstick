@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_startup.c — the daemon's command line and its startup / MIB-reset driver ioctls (PURE tier: every ioctl goes
+/*@ omcid_startup.c — the daemon's command line and its startup / MIB-reset driver ioctls (PURE tier: every ioctl goes
  * through omci_api_issue_fd, so the unit test sees the exact stream). TASKS #375 framework layer.
  *
  * STOCK2 ORDER (DATA: main 0x403450 -> omci_init 0x408370; confirmed against the harness's qemu run of stock2,
@@ -28,16 +28,16 @@
 #include "omcid_vlan.h"    /* omci_api_sce_common_ip_handling = stock2 0x446ba0 */
 #include "omcid_qos.h"     /* omcid_omcc_mask(ctx) */
 #include "omcid_uni.h"     /* omci_api_uni_portmap_init */
-#include "omcid_swimage.h" /* the ME 7 group's mode: the startup's download test-mode row (TASKS #622) */
+#include "omcid_swimage.h" /* the ME 7 group's mode: the startup's download test-mode row */ /*@ TASKS #622 */
 #include "omcid_mcast.h"   /* the ANI exception meter (the multicast group owns its state: ME 309/65531 rate updates) */
-#include "omcid_config.h"  /* OMCID_OPT_*: the keys given on the command line (TASKS #619) */
-#include "omcid_persona.h" /* W1079: a failed driver request marks the RESOURCE REFUSAL's cause */
+#include "omcid_config.h"  /* OMCID_OPT_*: the keys given on the command line */ /*@ TASKS #619 */
+#include "omcid_persona.h" /* a failed driver request marks the RESOURCE REFUSAL's cause */ /*@ W1079 */
 #include "../common/omng_build.h" /* OMNG_BUILD_RECORD: -v's line */
 #include "str/str.h"
 #include <string.h>
 
 /* ================================================================================================= options */
-/* OMCID-FIX(version text): stock2's banner (pool 0x4493a8, "OMCI daemon v7.5.1 (compiled on Oct 18 2023 09:02:27)") and its
+/*@ OMCID-FIX(version text): stock2's banner (pool 0x4493a8, "OMCI daemon v7.5.1 (compiled on Oct 18 2023 09:02:27)") and its
  * -v lines described the vendor's program; this daemon is omci-utils-ng's (a tester read the old -v as ours, 2026-10-23) */
 static const char help_text[] = "omcid, the OMCI daemon of omci-utils-ng\n";
 
@@ -122,7 +122,7 @@ static int opt_arm(struct omcid_opts *o, char c, const char *arg, strbuf *out)
 		}
 		return 1;
 	case 'v':
-		/* stock2 0x4039b6 -> 0x406b10 printed its banner 0x44d29c and the compiled-in software / internal version 0x44d2d4
+		/*@ stock2 0x4039b6 -> 0x406b10 printed its banner 0x44d29c and the compiled-in software / internal version 0x44d2d4
 		 * ("OMCI daemon v7.5.1(compiled on Oct 18 2023 09:02:23)", "software_Version=6BA1896SPE2C05, internal_version
 		 * =1620-00802-05-00-000D-01", CRLF): true of stock2's binary only. Ours prints which build of omci-utils-ng it is —
 		 * OMCID-FIX(version text). The software version the OLT reads is ME 7's (`omci_pipe meg 7 0`), not printed here. */
@@ -144,9 +144,9 @@ static int opt_arm(struct omcid_opts *o, char c, const char *arg, strbuf *out)
 	case 'd':
 		if (!arg) return bad(out, "Missing", c);
 		if (!scan_num(arg, 10, &v)) return bad(out, "Invalid", c);
-		/* W855: one range (omcid_config.h OMCID_LOG_LEVEL_MAX). stock2 stored any number and its setter ignored 5 and up,
+		/* one range (omcid_config.h OMCID_LOG_LEVEL_MAX). stock2 stored any number and its setter ignored 5 and up,
 		 * so the level in force was the modules' start table while -d said otherwise; here such a -d is IGNORED and said
-		 * (the status then reads null = no level given, which is what is in force) */
+		 * (the status then reads null = no level given, which is what is in force) */ /*@ W855 */
 		if (v > OMCID_LOG_LEVEL_MAX) {
 			if (out) sb_printf(out, "omcid: -d %u is not a level 0-%d: ignored\n", v, OMCID_LOG_LEVEL_MAX);
 			o->given |= OMCID_OPT_D;
@@ -190,7 +190,7 @@ static int opt_arm(struct omcid_opts *o, char c, const char *arg, strbuf *out)
 		if (!arg) return bad(out, "Missing", c);
 		if (!scan_num(arg, 10, &v)) return bad(out, "Invalid", c);
 		if (out) sb_printf(out, "[omcid] Use LAN %d as LCT debug port\n", (int)(v - 1));
-		o->lct_port = (u8)v;   /* DATA: sb @0x403b26 — no range check in stock2 */
+		o->lct_port = (u8)v;   /*@ DATA: sb @0x403b26 — no range check in stock2 */
 		o->given |= OMCID_OPT_G;
 		return 0;
 	default:
@@ -200,7 +200,7 @@ static int opt_arm(struct omcid_opts *o, char c, const char *arg, strbuf *out)
 
 static bool opt_has_arg(char c) { return c == 'o' || c == 'p' || c == 'l' || c == 'd' || c == 'i' || c == 'g' || c == 'm'; }
 
-/* the short options (stock2 optstring "hvo:p:ctl:d:i:g:m:", pool 0x449cc0) with POSIX getopt rules, plus the long
+/*@ the short options (stock2 optstring "hvo:p:ctl:d:i:g:m:", pool 0x449cc0) with POSIX getopt rules, plus the long
  * forms. OMCID-FIX(long options): stock2's struct option table (0x4a2660) stores each `val` as 'x' << 24 and has no
  * terminator — a long option is consumed and IGNORED (getopt returns 0x6f000000 for --omcc, outside the jump table) and
  * an unknown --name reads past the table into the CLI command array. We map --omcc/--config-path/--console/
@@ -214,7 +214,7 @@ int omcid_opts_parse(struct omcid_opts *o, int argc, char *const argv[], strbuf 
 		{ "model", 'm' },
 	};
 	memset(o, 0, sizeof *o);
-	o->lct_port = 0xFF;     /* DATA: sb -1 -> cfg+28 @0x40348a */
+	o->lct_port = 0xFF;     /*@ DATA: sb -1 -> cfg+28 @0x40348a */
 	o->dbg_level = -1;
 	for (int i = 1; i < argc; i++) {
 		const char *a = argv[i];
@@ -268,7 +268,7 @@ int omcid_opts_parse(struct omcid_opts *o, int argc, char *const argv[], strbuf 
 }
 
 /* ================================================================================================= OMCC version */
-/* DATA 0x408318 (ctx) = 0x4334a4 (api), the mapping in omcid_omcc_version_set (omcid_me_equip.c): 0xA0-0xA4 and
+/*@ DATA 0x408318 (ctx) = 0x4334a4 (api), the mapping in omcid_omcc_version_set (omcid_me_equip.c): 0xA0-0xA4 and
  * 0xB0-0xB4 -> 1 << ((v & 15) + 7); 0x80-0x86 -> 1 << (v & 15); 0x96 -> 1 << 6; anything else -> version 0x82, bit 4.
  * stock2 compares the u32 -o value (sltiu); every value > 255 falls in its default arm, so it is handed over as 0.
  * 0xA3/0xA4/0xB3/0xB4: stock2 gives bits 10/11, which no attribute mask has (0x3ff max) — every attribute "not
@@ -293,7 +293,7 @@ int omci_api_issue_fd(struct omci_ctx *ctx, int fd, u32 cmd, void *data, u32 siz
 	if (ctx && ctx->dev_issue_fd) {
 		int rc = ctx->dev_issue_fd(ctx, fd, cmd, data, size);   /* the daemon: NULL reaches dev_ctl as stock2's does */
 		if (rc < 0)
-			omcid_resource_mark(OMCID_RES_DRIVER);   /* W1079 (omci_api_issue's rule) */
+			omcid_resource_mark(OMCID_RES_DRIVER);   /*@ W1079 (omci_api_issue's rule) */
 		return rc;
 	}
 	if (!data)
@@ -310,7 +310,7 @@ int omci_api_event_start(struct omci_ctx *ctx)
 	(void)omci_api_issue_fd(ctx, OMCID_FD_ONU_EV, OMCID_IOC_GPE_OMCI_MT_ENABLE_SET, &mt, 4);
 	if (omci_api_issue_fd(ctx, OMCID_FD_OPTIC_EV, OMCID_IOC_OPTIC_EVENT_SET, &one, 4))
 		return -1;
-	/* stock2 issues FIO_ONU_TEST_MODE_SET "omci_download_enable=1" here (pool 0x43442c; 32 bytes, result ignored): mod_onu
+	/*@ stock2 issues FIO_ONU_TEST_MODE_SET "omci_download_enable=1" here (pool 0x43442c; 32 bytes, result ignored): mod_onu
 	 * then keeps every AR = 0 Download Section itself and publishes each window in /proc/driver/onu/gpe_omci_dl_data (ours
 	 * since 999zzzzy9 / 999zzzzgg, W425). TASKS #622 (D36): in PRETEND mode (the default) ours issues the same row —
 	 * the ME 7 group reads the windows there (omcid_me_swimage.c). The driver keeps the flag across omcid restarts, so
@@ -335,19 +335,19 @@ int omci_api_init_seq(struct omci_ctx *ctx)
 	if (omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GPE_CAPABILITY_GET, cap, 28))
 		return -1;   /* "Can't retrieve driver's capabilities" */
 	memcpy(ctx->run.cap, cap, sizeof cap);
-	if (omci_api_uni_portmap_init(ctx))  /* the UNI group's (ONE) PORTMAP_GET into ctx->portmap (api+15173 @0x432772) */
+	if (omci_api_uni_portmap_init(ctx))  /*@ the UNI group's (ONE) PORTMAP_GET into ctx->portmap (api+15173 @0x432772) */
 		return -1;   /* "LAN portmap get failed" + "Can't retrieve ONU LAN mapping" */
 	memset(gtc, 0, sizeof gtc);
 	if (omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_CFG_GET, gtc, 58))
 		return -1;   /* "Can't retrieve PLOAM emerg stop state" */
-	ctx->run.emerg_stop = gtc[11] != 0;   /* DATA: lw 76(sp) = cfg + 0x2c @0x4327d2 */
+	ctx->run.emerg_stop = gtc[11] != 0;   /*@ DATA: lw 76(sp) = cfg + 0x2c @0x4327d2 */
 	if (omci_api_event_start(ctx))
 		return -1;   /* "Can't start event handling" */
 	omci_api_mapper_reset(ctx);           /* 0x434aa8 (no ioctl) */
 	return 0;
 }
 
-/* omci_api_start with the PON line ALREADY enabled (TASKS #634, W802 — the state audit is port_scoping/a4_specs/
+/*@ omci_api_start with the PON line ALREADY enabled (TASKS #634, W802 — the state audit is port_scoping/a4_specs/
  * W802_634_rereg_state.md): an in-process re-registration's build (omcid_reload.c step 8) or a start that is not the boot's
  * first (omio_start_cycle switched the line off and on before it). stock2 returns 0 there and skips every step below; the
  * driver objects they made at the boot's first start all outlive the process (the LL modules, the exception and egress
@@ -374,7 +374,7 @@ int omci_api_start_resume(struct omci_ctx *ctx)
 int omci_api_start(struct omci_ctx *ctx)
 {
 	static const u32 exq[6][3] = { { 15, 180, 1 }, { 19, 176, 0 }, { 28, 176, 0 }, { 0, 176, 0 }, { 22, 181, 1 },
-				       { 21, 176, 0 } };   /* @0x432cb2-0x432d7c */
+				       { 21, 176, 0 } };   /*@ @0x432cb2-0x432d7c */
 	u32 fw[2], le, ll[13], ex[5], q[16], port[6];
 	int rc;
 
@@ -383,7 +383,7 @@ int omci_api_start(struct omci_ctx *ctx)
 		return -1;                                   /* "Can't retrieve firmware version" */
 	le = 0;
 	if (omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_ONU_LINE_ENABLE_GET, &le, 4) == 0 && le == 1)
-		return omci_api_start_resume(ctx);           /* already up: stock2 returns 0 here (0x432c4c) — TASKS #634 below */
+		return omci_api_start_resume(ctx);           /*@ already up: stock2 returns 0 here (0x432c4c) — TASKS #634 below */
 	for (u32 i = 0; i < 13; i++)
 		ll[i] = 1;
 	rc = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GPE_LL_MODULES_ENABLE, ll, 52);
@@ -401,7 +401,7 @@ int omci_api_start(struct omci_ctx *ctx)
 	}
 	memset(q, 0, sizeof q);   /* stock reuses one stack struct (uninitialised the first time); the driver reads w0 */
 	for (u32 i = 0; i < 8; i++) {
-		q[0] = 160 + i;      /* 127 + 33 + i @0x432d8c */
+		q[0] = 160 + i;      /*@ 127 + 33 + i @0x432d8c */
 		rc = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GPE_EGRESS_QUEUE_CFG_GET, q, 64);
 		if (rc)
 			return rc;   /* "Egress queue %u cfg get failed" */
@@ -422,7 +422,7 @@ int omci_api_start(struct omci_ctx *ctx)
 	if (rc)
 		return rc;
 	for (u32 i = 0; i < 8; i++) {
-		q[0] = 176 + i;      /* 127 + 49 + i @0x432ebc */
+		q[0] = 176 + i;      /*@ 127 + 49 + i @0x432ebc */
 		rc = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GPE_EGRESS_QUEUE_CFG_GET, q, 64);
 		if (rc)
 			return rc;
@@ -431,19 +431,19 @@ int omci_api_start(struct omci_ctx *ctx)
 		if (rc)
 			return rc;
 	}
-	/* the ANI exception meter (@0x432f2e-0x432fe6: METER_CREATE, METER_CFG_SET {id, 0x4e200, 0x4e200, 0x3a980, 0x3a980,
+	/*@ the ANI exception meter (@0x432f2e-0x432fe6: METER_CREATE, METER_CFG_SET {id, 0x4e200, 0x4e200, 0x3a980, 0x3a980,
 	 * 0, 2}, SCE ani_exception_meter_id / _enable) — the multicast group's omci_api_ani_exception_meter_create, whose
 	 * state ME 309/65531's rate updates read (merge 2026-10-14: one owner; this file had an inline copy). An existing meter
 	 * is stock2's s1 = 3 (@0x432f4a: positive), the helper's -3. */
 	rc = omci_api_ani_exception_meter_create(ctx);
 	if (rc)
 		return rc == -3 ? 3 : rc;
-	/* 0x446ba0(api, (OMCC mask & 0x300) == 0): meter_l2_only_enable @0x50 = 1, common_ip_handling_en @0x60 = flag —
+	/*@ 0x446ba0(api, (OMCC mask & 0x300) == 0): meter_l2_only_enable @0x50 = 1, common_ip_handling_en @0x60 = flag —
 	 * the VLAN group's omci_api_sce_common_ip_handling IS 0x446ba0 (its ME 171 init calls it with IOP 0x20) */
 	return omci_api_sce_common_ip_handling(ctx, (u8)((omcid_omcc_mask(ctx) & 0x300u) == 0));
 }
 
-/* mib_destroy's api tail (DATA 0x40c346-0x40c39e), after the mapper reset (the groups' reset hooks):
+/*@ mib_destroy's api tail (DATA 0x40c346-0x40c39e), after the mapper reset (the groups' reset hooks):
  *   FIO_GPE_FWD_TABLES_CLEANUP (no data; result ignored)
  *   the ANI exception meter reset 0x432124 — only when omci_api_start created it: METER_CFG_GET {id} then METER_CFG_SET
  *     with words 1 and 2 back to 0x4e200 (the rest as read), cbs := 40; "no meter" is 4 = success
@@ -455,7 +455,7 @@ int omci_api_mib_destroy_tail(struct omci_ctx *ctx)
 	u32 sce[44];
 	int rc;
 	(void)omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GPE_FWD_TABLES_CLEANUP, NULL, 0);
-	/* the ANI exception meter reset 0x432124 at its stock2 place (the multicast group's helper and state; merge 2026-10-14:
+	/*@ the ANI exception meter reset 0x432124 at its stock2 place (the multicast group's helper and state; merge 2026-10-14:
 	 * it ran it from its group reset, BEFORE the cleanup above — moved here, the group no longer calls it) */
 	rc = omci_api_ani_exception_meter_reset(ctx);
 	if (rc != 0 && rc != 4)

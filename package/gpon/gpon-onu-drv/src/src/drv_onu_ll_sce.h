@@ -338,7 +338,7 @@ bool is_pe_table_supported(const uint8_t pe_idx,
 #if defined(INCLUDE_SCE_DEBUG)
 int sce_fw_breakpoint_set(const enum vm vm, const uint32_t addr);
 int sce_fw_breakpoint_get(const enum vm vm, const uint32_t idx, uint32_t *addr);
-/* #FAITHFUL-PORT: the SCE firmware-debug session context. 6 PEs x 32 breakpoints x 12 B = 2304 B
+/*@ #FAITHFUL-PORT: the SCE firmware-debug session context. 6 PEs x 32 breakpoints x 12 B = 2304 B
    = the oracle's own MemAlloc size 0x900 — two independently decoded numbers that agree, which is
    what pins this layout. ⛔ `in_use` is a BYTE at +0x8 and the removal call takes vm from +0x4 and
    addr from +0x0, in that order. Do not reorder the two u32s. */
@@ -390,7 +390,7 @@ void merge_dump(struct seq_file *s);
 
 /*! @} */
 
-/* #B9-PROTO(999zzzzf3): prototypes for functions that GCC 15 -Wmissing-prototypes flagged
+/*@ #B9-PROTO(999zzzzf3): prototypes for functions that GCC 15 -Wmissing-prototypes flagged
    and that CANNOT become static -- each is called from another translation unit (measured:
    1 to 7 non-comment references outside its defining .c). Declaring them is the correct fix
    for this half of B9; the 21 single-TU cases went static in 999zzzzf1 instead.

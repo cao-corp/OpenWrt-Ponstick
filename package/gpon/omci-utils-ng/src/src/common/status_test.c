@@ -131,8 +131,8 @@ static void t_publish(const char *dir)
 	sb_puts(&sb, "{\"a\":1");
 	r = omng_publish(&pub, &sb, false);
 	expect(r < 0 && pub.failures == 2, "publish: a failed write is reported and counted");
-	/* W1038 (R4 #4): a document with a secret field is root-only. The default stays 0644; .mode = SECRET writes 0600 — also when
-	 * an older writer's 0644 temp is still there (O_TRUNC keeps an existing file's mode: the writer fchmod()s it) */
+	/* a document with a secret field is root-only. The default stays 0644;.mode = SECRET writes 0600 — also when
+	 * an older writer's 0644 temp is still there (O_TRUNC keeps an existing file's mode: the writer fchmod()s it) */ /*@ W1038 (R4 #4) */
 	snprintf(path, sizeof path, "%s/a/b/c/x.json", dir);
 	pub.path = path;
 	stat(path, &s1);
@@ -155,7 +155,7 @@ static void t_publish(const char *dir)
 }
 #endif
 
-/* r626 (W713 P5): omng_json_strn appends runs of plain bytes in one sb_putn. The pre-r626 definition (every byte through
+/*@ r626 (W713 P5): omng_json_strn appends runs of plain bytes in one sb_putn. The pre-r626 definition (every byte through
  * sb_putc), kept here as the reference: random strings (plain text, quotes, backslashes, control bytes, NUL, well-formed and
  * broken UTF-8) into random capacities (overflow included) — the whole buffer, the length and the latch must be identical. */
 static void ref_u4(strbuf *sb, u32 v)

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omci_pipe — the command line of OUR omcid, with the syntax of stock2's /opt/lantiq/bin/omci_pipe:
+/*@ omci_pipe — the command line of OUR omcid, with the syntax of stock2's /opt/lantiq/bin/omci_pipe:
  *   omci_pipe [0] <command> [args...]      (the vendor's pipe number 0 may be given; omcid has no other)
  * The arguments joined by one space are ONE request to omcid's ubus method `cli` (W914, TASKS #658 D3: omcid has ONE transport —
  * until W914 a lib_cli FIFO transaction on /tmp/pipe/omci_0_{cmd,ack}); stdout = the reply, byte for byte as before; rc 0 / 1.

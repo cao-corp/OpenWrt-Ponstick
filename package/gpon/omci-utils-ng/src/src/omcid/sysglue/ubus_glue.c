@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ubus_glue.c — libubus for OUR omcid, driven from omcid's OWN event loop (TASKS #375, 2026-10-14; DECISIONS D32(b):
+/*@ ubus_glue.c — libubus for OUR omcid, driven from omcid's OWN event loop (TASKS #375, 2026-10-14; DECISIONS D32(b):
  * "omcid links OpenWrt's libubus … its fd driven from omcid's own event loop"). A plain musl translation unit (libubus /
  * libubox headers, never rt.h); omcid_sys_ubus.c is its rt-side caller. Two jobs:
  *
@@ -48,7 +48,7 @@
 #include <libubox/uloop.h>
 #include <libubus.h>
 #include "omcid_glue.h"
-#include "../../common/omci_cli.h"   /* W914: the `cli` method's contract (OMCI_CLI_LINE_MAX) */
+#include "../../common/omci_cli.h"   /* the `cli` method's contract (OMCI_CLI_LINE_MAX) */ /*@ W914 */
 
 #define STEP_MS   30000u          /* the `ubus` CLI's default -t 30 per call (ubus cli.c) */
 #define IFQ_MAX   4u
@@ -92,7 +92,7 @@ static void ev_cb(struct ubus_context *ctx, struct ubus_event_handler *ev, const
 	if (!msg || blobmsg_parse(g_ev_policy, __EV_MAX, tb, blob_data(msg), blob_len(msg)) != 0)
 		return;
 	if (!tb[EV_IFACE] || !tb[EV_ACTION])
-		return;                                          /* stock2 @0x446c38: nothing queued */
+		return;                                          /*@ stock2 @0x446c38: nothing queued */
 	if (g_fn)
 		g_fn(g_user, type, blobmsg_get_string(tb[EV_IFACE]), blobmsg_get_string(tb[EV_ACTION]));
 }
@@ -472,11 +472,11 @@ static int net_queue(const char *name, bool remove, const struct omcid_net_opt *
 	return 0;
 }
 
-/* W1035: the device netifd reports for one interface (`ubus call network.interface.<iface> status`: "device") — synchronous,
+/* the device netifd reports for one interface (`ubus call network.interface.<iface> status`: "device") — synchronous,
  * bounded by timeout_ms, on the loop's connection when it is up (a reload) or on one of its own (the start reads its
  * configuration before the loop connects). The lookup is ubusd's own answer (no such object -> at once); only a netifd that
  * has the object and is slow costs the bound. 0 = the device in out; -1 = none (no ubusd, no netifd, no such interface, no
- * "device", no answer in time) */
+ * "device", no answer in time) */ /*@ W1035 */
 static void dev_cb(struct ubus_request *req, int type, struct blob_attr *msg)
 {
 	static const struct blobmsg_policy pol[1] = { { .name = "device", .type = BLOBMSG_TYPE_STRING } };
@@ -537,11 +537,11 @@ uint64_t omcid_glue_ubus_next_due(void)
 	return F.wait_netifd ? F.netifd_due : 1;              /* 1 = now: a queued request waits for its send */
 }
 
-/* ------------------------------------------------------------------------------------- the ubus object "omcid"
+/*@ ------------------------------------------------------------------------------------- the ubus object "omcid"
  * TASKS #620 (omcid_glue.h). The handlers run inside ubus_handle_event (our loop's service call); they only parse, check and
  * DEFER — the work (a reload re-reads UCI and may rebuild the MIB for seconds) runs from omcid's loop, which answers
  * through omcid_glue_ubus_reply. OMCID-FIX(ubus reload) is the rt side's marker (omcid_main.c). */
-#define REQ_MAX 8u          /* TASKS #632 N1.0: 4 -> 8, the reload / reregister requests and the API's deferred ones */
+#define REQ_MAX 8u          /*@ TASKS #632 N1.0: 4 -> 8, the reload / reregister requests and the API's deferred ones */
 static struct {
 	bool used, taken, api;
 	uint32_t seq;
@@ -593,7 +593,7 @@ static int queue(struct ubus_context *ctx, struct ubus_request_data *req, const 
 	    "reload" : "reregister", "8");
 	return UBUS_STATUS_UNKNOWN_ERROR;
 }
-/* ------------------------------------------------------------- TASKS #632 N1.0: the API methods and the events
+/*@ ------------------------------------------------------------- TASKS #632 N1.0: the API methods and the events
  * (port_scoping/omcid_build/DESIGN_N1_UBUS_API.md §2.1-§2.4, §2.7, §7.1 R1). The handlers below only parse and check the
  * arguments (blobmsg) into a struct omcid_api_req (sysglue/omcid_rb.h); the methods that read no getter and drive nothing
  * (status, mib.state, services) are answered at once through the rt side's inline callback; the others are DEFERRED and
@@ -619,7 +619,7 @@ static void bb_table_open(void *u, const char *n)
 static void bb_table_close(void *u)
 {
 	struct bb *x = u;
-	if (x->depth > 0 && --x->depth < 32)   /* (W1436: an unbalanced close never indexes ck[-1]) */
+	if (x->depth > 0 && --x->depth < 32)   /*@ (W1436: an unbalanced close never indexes ck[-1]) */
 		blobmsg_close_table(&x->b, x->ck[x->depth]);
 }
 static void bb_array_open(void *u, const char *n)
@@ -632,7 +632,7 @@ static void bb_array_open(void *u, const char *n)
 static void bb_array_close(void *u)
 {
 	struct bb *x = u;
-	if (x->depth > 0 && --x->depth < 32)   /* (W1436: an unbalanced close never indexes ck[-1]) */
+	if (x->depth > 0 && --x->depth < 32)   /*@ (W1436: an unbalanced close never indexes ck[-1]) */
 		blobmsg_close_array(&x->b, x->ck[x->depth]);
 }
 static void bb_u32(void *u, const char *n, uint32_t v)
@@ -692,7 +692,7 @@ static void bb_init(struct bb *x)
 	x->depth = 0;
 }
 
-/* after a send: a buffer that grew past 64 KiB is given back (DESIGN_N1 §3.1: omcid does not keep its peak) */
+/*@ after a send: a buffer that grew past 64 KiB is given back (DESIGN_N1 §3.1: omcid does not keep its peak) */
 static void bb_done(struct bb *x)
 {
 	if (x->b.buflen > 65536)
@@ -701,7 +701,7 @@ static void bb_done(struct bb *x)
 
 static omcid_glue_api_inline_fn g_inline;
 
-/* ---- the argument parsing (DESIGN_N1 §2.1: a shape error is UBUS_STATUS_INVALID_ARGUMENT; a value the rt side refuses
+/*@ ---- the argument parsing (DESIGN_N1 §2.1: a shape error is UBUS_STATUS_INVALID_ARGUMENT; a value the rt side refuses
  * is {"ok": false}) ---- */
 static bool num_of(struct blob_attr *a, uint32_t *out)
 {
@@ -747,9 +747,9 @@ static const struct blobmsg_policy g_api_policy[__A_MAX] = {
 	[A_CLASSES] = { .name = "classes", .type = BLOBMSG_TYPE_ARRAY },
 	[A_VALUES] = { .name = "values", .type = BLOBMSG_TYPE_UNSPEC },
 	[A_META] = { .name = "meta", .type = BLOBMSG_TYPE_UNSPEC },
-	[A_LINE] = { .name = "line", .type = BLOBMSG_TYPE_STRING },      /* W914: cli, the command line */
-	[A_MORE] = { .name = "more", .type = BLOBMSG_TYPE_UNSPEC },      /* W914: cli, the next page of a long reply */
-	[A_SET] = { .name = "set", .type = BLOBMSG_TYPE_UNSPEC },        /* W1230: profile_resolve, the draft (a table) */
+	[A_LINE] = { .name = "line", .type = BLOBMSG_TYPE_STRING },      /* cli, the command line */ /*@ W914 */
+	[A_MORE] = { .name = "more", .type = BLOBMSG_TYPE_UNSPEC },      /* cli, the next page of a long reply */ /*@ W914 */
+	[A_SET] = { .name = "set", .type = BLOBMSG_TYPE_UNSPEC },        /* profile_resolve, the draft (a table) */ /*@ W1230 */
 };
 /* the policies `ubus -v list omcid` shows per method (the same parser reads every one) */
 static const struct blobmsg_policy p_dump[] = {
@@ -786,15 +786,15 @@ static int api_kind(const char *method)
 static bool api_inline(int kind)
 {
 	return kind == OMCID_API_STATUS || kind == OMCID_API_MIB_STATE ||
-	       kind == OMCID_API_SERVICES ||  /* TASKS #672: the Service Map is in memory — read, never computed, by the call */
-	       kind == OMCID_API_TV ||        /* W1150: the TV document is rendered from memory (no driver call) */
-	       kind == OMCID_API_OLT_ASKED || /* W1158: the ledger is omcid's memory (no driver call) */
-	       kind == OMCID_API_PROFILE_EXPORT;   /* W1189: the applied profile is omcid's memory (no driver call) */
+	       kind == OMCID_API_SERVICES ||  /* the Service Map is in memory — read, never computed, by the call */ /*@ TASKS #672 */
+	       kind == OMCID_API_TV ||        /* the TV document is rendered from memory (no driver call) */ /*@ W1150 */
+	       kind == OMCID_API_OLT_ASKED || /* the ledger is omcid's memory (no driver call) */ /*@ W1158 */
+	       kind == OMCID_API_PROFILE_EXPORT;   /* the applied profile is omcid's memory (no driver call) */ /*@ W1189 */
 }
 
-/* W1230: profile_resolve's draft table as JSON text — strings and arrays of strings as they are, any other value as null (the
+/* profile_resolve's draft table as JSON text — strings and arrays of strings as they are, any other value as null (the
  * rt side's reader then names it: src/common/omng_draft.h). NULL = longer than OMCID_API_SET_MAX bytes, or no memory. (The
- * glue's own writer: omcid links no libblobmsg_json) */
+ * glue's own writer: omcid links no libblobmsg_json) */ /*@ W1230 */
 struct jsb { char *p; size_t n; bool over; };
 static void jsb_put(struct jsb *b, const char *s, size_t l)
 {
@@ -932,7 +932,7 @@ static int api_parse(int kind, struct blob_attr *msg, struct omcid_api_req *r)
 	}
 	r->values = bool_of(tb[A_VALUES], true, &ok);
 	r->meta = bool_of(tb[A_META], true, &ok);
-	/* W914: cli {line} | cli {more} — exactly one of the two; the line deferred with the request (queue_api copies ptext) */
+	/* cli {line} | cli {more} — exactly one of the two; the line deferred with the request (queue_api copies ptext) */ /*@ W914 */
 	if (kind == OMCID_API_CLI) {
 		if (!tb[A_LINE] == !tb[A_MORE])
 			return UBUS_STATUS_INVALID_ARGUMENT;
@@ -952,8 +952,8 @@ static int api_parse(int kind, struct blob_attr *msg, struct omcid_api_req *r)
 			r->have |= OMCID_AH_MORE;
 		}
 	}
-	/* W1230: profile_resolve {set} — the draft table as JSON text for the rt side's ONE reader (src/common/omng_draft.h);
-	 * ptext is set_json's buffer (freed by m_api once the queue holds its own copy) */
+	/* profile_resolve {set} — the draft table as JSON text for the rt side's ONE reader (src/common/omng_draft.h);
+	 * ptext is set_json's buffer (freed by m_api once the queue holds its own copy) */ /*@ W1230 */
 	if (kind == OMCID_API_PROFILE_RESOLVE) {
 		char *j;
 		if (!tb[A_SET] || blobmsg_type(tb[A_SET]) != BLOBMSG_TYPE_TABLE)
@@ -1011,7 +1011,7 @@ static int m_api(struct ubus_context *ctx, struct ubus_object *obj, struct ubus_
 	}
 	rc = queue_api(ctx, req, &r);
 	if (kind == OMCID_API_PROFILE_RESOLVE && r.ptext)
-		free((char *)r.ptext);                /* (W1230: the queue keeps its own copy) */
+		free((char *)r.ptext);                /*@ (W1230: the queue keeps its own copy) */
 	return rc;
 }
 
@@ -1040,7 +1040,7 @@ static int queue_api(struct ubus_context *ctx, struct ubus_request_data *req, co
 			ubus_defer_request(ctx, req, &g_q[i].req);
 			return UBUS_STATUS_OK;
 		}
-	/* DESIGN_N1 §2.1: a full queue is {"ok": false, "error": "busy"} (status OK: ucode keeps no body otherwise) */
+	/*@ DESIGN_N1 §2.1: a full queue is {"ok": false, "error": "busy"} (status OK: ucode keeps no body otherwise) */
 	bb_init(&g_rb);
 	omcid_api_busy(&g_rb_ops);
 	ubus_send_reply(ctx, req, g_rb.b.head);
@@ -1089,33 +1089,33 @@ static int m_reregister(struct ubus_context *ctx, struct ubus_object *obj, struc
 static const struct ubus_method g_methods[] = {
 	UBUS_METHOD("reload", m_reload, g_rl_policy),
 	UBUS_METHOD("reregister", m_reregister, g_rr_policy),
-	/* TASKS #632 N1.0 (DESIGN_N1_UBUS_API §2.2) */
+	/*@ TASKS #632 N1.0 (DESIGN_N1_UBUS_API §2.2) */
 	UBUS_METHOD_NOARG("status", m_api),
 	UBUS_METHOD_NOARG("mib.state", m_api),
 	UBUS_METHOD("mib.dump", m_api, p_dump),
 	UBUS_METHOD("me.get", m_api, p_get),
-	/* (TASKS #672, W975: policy.list / policy.test / policy.load / recipe.run / recipe.request went with the rules engine and
+	/*@ (TASKS #672, W975: policy.list / policy.test / policy.load / recipe.run / recipe.request went with the rules engine and
 	 *  the recipe executor) */
-	/* W914 (TASKS #658 D3: ONE transport): stock2's command line — the lib_cli FIFO pipe /tmp/pipe/omci_0_* is gone; the same
+	/* stock2's command line — the lib_cli FIFO pipe /tmp/pipe/omci_0_* is gone; the same
 	 * parser and reply text answer here (src/common/omci_cli.h). Deferred: its commands read getters, drive the driver, run
-	 * frames (rmr) */
+	 * frames (rmr) */ /*@ W914 (TASKS #658 D3: ONE transport) */
 	UBUS_METHOD("cli", m_api, p_cli),
-	/* TASKS #672 (W970 §2.1 / §2.2): the Service Map document — what OMCID_SVC_DOC holds (omcid_svc.h) */
+	/* the Service Map document — what OMCID_SVC_DOC holds (omcid_svc.h) */ /*@ TASKS #672 (W970 §2.1 / §2.2) */
 	UBUS_METHOD_NOARG("services", m_api),
-	/* W1150: the TV / multicast overview — what OMCID_TV_DOC holds (omcid_tv.h); a call marks a reader (counters every 10 s) */
+	/* the TV / multicast overview — what OMCID_TV_DOC holds (omcid_tv.h); a call marks a reader (counters every 10 s) */ /*@ W1150 */
 	UBUS_METHOD_NOARG("tv", m_api),
-	/* W1158 (TASKS #738): what the OLT asked and how the module answered — the section of OMCID_ASKED_DOC (omcid_asked.h) */
+	/* what the OLT asked and how the module answered — the section of OMCID_ASKED_DOC (omcid_asked.h) */ /*@ W1158 (TASKS #738) */
 	UBUS_METHOD_NOARG("olt_asked", m_api),
-	/* W1189 (TASKS #734, §1.8): the profile of the APPLIED configuration as an export — device, model, based_on, changes
-	 * (omcid_profile.h); the unit's exporter (`omng profile export`) reads it here */
+	/* the profile of the APPLIED configuration as an export — device, model, based_on, changes
+	 * (omcid_profile.h); the unit's exporter (`omng profile export`) reads it here */ /*@ W1189 (TASKS #734, §1.8) */
 	UBUS_METHOD_NOARG("profile_export", m_api),
-	/* W1230: what the OLT would see with a DRAFT of the owner's identity options laid over the saved configuration — omcid's own
-	 * resolver, nothing written (omcid_profile.h omcid_profile_draft_render); deferred: it reads /etc/config/gpon */
+	/* what the OLT would see with a DRAFT of the owner's identity options laid over the saved configuration — omcid's own
+	 * resolver, nothing written (omcid_profile.h omcid_profile_draft_render); deferred: it reads /etc/config/gpon */ /*@ W1230 */
 	UBUS_METHOD("profile_resolve", m_api, p_resolve),
-	/* W1446 ED3 (TASKS #871): the cards that can take a unit value — the custom-profile editor's identity group (omcid_present.h); queued:
+	/*@ W1446 ED3 (TASKS #871): the cards that can take a unit value — the custom-profile editor's identity group (omcid_present.h); queued:
 	 * a module card's bytes are read through the getters */
 	UBUS_METHOD_NOARG("unit_cells", m_api),
-	/* (W906, TASKS #658 D3: me.set / me.create / me.delete / simulate — a person writes with the command line — and the W893
+	/*@ (W906, TASKS #658 D3: me.set / me.create / me.delete / simulate — a person writes with the command line — and the W893
 	 * document methods — the files are the one way — went with no caller) */
 };
 static struct ubus_object_type g_obj_type = UBUS_OBJECT_TYPE("omcid", g_methods);
@@ -1125,7 +1125,7 @@ static struct ubus_object g_obj = {
 	.methods = g_methods,
 	.n_methods = ARRAY_SIZE(g_methods),
 };
-/* TASKS #632 N1.0 (DESIGN_N1 §2.4): the decoded OMCI stream on an object of its own — subscriptions are per object, so the
+/*@ TASKS #632 N1.0 (DESIGN_N1 §2.4): the decoded OMCI stream on an object of its own — subscriptions are per object, so the
  * firehose is encoded only for a subscriber of "omcid.omci" */
 static struct ubus_object_type g_omci_type = { .name = "omcid.omci", .id = 0, .methods = NULL, .n_methods = 0 };
 static struct ubus_object g_omci = { .name = "omcid.omci", .type = &g_omci_type, .methods = NULL, .n_methods = 0 };
@@ -1203,7 +1203,7 @@ int omcid_glue_ubus_object(void)
 	return g_up && g_obj_added && g_obj.id != 0;
 }
 
-/* ---- TASKS #632 N1.0: the API's side of the loop ---- */
+/*@ ---- TASKS #632 N1.0: the API's side of the loop ---- */
 void omcid_glue_api_setup(omcid_glue_api_inline_fn fn)
 {
 	g_inline = fn;
@@ -1278,7 +1278,7 @@ const struct omcid_rb_ops *omcid_glue_ev_begin(int obj)
 	return &g_eb_ops;
 }
 
-/* R1 (DESIGN_N1 §7.1): the bytes the socket still takes before a send blocks — SO_SNDBUF minus SIOCOUTQ (for an AF_UNIX
+/*@ R1 (DESIGN_N1 §7.1): the bytes the socket still takes before a send blocks — SO_SNDBUF minus SIOCOUTQ (for an AF_UNIX
  * stream: the queued skbs' memory, the measure the kernel blocks on). A notify needs twice its size plus 4 KiB of it (the
  * skb overhead and the framing); short = dropped and counted. A socket that cannot be asked (an ioctl error) is counted
  * and sent (the old behaviour). */
@@ -1375,7 +1375,7 @@ int omcid_glue_ubus_connect(void)
 	drain_pending();
 	abort_inflight();                                     /* a request in flight or waited for: back in the queue (requeue) */
 	F.wait_netifd = false;                                /* the new connection asks netifd again */
-	/* TASKS #620: the object, once (ubus_reconnect's ubus_refresh_state re-adds an object it already knows) */
+	/* the object, once (ubus_reconnect's ubus_refresh_state re-adds an object it already knows) */ /*@ TASKS #620 */
 	if (!g_obj_added) {
 		if (ubus_add_object(&g_ctx, &g_obj) == 0)
 			g_obj_added = true;
@@ -1383,7 +1383,7 @@ int omcid_glue_ubus_connect(void)
 			say(4, "[omcid] ubus: the object omcid could not be added%s%s: reload by SIGHUP only", "", "");
 		drain_pending();
 	}
-	/* TASKS #632 N1.0: the OMCI stream's object, the same way */
+	/*@ TASKS #632 N1.0: the OMCI stream's object, the same way */
 	if (!g_omci_added) {
 		if (ubus_add_object(&g_ctx, &g_omci) == 0)
 			g_omci_added = true;

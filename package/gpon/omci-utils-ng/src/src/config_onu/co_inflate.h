@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_inflate.h — bounded RFC 1951 inflate + RFC 1952 gunzip (PURE: no syscalls, no heap, host-testable).
+/*@ co_inflate.h — bounded RFC 1951 inflate + RFC 1952 gunzip (PURE: no syscalls, no heap, host-testable).
  *
  * Written for `config_onu update` (DECISIONS.md D3: "parse the new goi_config value completely"): the goi_config
  * U-Boot variable is `uuencode -m` of a tar.gz (goi_store_uboot.sh), so a complete parse needs a gunzip.

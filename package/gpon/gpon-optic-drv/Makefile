@@ -18,9 +18,9 @@ PKG_RELEASE:=9
 # pp_driver_rev.h at prepare time, printed after the 7.5.1 banner and as modinfo `peterpon=` (#FAITHFUL-DEVIATION(driver build
 # tag), DEVIATIONS §B). port_scoping/scripts/driver_rev.py (gate 2jr) fails a build whose driver source changed while this did
 # not — bump it to the new image's label with `driver_rev.py --record <label>`, never by hand.
-PP_DRIVER_REV:=r696
+PP_DRIVER_REV:=r703
 
-PKG_MAINTAINER:=Pedro Teixeira <pedroteixeira@metric4.io>
+PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=BSD-2-Clause-Patent GPL-2.0
 
 PKG_FIXUP:=autoreconf
@@ -28,6 +28,8 @@ PKG_EXTMOD_SUBDIRS:=src
 PKG_CHECK_FORMAT_SECURITY:=0
 
 include $(INCLUDE_DIR)/package.mk
+# (W1455 KT) the .ko is built against the gate-only kernel tree: the shipped falcon kernel has no loadable-module support
+include $(TOPDIR)/package/gpon/ko-gate.mk
 
 define Build/Prepare
 	$(call Build/Prepare/Default)
@@ -38,9 +40,11 @@ define KernelPackage/gpon-optic-drv
   SUBMENU:=Network Devices
   TITLE:=Lantiq FALC ON GPON optic (laser) driver
   DEPENDS:=@TARGET_lantiq_falcon +kmod-ltq-ifxos
-  FILES:=$(PKG_BUILD_DIR)/src/mod_optic.ko
-  # AUTOLOAD re-enabled for the Huawei-clone hands-off boot
-  AUTOLOAD:=$(call AutoLoad,30,mod_optic)
+  # BUILT IN, NOT INSTALLED (the owner, 2026-12-06, TASKS #876; W1455 BI2): mod_optic is linked into the kernel from THIS
+  # package's src/ (kernel patch 931, target/linux/lantiq/gpon-builtin.sh; its globals gtc / status / sys1 renamed there, the
+  # .ko keeps them). The package still builds src/mod_optic.ko — the object every oracle gate reads (build_verify.sh's
+  # FRESHOPTIC) — but installs nothing: no FILES, no AUTOLOAD (the modules.d slot was 30: after ifxos and sfp_i2c, before
+  # onu; drivers/gpon/Makefile links it there).
 endef
 
 define KernelPackage/gpon-optic-drv/description

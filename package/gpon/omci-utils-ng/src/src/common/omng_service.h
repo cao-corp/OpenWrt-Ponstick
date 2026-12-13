@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_service.h — ONE SERVICE AS PROCD SEES IT (omng_service.c, W1334 part R4b): the one reader of `omng agent get service:`
+/*@ omng_service.h — ONE SERVICE AS PROCD SEES IT (omng_service.c, W1334 part R4b): the one reader of `omng agent get service:`
  * and `config_onu service_state` (what the agent API's journal, agent.uc, reads — never through the API's door). */
 #ifndef OMNG_SERVICE_H
 #define OMNG_SERVICE_H

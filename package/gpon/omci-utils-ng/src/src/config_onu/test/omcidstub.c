@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcidstub.c — test stand-in for /etc/init.d/omcid.sh in ident_test.py (TASKS #465, W518). Appends
+/*@ omcidstub.c — test stand-in for /etc/init.d/omcid.sh in ident_test.py (TASKS #465, W518). Appends
  * "<basename> [arg]... {OMNG_OMCID_RESTART=<v>}" to /cfg/stub.log (the env part only when the variable is set: it is
  * how config_onu tells omcid.sh to skip its failsafe sleep), then acts out procd on the chroot's plain-directory /proc,
  * as /cfg/omcid_stub.mode says. `restart` does it in one call; `stop` and `start` (config_onu's re-registering restart,

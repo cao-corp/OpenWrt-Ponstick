@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* yield_test.c — the logger memory-request client (omng_yield.h; TASKS #643, W857) against fake loggers in forked children:
+/*@ yield_test.c — the logger memory-request client (omng_yield.h; TASKS #643, W857) against fake loggers in forked children:
  *   yield_test                         the cases below (host build with ASan/UBSan; `make test-common-yield`)
  *   yield_test ask DIR LOCK NAME KB WAIT_MS   one request against a REAL logger (pon_watch_lifecycle_test.py, the bench spare):
  *                                      prints `rc=<r> id=<id> asked=<a> freed=<f> avail=<v> waited_ms=<w>`, exit 0 answered,

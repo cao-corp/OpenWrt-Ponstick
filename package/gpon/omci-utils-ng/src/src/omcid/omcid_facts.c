@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_facts.c — omcid.json's `detect` members through the reply builder (omcid_facts.h). The member order and the key names
+/*@ omcid_facts.c — omcid.json's `detect` members through the reply builder (omcid_facts.h). The member order and the key names
  * are the document's (STATUS_SCHEMA §24). (TASKS #672, W975: `recipe_cycle` went with the recipe executor.) */
 #include "omcid_facts.h"
 

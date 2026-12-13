@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* cb_envsync_co.c — #CLONE-DELTA(native bring-up) D-6 (TASKS #657 step B, W888): config_onu's env writer (co_sys.c;
+/*@ cb_envsync_co.c — #CLONE-DELTA(native bring-up) D-6 (TASKS #657 step B, W888): config_onu's env writer (co_sys.c;
  * CONFIG_ONU_MTD_WRITE=0, CONFIG_ONU_SANDBOX: a FILE-backed env only) run on ONE batch, inside cb_envsync_test.py's chroot:
  *   cb_envsync_co sync|plain NAME=VALUE …     sync = co_env_set_sync (the boot's `fw_setenv nDyingGaspEnable 0`, uboot-tools'
  *                                             rule: also write when the two copies differ), plain = co_env_set

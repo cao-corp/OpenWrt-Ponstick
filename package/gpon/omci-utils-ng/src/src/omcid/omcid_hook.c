@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_hook.c — OUR omcid's OMCI hook, its PURE half (TASKS #658 F19, W907: omcid_sys_hook.c held both halves, and the two
+/*@ omcid_hook.c — OUR omcid's OMCI hook, its PURE half (TASKS #658 F19, W907: omcid_sys_hook.c held both halves, and the two
  * sandboxes #included that product file with its imports renamed): the routing of the two OMCI ids (omio_hook), the record points
  * (P0: the downstream frame, right after the ONU FIFO read; the upstream message as the driver took it) and the OMCI counters
  * (src/common/omci_counters.h — a struct of this process since TASKS #632 W832). No system call: the driver is the caller's
@@ -15,7 +15,7 @@
  * which W832 ended).
  */
 #include "omcid_hook.h"
-#include "omci_counters.h"   /* the OMCI counters (TASKS #632, W832) */
+#include "omci_counters.h"   /* the OMCI counters */ /*@ TASKS #632, W832 */
 #include "omci_wire.h"
 #include "base/base.h"
 #include "gpon/gpon.h"
@@ -42,7 +42,7 @@ static u16 rd16(const u8 *p)
 	return (u16)(((u16)p[0] << 8) | (u16)p[1]);
 }
 
-/* ---- the OMCI counters (TASKS #632, W832: src/common/omci_counters.h) — the counting of lib_hook's stats page (its
+/*@ ---- the OMCI counters (TASKS #632, W832: src/common/omci_counters.h) — the counting of lib_hook's stats page (its
  * hook/step3_page.c until W832); the page's mapping is gone: the counters are THIS struct, in omcid's own memory ---- */
 /* class id -> slot, for ids below OMIO_ME_CLASS_LIMIT (one load; unlisted ids read 0 = "other") */
 #define SLOT(c, s) [c] = s
@@ -226,7 +226,7 @@ static inline __attribute__((always_inline)) void page_count_recv(const u8 *p_da
 	omio_count_recv(&g_counts, p_data, n);
 }
 
-/* TASKS #632 N2.6 (DESIGN_N2 §2.11): the record points hand each message to the OWNER's recording (omcid_hook.h omio_record:
+/*@ TASKS #632 N2.6 (DESIGN_N2 §2.11): the record points hand each message to the OWNER's recording (omcid_hook.h omio_record:
  * OUR omcid's own log, which also posts the omcid.omci event; the hook changes no message, so no record is CHANGED) */
 
 /* {u32 length; u8 message[]}: the message's bytes (the smaller of the length word and what the exchange holds) */
@@ -263,7 +263,7 @@ static __attribute__((noinline)) void rec_recv(const u8 *p, u32 n)
 	inner = (u32)p[8] << 24 | (u32)p[9] << 16 | (u32)p[10] << 8 | p[11];
 	if (inner >= 4u && inner - 4u < frame_len)
 		frame_len = inner - 4u;
-	omcid_api_omci_count(OMIO_DIR_DOWN, p + 12, frame_len);   /* TASKS #632 step 3: omcid.json `omci` (the monitor's signal) */
+	omcid_api_omci_count(OMIO_DIR_DOWN, p + 12, frame_len);   /*@ TASKS #632 step 3: omcid.json `omci` (the monitor's signal) */
 	(void)omio_record(OMIO_DIR_DOWN, 0, p + 12, frame_len);
 }
 
@@ -285,10 +285,10 @@ static __attribute__((noinline)) int omci_ioctl(int fd, unsigned long request, v
 			return next(fd, request, arg);
 		memcpy(&ex, arg, sizeof ex);
 		rc = next(fd, request, arg);
-		/* counted, and recorded as it was sent into the owner's log (TASKS #632 N2.6) */
+		/*@ counted, and recorded as it was sent into the owner's log (TASKS #632 N2.6) */
 		page_count_send(rc, ex.p_data, ex.length);         /* the OMCI counters (omci_counters.h) */
 		if (rc < 0)
-			omcid_api_omci_send_failed();              /* TASKS #632 step 3: omcid.json `omci` (the monitor's signal) */
+			omcid_api_omci_send_failed();              /*@ TASKS #632 step 3: omcid.json `omci` (the monitor's signal) */
 		else if (ex.p_data && ex.length >= 4u)
 			omcid_api_omci_count(OMIO_DIR_UP, (const u8 *)ex.p_data + 4, ex_avail(ex.p_data, ex.length));
 		if (rc >= 0)
@@ -301,7 +301,7 @@ static __attribute__((noinline)) int omci_ioctl(int fd, unsigned long request, v
 	memcpy(&ex, arg, sizeof ex);
 	if (ex.error < 0 || !ex.p_data) return rc;
 	page_count_recv(ex.p_data, ex.length);             /* the OMCI counters (omci_counters.h) */
-	rec_recv(ex.p_data, ex.length);                     /* TASKS #632 N2.6: into the owner's log */
+	rec_recv(ex.p_data, ex.length);                     /*@ TASKS #632 N2.6: into the owner's log */
 	return rc;
 }
 
@@ -313,7 +313,7 @@ int omio_hook(int fd, u32 req, void *arg, omio_next_fn next)
 	return omci_ioctl(fd, req, arg, next);
 }
 
-/* the pure half's start (omcid_hook.h): this process counts (omio_counters_restore adds the earlier ones of this boot) */
+/*@ the pure half's start (omcid_hook.h): this process counts (omio_counters_restore adds the earlier ones of this boot) */
 void omio_hook_init(void)
 {
 	g_counts.attaches = 1u;

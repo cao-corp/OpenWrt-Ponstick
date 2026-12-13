@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_stall_sys.c — the omcid stall capture's /proc reads and file writes (TASKS #583, W740; contract: co_stall.h).
+/*@ co_stall_sys.c — the omcid stall capture's /proc reads and file writes (TASKS #583, W740; contract: co_stall.h).
  * Read-only on the process: /proc text files, readlink of its descriptors, and pread of /proc/<pid>/mem over at most
  * CS_STACK_BYTES above each blocked thread's stack pointer (root can: CAP_SYS_PTRACE). Never a signal, never ptrace. */
 #include "co_stall.h"

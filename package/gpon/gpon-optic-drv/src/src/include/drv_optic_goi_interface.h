@@ -50,7 +50,7 @@ EXTERN_C_BEGIN
 */
 
 
-/* #FAITHFUL-620: these are the ON-THE-WIRE widths inside `struct optic_ext_status`
+/*@ #FAITHFUL-620: these are the ON-THE-WIRE widths inside `struct optic_ext_status`
    (goi_ext_status_get / CLI `goiesg`), and they are SEPARATE macros from the driver's
    internal OPTIC_CONFIGTYPE_MAX / table_read sizing -- changing one without the other
    silently produces an out-of-bounds copy in goi_ext_status_get().
@@ -147,7 +147,7 @@ struct optic_tt_temptrans {
 	uint8_t quality;
 };
 
-/** GOI configuration and operation parameters.
+/*@* GOI configuration and operation parameters.
 
    ⭐ 7.5.1 WIRE LAYOUT — MEASURED, DO NOT "TIDY" (patch 820, #186).
    The oracle's `goi_cfg_get` @.text+0x71f8 does `memset(param, 0, 0x32)`
@@ -231,7 +231,7 @@ struct optic_goi_config {
 
 } __PACKED__;
 
-/** Compile-time proof that the 7.5.1 goi_cfg wire payload is 50 bytes (patch 820, #186).
+/*@* Compile-time proof that the 7.5.1 goi_cfg wire payload is 50 bytes (patch 820, #186).
    ⭐ THIS IS THE POINT OF THE ASSERT: adding, widening or aligning any field above silently
    changes what `cp()` copies out of a stock-userland ioctl buffer, and a wrong size does not
    fail — it reads the neighbouring field's bytes and reports a plausible number. Breaking the
@@ -265,7 +265,7 @@ struct optic_range_config {
 	uint16_t ibias_max;
 	/** Maximum Imod, <<OPTIC_FLOAT2INTSHIFT_CURRENT, in mA */
 	uint16_t imod_max;
-	/** Maximum average current, <<OPTIC_FLOAT2INTSHIFT_CURRENT, in mA.
+	/*@* Maximum average current, <<OPTIC_FLOAT2INTSHIFT_CURRENT, in mA.
 	    #FAITHFUL-800: NEW in the 7.5.1 wire layout, at payload offset 0x14 -- BETWEEN
 	    imod_max and ibiasimod_max. Its absence is what shifted every later field,
 	    including both over-current thresholds. */
@@ -283,7 +283,7 @@ struct optic_range_config {
 	uint8_t sat_min;
 	/** Maximum duty cycle saturation */
 	uint8_t sat_max;
-	/* #FAITHFUL-800: vcore_min/max and vddr_min/max are NOT on the 7.5.1 wire and have
+	/*@ #FAITHFUL-800: vcore_min/max and vddr_min/max are NOT on the 7.5.1 wire and have
 	   been REMOVED from this payload. They remain in the INTERNAL struct optic_config_range
 	   because drv_optic_calc.c:196-197 still reads vcore_min/max -- they simply have no
 	   wire source any more, exactly as in stock. Do not re-add them here: they sat between
@@ -295,11 +295,11 @@ struct optic_range_config {
 	uint16_t oc_ibias_thr;
 	/** Bias and Imod sum overcurrent threshold */
 	uint16_t oc_ibias_imod_thr;
-	/** Minimum reportable optical power. #FAITHFUL-800: NEW in 7.5.1, payload 0x26. */
+	/*@* Minimum reportable optical power. #FAITHFUL-800: NEW in 7.5.1, payload 0x26. */
 	uint16_t power_report_min;
 } __PACKED__;
 
-/* #FAITHFUL-800: pin the 7.5.1 payload geometry. The oracle's usage[] block for
+/*@ #FAITHFUL-800: pin the 7.5.1 payload geometry. The oracle's usage[] block for
    goi_range_cfg_set lists 21 fields ending in power_report_min; summing their widths gives
    0x28 = 40 bytes. Ours was 44 (no iavg_max, four extra vcore/vddr). */
 typedef char optic800_range_config_is_40[
@@ -377,7 +377,7 @@ struct optic_status {
 }/* __PACKED__*/;
 
 /** Optical interface status history. Used by \ref FIO_GOI_EXT_STATUS_GET. */
-/* #FAITHFUL-999zzzh — REBUILT to the oracle's 92-byte wire layout (was 62).
+/*@ #FAITHFUL-999zzzh — REBUILT to the oracle's 92-byte wire layout (was 62).
    Spec: port_scoping/a4_specs/W21_EXT_STATUS_LAYOUT_CLOSEOUT.md §4 (26 members, every one with a
    proving store instruction AND the CLI printer's load width as a second witness), which also closed
    the two residuals W19 §2 left open.
@@ -436,10 +436,10 @@ struct optic_ext_status {
 	   only why the byte is deterministically zero. --- */
 	/** RX offset, signed — int16_t in usage[], %hd in the format, `lh` in the printer. */
 	int16_t rx_offset;
-	/** Modulation-current maximum. ⚠ HARDCODED 0x5f00 in the oracle (0x7d44), stored in the DELAY
+	/*@* Modulation-current maximum. ⚠ HARDCODED 0x5f00 in the oracle (0x7d44), stored in the DELAY
 	    SLOT of `jal goi_status_get` @0x7d48, which is why $2 still holds the literal. */
 	uint16_t mod_max;
-	/** Bias-current maximum. ⚠ HARDCODED 0x4e00 in the oracle (0x7d2c).
+	/*@* Bias-current maximum. ⚠ HARDCODED 0x4e00 in the oracle (0x7d2c).
 	    ⚠⚠ BOTH LITERALS ARE N<<8 WITH A ZERO LOW BYTE, i.e. the "78 reports as 19968" trap BAKED
 	    INTO THE ORACLE: big-endian byte +0x20 reads 0x4e = 78 while the uint16 reads 19968 (and +0x1e
 	    reads 0x5f = 95 vs 24320). Whether Lantiq meant a high-byte-significant scale is not decidable
@@ -450,20 +450,20 @@ struct optic_ext_status {
 	uint32_t rx_enable;
 	/** Optical transmitter enabled. goi_status[+0x08]. */
 	uint32_t tx_enable;
-	/** Bias current. ⚠ its store sits in the DELAY SLOT of `jal optic_mpd_mod_get` @0x7d8c, which is
+	/*@* Bias current. ⚠ its store sits in the DELAY SLOT of `jal optic_mpd_mod_get` @0x7d8c, which is
 	    the ONLY reason the oracle's shared sp+0x50 scratch slot is safe. */
 	uint16_t bias_current;
 	/** Modulation current. */
 	uint16_t modulation_current;
-	/** RSSI 1490 voltage, optic_ctrl+0x57a. */
+	/*@* RSSI 1490 voltage, optic_ctrl+0x57a. */
 	uint16_t meas_voltage_1490_rssi;
-	/** RSSI 1490 current, optic_ctrl+0x57c. */
+	/*@* RSSI 1490 current, optic_ctrl+0x57c. */
 	uint16_t meas_current_1490_rssi;
-	/** RF 1550 voltage, optic_ctrl+0x57e. */
+	/*@* RF 1550 voltage, optic_ctrl+0x57e. */
 	uint16_t meas_voltage_1550_rf;
-	/** RSSI 1550 voltage, optic_ctrl+0x580. */
+	/*@* RSSI 1550 voltage, optic_ctrl+0x580. */
 	uint16_t meas_voltage_1550_rssi;
-	/** DDMI voltage, optic_ctrl+0x582 when optic_ctrl[0x688] != 0, else an optic_float_init(0x21,0xa,
+	/*@* DDMI voltage, optic_ctrl+0x582 when optic_ctrl[0x688] != 0, else an optic_float_init(0x21,0xa,
 	    0xe) fallback stored in a `j` delay slot.
 	    ⬜ ADDED FOR LAYOUT; WE REPORT 0. Our port has no DDMI value anywhere — grep for "ddmi" over
 	    our headers returns nothing, and the oracle's mm slot 10 FIO_MM_DDMI_ELECTRICAL_VOLTAGE_GET is
@@ -472,7 +472,7 @@ struct optic_ext_status {
 	    wrong offset. One wrong VALUE replaces fifteen wrong OFFSETS. Filed, not hidden. */
 	uint16_t meas_voltage_ddmi;
 	/* --- 2 pad bytes at 0x3a..0x3b, from natural alignment --- */
-	/** RSSI 1490 receive power, optic_ctrl+0x584 — a BARE COPY, no transform.
+	/*@* RSSI 1490 receive power, optic_ctrl+0x584 — a BARE COPY, no transform.
 	    ⚠ 32-bit on the wire and 32-bit in the oracle's shadow (9 readers, all lw; unsigned per eight
 	    sltu sites).
 	    ✅ CLOSED by 999zzzzj (r243): the internal shadow in `struct optic_calibrate` is now
@@ -487,27 +487,27 @@ struct optic_ext_status {
 	    reconcile, which hit this comment while checking the truncation class and correctly grepped
 	    the declaration rather than believing it. */
 	uint32_t meas_power_1490_rssi;
-	/** RSSI 1550 receive power, optic_ctrl+0x588. */
+	/*@* RSSI 1550 receive power, optic_ctrl+0x588. */
 	uint32_t meas_power_1550_rssi;
-	/** RF 1550 receive power, optic_ctrl+0x58c. */
+	/*@* RF 1550 receive power, optic_ctrl+0x58c. */
 	uint32_t meas_power_1550_rf;
 	/** PLL lock status = (optic_ll_pll_check() == 0x106a). */
 	uint32_t pll_lock_status;
 	/** Loss of signal. goi_status[+0x0c]. */
 	uint32_t loss_of_signal;
-	/** Loss of lock — three arms on optic_ctrl[0x5fc]: mode 1 via optic_omu_alarms_get, mode 2 from
+	/*@* Loss of lock — three arms on optic_ctrl[0x5fc]: mode 1 via optic_omu_alarms_get, mode 2 from
 	    bit 28 of optic_ctrl+0x8f4, else the literal 1. */
 	uint32_t loss_of_lock;
-	/** Temperature alarm, yellow — bit 14 of optic_ctrl+0x8f4. */
+	/*@* Temperature alarm, yellow — bit 14 of optic_ctrl+0x8f4. */
 	uint32_t temp_alarm_yellow;
-	/** Temperature alarm, red — bit 13 of optic_ctrl+0x8f4. */
+	/*@* Temperature alarm, red — bit 13 of optic_ctrl+0x8f4. */
 	uint32_t temp_alarm_red;
 }/* NOT __PACKED__ — see the ⛔⛔ above; packing this struct misplaces 20 of its 26 members. */;
 
 /** Laser Training Sequence (LTS) configuration parameters.
 	 Used by \ref FIO_GOI_LTS_CFG_SET and \ref FIO_GOI_LTS_CFG_GET. */
 struct optic_lts_config {
-	/** Activation flag for Laser Training Sequence .
+	/*@* Activation flag for Laser Training Sequence .
 	- 0: trigger is not allowed
 	- non-zero: LTS can be triggered
 
@@ -826,7 +826,7 @@ struct optic_mm_interval_config {
 
 #define FIO_GOI_MM_INTERVAL_SET _IOW(OPTIC_GOI_MAGIC, 16, struct optic_mm_interval_config)
 
-/** Bias and modulation current range limits.
+/*@* Bias and modulation current range limits.
 	 Used by \ref FIO_GOI_RANGES_GET.
 
 	 #FAITHFUL-751 goi slot 17, payload 8 bytes = 4 x uint16_t in exactly this order.
@@ -840,11 +840,11 @@ struct optic_mm_interval_config {
 	 order -- do NOT hand-roll byte stores here, they would only add a way to get the
 	 order wrong. */
 struct optic_ranges {
-	/** Maximum bias current [mA], <<OPTIC_FLOAT2INTSHIFT_CURRENT.
+	/*@* Maximum bias current [mA], <<OPTIC_FLOAT2INTSHIFT_CURRENT.
 	    Source: config.range.ibias_max (oracle ctrl+0x620), written by goi_range_cfg_set
 	    from ITS payload -- NOT fuse-derived and NOT monitor.bias_max. */
 	uint16_t ibias_max;
-	/** Maximum modulation current [mA], <<OPTIC_FLOAT2INTSHIFT_CURRENT.
+	/*@* Maximum modulation current [mA], <<OPTIC_FLOAT2INTSHIFT_CURRENT.
 	    Source: config.range.imod_max (oracle ctrl+0x622). */
 	uint16_t imod_max;
 	/** Minimum bias current [mA], <<OPTIC_FLOAT2INTSHIFT_CURRENT.

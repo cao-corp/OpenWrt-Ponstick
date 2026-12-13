@@ -365,7 +365,7 @@ void cb_lanpcs(struct cb_cmd *c, const char *port, const char *lanpe, const char
 	cb_word(c, "0");                        /* $invtx */
 	cb_word(c, "0");                        /* $invrx */
 }
-/* #CLONE-DELTA(native bring-up) D-34 (TASKS #868, W1441 LP): lan.sh's auto decode ("4 15", "0 0 0", aneg 3: speed AUTO, which
+/*@ #CLONE-DELTA(native bring-up) D-34 (TASKS #868, W1441 LP): lan.sh's auto decode ("4 15", "0 0 0", aneg 3: speed AUTO, which
  * mod_onu runs as a 1G lane it never hunts — sgmii_bringup) is replaced by THE host lane; an explicit sgmii_mode keeps lan.sh's */
 void cb_lanpcs_host(struct cb_cmd *c, int sgmii_mode, const char *clk)
 {
@@ -453,13 +453,13 @@ void cb_ip4(const char *v, u32 lim, char *out, size_t cap)
 }
 
 /* ------------------------------------------------------------------------------------------------- the plan */
-/* bounds (s): a step's own children have theirs (sfp_i2c 120, a tool 120, a network child 60 — cb.h); a step's bound covers the
+/*@ bounds (s): a step's own children have theirs (sfp_i2c 120, a tool 120, a network child 60 — cb.h); a step's bound covers the
  * children it runs in sequence (O: config_apply, the goi normaliser in process since W908; N: up to five `sfp_i2c -g` + the env write + the PON verbs;
  W1291: E1 is gone, E0 sets the EEPROM up once) with room. W898 F4: N runs only when O was not skipped or stopped — what the scripts gave in practice
  * (optic.sh's spin on /dev/optic0 and a hung `optic config_apply` never let onu.sh start); a crash of O does not (the script
  * went on and onu.sh ran). */
 const struct cb_step CB_PLAN[] = {
-	/* TASKS #669 (W947 §4.2): FIRST — an agent experiment a crash or an unannounced reboot left open is reverted before anything
+	/*@ TASKS #669 (W947 §4.2): FIRST — an agent experiment a crash or an unannounced reboot left open is reverted before anything
 	 * reads the settings it changed (omcid starts at S21+); a journal of another module (a restored backup) is never applied */
 	{ "A", CB_EARLY, "agent", "agent journal", 0, 0, NULL, 120 },
 	{ "U", CB_EARLY, "unaligned", "unaligned_action.sh", 0, 0, NULL, 30 },
@@ -474,7 +474,7 @@ const struct cb_step CB_PLAN[] = {
 	{ "C", CB_LAN, "lct", "lct.sh", 0, 0, NULL, 600 },
 	{ "H", CB_LAN, "host_pin", "lan_link_mode", 0, 0, NULL, 60 },
 	{ "B", CB_OCAL, "ocal_env", "load_ocal.sh (service_started)", 0, 0, NULL, 120 },
-	/* (W1036, R2 #6: step K — `config_onu boot stop`, config_onu's stop — is deleted: nothing called it; /etc/init.d/config_onu's
+	/*@ (W1036, R2 #6: step K — `config_onu boot stop`, config_onu's stop — is deleted: nothing called it; /etc/init.d/config_onu's
 	 * stop_service runs `config_onu init` and `update` itself, the ONE implementation of the stop) */
 };
 const u32 CB_NPLAN = sizeof CB_PLAN / sizeof CB_PLAN[0];

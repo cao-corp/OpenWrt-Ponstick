@@ -228,9 +228,8 @@ MUTANTS = [
     # W1036 (R5 #1): network.lct is the ONE source — the env is made equal to it at every apply (only what differs is written)
     ("lct_net_unchanged_written", CO, "\t\t\tif (!str_eq(addr, old)) {\n\t\t\t\tco_log(\"Setting IP Address: %s.\", addr);",
      "\t\t\tif (1) {\n\t\t\t\tco_log(\"Setting IP Address: %s.\", addr);", "ident", ["tx_lct_addr_equal_nowrite"]),
-    ("lct_net_never", CO, "\t * configuration that names none must not overwrite — the section header). Each writes only what differs from the env. */\n"
-     "\tapply_lct_net();", "\t * configuration that names none must not overwrite — the section header). Each writes only what differs from the env. */\n"
-     "\t(void)0;", "ident", ["tx_lct_addr_changed", "tx_lct_addr_unchanged_kept", "tx_lct_addr_no_record"]),
+    ("lct_net_never", CO, "\tapply_lct_net();\n\tif (user_changed(INTENT_HOST_MAC)) apply_host_mac();",
+     "\t(void)0;\n\tif (user_changed(INTENT_HOST_MAC)) apply_host_mac();", "ident", ["tx_lct_addr_changed", "tx_lct_addr_unchanged_kept", "tx_lct_addr_no_record"]),
     # (user_change_without_record retired by W1036: the LCT address no longer reads the intent record — R5 #1 — so it was the same
     # mutation of user_changed as anchor_without_record above)
     ("knob_o1_not_quiet", KN, "\t\t    en == (u32)want)\n\t\t\treturn;", "\t\t    en == (u32)want && 0)\n\t\t\treturn;", "ident",

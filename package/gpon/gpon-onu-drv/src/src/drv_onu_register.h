@@ -54,7 +54,7 @@ EXTERN_C_BEGIN
 
 #if 1 /* defined(ONU_SIMULATION) */
 #define ONU_REGISTER_FUNC
-/* #FAITHFUL-PORT 999zzzv5: declared here beside its two siblings because onu_asc_init
+/*@ #FAITHFUL-PORT 999zzzv5: declared here beside its two siblings because onu_asc_init
    (drv_onu_gpe.c) needs it and drv_onu_linux.c defines it with no prototype anywhere. Without
    this, GCC assumes int and the ioremap result is truncated through an int — it warned
    "initialization of 'void *' from 'int'", which on a 32-bit target would have compiled to
@@ -144,7 +144,7 @@ extern struct onu_reg_merge *merge;
 extern struct onu_reg_disp *disp;
 extern union onu_reg_eim *eim;
 extern struct onu_reg_sxgmii *sxgmii;
-/* #FAITHFUL-PORT(442): mapped by onu_init's onu_reg_tbl[] like the oracle's; pointer-only users (glp_* in
+/*@ #FAITHFUL-PORT(442): mapped by onu_init's onu_reg_tbl[] like the oracle's; pointer-only users (glp_* in
    drv_onu_lan.c, ssb_rar_* in drv_onu_ll_ssb.c), so struct onu_reg_sgmii stays incomplete here. */
 extern struct onu_reg_sgmii *sgmii;
 extern void *sbs0red;

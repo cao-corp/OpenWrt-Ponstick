@@ -75,7 +75,7 @@ enum optic_errorcode optic_ll_status_fuses_get ( struct optic_fuses *fuses )
 		fuses->format = ((reg & STATUS_ANALOG_FS_MASK) >>
 		     		        STATUS_ANALOG_FS_OFFSET);
 
-		/* #FAITHFUL-999zzy: 7.5.1 ABORTS here. Any tag other than 1 makes it return
+		/*@ #FAITHFUL-999zzy: 7.5.1 ABORTS here. Any tag other than 1 makes it return
 		   -4021, and goi_init_ctrl turns that into -4002 unconditionally, so a part
 		   whose fuses it cannot parse never finishes optic init. We instead treated
 		   every other tag as an OLD FUSE FORMAT and carried on with a second set of
@@ -107,7 +107,7 @@ enum optic_errorcode optic_ll_status_fuses_get ( struct optic_fuses *fuses )
 		if (fuses->format != 1)
 			return OPTIC_STATUS_FUSE_FORMAT;
 
-		/* 999zzzzzzzzzzl94: the old-format `else` that followed here was dead behind the
+		/*@ 999zzzzzzzzzzl94: the old-format `else` that followed here was dead behind the
 		   return above; 7.5.1 has only this decode (@0x148bc-0x148ec). */
 		fuses->temp_mm = (reg & STATUS_ANALOG_NEW_TEMPMM_MASK)
 				     >> STATUS_ANALOG_NEW_TEMPMM_OFFSET;
@@ -129,7 +129,7 @@ enum optic_errorcode optic_ll_status_fuses_get ( struct optic_fuses *fuses )
 		fuses->vbgp           = OPTIC_DEFAULT_FUSE_VBGP;
 		fuses->irefbgp        = OPTIC_DEFAULT_FUSE_IREFBGP;
 
-		/* #FAITHFUL-999zzzc: the oracle has NO chip-variant branch here. Both defaults come
+		/*@ #FAITHFUL-999zzzc: the oracle has NO chip-variant branch here. Both defaults come
 		   from ONE instruction and are stored back-to-back from the SAME register:
 		     148f0  addiu $2, $zero, 0x10       <- the only source of either value
 		     14908  sb    $2, 0x8($16)          <- gain_dac_drive
@@ -164,15 +164,15 @@ enum optic_errorcode optic_ll_status_fuses_get ( struct optic_fuses *fuses )
 
 	reg = status_r32(fuse1);
 	if (reg != 0) {
-		/* #FAITHFUL-PORT(473 fuse1 decode) — 999zzzzzzzzzzl94, W608 §0x1483c: 7.5.1 decodes word 1
+		/*@ #FAITHFUL-PORT(473 fuse1 decode) — 999zzzzzzzzzzl94, W608 §0x1483c: 7.5.1 decodes word 1
 		   ONE way (@0x14924-0x14978) and never looks at the format tag here. Ours tested the STORED
 		   fuses->format — written only when word 2 is non-zero, 0 after context init — and on a part
 		   with word 2 == 0 and word 1 != 0 took 4.5.0's old layout instead (DDR offset/gain and the APD
 		   offset from other bit ranges, core offset 0), i.e. other DC-DC trims than stock. */
 		fuses->offset_dcdc_ddr =
-				OPTIC_DEFAULT_FUSE_DCDC_DDR_OFFSET;	/* +0xa := 0    @0x14968 */
+				OPTIC_DEFAULT_FUSE_DCDC_DDR_OFFSET;	/*@ +0xa := 0    @0x14968 */
 		fuses->gain_dcdc_ddr =
-				OPTIC_DEFAULT_FUSE_DCDC_DDR_GAIN;	/* +0xb := 0x20 @0x1496c */
+				OPTIC_DEFAULT_FUSE_DCDC_DDR_GAIN;	/*@ +0xb := 0x20 @0x1496c */
 
 		temp = (reg & STATUS_FUSE1_OFFSET1V0DCDC_MASK) >>
 			      STATUS_FUSE1_OFFSET1V0DCDC_OFFSET;
@@ -184,7 +184,7 @@ enum optic_errorcode optic_ll_status_fuses_get ( struct optic_fuses *fuses )
 		fuses->offset_dcdc_core = itemp / 8;			/* +0xc, signed [15:11] */
 
 		fuses->gain_dcdc_core =
-				OPTIC_DEFAULT_FUSE_DCDC_1V0_GAIN;	/* +0xd := 0x20 @0x14978 */
+				OPTIC_DEFAULT_FUSE_DCDC_1V0_GAIN;	/*@ +0xd := 0x20 @0x14978 */
 
 		temp = (reg & STATUS_FUSE1_OFFSETAPDDCDC_NEW_MASK) >>
 			      STATUS_FUSE1_OFFSETAPDDCDC_OFFSET;
@@ -210,7 +210,7 @@ enum optic_errorcode optic_ll_status_fuses_get ( struct optic_fuses *fuses )
 	return OPTIC_STATUS_OK;
 }
 
-/**
+/*@*
 	Return the internal fusing-structure FORMAT selector (3 bits).
 
 	ORACLE_FAITHFUL in VALUE / documented deviation in ACCESSOR — oracle
@@ -262,7 +262,7 @@ uint32_t optic_ll_fuse_format_get ( void )
 	return (reg & STATUS_ANALOG_FS_MASK) >> STATUS_ANALOG_FS_OFFSET;
 }
 
-/* #FAITHFUL-PORT(473 part type) — 999zzzzzzzzzzl94, W568 §0x12c / W599 §0x1e0 / W600 §0x27b4.
+/*@ #FAITHFUL-PORT(473 part type) — 999zzzzzzzzzzl94, W568 §0x12c / W599 §0x1e0 / W600 §0x27b4.
    7.5.1's anonymous part-type selector @0x12c (180 B): fuse word 0 then fuse word 2
    (`ltq_sysctl_fuse_get(0)` @0x138, `(2)` @0x144, both return codes ignored). Word 2's format
    field (bits [31:29]) zero → 1 (@0x150-0x158); otherwise the part-type field of word 0
@@ -277,17 +277,17 @@ uint8_t optic_ll_status_part_type_get ( void )
 	w0 = status_r32 ( fuse0 );
 	w2 = status_r32 ( analog );
 
-	if ((w2 >> 29) == 0)				/* @0x150-0x158 */
+	if ((w2 >> 29) == 0)				/*@ @0x150-0x158 */
 		return 1;
 
 	switch (w0 & 0x3c000000) {
-	case 0x00000000: return 1;			/* @0x180 */
-	case 0x04000000: return 2;			/* @0x188 */
-	case 0x08000000: return 3;			/* @0x16c/0x1c4 */
-	case 0x0c000000: return 4;			/* @0x1b0/0x1b4 */
-	case 0x10000000: return 5;			/* @0x19c/0x1d0 */
-	case 0x14000000: return 6;			/* @0x1a4/0x1a8 */
-	default:         return 0;			/* @0x1c8 */
+	case 0x00000000: return 1;			/*@ @0x180 */
+	case 0x04000000: return 2;			/*@ @0x188 */
+	case 0x08000000: return 3;			/*@ @0x16c/0x1c4 */
+	case 0x0c000000: return 4;			/*@ @0x1b0/0x1b4 */
+	case 0x10000000: return 5;			/*@ @0x19c/0x1d0 */
+	case 0x14000000: return 6;			/*@ @0x1a4/0x1a8 */
+	default:         return 0;			/*@ @0x1c8 */
 	}
 }
 
@@ -319,7 +319,7 @@ enum optic_errorcode optic_ll_status_chip_get ( enum optic_chip *chip )
 		break;
 #endif
 #ifdef CONFIG_WITH_FALCON_A2X
-	/* #FAITHFUL-999zzzzzzzzzzh0 (W329 O1-§5): oracle jump table .rodata 0x1a20..0x1a68, idx = ver - 0xa11:
+	/*@ #FAITHFUL-999zzzzzzzzzzh0 (W329 O1-§5): oracle jump table .rodata 0x1a20..0x1a68, idx = ver - 0xa11:
 	   idx16 (0xA21) -> 0x14a64 stores 0xa21; idx17 (0xA22) AND idx18 (0xA23) -> 0x14a74 store
 	   0xa22. 4.5.0 folded all three to A21, which is why W93 saw stock read 0xA22 where we read
 	   0xA21 on the same die. */

@@ -204,7 +204,7 @@ int co_tar_walk(const u8 *tar, u32 tarlen, struct co_goi_member *mm, u32 max, u3
 		bool dir = (flags & CO_TAR_SKIP_DIRS) && h[156] == '5';      /* a directory: never counted, never taken */
 		if (!dir && *nout == max) { sb_puts(why, "tar: too many members"); return -1; }
 		struct co_goi_member mb, *m = &mb;                 /* the name is formed here; a taken member is copied to mm[] */
-		/* W489 F-03: the member name EXACTLY as stock2's busybox 1.36.1 tar forms it for extraction (DATA:
+		/*@ W489 F-03: the member name EXACTLY as stock2's busybox 1.36.1 tar forms it for extraction (DATA:
 		 * `busybox tar tvf` under qemu on crafted headers, W495): name = bytes 0..99 up to the first NUL; if the
 		 * prefix field (bytes 345..499, up to the first NUL) is non-empty — for EITHER magic, GNU "ustar  " as well
 		 * as POSIX "ustar" — the name is concat_path_file(prefix, name): prefix, a '/' unless the prefix already
@@ -365,8 +365,8 @@ int co_goi_parse(struct co_goi *g, const char *value, const char *const *allow, 
 	return 0;
 }
 
-/* TASKS #539 (omng goi_decode): the archive alone — envelope, base64, gunzip, tar with safe names, the required member —
- * WITHOUT the size range and the content rules of co_goi_parse (a decoder shows what is there; `update` keeps refusing). */
+/* the archive alone — envelope, base64, gunzip, tar with safe names, the required member —
+ * WITHOUT the size range and the content rules of co_goi_parse (a decoder shows what is there; `update` keeps refusing). */ /*@ TASKS #539 (omng goi_decode) */
 int co_goi_unpack(struct co_goi *g, const char *value, strbuf *why)
 {
 	size_t len = strlen(value), pl = sizeof CO_GOI_PREFIX - 1, sl = sizeof CO_GOI_SUFFIX - 1;

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* co_uboot.h — the U-Boot page's model (TASKS #497, port_scoping/omci_utils/DESIGN_UBOOT_PAGE_497.md §3-§5), PURE: no
+/*@ co_uboot.h — the U-Boot page's model (TASKS #497, port_scoping/omci_utils/DESIGN_UBOOT_PAGE_497.md §3-§5), PURE: no
  * syscalls, host- and MIPS-tested (test/uboot_test.c on test/uboot_vectors.json). The SAME rules run in the browser
  * (luci-app-gpon htdocs/luci-static/resources/tools/gpon_uboot.js, its UBOOT-PURE block); the shared vectors prove the
  * two agree (C: make test-config_onu-uboot-host/-mips; JS: port_scoping/scripts/luci_uboot_check.py). A rule changed
@@ -78,7 +78,7 @@
 
 #include "base/base.h"
 
-/* the longest U-Boot-built bootargs this U-Boot (2011.12-lantiq-gpon-1.2.24) is KNOWN to have built and booted: 301 bytes.
+/*@ the longest U-Boot-built bootargs this U-Boot (2011.12-lantiq-gpon-1.2.24) is KNOWN to have built and booted: 301 bytes.
  * DATA: port_scoping/stock_bench_baseline/stock_dmesg_baseline.txt (the spare on STOCK2) logs a 287-byte U-Boot part
  * ("console= rootfstype=squashfs,jffs2 maxvpes=1 maxtcs=1 ip=… ethaddr=… … mtdparts=…(image0),8192k(linux)", the stock
  * kernel's own " console=ttyLTQ0,115200" append removed, the MAC counted as 17 characters), token for token the expansion
@@ -118,7 +118,7 @@ struct cu_parsed {
 	bool flash_ok, misc_ok;
 	struct cu_tokens flash, misc;
 	int addip[2];                              /* cu_parse_boot of boot_image0/1 */
-	bool retry[2];                             /* ... and whether it carries the stock-speed retry half (W735) */
+	bool retry[2];                             /*... and whether it carries the stock-speed retry half */ /*@ W735 */
 };
 void cu_parse(const struct cu_env *e, struct cu_parsed *p);
 
@@ -161,23 +161,23 @@ struct omng_board_row;
 struct cu_facts {
 	struct cu_slotfact slot[2];
 	int identical;                             /* the two env copies' data: 1 same · 0 differ · -1 unknown */
-	const struct omng_board_row *board;        /* W1435 UH: this unit's board row, for its console rule (NULL = the default row) */
+	const struct omng_board_row *board;        /*@ W1435 UH: this unit's board row, for its console rule (NULL = the default row) */
 };
 void cu_validate(const struct cu_env *old, const struct cu_env *nw, const struct cu_facts *f, struct cu_findings *out);
 u32 cu_errors(const struct cu_findings *fs);
-/* W1186: a hex argument as U-Boot 2011.12-lantiq-gpon-1.2.24 reads it. max_kernel_size and ram_addr are the `sf read` size and
+/* a hex argument as U-Boot 2011.12-lantiq-gpon-1.2.24 reads it. max_kernel_size and ram_addr are the `sf read` size and
  * address (kernelN_from_sf); do_spi_flash_read_write parses each with simple_strtoul(arg, &end, 16) and refuses the command
  * unless the word is non-empty and *end == 0 (DATA: github.com/minhng99/u-boot_lantiq_falcon common/cmd_sf.c:199-207,
  * lib/vsprintf.c:40-65; the units' own U-Boot binary, device_backup/mtd0_uboot.bin, has simple_strtoul at file offset
  * 0x1d4bc and compares cp[1] with 0x78 alone — no case folding). So:
- *   an optional "0x" — lowercase x, and only when a hex digit follows (else the 'x' ends the number: refused) — then hex
- *   digits of either case to the end of the word. "0X…", "0x", "x…", a space or any other byte: U-Boot refuses `sf read`.
- *   Leading zeros read as zeros. A value above 0xFFFFFFFF: U-Boot's 32-bit unsigned long wraps and it reads ANOTHER number —
- *   refused here. -> 0 and *v, else -1. Mirror: gpon_uboot.js parseHex; vectors: uboot_vectors.json "uboot_hex". */
+ * an optional "0x" — lowercase x, and only when a hex digit follows (else the 'x' ends the number: refused) — then hex
+ * digits of either case to the end of the word. "0X…", "0x", "x…", a space or any other byte: U-Boot refuses `sf read`.
+ * Leading zeros read as zeros. A value above 0xFFFFFFFF: U-Boot's 32-bit unsigned long wraps and it reads ANOTHER number —
+ * refused here. -> 0 and *v, else -1. Mirror: gpon_uboot.js parseHex; vectors: uboot_vectors.json "uboot_hex". */ /*@ W1186 */
 int cu_uboot_hex(const char *s, u32 *v);
 
 /* ---- the write path's rules (config_onu uboot_set / uboot_undo) ---- */
-/* 1 = may be set, 2 = may only be deleted (restoring its old value is allowed in undo mode), 3 = set or deleted
+/*@ 1 = may be set, 2 = may only be deleted (restoring its old value is allowed in undo mode), 3 = set or deleted
  * (kernelN_from_sf_std, W735), 0 = not writable */
 int cu_allowed(const char *name);
 /* the optimistic-concurrency base: CRC-32 over "name=value\n" (absent: "name\n") of CU_BASE_NAMES, 8 hex digits */
@@ -186,7 +186,7 @@ void cu_base_hash(const struct cu_env *e, char out[9]);
  * in place; the diff points into it. 0, or -1 with *why set (a fixed text). NAME=<empty> is a delete. */
 int cu_parse_batch(char *text, struct cu_diff *d, const char **why);
 
-/* ---- the U-Boot kernel read at SCK 100 MHz by default (W735, user decision 2026-10-08; port_scoping/a4_specs/
+/*@ ---- the U-Boot kernel read at SCK 100 MHz by default (W735, user decision 2026-10-08; port_scoping/a4_specs/
  * W735_uboot_100mhz_default.md). Applied ONCE per image by uci-defaults 95_uboot_sf_fast (`config_onu uboot_sf fast`):
  *   kernelN_from_sf      "sf probe 0 104000000;sf read ${ram_addr} ${kernelN_offs} ${max_kernel_size}" — the stock text with the
  *                        100 MHz arg: the SAME two commands, so a good boot runs nothing more than stock does
@@ -204,7 +204,7 @@ int cu_parse_sf(const char *v, int slot, u32 *arg);   /* -1 not the template · 
  * when env is not one the verb may rewrite, or a buffer is too small. */
 int cu_sf_compose(const struct cu_env *e, int mode, struct cu_diff *out, char *buf, u32 cap, const char **why);
 
-/* ---- the firmware's U-Boot defaults, ONE batch (W1453 BD, owner 2026-12-05: "let's make the serial window default from 3 to 1";
+/*@ ---- the firmware's U-Boot defaults, ONE batch (W1453 BD, owner 2026-12-05: "let's make the serial window default from 3 to 1";
  * port_scoping/a4_specs/W1453_parts/BD.md). Applied ONCE per image by uci-defaults 95_uboot_sf_fast (`config_onu uboot_defaults
  * fast`): the W735 batch above for `sf_mode` (CU_SF_FAST; W735's veto word fast-only stays one word in the script)  +  bootdelay =
  * CU_BOOTDELAY_OURS when the stored value is EXACTLY CU_BOOTDELAY_STOCK.
@@ -219,8 +219,8 @@ int cu_defaults_compose(const struct cu_env *e, int sf_mode, struct cu_diff *out
 int co_uboot_state(void);
 int co_uboot_set(const char *file, const char *base);
 int co_uboot_undo(void);
-int co_uboot_check(const char *file);   /* TASKS #669: uboot_set's rules, nothing written */
-int co_uboot_sf(const char *mode);           /* config_onu uboot_sf fast|fast-only|stock (W735) */
-int co_uboot_defaults(const char *sf_mode);  /* config_onu uboot_defaults fast|fast-only|stock (+ the 1 s key wait, W1453 BD) */
+int co_uboot_check(const char *file);   /* uboot_set's rules, nothing written */ /*@ TASKS #669 */
+int co_uboot_sf(const char *mode);           /* config_onu uboot_sf fast|fast-only|stock */ /*@ W735 */
+int co_uboot_defaults(const char *sf_mode);  /*@ config_onu uboot_defaults fast|fast-only|stock (+ the 1 s key wait, W1453 BD) */
 
 #endif

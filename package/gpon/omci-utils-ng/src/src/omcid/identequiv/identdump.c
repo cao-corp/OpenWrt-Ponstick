@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* identdump.c — the host half of `make test-ident-matrix` (TASKS #621 Step 3; ident_matrix.py drives it).
+/*@ identdump.c — the host half of `make test-ident-matrix` (TASKS #621 Step 3; ident_matrix.py drives it).
  *
  *   omcid_identdump --root DIR [--rules DIR] [--rules-settings FILE] [-- <omcid options>]
  *
@@ -28,7 +28,7 @@
 #include "omcid_equip.h"
 #include "omcid_misc.h"
 #include "omcid_swimage.h"
-#if __has_include("rules_int.h")   /* r657: the rules module (TASKS #672 deleted it from this tree) */
+#if __has_include("rules_int.h")   /*@ r657: the rules module (TASKS #672 deleted it from this tree) */
 #include "rules_int.h"
 #include "ngd.h"
 #define IDD_RULES 1
@@ -37,7 +37,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-/* Built against TWO trees (ident_matrix.py): this one (lib/) and the BASE, r657 (IDENT_BASE_REV), whose runtime is rt/ (before
+/*@ Built against TWO trees (ident_matrix.py): this one (lib/) and the BASE, r657 (IDENT_BASE_REV), whose runtime is rt/ (before
  * TASKS #608 (2), W833). The few runtime names this file uses go through idd_* so both compile; nothing else differs. */
 #if __has_include("rt_uci.h")
 #include "rt_uci.h"
@@ -111,7 +111,7 @@ static long io_uci_get(void *user, const char *path, char *out, u32 cap)
 	long n;
 	int rc;
 	(void)user;
-	/* "pkg.sec.opt" -> the option; "pkg.sec" -> the section's TYPE, as `uci get` and the daemon's glue answer it (this tree's
+	/*@ "pkg.sec.opt" -> the option; "pkg.sec" -> the section's TYPE, as `uci get` and the daemon's glue answer it (this tree's
 	 * omcid finds the custom profile section by its type, omcid_config.c — W1334 §5.6; mibdump.c's getter, the same rule; r657's
 	 * omcid never asks for a type). W1334 part T18: until then a type query answered "absent", so no custom profile was ever
 	 * found here and the matrix could not state the card identity where this tree reads it */
@@ -414,12 +414,12 @@ int main(int argc, char **argv)
 	static struct mib m;
 	static struct omci_ctx ctx;
 	static char *cargv[64];
-	/* THE TWO TREES' configuration readers (W1334 part O9c: the base build broke on O6i / O6j's members): r657's struct
+	/*@ THE TWO TREES' configuration readers (W1334 part O9c: the base build broke on O6i / O6j's members): r657's struct
 	 * omcid_cfg_io has neither the netifd hook (W1035) nor the command line's -o (O6i) */
 #ifdef IDD_RULES
 	static struct omcid_cfg_io io = { NULL, io_uci_get, io_env_get, io_is_file };
 #else
-	static struct omcid_cfg_io io = { NULL, io_uci_get, io_env_get, io_is_file, NULL, 0 };   /* no netifd (W1035) */
+	static struct omcid_cfg_io io = { NULL, io_uci_get, io_env_get, io_is_file, NULL, 0 };   /*@ no netifd (W1035) */
 #endif
 	struct omcid_equip_hooks eh;
 	struct omcid_swimage_hooks sh;
@@ -454,7 +454,7 @@ int main(int argc, char **argv)
 		return 2;
 	}
 #ifndef IDD_RULES
-	io.omcc_argv = g_opts.omcc;   /* (W1334 part O6i: the command line's -o, THE RUN where it gives one) */
+	io.omcc_argv = g_opts.omcc;   /*@ (W1334 part O6i: the command line's -o, THE RUN where it gives one) */
 #endif
 	omcid_cfg_resolve(&g_cfg, g_opts.given, &io);
 	if (g_cfg.from_uci) {
@@ -483,10 +483,10 @@ int main(int argc, char **argv)
 #ifdef IDD_RULES
 	omcid_omcc_set(&ctx, g_opts.omcc);   /* (r657's daemon: the -o of the options its configuration resolved) */
 #else
-	omcid_omcc_set(&ctx, g_cfg.prof.omcc_run);   /* (the daemon's: THE RUN, W1334 part O6j) */
+	omcid_omcc_set(&ctx, g_cfg.prof.omcc_run);   /*@ (the daemon's: THE RUN, W1334 part O6j) */
 #endif
 	ctx.iop_mask = g_opts.iop_mask;
-#ifdef OMCID_CTX_IOP_BY   /* (this tree: who stated the mask, as the daemon sets it — W1457 UC; the r657 base has no such member) */
+#ifdef OMCID_CTX_IOP_BY   /*@ (this tree: who stated the mask, as the daemon sets it — W1457 UC; the r657 base has no such member) */
 	ctx.iop_by = (g_cfg.iop_src == OMCID_SRC_UCI || g_cfg.iop_src == OMCID_SRC_ARGV) ? OMCID_IOP_BY_OWNER
 		   : (g_cfg.iop_src == OMCID_SRC_PERSONA) ? OMCID_IOP_BY_MODEL : OMCID_IOP_BY_NONE;
 #endif
@@ -500,7 +500,7 @@ int main(int argc, char **argv)
 	memset(&sh, 0, sizeof sh);
 	sh.proc_mtd = h_mtd;
 	omcid_swimage_hooks_set(&sh);
-#ifndef IDD_RULES   /* this tree (no rules module): TASKS #621, the identity omcid sets, as the daemon. W1334 part O5c: the test
+#ifndef IDD_RULES   /*@ this tree (no rules module): TASKS #621, the identity omcid sets, as the daemon. W1334 part O5c: the test
 		    * read OMCID_ID_VENDOR_DEFAULT, which left with ident_field — the rules module is the one thing r657 has and this
 		    * tree has not (above) */
 	omcid_ident_set(g_cfg.from_uci ? &g_cfg.id : NULL);

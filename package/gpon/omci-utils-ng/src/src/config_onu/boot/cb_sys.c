@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* cb_sys.c — see cb.h. The boot scripts' plumbing (fw_printenv | cut, config_get, cat, echo > file, the onu() / optic()
+/*@ cb_sys.c — see cb.h. The boot scripts' plumbing (fw_printenv | cut, config_get, cat, echo > file, the onu() / optic()
  * wrappers) in process. #CLONE-DELTA(native bring-up) D-1 (DEVIATIONS §G): the same values, words and lines; no shell. */
 #include "cb.h"
 #include "str/str.h"
@@ -84,7 +84,7 @@ void cb_out(const char *fmt, ...)
 
 int cb_echo_to(const char *path, const char *text)
 {
-	/* W898 N1: a text longer than the line is CUT (newline kept), never dropped — /dev/kmsg takes ~1 KiB per record */
+	/*@ W898 N1: a text longer than the line is CUT (newline kept), never dropped — /dev/kmsg takes ~1 KiB per record */
 	char line[1024];
 	int l = snprintf(line, sizeof line, "%s\n", text);
 	if (l < 0) return -EINVAL;
@@ -113,12 +113,12 @@ void cb_env_f2(const char *name, char *out, size_t cap)
 	if (v) snprintf(text, sizeof text, "%s=%s", name, v);     /* fw_printenv's line; $(…) strips its newline */
 	cb_strip_nl(text);
 	cb_cut_f2(text, out, cap);
-	explicit_bzero(text, sizeof text);                         /* W898 N3: it may have held nPassword */
+	explicit_bzero(text, sizeof text);                         /*@ W898 N3: it may have held nPassword */
 }
 
 void cb_cfg(const char *key, const char *def, char *out, size_t cap)
 {
-	if (co_uci_get(key, out, cap) != 0) out[0] = 0;   /* trimmed (W1036, gpon_keys.h BLANKS) */
+	if (co_uci_get(key, out, cap) != 0) out[0] = 0;   /*@ trimmed (W1036, gpon_keys.h BLANKS) */
 	if (def && !out[0]) strlcpy(out, def, cap);
 }
 
@@ -169,7 +169,7 @@ bool cb_onu(const struct cb_cmd *c, int how)
 	bool secret = how & CB_ONU_SECRET;
 	how &= ~CB_ONU_SECRET;
 	cb_cmd_shown(c, shown, sizeof shown);
-	if (secret) {                                   /* the verb alone (#CLONE-DELTA(native bring-up) D-9) */
+	if (secret) {                                   /*@ the verb alone (#CLONE-DELTA(native bring-up) D-9) */
 		char *sp = strchr(shown, ' ');
 		if (sp) *sp = 0;
 	}

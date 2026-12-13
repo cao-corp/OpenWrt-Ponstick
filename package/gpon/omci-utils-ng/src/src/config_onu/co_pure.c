@@ -138,7 +138,7 @@ int co_ploam_bytes(const char *fmt, const char *val, u8 out[CO_PLOAM_LEN])
 		return CO_PW_SET;
 	}
 	if (!str_eq(fmt, "hex")) return CO_PW_E_FMT;
-	/* W863 (TASKS #642 (3)): Nokia's short SLID — the whole value ONE group "0x" + 1-19 hex digits (separators only around
+	/*@ W863 (TASKS #642 (3)): Nokia's short SLID — the whole value ONE group "0x" + 1-19 hex digits (separators only around
 	 * it) is read as CIG's GponSLID @0x4019d0 and WebMgr @0x476f84 read it: each digit pair a byte from the left, an odd
 	 * last digit the HIGH nibble, the rest of the 10 bytes 0x00. 20 digits and every other spelling take the path below. */
 	{
@@ -223,7 +223,7 @@ int co_ploam_notation(const u8 b[CO_PLOAM_LEN], char *out, size_t cap)
 	return 1;
 }
 
-/* TASKS #465 Phase 2 (W762) — co_pure.h */
+/*@ TASKS #465 Phase 2 (W762) — co_pure.h */
 int co_sn_boot_wire(const char *v, u8 out[8])
 {
 	memset(out, 0, 8);
@@ -252,7 +252,7 @@ int co_pw_boot_bytes(const char *v, u8 out[CO_PLOAM_LEN])
 	return -1;
 }
 
-/* W922 (TASKS #657 D2) — co_pure.h */
+/*@ W922 (TASKS #657 D2) — co_pure.h */
 void co_sn_normalise(const char *ns, char *sn, size_t sncap, char *vendor, size_t vcap)
 {
 	if (!ns) ns = "";
@@ -612,7 +612,7 @@ bool co_mac_home_note(const struct co_mh_plan *p, const char *label, const char 
 			sb_printf(&sb, "; network.%s.macaddr, which held no usable address, removed", p->iface);
 		sb_putc(&sb, '.');
 	}
-	/* N4 (N3's second reader, N2): a usable copy that DIFFERS from the home's MAC was, on r682, the host's IP-host filter and the
+	/*@ N4 (N3's second reader, N2): a usable copy that DIFFERS from the home's MAC was, on r682, the host's IP-host filter and the
 	 * source of its ethaddr — say what it held and how to use it again, never "not in force" (no MAC value: D12) */
 	if (differs) {
 		u8 e[6];
@@ -636,7 +636,7 @@ bool co_unexport_done(long written, long len)
 	return (len > 0 && written == len) || written == -EINVAL;
 }
 
-/* THE OMCC TABLE (co_pure.h co_omcc_bit; W1334 part M28): each version the module presents and the attribute-mask bit omcid
+/*@ THE OMCC TABLE (co_pure.h co_omcc_bit; W1334 part M28): each version the module presents and the attribute-mask bit omcid
  * runs at it — stock2's one-hot mapping (0x408318: 0x80-0x86 / 0x96 -> 1 << (v & 15), 0xA0-0xA4 / 0xB0-0xB4 -> 1 << ((v & 15)
  * + 7)) with omcid's two fixes (omcid_me_equip.c omcid_omcc_version_set: 0x80 / 0x81 take 0x86's 0x040, 0xA3 / 0xA4 / 0xB3 /
  * 0xB4 take 0xA2's 0x200). The library compiler reads these rows from this file (src/presets/gen_oem_classes.py omcc_bit: a

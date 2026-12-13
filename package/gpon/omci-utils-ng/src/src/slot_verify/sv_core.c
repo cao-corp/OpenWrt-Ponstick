@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sv_core.c — the PURE half of `omng slot_verify` (sv.h): the tree walk, the EROFS superblock CRC, the ECC accounting, the
+/*@ sv_core.c — the PURE half of `omng slot_verify` (sv.h): the tree walk, the EROFS superblock CRC, the ECC accounting, the
  * verdict, the document. W840, TASKS #638 step 6. */
 #include "sv.h"
 #include "omng_status.h"

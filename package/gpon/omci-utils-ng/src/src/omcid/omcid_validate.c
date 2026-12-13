@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_validate.c — stock2's default_me_validate (PURE tier; TASKS #375, 2026-10-14).
+/*@ omcid_validate.c — stock2's default_me_validate (PURE tier; TASKS #375, 2026-10-14).
  *
  * DATA (stock2 omcid md5 5a40144b, mips16_dis 0x42a980-0x42ab58; the per-attribute fields in omcid_validate_tbl.c, generated
  * by gen_validate.py from the class records): for attribute k = 1..16 —
@@ -20,13 +20,13 @@
  */
 #include "omcid_validate.h"
 #include "omcid_qos.h"   /* omcid_omcc_mask */
-#include "omcid_persona.h"   /* TASKS #687: a persona's circuit-pack types */
+#include "omcid_persona.h"   /* a persona's circuit-pack types */ /*@ TASKS #687 */
 #include "base/base.h"
 
 const struct omcid_vd_class *omcid_vd_class(u16 class_id)
 {
 	u32 lo = 0, hi = omcid_vd_nclasses;
-	/* OMCID-FIX(dyn pwr a4 layout): ME 336's 12-attribute record limits (8.19.3) wherever that layout is the one registered
+	/*@ OMCID-FIX(dyn pwr a4 layout): ME 336's 12-attribute record limits (8.19.3) wherever that layout is the one registered
 	 * (W1334 part M4f, omcid_layout_now: the model's statement, else the OMCC version's) */
 	if (omcid_layout_now(class_id) == 2u)
 		for (u32 i = 0; i < omcid_vd_a4_n; i++)
@@ -116,7 +116,7 @@ enum omci_result omcid_default_validate(struct mib *mib, const struct me *me, co
 		if (vd_fails(a, data + off))
 			exec |= (u16)(0x8000u >> (a->n - 1));
 	}
-	/* TASKS #687 (W1064): the persona's OEM types its cardholders / circuit packs outside stock2's list (the FGW6: 0 at the ANI
+	/*@ TASKS #687 (W1064): the persona's OEM types its cardholders / circuit packs outside stock2's list (the FGW6: 0 at the ANI
 	 * slot, 38 for video, W1062's upload) — the plug-in types: circuit pack attribute 1, cardholder attributes 1 / 2 */
 	if ((me->class_id == 5 || me->class_id == 6) && omcid_persona_quirk(OMCID_PQ_CP_TYPE_ANY))
 		exec &= (u16)~(me->class_id == 5 ? 0xC000u : 0x8000u);
@@ -125,7 +125,7 @@ enum omci_result omcid_default_validate(struct mib *mib, const struct me *me, co
 	return OMCI_MR_OK;
 }
 
-/* stock2's own validates that do NOT begin with default_me_validate: 45 @0x41b5d8, 47 @0x41a068, 329 @0x426c1c (trace in /
+/*@ stock2's own validates that do NOT begin with default_me_validate: 45 @0x41b5d8, 47 @0x41a068, 329 @0x426c1c (trace in /
  * trace out / return 0 — DATA, 2026-10-14); the other 14 (53 78 84 130 171 256 263 266 268 278 281 298 310 347) call
  * 0x42a981 first and go on to their own checks when it returns 0, which it always does */
 static bool own_skips_default(u16 class_id)
@@ -139,7 +139,7 @@ static enum omci_result vd_default_then_own(struct mib *mib, const struct me *me
 	return me->cls && me->cls->validate ? me->cls->validate(mib, me, data, exec_mask) : OMCI_MR_OK;
 }
 
-/* the validate a class runs, by stock2's record slot +0x608 (kind): 1 = default_me_validate ALONE (stock2 checks nothing
+/*@ the validate a class runs, by stock2's record slot +0x608 (kind): 1 = default_me_validate ALONE (stock2 checks nothing
  * else, so a hook of ours for such a class is not dispatched: the first groups' hand-transcribed limit tables for 5 6 83 133
  * 157 257 309 311 336 65528 65531 flag what the generated table flags — t_xp_validate_kind1, 44000 random images, 0
  * differ, 2026-10-14 — and stay as those groups' own record); 2 = the class's own, which (but for 45 / 47 / 329) runs the

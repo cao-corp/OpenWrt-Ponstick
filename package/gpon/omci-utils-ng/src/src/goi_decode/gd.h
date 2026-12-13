@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gd.h — `omng goi_decode`: the U-Boot goi_config calibration decoded the way stock 7.5.1 consumes it (TASKS #539).
+/*@ gd.h — `omng goi_decode`: the U-Boot goi_config calibration decoded the way stock 7.5.1 consumes it (TASKS #539).
  *
  * The record of every field's meaning, unit and consumer is port_scoping/a4_specs/W630_goi_config_decode.md. In short
  * (DATA, W630 §1-§4): the per-unit calibration is a gzip'd tar in the env (co_goi.h) holding etc/config/goi_config, the
@@ -50,7 +50,7 @@ struct gd_field {
 	u16 ctrl;               /* optic_control offset the oracle setter stores it at (0 = none) */
 	const char *wstruct, *wfield, *setter, *stored;
 	const u32 *readers;     /* (index into gd_fn << 24) | .text address, 0-terminated; NULL = none found */
-	const char *note;       /* a short machine flag (e.g. "low16_sent"), never prose; meanings live in W630 §4 */
+	const char *note;       /*@ a short machine flag (e.g. "low16_sent"), never prose; meanings live in W630 §4 */
 };
 extern const char *const gd_fn[];
 extern const u32 gd_nfn;
@@ -64,7 +64,7 @@ struct gd_read { char kind; u32 cli; const char *key; u16 slot; };
 extern const struct gd_read gd_seq[];
 extern const u32 gd_nseq;
 
-/* the read sequence's outcome, one per gd_seq entry (the previous-slot rule): GD_R_KV = the key was found (kv), GD_R_PREV = not
+/*@ the read sequence's outcome, one per gd_seq entry (the previous-slot rule): GD_R_KV = the key was found (kv), GD_R_PREV = not
  * found, the slot keeps the value of entry `prev`, GD_R_UNDEF = not found and the slot holds no value, GD_R_NOTRUN = skipped.
  * gd_run_seq fills res[0..GD_NRES) over the merged table t (marking every key it reads used) — goi_decode's report and
  * optic's config_apply (optic_cal.c) run this ONE copy (W1355, TASKS #792 X1); gd_eff_text = the text entry i stands for
@@ -86,7 +86,7 @@ struct gd_kv { char key[GD_KEYLEN]; char val[GD_VALLEN]; u8 src; bool used; };
 struct gd_tab { struct gd_kv kv[GD_MAX_KEYS]; u32 n; u32 ignored_lines; };
 /* parse one file with the CLI's fn_4024a8 rules into t (later files override earlier ones: fn_402418) */
 void gd_load(struct gd_tab *t, const char *text, u32 len, u8 src);
-/* the same, reporting each line the CLI's reader prints "<path>: ignoring line <n> '<line>'" for (stderr): n counts every
+/*@ the same, reporting each line the CLI's reader prints "<path>: ignoring line <n> '<line>'" for (stderr): n counts every
  * fgets(512) chunk from 1, skipped comment and blank lines included; line keeps its newline (optic config_apply, W859) */
 typedef void (*gd_ignored_fn)(void *ctx, u32 n, const char *line);
 void gd_load_ex(struct gd_tab *t, const char *text, u32 len, u8 src, gd_ignored_fn ign, void *ctx);
@@ -100,7 +100,7 @@ s32 gd_seq_index(const struct gd_field *f);
 struct gd_in {
 	const char *source;            /* "env" | "file" | "rootfs" | "record" */
 	const char *value;             /* the env value (NULL: no calibration in the env / not used) */
-	const struct co_goi *archive;  /* W1434 ZA (source "record"): the five files the board's calibration record yields
+	const struct co_goi *archive;  /*@ W1434 ZA (source "record"): the five files the board's calibration record yields
 	                                  (co_goirec.h), as an unpacked archive — used when value is NULL */
 	const char *record_why;        /* source "record", archive NULL: why the record yields nothing (plain words) */
 	bool value_present;
@@ -113,16 +113,16 @@ struct gd_in {
 	bool rx_valid; u8 rx[22];                   /* FIO_BOSA_RX_CFG_GET 0x4016cf01 answer */
 	s32 rx_err;
 	bool normaliser;                            /* this rootfs's bring-up (gpon / an older optic.sh) runs `omng goi_normalise --bind` before
-	                                               config_apply (TASKS #544, W645): the document models its copy */
-	bool no_legacy_tref;                        /* W1178: the board's optic CLI has no legacy V0K_Tref 1255 + Tscal_ref rewrite (the
+	                                               config_apply: the document models its copy */ /*@ TASKS #544, W645 */
+	bool no_legacy_tref;                        /* the board's optic CLI has no legacy V0K_Tref 1255 + Tscal_ref rewrite (the
 	                                               G-010S-A, src/common/omng_board.h goi_legacy_tref false): a calibration
-	                                               without measurement.V0K_Tref keeps goi_defaults' value and its own Tscal_ref */
-	bool dcdc_old_place;                        /* W1435 Z45: the board's firmware runs a calibration's old-place APD DC/DC values
+	                                               without measurement.V0K_Tref keeps goi_defaults' value and its own Tscal_ref */ /*@ W1178 */
+	bool dcdc_old_place;                        /*@ W1435 Z45: the board's firmware runs a calibration's old-place APD DC/DC values
 	                                               (src/common/omng_board.h goi_dcdc_old_place, T&W): in the dcdc migration a
 	                                               goi_config temperature_tables.VAPD_* beats a goi_defaults dcdc_apd.VAPD_* */
 };
 
-/* ---- the P0/P1 normaliser (`omng goi_normalise`, TASKS #544; port_scoping/a4_specs/W645_goi_p0p1_normalise.md) ----
+/*@ ---- the P0/P1 normaliser (`omng goi_normalise`, TASKS #544; port_scoping/a4_specs/W645_goi_p0p1_normalise.md) ----
  * Some factory calibrations store the power targets P0_n/P1_n under `transmitter`; the CLI reads only `transmit_power`
  * (exact section.key, W630 §3.1) and runs the laser on goi_defaults' values. gd_norm() plans the fix: every
  * transmit_power.P{0,1}_n that goi_config LACKS while goi_config has transmitter.P{0,1}_n is copied, value text verbatim,
@@ -135,7 +135,7 @@ struct gd_in {
 enum gd_norm_verdict { GD_NORM_NOTHING, GD_NORM_ADD, GD_NORM_REFUSED };
 struct gd_norm {
 	u8 verdict;
-	const char *why;               /* refusal: a stable code (W645 §3), never prose */
+	const char *why;               /* refusal: a stable code, never prose */ /*@ W645 §3 */
 	char why_key[GD_KEYLEN];       /* the key it concerns ("" = none) — never a value */
 	u32 n;
 	char key[GD_NORM_MAX][32];     /* "transmit_power.P0_0" */
@@ -151,20 +151,20 @@ void gd_norm(const char *cfg, u32 cfg_len, const char *def, u32 def_len, struct 
  * scratch for the archive parse (>= 64 KiB). */
 int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct gd_tab *t, strbuf *out);
 
-/* ---- the legacy APD breakdown-table rebuild (TASKS #625, W796) ----
+/* ---- the legacy APD breakdown-table rebuild ----
  * An old calibration's temperature_tables.Tref + VAPD_bd_ref make the vendor CLI rewrite goi_table_vapd_bd.csv (its head +
  * one row) and copy VAPD_scal_ref into VAPD_scal_ref_low/_high. gd_render models it in memory — no file is written — and
  * reports it under calibration.stock_rewrites + tables.vapd_bd.rebuilt. gd_vapd_rebuilt() = the CSV text config_apply must
- * read instead of the file, valid until the next gd_render; NULL when the step did not fire (read the file as it is). */
+ * read instead of the file, valid until the next gd_render; NULL when the step did not fire (read the file as it is). */ /*@ TASKS #625, W796 */
 #define GD_VAPD_TEXT_MAX (16 * 1024 + 64)
 const char *gd_vapd_rebuilt(u32 *len);
-/* true when the last gd_render's phase 1 changed goi_config the way the vendor CLI then REWRITES it (its `n` > 0): the
+/*@ true when the last gd_render's phase 1 changed goi_config the way the vendor CLI then REWRITES it (its `n` > 0): the
  * vendor's phase-2 reload reads that rewritten file, which has no line its reader ignores (optic config_apply, W859) */
 bool gd_phase1_rewrites(void);
 
 /* ---- the number parser and the CLI's conversion (exposed for the tests) ---- */
 /* special: strtod's "inf" / "infinity" / "nan" (any case, after the sign) — GD_INF / GD_NAN, ok stays false (the JSON
- * "value" and the table cells treat it as "no number"); gd_convert gives it the soft-fp result (TASKS #631) */
+ * "value" and the table cells treat it as "no number"); gd_convert gives it the soft-fp result */ /*@ TASKS #631 */
 enum { GD_FINITE = 0, GD_INF = 1, GD_NAN = 2 };
 struct gd_dec { bool ok, neg, hex, trailing; u8 special; u64 mant; s32 exp; };
 void gd_parse_num(const char *s, struct gd_dec *d);          /* strtod's accepted prefix (decimal, 0x integer, inf, nan) */

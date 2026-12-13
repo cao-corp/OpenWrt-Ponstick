@@ -21,7 +21,7 @@
 #include "omcid_table.h"
 #include "omcid_vlan.h"    /* the VLAN tagging filter ioctls (mec 84) */
 #include "omcid_qos.h"     /* omcid_iop_isset (ims) */
-#include "omcid_config.h"  /* the by-name build: THE resolve, the template it names (W1334 part M34) */
+#include "omcid_config.h"  /* the by-name build: THE resolve, the template it names */ /*@ W1334 part M34 */
 #include "omcid_olt.h"     /* … the kept OLT record's hook */
 #include "omcid_persona.h" /* … the base's own text */
 #include "omcid_profile.h" /* … the profile it resolves, in force */
@@ -61,12 +61,12 @@ struct crec {
 	u32 flen[16];
 	u32 nframes;
 	u32 tf_create, tf_delete, tf_count, tf_tci0;   /* VLAN tagging filter CREATE / DELETE, the last CREATE's count + TCI 0 */
-	u8 held[16][64];     /* TASKS #632 N2.4: the answers held (an rmr frame with an injection id, omcid_core_set_held) */
+	u8 held[16][64];     /*@ TASKS #632 N2.4: the answers held (an rmr frame with an injection id, omcid_core_set_held) */
 	u32 hlen[16];
 	u32 nheld;
 };
 static struct crec g_rec;
-/* W813: the GTC serial number the harness's driver answers (FIO_GTC_SERIAL_NUMBER_GET); zeros unless a test plants one */
+/* the GTC serial number the harness's driver answers (FIO_GTC_SERIAL_NUMBER_GET); zeros unless a test plants one */ /*@ W813 */
 static u8 g_sn[8];
 static bool g_sn_set;
 void omcid_test_cli_serial(const u8 *sn)
@@ -135,7 +135,7 @@ static int notify_rec(struct omci_ctx *ctx, const u8 *frame, u32 len)
 	return 0;
 }
 
-/* TASKS #632 N2.4: OMCID-FIX(rmr injection answers held) — the answer to an rmr frame with an injection id is handed here, not sent */
+/*@ TASKS #632 N2.4: OMCID-FIX(rmr injection answers held) — the answer to an rmr frame with an injection id is handed here, not sent */
 static void held_rec(const u8 *wire, u32 len)
 {
 	if (g_rec.nheld < ARRAY_LEN(g_rec.held)) {
@@ -203,7 +203,7 @@ static long c_rd(void *user, const char *path, char *buf, u32 cap) { (void)user;
 static char g_file[65536];
 static const char *g_tmpl;
 static u32 g_tmpl_len;
-static struct omcid_mibfile_res g_tres;   /* TASKS #687: the last template load's result (omcid_test_cli_tmpl_res) */
+static struct omcid_mibfile_res g_tres;   /* the last template load's result (omcid_test_cli_tmpl_res) */ /*@ TASKS #687 */
 static int tmpl_from_text(struct omci_ctx *ctx, struct mib *mib)
 {
 	memset(&g_tres, 0, sizeof g_tres);
@@ -256,7 +256,7 @@ static void stdout_rec(const char *text, u32 len)
 }
 
 /* the harness's daemon: -o 160 -g1, the PPTP template, the startup's init sequence */
-/* the daemon environment on a template FILE (tmpl, a fixture path) or on a template TEXT (text / tlen: a persona's, TASKS
+/*@ the daemon environment on a template FILE (tmpl, a fixture path) or on a template TEXT (text / tlen: a persona's, TASKS
  * #687), at OMCC version omcc */
 static bool cli_env_at(const char *tmpl, const char *text, u32 tlen, u32 omcc)
 {
@@ -363,7 +363,7 @@ static int hexn(char ch)
 	return -1;
 }
 
-/* a failed meag: stock2 printed its stack byte as "active=" (OMCID-FIX(meag active uninit), cli_xdiff's MEAGA); the
+/*@ a failed meag: stock2 printed its stack byte as "active=" (OMCID-FIX(meag active uninit), cli_xdiff's MEAGA); the
  * golden reply is rewritten in place to the "active=0" ours prints — only for that exact shape. true = rewritten. */
 static bool meag_stack_byte(const char *req, u32 qlen, char *rep, long rlen)
 {
@@ -382,7 +382,7 @@ static bool meag_stack_byte(const char *req, u32 qlen, char *rep, long rlen)
 	return true;
 }
 
-/* TASKS #629 (OMCID-FIX gem ctp key ring / msc preview table / gem ctp pmhd key errors): ours's classes 268, 310 and 341
+/*@ TASKS #629 (OMCID-FIX gem ctp key ring / msc preview table / gem ctp pmhd key errors): ours's classes 268, 310 and 341
  * carry one attribute more than stock2's (8.19.3's records, omcid819_later.json), and 347 too (TASKS #736: G.988's attribute
  * 15, Relay agent options — OMCID-FIX(ipv6 host relay options)), so a class dump (`cda`) prints one line
  * more after each class's last stock2 line. The golden reply is copied to `out` with each line inserted only right after
@@ -398,7 +398,7 @@ static bool later_attr_lines(const char *req, u32 qlen, const char *rep, long rl
 		  " 6 Allowed preview Gr.          22b TBL  RW--OUTP-E-\n" },
 		{ "\n 5 Transmitted payload bytes     8b UINT R----------\nClass ID    = 343",
 		  " 6 Encryption key errors         4b UINT R----------\n" },
-		{ "\n13 Curr on-link prfx tbl        26b TBL  R----UTP-E-\nClass ID    = 349",   /* TASKS #736: G.988's attribute 15 */
+		{ "\n13 Curr on-link prfx tbl        26b TBL  R----UTP-E-\nClass ID    = 349",   /* G.988's attribute 15 */ /*@ TASKS #736 */
 		  "14 Relay agent options           2b UINT RW--O------\n" },
 	};
 	long n = rlen;
@@ -420,7 +420,7 @@ static bool later_attr_lines(const char *req, u32 qlen, const char *rep, long rl
 	return true;
 }
 
-/* W1135 (TASKS #726 A1): ONE attribute-validity rule (omcid_attr_valid) for the OLT path and the read-out. The read-out of
+/*@ W1135 (TASKS #726 A1): ONE attribute-validity rule (omcid_attr_valid) for the OLT path and the read-out. The read-out of
  * ONU-G now shows attributes 10-12 at the harness's -o 160 as the OLT's Get answers them (OMCID-FIX(onu-g logical at any
  * omcc)); stock2's pipe printed -14 / nothing. The golden reply is copied to `out` rewritten to ours for exactly two shapes —
  * `meadg 256 0 10` (stock2 "errorcode=-14": the harness's env holds no LOID, so ours is 24 zero bytes) and a `meg 256 0…`
@@ -551,8 +551,8 @@ static void replay_golden(const char *file, u32 want_steps, u32 want_tx, u32 wan
 		got = cli(req, qlen);
 		steps++;
 		if (meag_stack_byte(req, qlen, rep, rlen))
-			rlen = (long)strlen(rep);                     /* OMCID-FIX(meag active uninit): compare with active=0 */
-		/* OMCID-FIX(swdl stored whatever the format) (W1451 FWB): stock2's store refused swiu's non-uImage file (End 6, then 1:
+			rlen = (long)strlen(rep);                     /*@ OMCID-FIX(meag active uninit): compare with active=0 */
+		/*@ OMCID-FIX(swdl stored whatever the format) (W1451 FWB): stock2's store refused swiu's non-uImage file (End 6, then 1:
 		 * errorcode=-9); ours stores it as the original ONT does (the CRC and the size decide): errorcode=0. Image 1 only: image 0 is
 		 * the running one, its Start is refused as before */
 		if (qlen > 7 && !memcmp(req, "swiu 1 ", 7) && rlen == 13 && !memcmp(rep, "errorcode=-9\n", 13)) {
@@ -561,11 +561,11 @@ static void replay_golden(const char *file, u32 want_steps, u32 want_tx, u32 wan
 		}
 		{
 			long r2 = 0;
-			if (later_attr_lines(req, qlen, rep, rlen, g_later, &r2)) {   /* TASKS #629: 268/310/341's added line */
+			if (later_attr_lines(req, qlen, rep, rlen, g_later, &r2)) {   /* 268/310/341's added line */ /*@ TASKS #629 */
 				rep = g_later;
 				rlen = r2;
 			}
-			else if (readout_lines(req, qlen, rep, rlen, g_later, &r2)) {   /* W1135: ONU-G 10-12 in the read-out */
+			else if (readout_lines(req, qlen, rep, rlen, g_later, &r2)) {   /* ONU-G 10-12 in the read-out */ /*@ W1135 */
 				rep = g_later;
 				rlen = r2;
 			}
@@ -580,7 +580,7 @@ static void replay_golden(const char *file, u32 want_steps, u32 want_tx, u32 wan
 			    "stock2 ...%.60s\n", file, steps, (int)(qlen > 40 ? 40 : qlen), req, k, got, rlen, g_out + k,
 			    rlen >= 0 ? rep + k : "(none)");
 		}
-		/* TASKS #632 N2.4 — OMCID-FIX(rmr injection answers held): stock2 SENT the answer to an rmr frame with an injection id
+		/*@ TASKS #632 N2.4 — OMCID-FIX(rmr injection answers held): stock2 SENT the answer to an rmr frame with an injection id
 		 * (lib_hook's K40 held it under stock2's omcid); ours holds it itself — it must be exactly the frame stock2 sent, handed
 		 * to the recording instead of the driver, and nothing else of the step may be held */
 		if (g_rec.nheld) {
@@ -619,7 +619,7 @@ static void replay_golden(const char *file, u32 want_steps, u32 want_tx, u32 wan
 
 static void t_cli_golden(void)
 {
-	replay_golden("stock2_cli_pptp.txt", 148, 13, 3);   /* the consumers' commands + vlan_injector's writes (N2.4: its three
+	replay_golden("stock2_cli_pptp.txt", 148, 13, 3);   /*@ the consumers' commands + vlan_injector's writes (N2.4: its three
 							    * ME 171 template answers held); W923: meas on ME 11 / 263 (+7 steps, +7 frames) */
 	replay_golden("stock2_cli_s1.txt", 119, 2, 0);   /* coverage wave S1: the record getters, class dumps, levels,
 	                                                  * versions, rms (2 frames sent), what / quit usage */
@@ -668,14 +668,14 @@ static int fail_version(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 	return crec_onu(ctx, cmd, data, size);
 }
 
-/* the coverage wave's commands (slice S1, 2026-10-15) where the golden cannot speak: the OMCID-FIXes (stock2 prints a
+/*@ the coverage wave's commands (slice S1, 2026-10-15) where the golden cannot speak: the OMCID-FIXes (stock2 prints a
  * stack word / closes an XML table twice / reads an unset byte), the XML dumps' shape, quit, and the levels' -d path */
 static void t_cli_s1(void)
 {
 	u32 n;
 	if (!cli_env("mibs/data_1g_8q_us1280_ds512.ini"))
 		return;
-	/* OMCID-FIX(cli uninit outputs) */
+	/*@ OMCID-FIX(cli uninit outputs) */
 	(void)cli_s("cpg 3\nmeaog 256 17\nmeaog 3 1\nmeasg 256 17\nmeavg 256 17\nmeapg 256 14\nmeatg 256 14\n");
 	expect(reply_is("errorcode=-8 me_prop=0 \nerrorcode=-7 attr_offset=0 \nerrorcode=-8 attr_offset=0 \n"
 			"errorcode=-7 attr_size=0 \nerrorcode=-7 mask=0 \nerrorcode=-7 attr_prop=0 \nerrorcode=-7 attr_type=0 \n"),
@@ -683,7 +683,7 @@ static void t_cli_s1(void)
 	(void)cli_s("rms 80 03 49 0b 00 02 00 00 00 04 01 02 03 04\nrms 00 01 02\n");
 	expect(reply_is("errorcode=0\nerrorcode=-1\n"),
 	       "cli s1: OMCID-FIX(cli uninit outputs): rms of < 4 bytes reads byte 3 as 0 -> -1 (stock2 reused the last frame's)");
-	/* the XML dumps: well-formed and closed once (OMCID-FIX(mdx table close)) */
+	/*@ the XML dumps: well-formed and closed once (OMCID-FIX(mdx table close)) */
 	n = cli_s("mdx\n");
 	expect(n > 1000 && str_startswith(g_out, "<mib><me class_id=\"2\" name=\"ONU data\" instance_id=\"0\" upload=\"yes\" "
 					   "alarms=\"-\">\n\t<attribute name=\"MIB data sync\" size=\"1\" pos=\"0\" type=\"UINT\"  "
@@ -737,7 +737,7 @@ static void t_cli_s1(void)
 	expect(omcid_cli_quit_requested() && reply_is(""), "cli s1: quit -> the daemon's quit flag, no reply, nothing after it runs");
 	omcid_cli_reset();
 	expect(!omcid_cli_quit_requested(), "cli s1: reset clears the quit flag");
-	/* mib_reset 0x40c6cc's level save / restore: without -d (MIBRS 4, row 2 = 1, the api level 2) a reset leaves the api
+	/*@ mib_reset 0x40c6cc's level save / restore: without -d (MIBRS 4, row 2 = 1, the api level 2) a reset leaves the api
 	 * level at row 2's 1 (@0x40c7de); with MIBRS not OFF nothing happens */
 	(void)cli_s("dmlg 2\n");
 	expect(reply_is("errorcode=0 level=2 \n"), "cli s1: the api level starts at 2 (.data 0x4a2b14)");
@@ -902,7 +902,7 @@ static void t_cli_meads_effects(void)
 }
 OMCID_UTEST(t_cli_meads_effects);
 
-/* mec 84 = stock2's ME 84 me_init @0x424c20: the hardware filter programmed from the template image, the image never stored.
+/*@ mec 84 = stock2's ME 84 me_init @0x424c20: the hardware filter programmed from the template image, the image never stored.
  * DATA (test/cli_xdiff.py --ioctl, script_pptp.txt): stock2 issued VLAN_TAGGING_FILTER_CREATE count 1, TCI 0x078 (the STR
  * token "0x0064" is ASCII: '0' 'x' = 0x3078, masked by forward operation 16's 0x0fff) for `mec 84 1 0x0064 16 1`, its
  * `meg 84 1` read zeros, and `med 84 1` issued VLAN_TAGGING_FILTER_DELETE */
@@ -930,7 +930,7 @@ static void t_cli_mec_84(void)
 OMCID_UTEST(t_cli_mec_84);
 
 /* ================================================================ the ubus listener (omcid_ifevent.c) */
-/* (2026-10-14) libubus delivers the event: sysglue/ubus_glue.c runs blobmsg_parse with stock2's policy {interface: STRING,
+/*@ (2026-10-14) libubus delivers the event: sysglue/ubus_glue.c runs blobmsg_parse with stock2's policy {interface: STRING,
  * action: STRING} and hands the two strings (NULL = absent or not a string) to omcid_ubus_iface_event — what is tested here
  * is stock2's own handling of them (the wire codec these checks used to drive is gone with the hand-written client). */
 static void t_ubus_event(void)
@@ -960,7 +960,7 @@ static void t_ubus_event(void)
 }
 OMCID_UTEST(t_ubus_event);
 
-/* the effect, with the AVC frames stock2 sent in the harness (test/cli_xdiff.py, a "host" netdev at 192.0.2.5/24 and an
+/*@ the effect, with the AVC frames stock2 sent in the harness (test/cli_xdiff.py, a "host" netdev at 192.0.2.5/24 and an
  * ifup event — DATA, 2026-10-14) */
 static void t_ifevent(void)
 {
@@ -1020,7 +1020,7 @@ static void t_ifevent(void)
 }
 OMCID_UTEST(t_ifevent);
 
-/* the REAL flow: the OLT turns DHCP on with an OMCI Set (not meads) while the address is already up, then a MIB reset and
+/*@ the REAL flow: the OLT turns DHCP on with an OMCI Set (not meads) while the address is already up, then a MIB reset and
  * the Set again; then meads with an address up. Every count is stock2's in test/cli_xdiff.py (2026-10-14, the same steps
  * with @netns / @ubus / rmr on stock2's daemon and ours: 23 of 23 steps equal, the AVC frames byte for byte). */
 static void rx_hex(const char *hex)
@@ -1072,7 +1072,7 @@ static void t_ifevent_olt_flow(void)
 OMCID_UTEST(t_ifevent_olt_flow);
 
 
-/* ======================================= slice S2 (2026-10-15): the API commands, beyond the stock2_cli_api.txt golden */
+/*@ ======================================= slice S2 (2026-10-15): the API commands, beyond the stock2_cli_api.txt golden */
 static u32 count_ioctl_frames(u32 cmd);
 static u32 g_win_sets;
 static int crec_win(struct omci_ctx *ctx, int fd, u32 cmd, void *data, u32 size)
@@ -1122,7 +1122,7 @@ static void t_cli_api_state(void)
 }
 OMCID_UTEST(t_cli_api_state);
 
-/* the FIFO's byte bound (OMCID-FIX(rx queue bytes)): extended frames fill 128 KiB before 256 elements -> -4 */
+/*@ the FIFO's byte bound (OMCID-FIX(rx queue bytes)): extended frames fill 128 KiB before 256 elements -> -4 */
 static void t_cli_api_rxq_bytes(void)
 {
 	static u8 ext[1976];
@@ -1140,7 +1140,7 @@ static void t_cli_api_rxq_bytes(void)
 }
 OMCID_UTEST(t_cli_api_rxq_bytes);
 
-/* failsafe: a baseline request msg_handle fails is answered with the header only (result 0), AK = the request's AR;
+/*@ failsafe: a baseline request msg_handle fails is answered with the header only (result 0), AK = the request's AR;
  * an extended one keeps msg_handle's response; a bad device id gets nothing (OMCID-FIX(failsafe stale buffer)) */
 static void t_cli_api_failsafe(void)
 {
@@ -1246,13 +1246,13 @@ OMCID_UTEST(t_cli_api_codes);
 
 
 
-/* TASKS #632 N1.0: the ubus API's unit test (omcid_test_api.c) runs in this file's daemon environment */
+/*@ TASKS #632 N1.0: the ubus API's unit test (omcid_test_api.c) runs in this file's daemon environment */
 bool omcid_test_cli_env(const char *tmpl) { return cli_env(tmpl); }
 bool omcid_test_cli_env_omcc(const char *tmpl, u32 omcc) { return cli_env_at(tmpl, NULL, 0, omcc); }
 bool omcid_test_cli_env_text(const char *text, u32 len, u32 omcc) { return cli_env_at(NULL, text, len, omcc); }
 
-/* W1334 part M34: THE BY-NAME BUILD (omcid_test.h) — the settings resolved by THE resolve, the kept OLT record read at the build
- * through the daemon's own hook, the template the resolve names (-p) */
+/* THE BY-NAME BUILD (omcid_test.h) — the settings resolved by THE resolve, the kept OLT record read at the build
+ * through the daemon's own hook, the template the resolve names (-p) */ /*@ W1334 part M34 */
 static const char *const *g_bn_uci;
 static const char *g_bn_kept;
 static long bn_uci(void *u, const char *path, char *out, u32 cap)
@@ -1349,7 +1349,7 @@ const char *omcid_test_cli_req(const char *req)
 	(void)cli_s(req);
 	return g_out;
 }
-/* W1334 part O6j: the OMCI frames the harness's device was handed since the last reset (the first 16) */
+/* the OMCI frames the harness's device was handed since the last reset (the first 16) */ /*@ W1334 part O6j */
 void omcid_test_cli_tx_reset(void) { g_rec.nframes = 0; }
 u32 omcid_test_cli_tx_n(void) { return g_rec.nframes; }
 const u8 *omcid_test_cli_tx(u32 i, u32 *len)

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_board.c — the board fact (W1178; the rules: omng_board.h). PURE part (the rows, the match, the goi text); the
+/*@ omng_board.c — the board fact (W1178; the rules: omng_board.h). PURE part (the rows, the match, the goi text); the
  * SYSTEM reader is omng_board_sys.c. */
 #define _GNU_SOURCE                                         /* memmem (glibc host builds; musl has it by default) */
 #include "omng_board.h"
@@ -23,7 +23,7 @@ const struct omng_board_row *omng_board_by_id(const char *id)
 	return NULL;
 }
 
-/* the low two bits of U-Boot's simple_strtoul(v, NULL, 10) (DATA, the G-010S-A's U-Boot @0xbf2285b8): "0x" followed by a hex
+/*@ the low two bits of U-Boot's simple_strtoul(v, NULL, 10) (DATA, the G-010S-A's U-Boot @0xbf2285b8): "0x" followed by a hex
  * digit switches to base 16; then the digits below the base; none = 0. An unsigned long wraps modulo 2^32, which keeps the low
  * two bits. */
 static u32 asc0_low2(const char *v)

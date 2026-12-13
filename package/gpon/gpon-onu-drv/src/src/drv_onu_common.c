@@ -46,7 +46,7 @@
 #include "drv_onu_ll_ssb.h"
 
 
-/* 7.5.1 onu_test_mode_set keyword flags — HOISTED here by patch 990 (#149) because
+/*@ 7.5.1 onu_test_mode_set keyword flags — HOISTED here by patch 990 (#149) because
    gtc_ploam_rd's 4th argument is now read by onu_gtc_ds_handle, which appears EARLIER in
    this file than onu_test_mode_set does. A file-static must be defined before first use;
    the alternative (moving the whole #ifndef ONU_LIBRARY setter block up) would reorder
@@ -57,7 +57,7 @@ static uint8_t tm_omci_download_enable;
 static uint8_t tm_omci_delay_tx_enable;
 static uint8_t tm_ignore_ploam_rx_loss_enable;
 
-/* #FAITHFUL-999zzzzgg: the READER for omci_download_enable is no longer deferred.
+/*@ #FAITHFUL-999zzzzgg: the READER for omci_download_enable is no longer deferred.
    The comment at onu_test_mode_set below listed this flag as write-only dead
    storage to be wired "if OMCI-over-fiber is exercised"; that deferral is the
    "better justification" CLAUDE.md's binding-rule-2 consequence refuses as a
@@ -70,7 +70,7 @@ uint8_t onu_omci_download_enable_get(void)
 	return tm_omci_download_enable;
 }
 
-/* #FAITHFUL-999zzzzgh: the second of the two deferred OMCI readers. Same
+/*@ #FAITHFUL-999zzzzgh: the second of the two deferred OMCI readers. Same
    file-static rationale as the download flag above (7.5.1 keeps this one at
    ctrl+0x12edd). */
 uint8_t onu_omci_delay_tx_enable_get(void)
@@ -93,13 +93,13 @@ int onu_debug_print(const enum onu_debug_level level_in, const char *format, ...
 {
 	int ret = 0;
 	va_list ap;
-	/* #FAITHFUL-DEVIATION(print level info) (W684): ONU_DBG_ERR_INFO is gated as ERR and logged at KERN_INFO (below) */
+	/*@ #FAITHFUL-DEVIATION(print level info) (W684): ONU_DBG_ERR_INFO is gated as ERR and logged at KERN_INFO (below) */
 	const enum onu_debug_level level = (level_in == ONU_DBG_ERR_INFO) ? ONU_DBG_ERR : level_in;
 
 	if ((level < ONU_DBG_OFF) && (level >= onu_debug_lvl)) {
 		va_start(ap, format);
 #     if defined(__KERNEL__)
-		/* #KERNEL-API-999zzzzw7: 7.5.1 makes three calls here (printk prefix, vprintk, printk
+		/*@ #KERNEL-API-999zzzzw7: 7.5.1 makes three calls here (printk prefix, vprintk, printk
 		   terminator) and 3.10 merged them into one line. 6.12 continues a record only on
 		   KERN_CONT, so the same calls logged "[onu]" alone at the caller's level and the message
 		   on a record of its own at the DEFAULT level. One record, level first, as stock logs it. */
@@ -182,7 +182,7 @@ struct onu_control onu_control[MAX_ONU_INSTANCES];
 /** chip version */
 enum gpe_chip gpe_chip_version = GPE_CHIP_UNKNOWN;
 
-/* #FAITHFUL-PORT (patch 999d): ORACLE onu_fifo_init @0x1F69C, 188 B, transcribed.
+/*@ #FAITHFUL-PORT (patch 999d): ORACLE onu_fifo_init @0x1F69C, 188 B, transcribed.
      fifo->name (+0x48) = p_name; mask (+0x18) = 0; lost (+0x40) = 0; overflow (+0x44) = 0
      buf (+0x3C) = IFXOS_MemAlloc(size + 4)          @0x1F6C4 `addiu $4,$6,0x4`
      if (!buf) { onu_debug_print(2, ...); return -2; }               (ONU_STATUS_ALLOC_ERR)
@@ -217,7 +217,7 @@ enum onu_errorcode onu_fifo_init(struct onu_fifo *fifo, const char *p_name,
 
 	fifo->buf = IFXOS_MemAlloc(size + 4);
 	if (fifo->buf == NULL) {
-		/* #FAITHFUL-PORT(#454) (W499 §2.4): ORACLE onu_fifo_init @0x1f6dc-0x1f6ec, level 2,
+		/*@ #FAITHFUL-PORT(#454) (W499 §2.4): ORACLE onu_fifo_init @0x1f6dc-0x1f6ec, level 2,
 		   $LC21 "Can't allocate buffer for fifo %s." with a2 = the name -- the text string_diff's
 		   FIFO row paired with the two overflow formats; ours had dropped "buffer for". */
 		ONU_DEBUG_ERR("Can't allocate buffer for fifo %s.", p_name);
@@ -247,7 +247,7 @@ enum onu_errorcode onu_fifo_delete(struct onu_fifo *fifo)
 	if (onu_spin_lock_delete(&fifo->lock) != 0)
 		ret = ONU_STATUS_ERR;
 
-	/* #FAITHFUL-PORT (patch 999d): free the buffer patch 999d started allocating.
+	/*@ #FAITHFUL-PORT (patch 999d): free the buffer patch 999d started allocating.
 	   ⚠ CLEARING THE DESCRIPTOR IS OURS AND IT IS LOAD-BEARING. The oracle's struct onu_fifo
 	   is itself heap-allocated and its caller NULLs the owning pointer right after the free
 	   (@0x210A8-0x210B0), so a stale IFX_VFIFO is unreachable there. Ours is EMBEDDED in
@@ -260,7 +260,7 @@ enum onu_errorcode onu_fifo_delete(struct onu_fifo *fifo)
 		fifo->buf = NULL;
 	}
 	memset(&fifo->data, 0, sizeof(fifo->data));
-	/* #FAITHFUL-999zzzzt6 (W325 W4-§10, found while refuting the onu_device_open row): the oracle's FIFO
+	/*@ #FAITHFUL-999zzzzt6 (W325 W4-§10, found while refuting the onu_device_open row): the oracle's FIFO
 	   struct is FREED and its owning pointer NULLed right after this (@0x210a0-0x210b0), so
 	   after a teardown its mask/lost/overflow are unreachable: onu_event_enable_get reads 0
 	   (@0x2119c -> `move $2,$zero` @0x211b0) and event_add @0x212ac / onu_worker_thread
@@ -381,7 +381,7 @@ static void event_clone(struct onu_control *ctrl,
 
 	while (p_dev) {
 		if (p_dev->nfc_fifo.mask & (1 << src->id)) {
-			/* #FAITHFUL-999zzzzt6 (W325 W4-§8): ORACLE onu_worker_thread @0x1fafc-0x1fb14 -- for
+			/*@ #FAITHFUL-999zzzzt6 (W325 W4-§8): ORACLE onu_worker_thread @0x1fafc-0x1fb14 -- for
 			   ONU_EVENT_OMCI_RECEIVE only, a SECOND per-FD gate: bit (message[2] & 31) of
 			   p_dev->omci_mt_enable (p_dev+0x2d88 = the FIO_GPE_OMCI_MT_ENABLE_SET bitmap,
 			   seeded -1 by onu_event_enable_set @0x210d8) must be set or the event is not
@@ -401,7 +401,7 @@ static void event_clone(struct onu_control *ctrl,
 					&p_dev->select_queue,
 					IFXOS_DRV_SEL_WAKEUP_TYPE_RD);
 			} else {
-				/* #FAITHFUL-PORT(#454) (W499 §2.1): ORACLE onu_worker_thread @0x1fb74-0x1fbc8 --
+				/*@ #FAITHFUL-PORT(#454) (W499 §2.1): ORACLE onu_worker_thread @0x1fb74-0x1fbc8 --
 				   when IFX_Var_Fifo_writeElement returns NULL (`beqz $2` @0x1fb38) the inlined
 				   onu_fifo_clone_entry bumps lost (+0x40), sets overflow (+0x44, delay slot
 				   @0x1fb98), releases the FIFO lock, and THEN prints at level 2 (`li $4,2`
@@ -474,7 +474,7 @@ void onu_ploam_log(const uint32_t id, void *data, const uint16_t size)
 	event_add(&onu_control[0], id, data, size);
 }
 
-/** #FAITHFUL-999zzzzhv THE ONU_EVENT_ALARM PRODUCER — oracle anon@0x213fc..0x21480 (132 B),
+/*@* #FAITHFUL-999zzzzhv THE ONU_EVENT_ALARM PRODUCER — oracle anon@0x213fc..0x21480 (132 B),
     the function immediately AFTER onu_ploam_log (32 B, ends 0x213fc). ⚠ Bound it yourself:
     llvm-objdump labels the whole region `onu_ploam_log+0xNN` by nearest preceding symbol.
 
@@ -500,7 +500,7 @@ void onu_ploam_log(const uint32_t id, void *data, const uint16_t size)
     ⚠ THE FLAG ARRAY IS A FILE-STATIC, per CLAUDE.md's standing rule that a divergent
     `ctrl+0x1xxxx` offset becomes file-static on our side. Two entries, because the oracle's
     own `sltiu $5,0x2` bounds the id to {0,1}. */
-static uint8_t onu_gtc_alarm_flag[2];   /* oracle ctrl+0x12f90, one byte per alarm id */
+static uint8_t onu_gtc_alarm_flag[2];   /*@ oracle ctrl+0x12f90, one byte per alarm id */
 
 STATIC enum onu_errorcode onu_gtc_alarm_set(struct onu_control *ctrl,
                                             const uint32_t alarm_id,
@@ -509,19 +509,19 @@ STATIC enum onu_errorcode onu_gtc_alarm_set(struct onu_control *ctrl,
 	uint32_t payload[2];
 
 	if (alarm_id >= 2)
-		return ONU751_VALUE_RANGE_ERR;      /* oracle -5 @0x21470 */
+		return ONU751_VALUE_RANGE_ERR;      /*@ oracle -5 @0x21470 */
 
 	if (!!onu_gtc_alarm_flag[alarm_id] == !!set)
-		return ONU_STATUS_OK;               /* unchanged -> no event (@0x21428/@0x21438) */
+		return ONU_STATUS_OK;               /*@ unchanged -> no event (@0x21428/@0x21438) */
 
-	onu_gtc_alarm_flag[alarm_id] ^= 1;      /* oracle xori 0x1 @0x21448 */
+	onu_gtc_alarm_flag[alarm_id] ^= 1;      /*@ oracle xori 0x1 @0x21448 */
 
 	payload[0] = alarm_id;
 	payload[1] = set;
 	return event_add(ctrl, ONU_EVENT_ALARM, payload, sizeof(payload));
 }
 
-/* #FAITHFUL-PORT (#156 fallout, patch 999zq) — the PSM events raised on every PLOAM
+/*@ #FAITHFUL-PORT (#156 fallout, patch 999zq) — the PSM events raised on every PLOAM
    O5 boundary. ORACLE: the name-stripped static @0x21480 (196 B), which is what
    `onu_ploam_state_change` corresponds to. Called from exactly two places, both of
    which we already have as NAMED functions: `ploam_ds_insert` and `onu_gtc_ds_handle`
@@ -571,7 +571,7 @@ void onu_ploam_state_change(struct onu_control *ctrl,
 {
 	struct ploam_state_data_get param;
 
-	onu_lofev_fsm_note(curr_state, previous_state, elapsed_msec);	/* #FAITHFUL-DEVIATION(lof events) — B53: memory only */
+	onu_lofev_fsm_note(curr_state, previous_state, elapsed_msec);	/*@ #FAITHFUL-DEVIATION(lof events) — B53: memory only */
 	param.curr_state = curr_state;
 	param.previous_state = previous_state;
 	param.elapsed_msec = elapsed_msec;
@@ -579,37 +579,37 @@ void onu_ploam_state_change(struct onu_control *ctrl,
 	event_add(ctrl, ONU_EVENT_STATE_CHANGE,
 		  &param, sizeof(param));
 
-	/* oracle @0x214c0/@0x214c8: everything below happens ONLY on an O5 boundary. A
+	/*@ oracle @0x214c0/@0x214c8: everything below happens ONLY on an O5 boundary. A
 	   transition that neither enters nor leaves O5 (say O1 -> O2) falls straight
 	   through to the epilogue @0x2152c. We previously called the WAN-status callback
 	   on EVERY state change. */
-	/* #FAITHFUL-999zzzzu9 (W356 §2, W358 E1): the oracle's shape, TWO psm_event_set sites — the 0x1000 call is SHARED by
+	/*@ #FAITHFUL-999zzzzu9 (W356 §2, W358 E1): the oracle's shape, TWO psm_event_set sites — the 0x1000 call is SHARED by
 	   the O5 re-entry (`bne $17,$16` @0x2150c falls into it) and the O5-leave arm (@0x214e0). */
 	if (curr_state == PLOAM_STATE_O5) {
-		/* oracle @0x214f0: onu_net_status_ani(1), a0 = 1 in the delay slot @0x214f4 */
+		/*@ oracle @0x214f0: onu_net_status_ani(1), a0 = 1 in the delay slot @0x214f4 */
 		(void)onu_net_status_ani(1);
 
-		/* oracle @0x21504, mask in the delay slot @0x21508 */
+		/*@ oracle @0x21504, mask in the delay slot @0x21508 */
 		(void)psm_event_set(PSM_EVENT_PLOAM_O5_ENTER);
 
-		/* oracle @0x2150c `bne $17,$16` — the SECOND event fires only when the
+		/*@ oracle @0x2150c `bne $17,$16` — the SECOND event fires only when the
 		   previous state was ALSO O5 (a re-entry, e.g. re-ranging in O5). */
 		if (previous_state != curr_state)
 			return;
 	} else if (previous_state == PLOAM_STATE_O5) {
-		/* oracle @0x2151c: onu_net_status_ani(0), status 0 in the delay slot @0x21520 */
+		/*@ oracle @0x2151c: onu_net_status_ani(0), status 0 in the delay slot @0x21520 */
 		(void)onu_net_status_ani(0);
 	} else {
 		return;
 	}
-	/* oracle @0x214e0, mask 0x1000 in the delay slot @0x214e4 — reached by both arms above */
+	/*@ oracle @0x214e0, mask 0x1000 in the delay slot @0x214e4 — reached by both arms above */
 	(void)psm_event_set(PSM_EVENT_PLOAM_O5_LEAVE);
 }
 
-/* #FAITHFUL-PORT (#110 D7, patch 999v) — prologue for onu_gtc_ds_handle.
+/*@ #FAITHFUL-PORT (#110 D7, patch 999v) — prologue for onu_gtc_ds_handle.
    ORACLE onu_gtc_ds_handle @0x21544..0x2191c (984 B). */
 
-/* 7.5.1 parity: mod_optic `optic_rx_pma_rx_data_reset` @0xe588 (72 B) re-arms the PMA receive
+/*@ 7.5.1 parity: mod_optic `optic_rx_pma_rx_data_reset` @0xe588 (72 B) re-arms the PMA receive
    data path (tx_path_bert_get -> if BERT active return; else rx_afectrl_set(0,0),
    sys_gpon_gtc_rx_reset(), rx_afectrl_set(1,0)). Our mod_optic already defines it AND
    EXPORT_SYMBOL()s it — drv_optic_linux.c:2101, whose own comment reads "cross-module callee
@@ -618,7 +618,7 @@ void onu_ploam_state_change(struct onu_control *ctrl,
    pattern as drv_onu_ll_gtc.c's optic_ll_* prototypes. */
 void optic_rx_pma_rx_data_reset(void);
 
-/* ORACLE ctrl+0xF0D8, uint8_t — the frame-sync DEBOUNCE latch, shared by the O1 leg
+/*@ ORACLE ctrl+0xF0D8, uint8_t — the frame-sync DEBOUNCE latch, shared by the O1 leg
    (@0x21624/@0x21638/@0x2165c) and the O6 re-sync leg (@0x2170c/@0x21724/@0x21740).
    ⭐ IT IS WHAT MAKES SYNC A TWO-OBSERVATION EVENT: the FIRST time the receiver reports sync
    the oracle only re-arms the PMA and starts a timer; PLOAM_GTC_FRAME_SYNC is raised on the
@@ -628,7 +628,7 @@ void optic_rx_pma_rx_data_reset(void);
    `sync_latch` (oracle ctx+0x738) where both sides reach it. A file-static here meant an O6 -> O1
    fallback kept a stale 1 and the first in-sync sighting counted as the second. */
 
-/* ORACLE @0x21618 / @0x21700: `andi $3,$3,0x780; bne $3,0x780`.
+/*@ ORACLE @0x21618 / @0x21700: `andi $3,$3,0x780; bne $3,0x780`.
    0x780 == GTC_DSSTAT_1_SFSTATE_SF_SYNC(0x600) | GTC_DSSTAT_1_STATE_SYNC(0x180), i.e. BOTH the
    frame-sync and the SUPERFRAME state machines must read SYNC.
    🔴 TWO defects in the one line this replaces. It was
@@ -644,18 +644,18 @@ void optic_rx_pma_rx_data_reset(void);
 #define GTC_DS_IN_SYNC(stat) \
 	(((stat) & GTC_DSSTAT_1_SYNC_MASK) == GTC_DSSTAT_1_SYNC_BOTH)
 
-/* ORACLE @0x2172c / @0x21744: `addiu $5,$zero,0xa` — the O6 re-sync poll is 10 ms, NOT the
+/*@ ORACLE @0x2172c / @0x21744: `addiu $5,$zero,0xa` — the O6 re-sync poll is 10 ms, NOT the
    1000 ms ONU_TIMER_SYNC_VALUE the O1 leg uses. */
 #define ONU_TIMER_O6_RESYNC_VALUE	(10)
 
-/* #FAITHFUL-PORT (#110, patch 999x): the DS-PLOAM overflow arm forces the ONU out of O5.
+/*@ #FAITHFUL-PORT (#110, patch 999x): the DS-PLOAM overflow arm forces the ONU out of O5.
    Declared here rather than pulled from a header because the onu tree exposes no prototype for
    it — drv_onu_gtc.c:31 does exactly the same thing, and 999v used the same pattern for
    optic_rx_pma_rx_data_reset(). Defined in drv_onu_ploam.c:36. */
 extern void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 				enum ploam_state new_state);
 
-/* #FAITHFUL-PORT (#110 D7 Part B, patch 999y): the SyncE GTC-LOF handler and the flag it owns.
+/*@ #FAITHFUL-PORT (#110 D7 Part B, patch 999y): the SyncE GTC-LOF handler and the flag it owns.
    The oracle calls `onu_synce_gtc_lof_handle` from the gtc_ds PRIMARY (hardirq) handler
    anon@0x4abac, immediately after `onu_gtc_ds_ploam_handle` (@0x4abc4). Ours is the COMBINED
    collect+FSM handler, so the equivalent point is straight after the DS-PLOAM drain block below.
@@ -663,22 +663,22 @@ extern void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
    writes it from BOTH this file and drv_onu_gpe.c — a file-static would give each TU its own copy
    and the two writers would never see each other. Defined in drv_onu_gpe.c. */
 extern void onu_synce_gtc_lof_handle(struct onu_control *ctrl);
-extern uint8_t onu_synce_gtc_lof_flag;		/* ctrl+0x1364E */
-extern uint8_t synce_b13511;			/* ctrl+0x13511, written @0x216ac */
-extern uint8_t synce_cfg_store[8];		/* ctrl+0x13512, mode read @0x21668 */
+extern uint8_t onu_synce_gtc_lof_flag;		/*@ ctrl+0x1364E */
+extern uint8_t synce_b13511;			/*@ ctrl+0x13511, written @0x216ac */
+extern uint8_t synce_cfg_store[8];		/*@ ctrl+0x13512, mode read @0x21668 */
 
-/* Iteration bound for the DS-PLOAM drain loop. OURS-EXTRA and deliberately so — this is
+/*@ Iteration bound for the DS-PLOAM drain loop. OURS-EXTRA and deliberately so — this is
    DEVIATIONS A14 (#110); the marker and the full rationale are at the loop itself, below.
    2x the ring size: the ring-full arm already caps a run of
    SUCCESSFUL reads at PLOAM_DS_RING_SIZE-1, so this can only be reached by a gtc_ploam_rd that
    returns a non-zero, non-(-3) code without consuming a FIFO entry. */
 #define ONU_PLOAM_DS_DRAIN_MAX		(2 * PLOAM_DS_RING_SIZE)
 
-/* #FAITHFUL-FIX(ploam loss o1 in thread) (W1436 part DF item 6): set by the hard-IRQ primary's overflow arm when the loss
+/*@ #FAITHFUL-FIX(ploam loss o1 in thread) (W1436 part DF item 6): set by the hard-IRQ primary's overflow arm when the loss
    happened in O5, consumed by the thread half (onu_gtc_ds_ploam_loss_handle). Both run on CPU0 (the island). */
 static unsigned int onu_ds_ploam_loss_o5;
 
-/* #FAITHFUL-999zzzzs7 (W315 §4 / W316 §4, 2026-09-15): THE DS-PLOAM PRODUCER, IN HARD-IRQ CONTEXT.
+/*@ #FAITHFUL-999zzzzs7 (W315 §4 / W316 §4, 2026-09-15): THE DS-PLOAM PRODUCER, IN HARD-IRQ CONTEXT.
    ORACLE onu_gtc_ds_ploam_handle @0x1fc70 (540 B), whose ONLY caller is the gtc_ds PRIMARY
    handler anon@0x4abac (jal @0x4abbc). Entry gate @0x1fc88-0x1fcc4: DSISTAT_1.RXDAT or
    DSSTAT_1.RXDAT set, else return 0. Then a rotated do-while (single back-edge @0x1fe30 ->
@@ -720,20 +720,20 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 {
 	struct ploam_context *ploam_ctx = &ctrl->ploam_ctx;
 	int read_msg = -1;
-	/* #FAITHFUL-PORT (#152): ring producer indices, oracle $3/$17 @0x1fce0 */
+	/*@ #FAITHFUL-PORT (#152): ring producer indices, oracle $3/$17 @0x1fce0 */
 	uint8_t oldprod, newprod;
 
-	onu_lofev_now(&onu_lofev.pass_t);	/* #FAITHFUL-DEVIATION(lof events) — B53: this hard-IRQ pass's stamp (CP0 Count + jiffies), memory only */
-	/* #FAITHFUL-PORT(473 drain loop head) — 999zzzzzzzzz6: the entry SHORT-CIRCUITS like 7.5.1's — DSISTAT_1
+	onu_lofev_now(&onu_lofev.pass_t);	/*@ #FAITHFUL-DEVIATION(lof events) — B53: this hard-IRQ pass's stamp (CP0 Count + jiffies), memory only */
+	/*@ #FAITHFUL-PORT(473 drain loop head) — 999zzzzzzzzz6: the entry SHORT-CIRCUITS like 7.5.1's — DSISTAT_1
 	   (@0x1fc9c); only when its RXDAT is clear is DSSTAT_1 read (@0x1fcb0). Ours read both unconditionally (found by
 	   order_trace once 999zzzzzzzzz5 had put the loop test first). */
-	/* #FAITHFUL-DEVIATION(lof events) — B53: the DSSTAT_1 value of each test is kept in memory (onu_lofev.dsstat_rd: the
+	/*@ #FAITHFUL-DEVIATION(lof events) — B53: the DSSTAT_1 value of each test is kept in memory (onu_lofev.dsstat_rd: the
 	   primary's loss-of-frame record takes this pass's last one). Same reads, same order. */
 	if ((gtc_r32(downstr_gtc_dsistat_1) & GTC_DSISTAT_1_RXDAT)
 	    || ((onu_lofev.dsstat_rd = gtc_r32(downstr_gtc_dsstat_1)) & GTC_DSSTAT_1_RXDAT)) {
 		unsigned int drain_guard = 0;
 
-		/* #FAITHFUL-PORT (#149): the oracle's onu_gtc_ds_ploam_handle passes the
+		/*@ #FAITHFUL-PORT (#149): the oracle's onu_gtc_ds_ploam_handle passes the
 		   `ignore_ploam_rx_loss_enable` test-mode flag as gtc_ploam_rd's 4th argument,
 		   loading it in the DELAY SLOT of its own `jal` (`lbu $7,0x565e($8)` @0x1fd3c),
 		   and on the resulting -3 (overflow, message abandoned) drains the FIFO via
@@ -741,7 +741,7 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 		   ⭐ This also gives tm_ignore_ploam_rx_loss_enable its FIRST READER: static_audit
 		   (#137) had it as WRITE-ONLY-ABSENT, i.e. GCC could see nothing ever read it. Two
 		   independent tools pointing at the same gap. */
-		/* #FAITHFUL-PORT (#152, patch 991): READ STRAIGHT INTO THE RING.
+		/*@ #FAITHFUL-PORT (#152, patch 991): READ STRAIGHT INTO THE RING.
 
 		   Oracle `onu_gtc_ds_ploam_handle` @0x1fccc-0x1fd4c. Its four
 		   gtc_ploam_rd arguments are the whole design:
@@ -771,7 +771,7 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 		   and the oracle SPINS in hard IRQ, one ERR line per pass. Ours
 		   leaves into the message-lost arm instead: DEVIATIONS A14 (the
 		   marker at the ring-full test below). */
-		/* #FAITHFUL-PORT (#110, patch 999x): THE ORACLE DRAINS THE FIFO IN A LOOP.
+		/*@ #FAITHFUL-PORT (#110, patch 999x): THE ORACLE DRAINS THE FIFO IN A LOOP.
 		   `onu_gtc_ds_ploam_handle` @0x1fc70 is a WHILE loop whose test comes first —
 		   exactly ONE back-edge in 0x1fc70..0x1fe8c, @0x1fe30 -> @0x1fccc, and the entry
 		   jumps (0x1fe08) INTO that test @0x1fe18, which re-reads dsstat_1
@@ -787,21 +787,21 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 		   ⚠ The success path jumps STRAIGHT to the loop test (@0x1fd48 `j 0x1fe18`
 		   with `sb $17,-0xfa6($16)` in the delay slot), so the producer advances and
 		   the next iteration begins with no further work in between. */
-		/* #FAITHFUL-PORT(473 drain loop head) — 999zzzzzzzzz5: the loop TEST comes first. The oracle's
+		/*@ #FAITHFUL-PORT(473 drain loop head) — 999zzzzzzzzz5: the loop TEST comes first. The oracle's
 		   entry jumps (0x1fe08) into its loop head @0x1fe18, which reads DSSTAT_1 and runs the body only
 		   while RXDAT is set — so a latched DSISTAT.RXDAT with an EMPTY FIFO acks and leaves without
 		   calling gtc_ploam_rd. Ours was a do-while: it called gtc_ploam_rd on the empty FIFO, which logs
 		   "PLOAM Rx - No data?! " at ERR from hard IRQ. The A14 bound is tested at the head as well. */
-		while (((onu_lofev.dsstat_rd = gtc_r32(downstr_gtc_dsstat_1)) & GTC_DSSTAT_1_RXDAT)	/* #FAITHFUL-DEVIATION(lof events) */
-		       && drain_guard++ < ONU_PLOAM_DS_DRAIN_MAX) {	/* #FAITHFUL-DEVIATION(ds_ploam drain bound) */
+		while (((onu_lofev.dsstat_rd = gtc_r32(downstr_gtc_dsstat_1)) & GTC_DSSTAT_1_RXDAT)	/*@ #FAITHFUL-DEVIATION(lof events) */
+		       && drain_guard++ < ONU_PLOAM_DS_DRAIN_MAX) {	/*@ #FAITHFUL-DEVIATION(ds_ploam drain bound) */
 			oldprod = ploam_ctx->ds_ring_prod;
 			newprod = (uint8_t)((oldprod + 1) & PLOAM_DS_RING_MASK);
 
 			if (ploam_ctx->ds_ring_cons == newprod) {
-				/* ORACLE $LC24 @.rodata.str1.4+0xaebc, printed at
+				/*@ ORACLE $LC24 @.rodata.str1.4+0xaebc, printed at
 				   level 2 = ONU_DBG_ERR (@0x1fd1c/@0x1fd20). */
 				ONU_DEBUG_ERR("PLOAM Rx - fifo overflow");
-				/* #FAITHFUL-DEVIATION(ds_ploam drain bound) — DEVIATIONS
+				/*@ #FAITHFUL-DEVIATION(ds_ploam drain bound) — DEVIATIONS
 				   A14, the RING-FULL exit (W544 D-2). The oracle never
 				   leaves here (head comment): it re-reads RXDAT and spins
 				   in hard IRQ while nothing can consume the ring. Ours
@@ -821,7 +821,7 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 					 &ploam_ctx->ds_ring_repeat[newprod],
 					 tm_ignore_ploam_rx_loss_enable);
 
-			/* 🔴 DELETED HERE by 999x: an `onu_ploam_log(ONU_EVENT_PLOAM_DS, ...)`
+			/*@ 🔴 DELETED HERE by 999x: an `onu_ploam_log(ONU_EVENT_PLOAM_DS, ...)`
 			   on this success path. It was a genuine DUPLICATE, not a
 			   decomposition artefact. The oracle has exactly TWO onu_ploam_log
 			   call sites in the whole module — `ploam_fsm+0x74` @0x69b5c (DS) and
@@ -835,7 +835,7 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 			   very FIFO stock dimensions for the single-log rate. */
 			if (read_msg == 0) {
 				ploam_ctx->ds_ring_prod = newprod;
-				/* #FAITHFUL-DEVIATION(lof events) — B53: this message's arrival, memory only */
+				/*@ #FAITHFUL-DEVIATION(lof events) — B53: this message's arrival, memory only */
 				onu_lofev_ploam_note(ploam_ctx->ds_ring[newprod].msg_id,
 						     ploam_ctx->ds_ring[newprod].onu_id,
 						     ploam_ctx->ds_ring_repeat[newprod], 0);
@@ -843,7 +843,7 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 				break;
 		}
 
-		/* #FAITHFUL-DEVIATION(ds_ploam drain bound) — DEVIATIONS A14, task #110.
+		/*@ #FAITHFUL-DEVIATION(ds_ploam drain bound) — DEVIATIONS A14, task #110.
 		   ⚠ MARKER ADDED 2026-09-09 by 999zzzzr5 (#326): this site carried a
 		   `#FAITHFUL-PORT` block and no deviation-class marker at all, so the
 		   regenerable census at the head of DEVIATIONS.md could not rediscover it
@@ -864,30 +864,30 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 				      (unsigned int)ONU_PLOAM_DS_DRAIN_MAX);
 
 		if (read_msg == -3) {
-			/* #FAITHFUL-PORT (#110, patch 999x): THE OVERFLOW RECOVERY ARM.
+			/*@ #FAITHFUL-PORT (#110, patch 999x): THE OVERFLOW RECOVERY ARM.
 			   ORACLE @0x1fd5c-0x1fe04, and WE IMPLEMENTED NONE OF IT beyond the
 			   flush. This is the most PON-consequential gap left in #110: on
 			   fiber, an overflow used to leave us sitting in O5 still
 			   transmitting against a PLOAM stream we have lost sync with —
 			   exactly what an OLT rogue-detects.
 			   ⚠ Order is the oracle's: flush, then ACK, then reset the ring. */
-			gtc_ploam_rd_flush();				/* @0x1fd5c */
+			gtc_ploam_rd_flush();				/*@ @0x1fd5c */
 			gtc_w32(GTC_DSISTAT_1_RXDAT,
-				downstr_gtc_dsistat_1);			/* @0x1fd6c */
-			/* RING RESET (@0x1fd80 `sb $zero,-0xfa5($2)` = cons,
+				downstr_gtc_dsistat_1);			/*@ @0x1fd6c */
+			/*@ RING RESET (@0x1fd80 `sb $zero,-0xfa5($2)` = cons,
 			   @0x1fd84 `sb $zero,-0xfa6($2)` = prod). Ours left the indices
 			   where they were, so the post-overflow ring still held stale
 			   entries the consumer would read as fresh. */
 			ploam_ctx->ds_ring_cons = 0;
 			ploam_ctx->ds_ring_prod = 0;
-			/* #FAITHFUL-DEVIATION(lof events) — B53: the ring reset (its messages dropped) and the state it happened in */
+			/*@ #FAITHFUL-DEVIATION(lof events) — B53: the ring reset (its messages dropped) and the state it happened in */
 			onu_lofev_ploam_note((uint8_t)ploam_ctx->curr_state, 0, 0, 1);
-			if (ploam_ctx->curr_state == PLOAM_STATE_O5) {	/* @0x1fd8c */
+			if (ploam_ctx->curr_state == PLOAM_STATE_O5) {	/*@ @0x1fd8c */
 				/* ORACLE $LC25 @.rodata.str1.4+0xaed8. */
 				ONU_DEBUG_ERR("PLOAM loss detected, it could cause "
 					      "unencrypted GEM ports, forcing OLT "
 					      "reconfig");
-				/* CUT UPSTREAM, then force O1. `gtc_tx_control(0,1)`
+				/*@ CUT UPSTREAM, then force O1. `gtc_tx_control(0,1)`
 				   @0x1fda4 is the 2-arg form landed by 999n (#158) —
 				   a0 = enable 0, a1 = ploam_request_only 1: two direct GTC
 				   read-modify-writes and a 1 ms delay — it stays HERE, so
@@ -895,8 +895,8 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 				   `ploam_fsm_state_set(&ctrl->ploam_ctx, O1)` @0x1fdd4 is
 				   a TAIL CALL (`j`, $ra already restored) from this
 				   hard-IRQ function. */
-				gtc_tx_control(0, 1);			/* @0x1fda4 */
-				/* 🔴 #FAITHFUL-FIX(ploam loss o1 in thread) — DEVIATIONS §C
+				gtc_tx_control(0, 1);			/*@ @0x1fda4 */
+				/*@ 🔴 #FAITHFUL-FIX(ploam loss o1 in thread) — DEVIATIONS §C
 				   (W1436 part DF item 6, found by the outside review; oracle
 				   ORA Q8). 7.5.1's O1 entry runs ploam_fsm_cleanup HERE, in hard
 				   IRQ: up to 32 gtc_tcont_delete + gpe_enqueue_enable (TMU
@@ -912,11 +912,11 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 				   cut stay in this primary. */
 				WRITE_ONCE(onu_ds_ploam_loss_o5, 1);
 			} else {
-				/* ORACLE $LC26 @.rodata.str1.4+0xaf28, tail call @0x1fe00. */
+				/*@ ORACLE $LC26 @.rodata.str1.4+0xaf28, tail call @0x1fe00. */
 				ONU_DEBUG_ERR("PLOAM loss detected, but not in O5");
 			}
 		} else {
-			/* #FAITHFUL-999zzzzs7 — THE NORMAL DRAIN END ACKS RXDAT. ORACLE @0x1fe5c/@0x1fe64:
+			/*@ #FAITHFUL-999zzzzs7 — THE NORMAL DRAIN END ACKS RXDAT. ORACLE @0x1fe5c/@0x1fe64:
 			   the loop exit (DSSTAT_1.RXDAT clear) tail-jumps
 			   onu_register_write(gtc+0x70, 1) — a write-1 to DSISTAT_1 bit 0 AFTER the
 			   drain. We used to ack RXDAT only inside the -3 arm and otherwise
@@ -926,14 +926,14 @@ int onu_gtc_ds_ploam_handle(struct onu_control *ctrl)
 			   the irq/101-gtc_ds thread storms at FIFO 50, `sched: RT throttling
 			   activated`, and the FIFO it never drained overflows — the 18 s
 			   PLOAM-loss cycle in wake_logs/bootlog_ram.txt). */
-			gtc_w32(GTC_DSISTAT_1_RXDAT, downstr_gtc_dsistat_1);	/* @0x1fe64 */
+			gtc_w32(GTC_DSISTAT_1_RXDAT, downstr_gtc_dsistat_1);	/*@ @0x1fe64 */
 		}
 	}
 
 	return 0;
 }
 
-/* #FAITHFUL-FIX(ploam loss o1 in thread) — DEVIATIONS §C (W1436 part DF item 6, found by the outside review). The second
+/*@ #FAITHFUL-FIX(ploam loss o1 in thread) — DEVIATIONS §C (W1436 part DF item 6, found by the outside review). The second
    half of the O5 overflow arm above: 7.5.1's tail call ploam_fsm_state_set(ctx, O1) @0x1fdd4, run from the gtc_ds THREAD
    half (onu_isr_gtc_ds) before anything else it does, so its cleanup's indirect table accesses and delays run in process
    context like every other state change. The thread is woken by the very interrupt that saw the loss (the primary returns
@@ -946,21 +946,21 @@ void onu_gtc_ds_ploam_loss_handle(struct onu_control *ctrl)
 		return;
 	WRITE_ONCE(onu_ds_ploam_loss_o5, 0);
 	if (ctrl->ploam_ctx.curr_state == PLOAM_STATE_O5)
-		ploam_fsm_state_set(&ctrl->ploam_ctx, PLOAM_STATE_O1);	/* 7.5.1 @0x1fdd4, there in hard IRQ */
+		ploam_fsm_state_set(&ctrl->ploam_ctx, PLOAM_STATE_O1);	/*@ 7.5.1 @0x1fdd4, there in hard IRQ */
 }
 
 enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 				     uint32_t timer_no)
 {
 	enum onu_errorcode ret = ONU_STATUS_OK;
-	/* #110 D7 Part B (999y): the SyncE mode read by the sync leg, oracle $2 @0x21668. */
+	/*@ #110 D7 Part B (999y): the SyncE mode read by the sync leg, oracle $2 @0x21668. */
 	uint32_t synce_mode;
 #if 0				/* (defined(LINUX) && defined(__KERNEL__)) */
 	static unsigned long old_jiffies;
 #endif
 	struct ploam_context *ploam_ctx = &ctrl->ploam_ctx;
 	vuint32_t downstr_gtc_dsistat_1, downstr_gtc_dsstat_1;
-	/* #FAITHFUL-999zzzzt3 (W325 salvage wave): ORACLE onu_gtc_ds_handle @0x21544 tests the line-enable
+	/*@ #FAITHFUL-999zzzzt3 (W325 salvage wave): ORACLE onu_gtc_ds_handle @0x21544 tests the line-enable
 	   flag FIRST -- `lbu $2,-0x287($18)' (ctrl+0xFD79) @0x21568, `bnez' @0x2156c, else
 	   `j 0x218fc' with `move $2,$zero' @0x21578: return 0 BEFORE the two register reads
 	   (@0x21588 dsimask_1, @0x21598 dsstat_1) and WITHOUT the ack. Ours compiled the gate
@@ -969,10 +969,10 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 		return ret;
 	downstr_gtc_dsistat_1 = gtc_r32(downstr_gtc_dsistat_1);
 	downstr_gtc_dsstat_1 = gtc_r32(downstr_gtc_dsstat_1);
-	onu_lofev_ds_note(downstr_gtc_dsistat_1, downstr_gtc_dsstat_1);	/* #FAITHFUL-DEVIATION(lof events) — B53: memory only */
+	onu_lofev_ds_note(downstr_gtc_dsistat_1, downstr_gtc_dsstat_1);	/*@ #FAITHFUL-DEVIATION(lof events) — B53: memory only */
 
 	if (timer_no == ONU_MAX_TIMER) {
-		/* #FAITHFUL-PORT (#110 D7, patch 999v). ORACLE @0x215b4: `andi $2,$2,0x98c0`.
+		/*@ #FAITHFUL-PORT (#110 D7, patch 999v). ORACLE @0x215b4: `andi $2,$2,0x98c0`.
 		   Ours ORed in GTC_DSISTAT_1_RXDAT (0x1) as well, making the mask 0x98C1.
 		   ⭐ THE ORACLE EXCLUDES RXDAT ON PURPOSE. On the timer-poll path a pending
 		   RXDAT is not by itself work: the oracle falls through to compare the DS
@@ -995,7 +995,7 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 		}
 	}
 
-	/* PSync — #FAITHFUL-PORT (#110 D7, patch 999v). ORACLE @0x21608-0x216d8.
+	/*@ PSync — #FAITHFUL-PORT (#110 D7, patch 999v). ORACLE @0x21608-0x216d8.
 	   The old body was two lines and diverged three ways: the condition (see
 	   GTC_DS_IN_SYNC above), the missing debounce latch, and three absent
 	   optic_rx_pma_rx_data_reset() calls. On fiber, failing to re-arm the PMA on a
@@ -1005,16 +1005,16 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 		if (GTC_DS_IN_SYNC(downstr_gtc_dsstat_1)) {
 			if (ploam_ctx->sync_latch == 0) {
 				/* FIRST sighting: re-arm the PMA, latch, restart TO0. */
-				optic_rx_pma_rx_data_reset();		/* @0x21630 */
-				ploam_ctx->sync_latch = 1;			/* @0x21638 */
-				onu_timer_stop(ONU_TIMER_TO0);		/* @0x2163c */
+				optic_rx_pma_rx_data_reset();		/*@ @0x21630 */
+				ploam_ctx->sync_latch = 1;			/*@ @0x21638 */
+				onu_timer_stop(ONU_TIMER_TO0);		/*@ @0x2163c */
 				onu_timer_start(ONU_TIMER_TO0,
-						ONU_TIMER_SYNC_VALUE);	/* @0x21648 */
+						ONU_TIMER_SYNC_VALUE);	/*@ @0x21648 */
 			} else {
 				/* SECOND sighting: now it counts. */
-				ploam_ctx->sync_latch = 0;			/* @0x2165c */
-				ploam_ctx->event |= PLOAM_GTC_FRAME_SYNC; /* @0x21660 */
-				/* #FAITHFUL-PORT (#110 D7 Part B, patch 999y): the LOS-pin /
+				ploam_ctx->sync_latch = 0;			/*@ @0x2165c */
+				ploam_ctx->event |= PLOAM_GTC_FRAME_SYNC; /*@ @0x21660 */
+				/*@ #FAITHFUL-PORT (#110 D7 Part B, patch 999y): the LOS-pin /
 				   SyncE leg @0x21668-0x216bc, which 999v deferred because the
 				   flag had no reader. `onu_synce_gtc_lof_handle` is that
 				   reader, so it lands now.
@@ -1027,9 +1027,9 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 				   comparison against the PLOAM state. Reading it the other way
 				   would have produced a test that is almost never true. */
 				memcpy(&synce_mode, &synce_cfg_store[0],
-				       sizeof(synce_mode));	/* @0x21668 lwl/lwr */
+				       sizeof(synce_mode));	/*@ @0x21668 lwl/lwr */
 				if (synce_mode == 0) {
-					/* #FAITHFUL-999zzzzu5 (W335 §1.3b/§9, TASKS #398): ORACLE @0x21688 `jal anon@0x1e9b0`
+					/*@ #FAITHFUL-999zzzzu5 (W335 §1.3b/§9, TASKS #398): ORACLE @0x21688 `jal anon@0x1e9b0`
 					   (a0 = ctrl in the delay slot @0x2168c), `bnez $2` @0x21690 skips,
 					   @0x21698 `jal onu_los_pin_update` with a0 = 0 in the delay slot
 					   @0x2169c. THE LOS RECOVERY EDGE: on the second in-sync sighting
@@ -1040,51 +1040,51 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 					   was a one-way latch. Inert while onu_control+0x12FB4 == -1 (no
 					   LOS pin configured by userland), W335 §9.1. The predicate is the
 					   COUNTER path's synce_los_pin_hold, exported by this patch. */
-					if (synce_los_pin_hold() == 0)			/* @0x21688 / @0x21690 */
-						onu_los_pin_update(0);			/* @0x21698, a0 = 0 */
+					if (synce_los_pin_hold() == 0)			/*@ @0x21688 / @0x21690 */
+						onu_los_pin_update(0);			/*@ @0x21698, a0 = 0 */
 				} else if (synce_mode == 1) {
-					synce_b13511 = 5;		/* @0x216a8/@0x216ac */
+					synce_b13511 = 5;		/*@ @0x216a8/@0x216ac */
 				}
-				/* UNCONDITIONAL — `sb $zero,0x364e($2)` @0x216bc is the DELAY
+				/*@ UNCONDITIONAL — `sb $zero,0x364e($2)` @0x216bc is the DELAY
 				   SLOT of the `j 0x216dc` @0x216b8, so every arm above reaches
 				   it, including the deferred one. */
 				onu_synce_gtc_lof_flag = 0;
 			}
 		} else {
-			onu_timer_stop(ONU_TIMER_TO0);			/* @0x216c0 */
+			onu_timer_stop(ONU_TIMER_TO0);			/*@ @0x216c0 */
 			onu_timer_start(ONU_TIMER_TO0,
-					ONU_TIMER_SYNC_VALUE);		/* @0x216cc */
-			optic_rx_pma_rx_data_reset();			/* @0x216d4 */
+					ONU_TIMER_SYNC_VALUE);		/*@ @0x216cc */
+			optic_rx_pma_rx_data_reset();			/*@ @0x216d4 */
 		}
 	}
 
-	/* O6 re-sync poll — #FAITHFUL-PORT (#110 D7, patch 999v). ORACLE @0x216dc-0x21748,
+	/*@ O6 re-sync poll — #FAITHFUL-PORT (#110 D7, patch 999v). ORACLE @0x216dc-0x21748,
 	   entered only from the TO0 tick (`bnez $17` @0x216dc skips it for every other
 	   timer, and ONU_TIMER_TO0 == 0). We had no O6 leg at all: after a downstream
 	   outage in O6 the receiver was never re-armed and the 10 ms retry never ran. */
 	if (timer_no == ONU_TIMER_TO0 &&
-	    ploam_ctx->curr_state == PLOAM_STATE_O6) {		/* @0x216f0 */
-		if (GTC_DS_IN_SYNC(downstr_gtc_dsstat_1)) {	/* @0x21700 */
+	    ploam_ctx->curr_state == PLOAM_STATE_O6) {		/*@ @0x216f0 */
+		if (GTC_DS_IN_SYNC(downstr_gtc_dsstat_1)) {	/*@ @0x21700 */
 			if (ploam_ctx->sync_latch == 0) {
-				optic_rx_pma_rx_data_reset();	/* @0x21718 */
-				ploam_ctx->sync_latch = 1;		/* @0x21724 */
+				optic_rx_pma_rx_data_reset();	/*@ @0x21718 */
+				ploam_ctx->sync_latch = 1;		/*@ @0x21724 */
 				onu_timer_start(ONU_TIMER_TO0,
-					ONU_TIMER_O6_RESYNC_VALUE); /* @0x2172c */
+					ONU_TIMER_O6_RESYNC_VALUE); /*@ @0x2172c */
 			} else {
-				/* ⚠ @0x21740 is the DELAY SLOT of the `j` at @0x2173c, so this
+				/*@ ⚠ @0x21740 is the DELAY SLOT of the `j` at @0x2173c, so this
 				   store is UNCONDITIONAL on that path — it is the latch clear,
 				   not a conditional one. */
 				ploam_ctx->sync_latch = 0;
 			}
 		} else {
-			/* ⚠ a0 was zeroed at @0x21708, the delay slot of the `bne` that got
+			/*@ ⚠ a0 was zeroed at @0x21708, the delay slot of the `bne` that got
 			   us here — the argument is set up before the branch resolves. */
 			onu_timer_start(ONU_TIMER_TO0,
-					ONU_TIMER_O6_RESYNC_VALUE);	/* @0x21744 */
+					ONU_TIMER_O6_RESYNC_VALUE);	/*@ @0x21744 */
 		}
 	}
 
-	/* LOF — #FAITHFUL-PORT (#110 D7, patch 999w). ORACLE @0x2174c-0x21780.
+	/*@ LOF — #FAITHFUL-PORT (#110 D7, patch 999w). ORACLE @0x2174c-0x21780.
 	   This replaces TWO legs that were both wrong:
 	       if (dsistat & DLOS)            event |= PLOAM_LOS;
 	       if (dsistat & (GTCLSF|GTCLOF)) event |= PLOAM_LOS;   <- note: LOS, not LOF
@@ -1102,24 +1102,24 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 	   ⚠ The `curr_state != O1` gate matters: in O1 the ONU is hunting for frame sync, and the
 	   O1 leg above already owns that transition. Without the gate we injected LOS into the very
 	   state whose job is to acquire sync. */
-	if (downstr_gtc_dsistat_1 & GTC_DSISTAT_1_GTCLOF) {	/* @0x21750 */
-		if (ploam_ctx->curr_state != PLOAM_STATE_O1) {	/* @0x2176c */
-			/* #FAITHFUL-PORT (999y): the SyncE GTC-LOF flag, held back by 999w
+	if (downstr_gtc_dsistat_1 & GTC_DSISTAT_1_GTCLOF) {	/*@ @0x21750 */
+		if (ploam_ctx->curr_state != PLOAM_STATE_O1) {	/*@ @0x2176c */
+			/*@ #FAITHFUL-PORT (999y): the SyncE GTC-LOF flag, held back by 999w
 			   because it had no reader and GCC would have deleted it along with
 			   every store. `onu_synce_gtc_lof_handle` is now that reader.
 			   ⚠ Unlike its sibling in the sync leg, `sb $3,0x364e($2)` @0x21778 is
 			   a PLAIN instruction inside the `curr_state != O1` block — NOT a delay
 			   slot — so it is correctly gated here. Checked, because the other one
 			   in this same function is a delay slot and therefore unconditional. */
-			onu_synce_gtc_lof_flag = 1;			/* @0x21778 */
-			ploam_ctx->event |= (PLOAM_LOS | PLOAM_LOF);	/* @0x2177c */
+			onu_synce_gtc_lof_flag = 1;			/*@ @0x21778 */
+			ploam_ctx->event |= (PLOAM_LOS | PLOAM_LOF);	/*@ @0x2177c */
 		}
 	}
 
 	/* SF */
 	gtc_refresh_rdi();
 
-	/* #FAITHFUL-999zzzzs7 (W315/W316): the DS-PLOAM drain and the SyncE-LOF handling that sat here
+	/*@ #FAITHFUL-999zzzzs7 (W315/W316): the DS-PLOAM drain and the SyncE-LOF handling that sat here
 	   from 2026-07 to r517 now run in the HARD-IRQ PRIMARY — onu_isr_gtc_ds_primary ->
 	   onu_gtc_ds_ploam_handle (above) -> onu_synce_gtc_lof_handle — exactly where the oracle
 	   runs them (anon@0x4abac @0x4abbc/@0x4abc4). THIS function is the oracle's THREAD/TIMER
@@ -1136,7 +1136,7 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 		old_jiffies = jiffies;
 		ONU_DEBUG_ERR("IRQ REI %u", tmp / HZ);
 #endif
-		/* #FAITHFUL-999zzzzhv The oracle posts the SF/SD alarms from THIS gate — its two
+		/*@ #FAITHFUL-999zzzzhv The oracle posts the SF/SD alarms from THIS gate — its two
 		   calls to anon@0x213fc are @0x217b0 and @0x217cc, both inside the
 		   `dsistat & dsimask & GTC_DSISTAT_1_BERINTV(0x8000)` arm this block is:
 		     217ac  move  $5,$zero          alarm_id 0
@@ -1149,7 +1149,7 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 		   @0x21598/@0x215a0 (its sibling @0x21588 reads gtc+0x70 = dsimask_1 into sp+0x14).
 		   ⚠ SD IS ALARM 0 AND SF IS ALARM 1, not the other way round — the ids follow the
 		   BIT ORDER, and getting them backwards would report a degrade as a failure. */
-		/* #FAITHFUL-999zzzzt3 (W325 salvage wave): THE ORDER, AND THE TWO ABORTS. ORACLE @0x217a4-0x217ec:
+		/*@ #FAITHFUL-999zzzzt3 (W325 salvage wave): THE ORDER, AND THE TWO ABORTS. ORACLE @0x217a4-0x217ec:
 		   alarm 0 (SD) is posted first and `bnez $2,0x218d8' @0x217b8 leaves the handler with
 		   event_add's code in $18 (the 0x218d8 tail is the ack + `move $2,$18'); alarm 1 (SF)
 		   likewise @0x217d4; ONLY THEN `ori $2,$2,0x400' (PLOAM_BER_EXPIRED) @0x217e4 and
@@ -1158,13 +1158,13 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 		ret = onu_gtc_alarm_set(ctrl, 0,
 			(downstr_gtc_dsstat_1 & GTC_DSSTAT_1_SD) ? 1u : 0u);
 		if (ret != ONU_STATUS_OK)
-			goto err;				/* @0x217b8 */
+			goto err;				/*@ @0x217b8 */
 		ret = onu_gtc_alarm_set(ctrl, 1,
 			(downstr_gtc_dsstat_1 & GTC_DSSTAT_1_SF) ? 1u : 0u);
 		if (ret != ONU_STATUS_OK)
-			goto err;				/* @0x217d4 */
-		ploam_ctx->event |= PLOAM_BER_EXPIRED;		/* @0x217e4 ori 0x400 */
-		gtc_total_berr_update(ctrl);			/* @0x217e8 */
+			goto err;				/*@ @0x217d4 */
+		ploam_ctx->event |= PLOAM_BER_EXPIRED;		/*@ @0x217e4 ori 0x400 */
+		gtc_total_berr_update(ctrl);			/*@ @0x217e8 */
 	}
 	switch (timer_no) {
 	case ONU_TIMER_TO1:
@@ -1175,7 +1175,7 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 		break;
 	}
 
-	/* #FAITHFUL-PORT (#110 D7, patch 999v). ORACLE @0x21838-0x218ac.
+	/*@ #FAITHFUL-PORT (#110 D7, patch 999v). ORACLE @0x21838-0x218ac.
 	   The oracle bails out here ONLY when there is also nothing queued: after
 	   `event == 0` it compares the DS PLOAM ring indices (@0x2186c/@0x21870) and
 	   returns -1 only if cons == prod. A queued downstream message with no event
@@ -1199,7 +1199,7 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 				  ploam_ctx->elapsed_msec);
 
 err:
-	/* #FAITHFUL-PORT (#110 D7, patch 999w). ORACLE @0x218e0-0x218f4: the ACK masks with
+	/*@ #FAITHFUL-PORT (#110 D7, patch 999w). ORACLE @0x218e0-0x218f4: the ACK masks with
 	   `lw $2,-0xf8c($16)` = ctrl+0xF074 = ploam_ctx->dsimask, the SOFTWARE SHADOW — not a fresh
 	   read of the hardware DSIMASK_1 register, which is what we were doing.
 	   ⭐ Ours was inconsistent with ITSELF: the BER test a few lines up already uses
@@ -1211,7 +1211,7 @@ err:
 	   that keeps the ACK consistent with the mask the handler actually filtered on.
 	   ⇒ This also removes our third onu_register_read, taking the count to the oracle's 2. */
 	{
-		/* #FAITHFUL-DEVIATION(gtc alarm view) — DEVIATIONS §B B39 (W653 §2.2): count the acknowledged gtcag latch
+		/*@ #FAITHFUL-DEVIATION(gtc alarm view) — DEVIATIONS §B B39 (W653 §2.2): count the acknowledged gtcag latch
 		   bits, then the same ack as before (the value is computed once; same two loads as 7.5.1 @0x218e0/0x218e4). */
 		const uint32_t ack = downstr_gtc_dsistat_1 & ploam_ctx->dsimask;
 
@@ -1282,7 +1282,7 @@ enum onu_errorcode onu_debug_level_set(struct onu_device *p_dev,
 
 	if (param->level >= 4) {
 		ONU_DEBUG_ASSERT751("onu_debug_level_set", 816, "param->level > ONU_DBG_OFF");
-		return ONU751_VALUE_RANGE_ERR;	/* #FAITHFUL D-wave3: oracle @0x1f000 */
+		return ONU751_VALUE_RANGE_ERR;	/*@ #FAITHFUL D-wave3: oracle @0x1f000 */
 	}
 
 	onu_debug_lvl = param->level;
@@ -1320,7 +1320,7 @@ enum gpe_chip onu_chip_get(void)
 		return GPE_CHIP_A11;
 	case 0xA12:
 		return GPE_CHIP_A12;
-	/* #FAITHFUL-999zzzzv3 (W372 B2): ORACLE onu_chip_get @0x1ffd8 -- key - 0xa11 (`addiu -0xa11` @0x2001c), bound
+	/*@ #FAITHFUL-999zzzzv3 (W372 B2): ORACLE onu_chip_get @0x1ffd8 -- key - 0xa11 (`addiu -0xa11` @0x2001c), bound
 	   `sltiu 0x13` @0x20024, then a 19-word table at .rodata+0x18594 (HI16/LO16 .rodata @0x20030/0x20034):
 	   idx16 (0xA21) -> 0xa21, idx17 (0xA22) -> 0xa22, idx18 (0xA23) -> 0xa22, every other slot 0. 4.5.0
 	   folded all three into A21, so gpe_capability_get's hw_version read 2593 where stock reads 2594 on the
@@ -1335,7 +1335,7 @@ enum gpe_chip onu_chip_get(void)
 	}
 }
 
-/* D57 companion — oracle-verified device-type string table + helper.
+/*@ D57 companion — oracle-verified device-type string table + helper.
    Oracle onu_version_get@0x2009c byte-copies onu_device_type_string_get@0x20050's
    returned pointer into param->device_type[80] @offset 400; the helper indexes
    this 9-entry table by gpe_capability.device_type (=4 for this FALC ON-S /
@@ -1357,7 +1357,7 @@ static const char * const onu_device_type_str[] = {
    (drv_onu_lan.c:net_lan_max_port_get calls it the same way). */
 extern enum onu_errorcode gpe_device_capability_get(struct gpe_capability *cap);
 
-/* #FAITHFUL-999zzzzgw no longer file-static: onu_proc_version_get needs it for the
+/*@ #FAITHFUL-999zzzzgw no longer file-static: onu_proc_version_get needs it for the
    oracle's third /proc line. Declared in drv_onu_api.h beside onu_whatversion. */
 const char *onu_device_type_string_get(void)
 {
@@ -1386,7 +1386,7 @@ enum onu_errorcode onu_version_get(struct onu_device *p_dev,
 		sizeof(param->onu_version));
 	param->onu_version[sizeof(param->onu_version) - 1] = '\0';
 
-	/* PE firmware — #FAITHFUL-999zzzzgq 7.5.1 @0x20130-0x201a4.  We reported SLOT 0 ONLY;
+	/*@ PE firmware — #FAITHFUL-999zzzzgq 7.5.1 @0x20130-0x201a4.  We reported SLOT 0 ONLY;
 	   the oracle walks all SIX PE slots (`addiu $18,$zero,0x6' @0x20118, stride 0x34 in the
 	   loop's delay slot @0x201a4) and appends every DISTINCT non-zero version, separated by
 	   ", ".  On a unit with more than one PE image loaded, stock reports them all and we
@@ -1416,7 +1416,7 @@ enum onu_errorcode onu_version_get(struct onu_device *p_dev,
 		unsigned int off = 0;
 		uint32_t prev = 0;
 
-		/* #FAITHFUL-FIX(version fw clear) — DEVIATIONS §C (999zzzzzzzzz878, W572 0x2009c): stock never writes
+		/*@ #FAITHFUL-FIX(version fw clear) — DEVIATIONS §C (999zzzzzzzzz878, W572 0x2009c): stock never writes
 		   fw_version when every PE word is 0 or a duplicate, and io_buf is not cleared per ioctl — its reply
 		   then carries the previous ioctl's bytes as the "firmware version". Ours replies "". */
 		param->fw_version[0] = '\0';
@@ -1465,7 +1465,7 @@ enum onu_errorcode onu_version_get(struct onu_device *p_dev,
 		 sizeof(param->cop_version),
 		 "%u.%u", max_cop_major, max_cop_minor);
 
-	/* SCE interface
+	/*@ SCE interface
 	   #FAITHFUL-PORT(#455) (W499; W235 decoded the constant): ORACLE onu_version_get copies the literal
 	   $LC33 "9.90.6" (.rodata.str1.4+0xaf7c; HI16/LO16 @0x20234/0x2023c) byte by byte into out+0xf0 with
 	   a 0x50 bound (loop @0x20244-0x2025c), then stores out[0x13f] = 0 (@0x20260) -- i.e. this strncpy
@@ -1502,7 +1502,7 @@ enum onu_errorcode onu_version_get(struct onu_device *p_dev,
 		}
 	}
 
-	/* Device type string (7.5.1 ABI — D57) */
+	/*@ Device type string (7.5.1 ABI — D57) */
 	strncpy(&param->device_type[0], onu_device_type_string_get(),
 		sizeof(param->device_type));
 	param->device_type[sizeof(param->device_type) - 1] = '\0';
@@ -1518,7 +1518,7 @@ enum onu_errorcode onu_device_open(struct onu_control *ctrl,
 
 	memset(p_dev, 0x00, sizeof(struct onu_device));
 
-	/* #FAITHFUL-PORT(473 per-fd fifo at enable) — 999zzzzzzzzz876, W572: the oracle's open (@0x20620) creates
+	/*@ #FAITHFUL-PORT(473 per-fd fifo at enable) — 999zzzzzzzzz876, W572: the oracle's open (@0x20620) creates
 	   NO per-FD FIFO; it exists only from the first non-zero onu_event_enable_set (@0x210c4 alloc, @0x21140
 	   onu_fifo_init with the mask-derived size). Ours used to allocate a 4 KB buffer here and fail the open when
 	   that failed. The memset above leaves the embedded FIFO exactly as onu_fifo_delete leaves it after an
@@ -1536,7 +1536,7 @@ enum onu_errorcode onu_device_open(struct onu_control *ctrl,
 	/*ctrl->cnt_cfg.disable_update = true;*/
 
 #ifndef ONU_LIBRARY
-	/* #FAITHFUL-999zzzzi6 ORACLE onu_device_open @0x20620: the ioctl semaphore is
+	/*@ #FAITHFUL-999zzzzi6 ORACLE onu_device_open @0x20620: the ioctl semaphore is
 	   created HERE, per open(), immediately after the ploam_ctx/ctrl stores and
 	   BEFORE onu_device_list_add — that is the oracle's own order, and init ORDER
 	   is FINISH_PLAN §0 row 6:
@@ -1568,7 +1568,7 @@ enum onu_errorcode onu_device_close(struct onu_device *p_dev)
 
 	onu_fifo_delete(&p_dev->nfc_fifo);
 #ifndef ONU_LIBRARY
-	/* #FAITHFUL-999zzzzi6 ORACLE onu_device_close @0x206bc: the last act before the
+	/*@ #FAITHFUL-999zzzzi6 ORACLE onu_device_close @0x206bc: the last act before the
 	   p_dev free is IFXOS_MutexDelete(p_dev+0x2970) —
 	     20720  jal IFXOS_MutexDelete   a0 = p_dev+0x2970 (delay slot @0x20724)
 	     20728  jal IFXOS_MemFree       a0 = p_dev        (delay slot @0x2072c)
@@ -1633,7 +1633,7 @@ enum onu_errorcode onu_register_get(struct onu_device *p_dev,
 	case 32:
 		param_out->value =
 			reg_r32((unsigned long *)(KSEG1 | param_in->address));
-		/* #FAITHFUL-DEVIATION(gtc latch shadow) — DEVIATIONS §B, user D4: a raw read of a GTC
+		/*@ #FAITHFUL-DEVIATION(gtc latch shadow) — DEVIATIONS §B, user D4: a raw read of a GTC
 		   clear-on-read latch keeps its bits for /proc/driver/onu/gtc (drv_onu_ll_gtc.c). The
 		   read itself and the reply are unchanged. */
 		gtc_ll_latch_note(KSEG1 | param_in->address, param_out->value);
@@ -1649,7 +1649,7 @@ enum onu_errorcode onu_register_get(struct onu_device *p_dev,
 #ifndef ONU_LIBRARY
 /* add test mode key here*/
 /** Handles certain (temporarly) test modes */
-/* 7.5.1 onu_test_mode_set keyword flags. In the oracle these live at divergent onu_control
+/*@ 7.5.1 onu_test_mode_set keyword flags. In the oracle these live at divergent onu_control
  * offsets (ctrl+0x12edc / +0x12edd / +0x2565e, all >0x10000) -> file-static per project
  * convention. The setter below is byte-faithful to the oracle (@0x1ec24). All three flags
  * have their readers:
@@ -1666,7 +1666,7 @@ enum onu_errorcode onu_test_mode_set(struct onu_device *p_dev,
 	struct onu_control *ctrl = (struct onu_control *)p_dev->ctrl;
 	enum onu_errorcode ret = ONU_STATUS_ERR;
 
-	/* 7.5.1 oracle @0x1ec24: five INDEPENDENT strstr keyword matches; each sets its target
+	/*@ 7.5.1 oracle @0x1ec24: five INDEPENDENT strstr keyword matches; each sets its target
 	 * byte = (the char after "<key> " != '0'); returns OK if ANY key matched, else ERR
 	 * (our 4.5.0 unconditionally returned OK and handled only the first two keys). */
 	if (strstr(param->mode, ONU_TESTMODE_IOCTL_TRACE_KEY)) {
@@ -1713,7 +1713,7 @@ enum onu_errorcode ploam_ds_insert(struct onu_device *p_dev,
 	uint8_t ins_slot;
 	unsigned long irqf;
 
-	/* #FAITHFUL-PORT (#152, patch 991): inject into the RING.
+	/*@ #FAITHFUL-PORT (#152, patch 991): inject into the RING.
 	   Oracle @0x2198c-0x21a20. Slot (prod+1)&0x7f is filled with 12 bytes
 	   (three swl/swr pairs @0x219ec-0x21a00, base ctx+0x38 then +2, i.e.
 	   ctx+0x3A), then the producer index is stored.
@@ -1730,13 +1730,13 @@ enum onu_errorcode ploam_ds_insert(struct onu_device *p_dev,
 	   bit. Presence is `prod != cons` and nothing else — so 4.5.0's
 	   `event = PLOAM_MSG_RECEIVED` is deleted rather than translated.
 	   The one bit it does OR is 0x1 == our PLOAM_GTC_FRAME_SYNC. */
-	/* #FAITHFUL-PORT(473 D-3) — 999zzzzzzzzz3, W544 D-3: FILL THE SLOT, THEN PUBLISH IT. 7.5.1 writes
+	/*@ #FAITHFUL-PORT(473 D-3) — 999zzzzzzzzz3, W544 D-3: FILL THE SLOT, THEN PUBLISH IT. 7.5.1 writes
 	   slot (prod+1)&0x7f with the swl/swr pairs @0x219ec-0x21a00 and only then stores the producer
 	   index (`sb $9,-0xfa6($8)` @0x21a10). Ours advanced prod FIRST, so a hard-IRQ drain landing
 	   between the two statements took an unwritten slot as the previous message and could mark a
 	   fresh OLT message as a repeat. barrier() emits no instruction; it only stops GCC from sinking
 	   the index store above the copy. */
-	/* #FAITHFUL-FIX(ploam ds_insert producer exclusion) — #555(4)/W702 FIX-1. This ioctl (FIO_PLOAM
+	/*@ #FAITHFUL-FIX(ploam ds_insert producer exclusion) — #555(4)/W702 FIX-1. This ioctl (FIO_PLOAM
 	   nr 0, LIVE in drv_onu_abi751_tables.c) is a SECOND ds_ring producer in PROCESS context and
 	   races the gtc_ds HARD-IRQ drain producer onu_gtc_ds_ploam_handle. A hard IRQ between the prod
 	   READ (ins_slot below) and the prod STORE drains OLT messages into P+1..P+n and advances prod to
@@ -1801,10 +1801,10 @@ enum onu_errorcode onu_line_enable_set(struct onu_device *p_dev,
 		onu_timer_start(ONU_TIMER_TO0, 1);
 		onu_irq_enable(ctrl, IRQ_TMU_FLAG |
 			       IRQ_GTC_US_FlAG | IRQ_GTC_DS_FLAG | IRQ_LINK_FLAG |
-			       IRQ_SCE_FLAG);	/* #FAITHFUL-AUDIT: register oracle irq-92 (dormant unless istat2 b28 unmasked) */
+			       IRQ_SCE_FLAG);	/*@ #FAITHFUL-AUDIT: register oracle irq-92 (dormant unless istat2 b28 unmasked) */
 	} else {
 		onu_irq_enable(ctrl, IRQ_TMU_FLAG | IRQ_LINK_FLAG);
-		gtc_tx_control(false, 1);	/* oracle onu_line_enable_set @0x1F1B0 */
+		gtc_tx_control(false, 1);	/*@ oracle onu_line_enable_set @0x1F1B0 */
 		onu_timer_stop(ONU_TIMER_TO0);
 		onu_timer_stop(ONU_TIMER_TO1);
 		onu_timer_stop(ONU_TIMER_TO2);
@@ -1829,14 +1829,14 @@ enum onu_errorcode onu_line_enable_get(struct onu_device *p_dev,
 
 STATIC void onu_counter_reset(struct onu_control *ctrl)
 {
-	/* #124: coarse counter semaphore (oracle CNT_CTX+0xE800), was spin_lock_irqsave */
+	/*@ #124: coarse counter semaphore (oracle CNT_CTX+0xE800), was spin_lock_irqsave */
 	_onu_lock_get(&ctrl->cnt_lock, "&ctrl->cnt_lock");
 	/* switch intervals*/
 	ctrl->current_counter = ctrl->current_counter ? 0 : 1;
 	onu_lock_release(&ctrl->cnt_lock);
 
 	/* reset all current interval GPE counters*/
-	/* fec_tick 0: ORACLE `sw $zero,0x1c($sp)` @0x20A88 */
+	/*@ fec_tick 0: ORACLE `sw $zero,0x1c($sp)` @0x20A88 */
 	onu_interval_counter_update(ctrl, 0xFFFF, 0, UINT64_MAX, true, false,
 				    NULL);
 }
@@ -1845,7 +1845,7 @@ enum onu_errorcode onu_counters_reset(struct onu_device *p_dev,
 					   const struct onu_cnt_reset *param)
 {
 	/* reset all interval GPE counters*/
-	/* fec_tick 0: ORACLE `sw $zero,0x1c($sp)` @0x20A04.
+	/*@ fec_tick 0: ORACLE `sw $zero,0x1c($sp)` @0x20A04.
 	   ⚠ param->curr now actually reaches the callees — see the 🔴 note in
 	   onu_interval_counter_update. Before #151 the 0xFFFF arm overrode it. */
 	onu_interval_counter_update(p_dev->ctrl,
@@ -1928,9 +1928,9 @@ enum onu_errorcode onu_interval_counter_update(	struct onu_control *ctrl,
 {
 	uint32_t k;
 	uint32_t bp_n;
-	struct gpe_bridge_port_snapshot bp_snap;	/* #FAITHFUL-DEVIATION(counter sweep once per tick) #438: the sweep's one table read */
+	struct gpe_bridge_port_snapshot bp_snap;	/*@ #FAITHFUL-DEVIATION(counter sweep once per tick) #438: the sweep's one table read */
 
-	/* #124 THE BUG THIS CLOSES: this region SLEEPS. Every one of the five *_cnt_update()
+	/*@ #124 THE BUG THIS CLOSES: this region SLEEPS. Every one of the five *_cnt_update()
 	   calls below reaches event_add -> IFXOS_MutexGet -> down (drv_ifxos.ko @0x19f4), and
 	   they are unconditional, not a branch artefact. We held a spin_lock_irqsave across it.
 	   The ORACLE brackets the SAME region with its SLEEPING lock — callee sequence at
@@ -1939,7 +1939,7 @@ enum onu_errorcode onu_interval_counter_update(	struct onu_control *ctrl,
 	   callback only complete()s; see drv_onu_linux.c #124). Now so do we. */
 	_onu_lock_get(&ctrl->cnt_lock, "&ctrl->cnt_lock");
 
-	/* 🔴 #151 SECOND DEFECT, FOUND WHILE PORTING THE FIRST: this branch used
+	/*@ 🔴 #151 SECOND DEFECT, FOUND WHILE PORTING THE FIRST: this branch used
 	   to hardcode `true` for `curr` at all five callees. The ORACLE forwards
 	   the caller's curr — it is $21, loaded once from sp+0x63 @0x207A8 and
 	   stored to each callee's sp+0x10 at 0x207CC / 0x207FC / 0x2082C /
@@ -1983,7 +1983,7 @@ enum onu_errorcode onu_interval_counter_update(	struct onu_control *ctrl,
 		for (k = 0; k < ONU_GPE_MAX_ETH_UNI; k++)
 			lan_cnt_update(ctrl, (uint8_t)k, rst_mask, curr, data);
 
-		/* #FAITHFUL-DEVIATION(counter sweep once per tick): the oracle loops
+		/*@ #FAITHFUL-DEVIATION(counter sweep once per tick): the oracle loops
 		   gpe_bridge_cnt_update k = 0..7 here (@0x20820-0x2084c), and each call re-reads the
 		   whole 88-entry bridge-port table (704 PE + 704 COP reads per tick, 704 of them
 		   unused). This reads it once. Same eight updates, same order; see
@@ -1991,7 +1991,7 @@ enum onu_errorcode onu_interval_counter_update(	struct onu_control *ctrl,
 		   arm below (ioctl path) still calls the oracle's gpe_bridge_cnt_update. */
 		gpe_bridge_cnt_update_all(ctrl, rst_mask, curr, data, &bp_snap);
 
-		/* #FAITHFUL-PORT(438): ORACLE @0x20850-0x20888 bounds this loop by the RUNTIME capability
+		/*@ #FAITHFUL-PORT(438): ORACLE @0x20850-0x20888 bounds this loop by the RUNTIME capability
 		   word ctrl+0xF144 (`lw $2,-0xebc($22)` @0x2087c, $22 = ctrl+0x10000; top-tested, reloaded
 		   per trip; only onu_device_init writes it) = max_bridge_port, 88 on this SoC. Ours ran
 		   k < ONU_GPE_MAX_BRIDGE_PORT (126): 38 extra calls per tick, each rejected with -5 by the
@@ -2004,11 +2004,11 @@ enum onu_errorcode onu_interval_counter_update(	struct onu_control *ctrl,
 			gpe_bridge_port_cnt_update_snap(ctrl, k, rst_mask, curr, data,
 							&bp_snap);
 
-		/* ORACLE @0x208A0: sp+0x10 = $21 curr, sp+0x14 = $fp fec_tick,
+		/*@ ORACLE @0x208A0: sp+0x10 = $21 curr, sp+0x14 = $fp fec_tick,
 		   sp+0x18 = $20 data. */
 		gtc_counter_update(ctrl, rst_mask, curr, fec_tick, data);
 
-		/* ORACLE: the unconditional `j 0x20988` @0x208a8 fall-through — see the
+		/*@ ORACLE: the unconditional `j 0x20988` @0x208a8 fall-through — see the
 		   block above. Last in the arm, as in the oracle. */
 		psm_counter_update(ctrl, (uint32_t)rst_mask, curr, data);
 	} else {
@@ -2023,13 +2023,13 @@ enum onu_errorcode onu_interval_counter_update(	struct onu_control *ctrl,
 			gpe_bridge_cnt_update(ctrl, index, rst_mask, curr, data);
 			break;
 		case GTC_COUNTER:
-			/* ORACLE @0x20950: same 3 stack words as the 0xFFFF arm. */
+			/*@ ORACLE @0x20950: same 3 stack words as the 0xFFFF arm. */
 			gtc_counter_update(ctrl, rst_mask, curr, fec_tick, data);
 			break;
 		case BRIDGE_PORT_COUNTER:
 			gpe_bridge_port_cnt_update(ctrl, index, rst_mask, curr, data);
 			break;
-		/* #FAITHFUL-999zzzzm2: ORACLE jump-table arm [32] @0x20984 -> the shared
+		/*@ #FAITHFUL-999zzzzm2: ORACLE jump-table arm [32] @0x20984 -> the shared
 		   `jal psm_counter_update` @0x20994.  The arm's own two instructions are
 		   `sw $21,0x10($sp)` (arg7 curr -> psm arg5) and nothing else; the argument
 		   set is IDENTICAL to the 0xFFFF fall-through's, which is why the oracle
@@ -2051,7 +2051,7 @@ enum onu_errorcode onu_interval_counter_update(	struct onu_control *ctrl,
 	return ONU_STATUS_OK;
 }
 
-/* #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
+/*@ #B9-STATIC(999zzzzf1): the functions marked `static` in this file were GLOBAL and
    had no prototype anywhere (GCC 15 -Wmissing-prototypes). The ORACLE binds them
    LOCAL (or has no symbol at all), so `static` moves our symbol table TOWARD 7.5.1,
    it does not diverge from it. Each was measured to be referenced from exactly ONE
@@ -2059,7 +2059,7 @@ enum onu_errorcode onu_interval_counter_update(	struct onu_control *ctrl,
 static enum onu_errorcode onu_counter_update(struct onu_control *ctrl)
 {
 	/* GPE counters update*/
-	/* #151 ⭐ THE ONE CALL SITE THAT PASSES fec_tick = 1. ORACLE @0x21A78:
+	/*@ #151 ⭐ THE ONE CALL SITE THAT PASSES fec_tick = 1. ORACLE @0x21A78:
 	   `addiu $2,$zero,0x1` @0x21A7C is stored to BOTH sp+0x18 (curr) and
 	   sp+0x1c (fec_tick) @0x21A94/0x21A98. All FIFTEEN oracle call sites of
 	   onu_interval_counter_update were checked and the other fourteen store
@@ -2117,7 +2117,7 @@ int onu_counter_value_update(uint64_t *const dest, const uint64_t threshold,
 	} else {
 		if (*shadow <= (uint64_t)UINT16_MAX)
 			max_val = (uint64_t)UINT16_MAX;
-		else if (*shadow <= (uint64_t)0xFFFFFFUL)	/* 24-bit: oracle @0x20c00 (missing in 4.5.0) */
+		else if (*shadow <= (uint64_t)0xFFFFFFUL)	/*@ 24-bit: oracle @0x20c00 (missing in 4.5.0) */
 			max_val = (uint64_t)0xFFFFFFUL;
 		else if (*shadow <= (uint64_t)UINT32_MAX)
 			max_val = (uint64_t)UINT32_MAX;
@@ -2129,7 +2129,7 @@ int onu_counter_value_update(uint64_t *const dest, const uint64_t threshold,
 
 	*shadow = cnt;
 
-	/* #FAITHFUL-999zzzzzzzzz1 (#458, W505 §2.2 step 5, W513 §1.4): ORACLE @0x20c68 `beqz $9,0x20b90`
+	/*@ #FAITHFUL-999zzzzzzzzz1 (#458, W505 §2.2 step 5, W513 §1.4): ORACLE @0x20c68 `beqz $9,0x20b90`
 	   ($9 = the tca argument, sp+0x10) returns 0 when tca is NULL, BEFORE any threshold compare or
 	   latch read; the second shadow store @0x20c6c is that branch's delay slot, so the shadow is
 	   refreshed on both paths (as above). Ours had no such test and read *tca unconditionally: the
@@ -2150,7 +2150,7 @@ int onu_counter_value_update(uint64_t *const dest, const uint64_t threshold,
 _Static_assert(sizeof(struct lan_link_status) == 12,
 	       "onu_lan_status_update compares the oracle's 12-byte status block");
 
-/* #FAITHFUL-999zzzzv8 (W379 item 2): ONE PORT PER CALL, AS 7.5.1's onu_lan_status_update(ctrl, port) @0x485f4 (300 B).
+/*@ #FAITHFUL-999zzzzv8 (W379 item 2): ONE PORT PER CALL, AS 7.5.1's onu_lan_status_update(ctrl, port) @0x485f4 (300 B).
    Its two callers are the LAN_PORT_POLL timer (a 4-port loop, @0x20fb8) and the port enable/disable worker
    (@0x48bb4, see RESIDUAL 2). Decoded, in order:
      port >= 4 -> -5 (`sltiu $2,$17,0x4' @0x48600, `addiu $2,$zero,-0x5' @0x486fc)
@@ -2177,36 +2177,36 @@ enum onu_errorcode onu_lan_status_update(struct onu_control *ctrl, const uint8_t
 	uint32_t up;
 
 	if (port >= ONU_GPE_MAX_ETH_UNI)
-		return ONU751_VALUE_RANGE_ERR;		/* @0x48600 / @0x486fc */
+		return ONU751_VALUE_RANGE_ERR;		/*@ @0x48600 / @0x486fc */
 
 	if (!ctrl->lan_port_sts_fct[port])
-		return ONU_STATUS_OK;			/* @0x48640 -> @0x486f8 */
+		return ONU_STATUS_OK;			/*@ @0x48640 -> @0x486f8 */
 
-	prev = ctrl->lan_link_status[port];		/* @0x4864c-0x48674 */
+	prev = ctrl->lan_link_status[port];		/*@ @0x4864c-0x48674 */
 
-	/* #FAITHFUL-530 (task #91): a DISABLED port is not polled and reads link-down -- the oracle's per-port
+	/*@ #FAITHFUL-530 (task #91): a DISABLED port is not polled and reads link-down -- the oracle's per-port
 	   active flag (`lbu $7,0x0($18)' @0x48664). That is still what re-arms the 0->1 edge on the next enable. */
-	/* #FAITHFUL-999zzzzzzzzz7: the gate is the worker-written ENABLED BYTE (P+0, lan_port_en_status[]), not the cfg
+	/*@ #FAITHFUL-999zzzzzzzzz7: the gate is the worker-written ENABLED BYTE (P+0, lan_port_en_status[]), not the cfg
 	   enable word (P+0x28, uni_port_en), which lan_port_cfg_set's bulk copy also writes before the worker runs. */
 	if (!ctrl->lan_port_en_status[port]) {
-		ctrl->lan_link_status[port].up = 0;	/* @0x48678: the link word only */
+		ctrl->lan_link_status[port].up = 0;	/*@ @0x48678: the link word only */
 		up = 0;
 	} else {
 		if (ctrl->lan_port_sts_fct[port](ctrl, port) != ONU_STATUS_OK)
-			return ONU_STATUS_OK;		/* @0x4868c, delay slot `move $2,$zero' */
-		up = ctrl->lan_link_status[port].up;	/* @0x48694 */
+			return ONU_STATUS_OK;		/*@ @0x4868c, delay slot `move $2,$zero' */
+		up = ctrl->lan_link_status[port].up;	/*@ @0x48694 */
 	}
 
 	if (prev.up != up)
-		(void)onu_net_status_uni(port, up != 0);	/* @0x486a4 */
+		(void)onu_net_status_uni(port, up != 0);	/*@ @0x486a4 */
 
 	if (memcmp(&prev, &ctrl->lan_link_status[port], sizeof(prev)) == 0)
-		return ONU_STATUS_OK;			/* @0x486b4 / @0x486bc */
+		return ONU_STATUS_OK;			/*@ @0x486b4 / @0x486bc */
 
 	link_state.port = port;
 	link_state.old = prev.up;
 	link_state.new = ctrl->lan_link_status[port].up;
-	/* #FAITHFUL-FIX(link state payload 20B): words 3 and 4 are speed THEN duplex (+0x80 then +0x7c,
+	/*@ #FAITHFUL-FIX(link state payload 20B): words 3 and 4 are speed THEN duplex (+0x80 then +0x7c,
 	   @0x486c8/0x486cc) -- assigned individually because our struct stores {up, duplex, speed}. */
 	link_state.speed  = (uint32_t)ctrl->lan_link_status[port].speed;
 	link_state.duplex = (uint32_t)ctrl->lan_link_status[port].duplex;
@@ -2219,7 +2219,7 @@ enum onu_errorcode onu_timer_exec(struct onu_control *ctrl, ulong_t timer_no)
 {
 	if (timer_no <= ONU_TIMER_TO2) {
 		struct ploam_context *ploam_ctx = &ctrl->ploam_ctx;
-		/* #FAITHFUL-PORT (patch 999g): QUIESCE TO RXDAT ONLY, NOT TO ZERO.
+		/*@ #FAITHFUL-PORT (patch 999g): QUIESCE TO RXDAT ONLY, NOT TO ZERO.
 		   ORACLE onu_timer_exec @0x21944 `jal gtc_downstream_imask_set` with @0x21948
 		   `andi $4, $4, 0x1` in the DELAY SLOT, the argument being ctx+0x6d4 loaded
 		   @0x2193c. Bit 0 of DSIMASK_1 is GTC_DSIMASK_1_RXDAT — 'downstream PLOAM data
@@ -2232,13 +2232,13 @@ enum onu_errorcode onu_timer_exec(struct onu_control *ctrl, ulong_t timer_no)
 		gtc_downstream_imask_set(ploam_ctx->dsimask);
 	} else if (timer_no == ONU_TIMER_COUNTER) {
 		struct ploam_context *ploam_ctx = &ctrl->ploam_ctx;
-		/* #FAITHFUL-DEVIATION(start offset in O5) — DEVIATIONS §B B64: the start-offset rule reads the four BWMAP counters
+		/*@ #FAITHFUL-DEVIATION(start offset in O5) — DEVIATIONS §B B64: the start-offset rule reads the four BWMAP counters
 		   BEFORE the rotate below (the two sums the O5 Deactivate handler would take now); ours only */
 		ploam_start_offset_tick(ctrl);
-		/* #FAITHFUL-PORT(999zzzzy0), W415 F2: the oracle's order — rotate (0x21b74), SyncE (0x21b8c-
+		/*@ #FAITHFUL-PORT(999zzzzy0), W415 F2: the oracle's order — rotate (0x21b74), SyncE (0x21b8c-
 		   0x21d98), PEE (0x21dcc/0x21df0), onu_counter_update (0x21e0c), O1 watchdog (0x21e38). Until
 		   r551 ours ran PEE and the counter sweep first. */
-		/* ORACLE onu_timer_exec_COUNTER @0x21B74-0x21B88: a DOUBLE-BUFFER ROTATE of the
+		/*@ ORACLE onu_timer_exec_COUNTER @0x21B74-0x21B88: a DOUBLE-BUFFER ROTATE of the
 		   two BWMAP burst-timing event counters — read both current counters, zero them,
 		   and copy them into the _prev slots. That is what makes the O5
 		   Deactivate_ONU-ID handler's test a TWO-INTERVAL SLIDING SUM rather than a
@@ -2252,7 +2252,7 @@ enum onu_errorcode onu_timer_exec(struct onu_control *ctrl, ulong_t timer_no)
 		ploam_ctx->bwm_early_cur = 0;
 		ploam_ctx->bwm_late_cur = 0;
 
-		/* #FAITHFUL-PORT: the oracle's onu_timer_exec_COUNTER runs its SyncE slice
+		/*@ #FAITHFUL-PORT: the oracle's onu_timer_exec_COUNTER runs its SyncE slice
 		   (0x21b8c..0x21d98) right after the BWMAP rotate above. Ours lives in
 		   drv_onu_gpe.c because every field it touches is a file-static there; see
 		   W114_SYNCE_COUNTER_BLOCK.md and the block comment at its definition. */
@@ -2284,7 +2284,7 @@ enum onu_errorcode onu_timer_exec(struct onu_control *ctrl, ulong_t timer_no)
 		if (!ctrl->cnt_cfg.disable_update)
 			onu_counter_update(ctrl);
 
-		/* #FAITHFUL-999zzzzv6: the oracle's COUNTER ends with the "GTC stuck in O1" watchdog (0x21e18..0x21ee0),
+		/*@ #FAITHFUL-999zzzzv6: the oracle's COUNTER ends with the "GTC stuck in O1" watchdog (0x21e18..0x21ee0),
 		   immediately before the re-arm at 0x21ee4. Every one of its exits except the oracle's terminal spin
 		   falls through to the re-arm, as here -- and ours has no spin: #FAITHFUL-DEVIATION(o1 watchdog orderly
 		   reboot) replaces it with a one-shot orderly_reboot() that also returns here. See gtc_o1_watchdog_tick
@@ -2293,11 +2293,11 @@ enum onu_errorcode onu_timer_exec(struct onu_control *ctrl, ulong_t timer_no)
 
 		onu_timer_start(ONU_TIMER_COUNTER, ONU_TIMER_COUNTER_VALUE);
 	} else if (timer_no == ONU_TIMER_LAN_PORT_POLL) {
-		/* #FAITHFUL-999zzzzv8 (W379 item 2): the oracle's onu_timer_exec_LAN_PORT_POLL @0x20f64 -- the four ports
+		/*@ #FAITHFUL-999zzzzv8 (W379 item 2): the oracle's onu_timer_exec_LAN_PORT_POLL @0x20f64 -- the four ports
 		   (`addiu $19,$zero,0x4' @0x20fa4), each updated and, on a NEGATIVE rc only (`bgez $2' @0x20fc0),
 		   announced at level 1 with its index ($LC55 'LAN[%u] status update failed!', 999zzzzhd). The only
 		   negative rc is the port >= 4 bound, so in practice nothing prints -- as in stock. */
-		/* #FAITHFUL-DEVIATION(host lane sync confirm) — DEVIATIONS §B B62 (drv_onu_lan.c): between two regular polls this
+		/*@ #FAITHFUL-DEVIATION(host lane sync confirm) — DEVIATIONS §B B62 (drv_onu_lan.c): between two regular polls this
 		   timer may fire for a LOOK at the host lane alone (a loss of receive sync being confirmed before the link is
 		   taken down, or a lane taken down watched for its sync); lan_poll_look_port says which this firing is,
 		   lan_poll_next_ms when to fire next. With no look pending every firing is the regular poll below and the
@@ -2312,7 +2312,7 @@ enum onu_errorcode onu_timer_exec(struct onu_control *ctrl, ulong_t timer_no)
 			lan_poll_look_mark(false);
 			onu_lock_release(&ctrl->lan_lock[look]);
 		} else if (look == LAN_POLL_REGULAR) {
-			/* #FAITHFUL-999zzzzzzzzz7 (W379 R2.1, W558 §14): each port's update runs under lan_port[i].lock
+			/*@ #FAITHFUL-999zzzzzzzzz7 (W379 R2.1, W558 §14): each port's update runs under lan_port[i].lock
 			   (`_onu_lock_get' @0x20fac .. `onu_lock_release' @0x20fdc), the print inside it. */
 			for (port = 0; port < ONU_GPE_MAX_ETH_UNI; port++) {
 				_onu_lock_get(&ctrl->lan_lock[port], "&ctrl->lan_port[i].lock");
@@ -2331,7 +2331,7 @@ enum onu_errorcode onu_timer_exec(struct onu_control *ctrl, ulong_t timer_no)
 			onu_timer_start(ONU_TIMER_AGING_TRIG,
 					ctrl->gpe_aging_trigger.ttrig);
 	} else if (timer_no == ONU_TIMER_STUCK_WD) {
-		/* oracle onu_timer_exec_STUCK_WD @0x20f40: lan_traffic_watchdog, then re-arm timer 5 at 1000 ms. The oracle
+		/*@ oracle onu_timer_exec_STUCK_WD @0x20f40: lan_traffic_watchdog, then re-arm timer 5 at 1000 ms. The oracle
 		   never reaches its re-arm once the watchdog's stuck arm spins (@0x4a170); ours has no spin --
 		   #FAITHFUL-DEVIATION(lan watchdog orderly reboot) (drv_onu_lan.c) -- so every tick re-arms. */
 		if (lan_traffic_watchdog (ctrl) != ONU_STATUS_OK) {
@@ -2340,7 +2340,7 @@ enum onu_errorcode onu_timer_exec(struct onu_control *ctrl, ulong_t timer_no)
 		}
 		onu_timer_start(ONU_TIMER_STUCK_WD, ONU_TIMER_STUCK_WD_VALUE);
 	} else if (timer_no == ONU_TIMER_PSM) {
-		/* #FAITHFUL-PORT(999zzzzb3): oracle `onu_timer_exec_PSM` @0x21018, 60 B — a stub
+		/*@ #FAITHFUL-PORT(999zzzzb3): oracle `onu_timer_exec_PSM` @0x21018, 60 B — a stub
 		   whose whole body is `psm_on_timer(ctrl + 0x13534)` (`lui $2,0x1` @0x21018 /
 		   `addiu $2,$2,0x3534` @0x2101c / `addu $4,$4,$2` @0x2102c in the jal's delay
 		   slot). Our PSM block is file-static (PROCESS 17 — it lives above the 0x10000
@@ -2356,7 +2356,7 @@ enum onu_errorcode onu_timer_exec(struct onu_control *ctrl, ulong_t timer_no)
 	return ONU_STATUS_OK;
 }
 
-/* #FAITHFUL-999r (#157): ORACLE onu_event_enable_set @0x21054, ~300 B, transcribed.
+/*@ #FAITHFUL-999r (#157): ORACLE onu_event_enable_set @0x21054, ~300 B, transcribed.
    Ours was three lines: store the mask and return OK. The oracle TEARS DOWN AND RE-CREATES the
    per-FD FIFO on every enable, at a size derived from the requested mask, under the device mutex.
 
@@ -2398,9 +2398,9 @@ enum onu_errorcode onu_event_enable_set(struct onu_device *p_dev,
 	uint32_t mask, size;
 
 	if (IFXOS_MutexGet(&ctrl->list_lock) != IFX_SUCCESS)
-		return ONU_STATUS_ERR;		/* oracle @0x2108c: -1, and NO release */
+		return ONU_STATUS_ERR;		/*@ oracle @0x2108c: -1, and NO release */
 
-	/* oracle @0x21094-0x210B0: delete + free + NULL the previous FIFO, unconditionally on
+	/*@ oracle @0x21094-0x210B0: delete + free + NULL the previous FIFO, unconditionally on
 	   every enable. Ours is embedded, so onu_fifo_delete() frees the buffer, NULLs it,
 	   memsets the IFX_VFIFO descriptor (patch 999d) and, since 999zzzzt6, clears
 	   mask/lost/overflow -- so the `mask == 0` teardown below leaves the state stock's freed
@@ -2409,10 +2409,10 @@ enum onu_errorcode onu_event_enable_set(struct onu_device *p_dev,
 		onu_fifo_delete(&p_dev->nfc_fifo);
 
 	mask = param->val;
-	if (mask == 0)				/* oracle @0x210bc: teardown only, ret = 0 */
+	if (mask == 0)				/*@ oracle @0x210bc: teardown only, ret = 0 */
 		goto out;
 
-	/* oracle @0x210E4-0x21114. 🔴 THE LAST ARM IS A movz AND movz MOVES WHEN THE TEST
+	/*@ oracle @0x210E4-0x21114. 🔴 THE LAST ARM IS A movz AND movz MOVES WHEN THE TEST
 	   REGISTER IS ZERO: `ext $2,$2,0x13,0x1` isolates bit 19, `addiu $19,$zero,0x80`,
 	   `addiu $3,$zero,0x200`, `movz $19,$3,$2`. So bit19 SET -> 0x80 and bit19 CLEAR ->
 	   0x200 — the same inversion trap as patch 992's Sleep_Allow. Written as a plain
@@ -2422,18 +2422,18 @@ enum onu_errorcode onu_event_enable_set(struct onu_device *p_dev,
 	       (mask & 0x8000)     ? 0x1000 :
 	       (mask & (1u << 19)) ? 0x80   : 0x200;
 
-	p_dev->omci_mt_enable = -1;		/* oracle @0x210d4/@0x210d8: p_dev+0x2d88 = -1 */
+	p_dev->omci_mt_enable = -1;		/*@ oracle @0x210d4/@0x210d8: p_dev+0x2d88 = -1 */
 
 	ret = onu_fifo_init(&p_dev->nfc_fifo, "device", size);
 	if (ret != ONU_STATUS_OK) {
-		/* 999zzzzzzzzz876, W572: ANY onu_fifo_init failure answers -1 — `addiu $19,$zero,-1' in the
+		/*@ 999zzzzzzzzz876, W572: ANY onu_fifo_init failure answers -1 — `addiu $19,$zero,-1' in the
 		   delay slot of `j 0x21170' @0x21150. The oracle's -2 is its 0x4c struct allocation, which our
 		   embedded FIFO does not have. */
 		ret = ONU_STATUS_ERR;
 		goto out;
 	}
 
-	p_dev->nfc_fifo.mask = mask;		/* oracle @0x21168, AFTER init zeroed it */
+	p_dev->nfc_fifo.mask = mask;		/*@ oracle @0x21168, AFTER init zeroed it */
 out:
 	IFXOS_MutexRelease(&ctrl->list_lock);
 	return ret;
@@ -2450,8 +2450,8 @@ enum onu_errorcode onu_locked_memcpy(	onu_sema_t *lock,
 					void *to, const void *from,
 					size_t sz_byte)
 {
-	/* #124: the coarse counter semaphore, so these copies actually exclude against
-	   onu_interval_counter_update() and the PSM counter ioctls. */
+	/* the coarse counter semaphore, so these copies actually exclude against
+	   onu_interval_counter_update() and the PSM counter ioctls. */ /*@ #124 */
 	_onu_lock_get(lock, "&ctrl->cnt_lock");
 	memcpy(to, from, sz_byte);
 	onu_lock_release(lock);
@@ -2492,7 +2492,7 @@ static void event_trace_clone(struct onu_control *ctrl,
 					&p_dev->select_queue,
 					IFXOS_DRV_SEL_WAKEUP_TYPE_RD);
 			} else {
-				/* #FAITHFUL-PORT(#454) (W499 §2.2): ORACLE event_add, the id == 0xc
+				/*@ #FAITHFUL-PORT(#454) (W499 §2.2): ORACLE event_add, the id == 0xc
 				   (ONU_EVENT_IOCTL_TRACE) walk -- onu_fifo_write @0x212c8 non-zero (`bnez $2`
 				   @0x212d4) skips the wakeup and prints at level 2 (`li $4,2` @0x21300, jal
 				   @0x21314) the same $LC23 "FIFO[%s] overflow, count=%d, lost=%u": a2 =
@@ -2536,7 +2536,7 @@ enum onu_errorcode event_add(struct onu_control *ctrl,
 		"ONU_EVENT_EXCEPTION_PACKET",
 		"ONU_EVENT_BRIDGE_TCA",
 		"ONU_EVENT_BRIDGE_PORT_TCA",
-		/* #FAITHFUL-999zzzzu8 (W356 §3.3): the oracle's table (.rodata+0x185e0) has 22 entries */
+		/*@ #FAITHFUL-999zzzzu8 (W356 §3.3): the oracle's table (.rodata+0x185e0) has 22 entries */
 		"ONU_EVENT_ALARM",
 		"ONU_EVENT_TOD",
 		"ONU_EVENT_LAN_PORT_INIT",
@@ -2553,7 +2553,7 @@ enum onu_errorcode event_add(struct onu_control *ctrl,
 			     data,
 			     data_size);
 
-	/* #FAITHFUL-999zzzzu8 (W356 §3.1): ORACLE event_add @0x213a4, level 2, $LC60 "FIFO[%s] overflow (%lu - %s) %d" --
+	/*@ #FAITHFUL-999zzzzu8 (W356 §3.1): ORACLE event_add @0x213a4, level 2, $LC60 "FIFO[%s] overflow (%lu - %s) %d" --
 	   a2 = the FIFO's own name (FIFO+0x48, "irq" for the NFC FIFO), a3 = the id (delay slot @0x213a8). */
 	if (ret)
 		ONU_DEBUG_ERR("FIFO[%s] overflow (%lu - %s) %d",
@@ -2568,7 +2568,7 @@ enum onu_errorcode event_add(struct onu_control *ctrl,
 	return ret;
 }
 
-/* #FAITHFUL-PORT (patch 999i, #159): THE CAST WAS ONE TOKEN TOO LATE AND THE NUMERATOR WAS
+/*@ #FAITHFUL-PORT (patch 999i, #159): THE CAST WAS ONE TOKEN TOO LATE AND THE NUMERATOR WAS
    COMPUTED IN 32 BITS. ORACLE onu_round_div @0x21F04, 96 B:
        21f08  mtlo $6              ; \ HI:LO seeded with y
        21f14  mthi $2  ($2 == 0)   ; /
@@ -2611,7 +2611,7 @@ uint32_t onu_round_div(const uint32_t x, const uint32_t y)
 	return (uint32_t)z;
 }
 
-/* #FAITHFUL-PORT (patch 999j, #153): ORACLE onu_i64div @0x21F64, 164 B -- ABSENT from our tree
+/*@ #FAITHFUL-PORT (patch 999j, #153): ORACLE onu_i64div @0x21F64, 164 B -- ABSENT from our tree
    until now. It sits immediately after onu_round_div in the oracle's .text and is the arithmetic
    spine of the whole tod_reload_update chain (3 call sites: tod_reload_update @0x66F28 and
    @0x66FE4, gtc_onu_resp_time_ns_get @0x56C5C).

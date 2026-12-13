@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ngd_ev_test.c — unit tests of ngd_ev.c, the driver-event model (task #452 step 2d, W486). Host x86_64 + ASan/UBSan
+/*@ ngd_ev_test.c — unit tests of ngd_ev.c, the driver-event model (task #452 step 2d, W486). Host x86_64 + ASan/UBSan
  * and MIPS under qemu. Every assertion name starts with "ev:"; the mutation runner (mutate.py, kind "unit") keys on
  * them. */
 #include "ngd_ev.h"
 #include "ngd.h"
-#include "ngd_live.h"                 /* TASKS #878: the SLOW ring the Rx-dip rule reads */
+#include "ngd_live.h"                 /* the SLOW ring the Rx-dip rule reads */ /*@ TASKS #878 */
 #include "str/str.h"
 #include <string.h>
 
@@ -86,7 +86,7 @@ static bool leaks(const char *text, const u8 *b, u32 n)
 	return false;
 }
 
-/* d with every ,"credential":{...} object cut out (the one place a credential may be: class secret, TASKS #521) */
+/*@ d with every ,"credential":{...} object cut out (the one place a credential may be: class secret, TASKS #521) */
 static char nocred[NGD_EV_JSON_CAP * 2];
 static const char *without_credentials(const char *d)
 {
@@ -128,8 +128,8 @@ static void t_ploam(void)
 	static const u8 key1[10] = { 0x01, 0x00, 'K', 'E', 'Y', 'C', 'N', 'R', 'Y', '1' };
 	static const u8 key2[10] = { 0x01, 0x01, 0xde, 0xad, 0xbe, 0xef, 0x13, 0x57, 0x9b, 0xdf };
 	ngd_ev_init(&m);
-	/* US Password x3 (the driver sends it three times): one entry, count 3, KEPT and marked secret (TASKS #521); the FIFO
-	 * element's bytes wiped */
+	/* US Password x3 (the driver sends it three times): one entry, count 3, KEPT and marked secret; the FIFO
+	 * element's bytes wiped */ /*@ TASKS #521 */
 	for (int i = 0; i < 3; i++) {
 		u32 n = ploam_el(b, NGD_ONU_EV_PLOAM_US, 5, 2, pw);
 		ngd_ev_onu(&m, 1000 + i, b, n, false);
@@ -206,8 +206,8 @@ static void t_ploam(void)
 	d = render(&m);
 	expect(has(d, "\"info\":\"target=unknown neighbour=A\",\"ident\":null") && !has(d, "HWTC") && !has(d, "assign=3"),
 	       "ev: a downstream serial before our own is known is not kept — nor its ONU-ID (TASKS #786)");
-	/* TASKS #786: other modules are named by pseudonyms — in the order this boot saw them, the same module the same letter,
-	 * never an ONU-ID, a maker code or a serial byte; our own Assign_ONU-ID keeps its number and maker */
+	/* other modules are named by pseudonyms — in the order this boot saw them, the same module the same letter,
+	 * never an ONU-ID, a maker code or a serial byte; our own Assign_ONU-ID keeps its number and maker */ /*@ TASKS #786 */
 	{
 		static const u8 own[10] = { 'Z', 'Q', 'T', 'C', 0x11, 0x22, 0x33, 0x44, 0x12, 0x34 };
 		static const u8 nb1[8] = { 'N', 'B', 'R', 'X', 0x5a, 0x6b, 0x7c, 0x8d };
@@ -318,7 +318,7 @@ static void t_state_alarm_link(void)
 	n = el(b, NGD_OPT_EV_TX_DISABLE, (const u8[]){ 0, 0, 0, 0 }, 4); ngd_ev_optic(&m, 64, b, n);
 	n = el(b, NGD_OPT_EV_STATE, (const u8[]){ 0, 0, 0, 9 }, 4); ngd_ev_optic(&m, 65, b, n);
 	n = el(b, NGD_OPT_EV_TIMESTAMP, (const u8[]){ 0, 0, 0x30, 0x39 }, 4); ngd_ev_optic(&m, 66, b, n);
-	/* link: {port, old, new, speed, duplex} — speed is word 3, duplex word 4 (the oracle's order, W222) */
+	/*@ link: {port, old, new, speed, duplex} — speed is word 3, duplex word 4 (the oracle's order, W222) */
 	n = words(b, NGD_ONU_EV_LINK, (const u32[]){ 0, 0, 1, 4, 2 }, 5); ngd_ev_onu(&m, 70, b, n, false);
 	n = words(b, NGD_ONU_EV_LAN_PORT_INIT, (const u32[]){ 2, 1 }, 2); ngd_ev_onu(&m, 71, b, n, false);
 	n = el(b, NGD_ONU_EV_LOOP, (const u8[]){ 3 }, 1); ngd_ev_onu(&m, 72, b, n, false);
@@ -421,8 +421,8 @@ static void t_rings(void)
 	expect(!ngd_ev_tick(&m, 4000) && ngd_ev_tick(&m, 1000 + 55 * 50 + 5000) && !m.servo_active, "ev: servo_active clears");
 }
 
-/* W1288 (TASKS #702): the gaps — one open window per device, a stall inside an open window is part of it, a closed window
- * rendered with both ends, an open one with to_ms null, the ring bound counted in lost.gaps */
+/* the gaps — one open window per device, a stall inside an open window is part of it, a closed window
+ * rendered with both ends, an open one with to_ms null, the ring bound counted in lost.gaps */ /*@ W1288 (TASKS #702) */
 static void t_gaps(void)
 {
 	static struct ngd_ev m;
@@ -470,7 +470,7 @@ static void t_size(void)
 	m.servo_ticks = m.laser_age_s = m.tx_disable = m.opt_state = 0xffffffffu;
 	m.has_opt_state = m.has_laser_age = m.has_tx_fault = m.has_tx_disable = m.servo_active = true;
 	m.opt_state_ms = ~(u64)0;
-	m.has_opt_mode = m.has_loop_mode = m.has_pins = m.has_seed = true;   /* W629's fields at their longest */
+	m.has_opt_mode = m.has_loop_mode = m.has_pins = m.has_seed = true;   /*@ W629's fields at their longest */
 	m.opt_mode = m.loop_mode = m.pin_tx_disable = m.pin_tx_fault = 0xffffffffu;
 	m.seed_ms = ~(u64)0;
 	m.seed_err = (s32)0x80000000;
@@ -501,11 +501,11 @@ static void t_size(void)
 		m.lk[i] = (struct ngd_ev_lk){ ~(u64)0, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
 					      0xffffffffu, NGD_LK_BRIDGE_PORT_TCA, 0x1f, { 0 } };
 	for (u32 i = 0; i < NGD_EV_OS_N; i++) m.os[i] = (struct ngd_ev_os){ ~(u64)0, 10 };
-	/* W1288: every gap at its longest ("optic", "unsubscribed", both times 20 digits) */
+	/* every gap at its longest ("optic", "unsubscribed", both times 20 digits) */ /*@ W1288 */
 	for (u32 i = 0; i < NGD_EV_GAP_N; i++) m.gap[i] = (struct ngd_ev_gap){ ~(u64)0, ~(u64)0, 1, NGD_GAP_UNSUBSCRIBED, 0, 0 };
 	for (u32 i = 0; i < NGD_DIP_N; i++) m.dip[i] = (struct ngd_ev_dip){ ~(u64)0, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0 };
 	m.tl_n = m.pl_n = m.al_n = m.lk_n = m.os_n = m.plk_n = m.gap_n = m.dip_n = 0xffffffffu;
-	/* every PLOAM entry at its longest, in either form: a decode (above), or a credential (TASKS #521) */
+	/* every PLOAM entry at its longest, in either form: a decode (above), or a credential */ /*@ TASKS #521 */
 	for (u32 form = 0; form < 2; form++) {
 		if (form)
 			for (u32 i = 0; i < NGD_EV_PL_N; i++) {
@@ -517,7 +517,7 @@ static void t_size(void)
 				e->cred_len = NGD_EV_CRED;
 				memset(e->cred, '\\', NGD_EV_CRED);   /* each -> "\x5c" -> JSON "\\x5c" */
 			}
-		for (u32 i = 0; i < NGD_EV_PLK_N; i++) m.plk[i] = m.pl[i];   /* #538 b: the kept ring full of the same */
+		for (u32 i = 0; i < NGD_EV_PLK_N; i++) m.plk[i] = m.pl[i];   /*@ #538 b: the kept ring full of the same */
 		sb_init(&sb, doc, sizeof doc);              /* measured in a larger buffer, then held to the cap */
 		ngd_ev_json_body(&sb, &m, "omci-utils-ng omci_ngd 99.99", 0x7fffffff);
 		omng_env_close(&sb, 0xffffffffu, 0xffffffffu);
@@ -528,7 +528,7 @@ static void t_size(void)
 	}
 }
 
-/* TASKS #878 (W1460 H2): the Rx-dip rule on a synthetic SLOW ring — one sample a minute, columns rx_nw and pon.state */
+/* the Rx-dip rule on a synthetic SLOW ring — one sample a minute, columns rx_nw and pon.state */ /*@ TASKS #878 (W1460 H2) */
 #define DIP_CAP NGD_LIVE_SLOW_CAP
 static u64 dip_t[DIP_CAP];
 static s32 dip_v[DIP_CAP * 2];
@@ -633,11 +633,11 @@ static void t_rx_dip(void)
 	expect(!ngd_ev_rx_dip(&m, &dip_r, 2, 1) && !ngd_ev_rx_dip(&m, NULL, 0, 1), "ev: dip: an absent column judges nothing");
 }
 
-/* TASKS #538 c (W649): the driver's PLOAM-state clock is jiffies x 4 ms, which Linux starts at -300 s */
+/*@ TASKS #538 c (W649): the driver's PLOAM-state clock is jiffies x 4 ms, which Linux starts at -300 s */
 static void t_driver_clock(void)
 {
 	u64 o = 0;
-	/* r605 on the household fibre (DATA, port_scoping/tester_logs/2026-10-03_r605_pedro-live/ANALYSIS.md): the O4->O5 entry
+	/*@ r605 on the household fibre (DATA, port_scoping/tester_logs/2026-10-03_r605_pedro-live/ANALYSIS.md): the O4->O5 entry
 	 * read at mono 51623 carried 4294718916, the O4->O5 after the drop read at mono 2181124 carried 1881100 */
 	expect(ngd_ev_driver_mono(4294718916u, 51623, &o) && o == 51620 && ngd_ev_driver_mono(1881100u, 2181124, &o) && o == 2181100,
 	       "ev: driver clock: r605's two O5 entries land 3 / 24 ms before their reads");
@@ -659,7 +659,7 @@ static void t_driver_clock(void)
 		      "\"driver_ms\":1881100,\"driver_mono_ms\":2181100}"), "ev: timeline json: driver_ms + driver_mono_ms");
 }
 
-/* TASKS #538 b (W649): the PLOAM entries the ring loses near a state change are kept */
+/*@ TASKS #538 b (W649): the PLOAM entries the ring loses near a state change are kept */
 static u32 alt_ploam(struct ngd_ev *m, u8 *b, u32 i)
 {
 	/* alternating US Acknowledge / DS Assign_Alloc-ID: no run, no chatter, one entry per message; mono_ms = i */
@@ -727,7 +727,7 @@ static void t_kept(void)
 	       has(d, "\"optic_states\":0,\"ploam_kept\":120,\"gaps\":0,\"rx_dips\":0}"), "ev: the kept ring is bounded (32, the newest), losses counted");
 }
 
-/* W629: the optic getters seed the optics fields once per subscription; events override; servo is derived */
+/* the optic getters seed the optics fields once per subscription; events override; servo is derived */ /*@ W629 */
 static void t_seed(void)
 {
 	static struct ngd_ev m;
@@ -790,7 +790,7 @@ static void t_seed(void)
 	       has(d, "\"seed_ms\":1000,\"seed_error\":-25}") && !m.servo_active, "ev: seed: partial seed, the error published");
 }
 
-/* r626 (W713 P3): which changes are MATERIAL (dirty: published within 5 s) and which are counters only (lazy) */
+/*@ r626 (W713 P3): which changes are MATERIAL (dirty: published within 5 s) and which are counters only (lazy) */
 static void t_lazy(void)
 {
 	static struct ngd_ev m;

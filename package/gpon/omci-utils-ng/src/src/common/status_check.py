@@ -960,6 +960,7 @@ D12_PINS = [
     ("stick_id", "stick_id.user_set.nserial_vendor", "diagnostic"),
     ("stick_id", "stick_id.user_set.eeprom_vendor", "personal"),
     ("stick_id", "stick_id.user_set.chip_pn", "personal"),           # TASKS #783: the chip's own text, user class too
+    ("stick_id", "stick_id.user_set.chip_sn", "personal"),           # TASKS #886: the chip's serial, as sfp_i2c.identity.vendor_sn
     ("stick_id", "stick_id.user_set.image0_version", "personal"),
     # TASKS #619: omcid.json — the identity texts (and the identity bytes the MIB build wrote) personal; the MIB's structure
     # (template, slot, ids moved) diagnostic

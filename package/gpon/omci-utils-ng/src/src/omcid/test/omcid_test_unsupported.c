@@ -1,37 +1,37 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_unsupported.c — A CLASS'S RECORD IS ITS LAYOUT; ITS SUPPORT IS A SECOND STATEMENT (W1334 part M31, W1434 §1).
+/* omcid_test_unsupported.c — A CLASS'S RECORD IS ITS LAYOUT; ITS SUPPORT IS A SECOND STATEMENT.
  * A stock ONT's class record registers attributes its Get, Set and upload do not reach (a support word outside its stack's
  * defined ones) and still parses a Create's content over every set-by-create attribute it registers (CIG's MecMgr:
  * omci_GetOltAccAttrSet(idx, 4), the OLT access alone). The class entry names them `unsupported` [n…]: FOR THE OLT as `absent`,
  * HELD for the module — its storage, its default, its place in a Create's content. Every check is named "request layout:
  * unsupported …" (cli_mutants.py's REQ group: make test-omcid-request-mutants), one synthetic library, EVERY entry form:
- *   t_request_unsupported_forms  a restatement of omcid's ME 280 (unsupported [7]: the egress marking), a class of its own 65021 (unsupported
- *                                [2]) and a bare entry of ME 280 (unsupported [7]): in each the OLT's Create CARRIES the held
- *                                attribute (its bytes consumed, the later ones read at their places: the content stored as sent), a Get of it
- *                                answers as a Get of an attribute the record LACKS does (the twin device's `absent` [7]), a Set
- *                                of it 9, the accessor leaves it out of the upload and of the defined set, its default is in the
- *                                class's image (the restatement's and the class of its own's); C1b's case beside it: the twin's
- *                                `absent` [7] — the record lacks it — carries 19 bytes (the egress marking never filled, 8 read from byte 18)
- *   t_request_unsupported_key    two models that differ ONLY in `unsupported` [7] against `absent` [7] (a bare entry: no word,
- *                                no default) have different keys; two twins that differ in nothing but their names the same key
- *   t_request_unsupported_export the export writes the list in every form (the restatement's item with its word, the class of
- *                                its own's attribute, the bare entry's list beside no `absent`), and THE loader takes it again
- *                                (that the import is the same fact is the round trip's: tools/corpus/profile_roundtrip.py)
+ * t_request_unsupported_forms a restatement of omcid's ME 280 (unsupported [7]: the egress marking), a class of its own 65021 (unsupported
+ * [2]) and a bare entry of ME 280 (unsupported [7]): in each the OLT's Create CARRIES the held
+ * attribute (its bytes consumed, the later ones read at their places: the content stored as sent), a Get of it
+ * answers as a Get of an attribute the record LACKS does (the twin device's `absent` [7]), a Set
+ * of it 9, the accessor leaves it out of the upload and of the defined set, its default is in the
+ * class's image (the restatement's and the class of its own's); C1b's case beside it: the twin's
+ * `absent` [7] — the record lacks it — carries 19 bytes (the egress marking never filled, 8 read from byte 18)
+ * t_request_unsupported_key two models that differ ONLY in `unsupported` [7] against `absent` [7] (a bare entry: no word,
+ * no default) have different keys; two twins that differ in nothing but their names the same key
+ * t_request_unsupported_export the export writes the list in every form (the restatement's item with its word, the class of
+ * its own's attribute, the bare entry's list beside no `absent`), and THE loader takes it again
+ * (that the import is the same fact is the round trip's: tools/corpus/profile_roundtrip.py)
  * part M31 (1b) — the second reader's findings:
- *   t_request_unsupported_forms  also: a Get of the held attribute — the WHOLE answer byte-equal to the absent twin's (no byte of
- *                                its stored value); the owner's read-out (meadg) reads a held attribute in every form
- *   t_request_unsupported_messages  a held attribute never makes a class of its own take a Set or a Get next
- *   t_request_unsupported_rows   an owner's present / r / rw row over a held attribute: the fact shown (out of absent and of
- *                                unsupported), the export writes no `unsupported` of it and the loader takes it again
- * part O6i (W1434 §5.2) — AN OWNER'S `=absent` HIDES, IT NEVER UNMAKES:
- *   t_request_unsupported_owner_absent  the row over a shown set-by-create attribute (a restatement with a non-zero default, a
- *                                bare entry, a class no layer states) lays the held state: against the device by name, the
- *                                OLT's Create stored and THE DRIVER'S REQUESTS the same, the default in the image; for the OLT
- *                                as absent (the Get as the absent twin's, a Set 9, out of the upload); over a held one `same`;
- *                                a second row over the attribute refused
- *   t_request_unsupported_owner_layout  THE LAYOUT SEAM: a row over ME 336 judged and laid on the layout the module registers
- *                                under the configuration's run (the owner's 164, the command line's -o 164: the second; 160:
- *                                the first — the second layout's attribute refused), the export naming it */
+ * t_request_unsupported_forms also: a Get of the held attribute — the WHOLE answer byte-equal to the absent twin's (no byte of
+ * its stored value); the owner's read-out (meadg) reads a held attribute in every form
+ * t_request_unsupported_messages a held attribute never makes a class of its own take a Set or a Get next
+ * t_request_unsupported_rows an owner's present / r / rw row over a held attribute: the fact shown (out of absent and of
+ * unsupported), the export writes no `unsupported` of it and the loader takes it again
+ * part O6i — AN OWNER'S `=absent` HIDES, IT NEVER UNMAKES:
+ * t_request_unsupported_owner_absent the row over a shown set-by-create attribute (a restatement with a non-zero default, a
+ * bare entry, a class no layer states) lays the held state: against the device by name, the
+ * OLT's Create stored and THE DRIVER'S REQUESTS the same, the default in the image; for the OLT
+ * as absent (the Get as the absent twin's, a Set 9, out of the upload); over a held one `same`;
+ * a second row over the attribute refused
+ * t_request_unsupported_owner_layout THE LAYOUT SEAM: a row over ME 336 judged and laid on the layout the module registers
+ * under the configuration's run (the owner's 164, the command line's -o 164: the second; 160:
+ * the first — the second layout's attribute refused), the export naming it */ /*@ W1334 part M31, W1434 §1; W1434 §5.2 */
 #include "omcid_test.h"
 #include "omcid_persona.h"
 #include "omcid_library.h"
@@ -472,13 +472,13 @@ static void t_request_unsupported_rows(void)
 }
 OMCID_UTEST(t_request_unsupported_rows);
 
-/* W1334 part O6i (W1434 §5.2): AN OWNER'S `=absent` ROW HIDES AN ATTRIBUTE, IT NEVER UNMAKES IT — the row lays the held state
+/* AN OWNER'S `=absent` ROW HIDES AN ATTRIBUTE, IT NEVER UNMAKES IT — the row lays the held state
  * (omcid_library_attr_unsupported) on every form: over ME 280's egress marking (7, set by create) of a restatement with a
  * NON-ZERO default (ow1), of a bare entry (ow2) and of a class no layer states (ab3: none) — against each device BY NAME (no row):
  * the row applied; the OLT's Create of the whole content stored as by name and the DRIVER'S REQUESTS the same; its default in
  * the class's image as by name; a Get of 7 answered as the absent twin's (ab2) with no byte of it; a Set 9; the accessor leaves
  * it out of the upload and of the defined set, set by create kept. Over an attribute the model already holds (un1's 7) the row
- * is `same`; a second row over the same attribute is refused (one row an attribute) */
+ * is `same`; a second row over the same attribute is refused (one row an attribute) */ /*@ W1334 part O6i (W1434 §5.2) */
 static struct cap g_un_cap;
 static u32 un_digest(u32 from, char *o, u32 cap_)
 {
@@ -625,12 +625,12 @@ static void t_request_unsupported_owner_absent(void)
 }
 OMCID_UTEST(t_request_unsupported_owner_absent);
 
-/* W1334 part O6i (the layout seam, O6e (2)'s STOP): AN OWNER'S ROW IS JUDGED AND LAID ON THE LAYOUT THE MODULE REGISTERS UNDER
+/* AN OWNER'S ROW IS JUDGED AND LAID ON THE LAYOUT THE MODULE REGISTERS UNDER
  * THE RUN IN FORCE — ME 336 has two (its second at OMCC 0xA4 / 0xB4); over a base no layer of which states the class (un1): with
  * the owner's omcc_version 164 the row over attribute 10 (of the second layout alone) is applied, laid on layout 2, and the
  * export names that layout (so the copy registers it); at the module's own 160 the same row is refused (that class has no such
  * attribute); the command line's -o 164 (the run the caller hands the resolve) as the owner's option; a row over attribute 2 (of
- * both layouts) at 164 exported on layout 2 */
+ * both layouts) at 164 exported on layout 2 */ /*@ W1334 part O6i (the layout seam, O6e (2)'s STOP) */
 static void un_resolve_kv(struct omcid_cfg *cfg, const struct un_kv *kv, u32 given, u32 argv_omcc)
 {
 	struct omcid_cfg_io io = { NULL, un_uci_kv, un_envget, un_file, NULL, 0 };
@@ -693,12 +693,12 @@ static void t_request_unsupported_owner_layout(void)
 }
 OMCID_UTEST(t_request_unsupported_owner_layout);
 
-/* W1334 part O6j: AN AVC NAMES ONLY AN ATTRIBUTE THE OLT IS SHOWN (omcid_alarm.c omcid_avc_send: omcid_attr_shown `defined`) — the
+/* AN AVC NAMES ONLY AN ATTRIBUTE THE OLT IS SHOWN (omcid_alarm.c omcid_avc_send: omcid_attr_shown `defined`) — the
  * PPTP UNI 0x0101's operational state (11.6, AVC-flagged) changed by the module's internal write (omcid_attr_write: a link's
  * initialisation): under an owner's `11.6=absent` (ow1, against it by name), the model's held 11.6 (av1) and the record's lack
  * (av2) — the write stands, no frame goes out; the ARC (11.12, shown) written after it — one AVC, its bytes those of the device by
  * name; and with no hidden attribute the two writes' frames are those by name (each AVC names one attribute: a write over a
- * shown and a hidden one announces the shown one alone) */
+ * shown and a hidden one announces the shown one alone) */ /*@ W1334 part O6j */
 struct un_avc {
 	bool env;
 	u8 data6[OMCID_ME_DATA_MAX], data12[OMCID_ME_DATA_MAX];   /* the ME's stored bytes after each write */
@@ -765,12 +765,12 @@ static void t_request_unsupported_avc(void)
 }
 OMCID_UTEST(t_request_unsupported_avc);
 
-/* W1334 part O6j: THE RUN IS DECIDED IN ONE PLACE (omcid_config.c omcid_cfg_omcc_run, kept in p->omcc_run) — and it is the version
+/* THE RUN IS DECIDED IN ONE PLACE (omcid_config.c omcid_cfg_omcc_run, kept in p->omcc_run) — and it is the version
  * the daemon's own options give (omcid_omcc_version_of over -o as main parses it: the configuration's words in front of the real
  * command line, or the command line alone for a -p start), and what the cells view shows (the persona document's `presented`
  * omcc row, rendered with those options: the value, and no `runs` where it is the version run), on a table of inputs: an owner's
  * valid, refused and absent option; the command line's -o valid, 0, below 128, past 255, unknown; a -p start with and without
- * -o; a reload's second resolve while the first's version is in force */
+ * -o; a reload's second resolve while the first's version is in force */ /*@ W1334 part O6j */
 static char g_un_doc[1u << 20];
 static void un_run_view(const struct omcid_cfg *cfg, const struct omcid_opts *o, char *val, char *runs)
 {
@@ -785,7 +785,7 @@ static void un_run_view(const struct omcid_cfg *cfg, const struct omcid_opts *o,
 	omcid_profile_render(omcid_rbjson_init(&j, &sb, false), cfg, o);
 	sb_putc(&sb, '}');
 	d = jv_at(g_un_doc, g_un_doc + sb.len);
-	if (!sb_ok(&sb) || !jv_get(d, "persona.cells", &x))   /* (W1334 part O9c: the row omcc of cells[], presented[] left) */
+	if (!sb_ok(&sb) || !jv_get(d, "persona.cells", &x))   /*@ (W1334 part O9c: the row omcc of cells[], presented[] left) */
 		return;
 	for (u32 i = 0;; i++) {
 		char path[12];
@@ -862,13 +862,13 @@ static void t_request_unsupported_run(void)
 }
 OMCID_UTEST(t_request_unsupported_run);
 
-/* W1334 part O10b: TO THE OLT A CLASS IT HOLDS NO COPY OF DOES NOT EXIST (omcid_alarm.c me_quiet, omcid_alarm_set, the Get all
+/* TO THE OLT A CLASS IT HOLDS NO COPY OF DOES NOT EXIST (omcid_alarm.c me_quiet, omcid_alarm_set, the Get all
  * alarms snapshot — the one predicate omcid_persona_class_denied). The G-010G-R template (e0) and the same template under a model
  * whose class set leaves 11 and 6 out with its policy's word 4 (eb, made from the template's own classes). For the PPTP UNI 11
  * (AVC 11.6, an alarm) and the circuit pack 6 (AVC 6.7, an alarm), each state: (i) the internal write of the AVC attribute, (ii)
  * an alarm raised and cleared, (iii) Get all alarms and the alarm sequence number, (iv) the upload — and SHOWN AGAIN (the rows
  * dropped, the profile set again, the MIB the same): what the module kept. Hidden: (a) the owner's `C=absent` + unknown_class=4,
- * (a0) the same under unknown_class=0, (b) the model's set; shown: no row, and the owner's row with no word */
+ * (a0) the same under unknown_class=0, (b) the model's set; shown: no row, and the owner's row with no word */ /*@ W1334 part O10b */
 static char g_hc_lib[1u << 16];
 static bool hc_lib(const char *known)
 {

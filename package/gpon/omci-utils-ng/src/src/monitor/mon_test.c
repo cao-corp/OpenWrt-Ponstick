@@ -47,7 +47,7 @@ static void t_los(void)
 	CHECK(ta == 9, "armed at the 5th loss (got %u)", ta);
 	CHECK(tr == 13 + 10, "restore at return+10 (got %u)", tr);
 	CHECK(g.total == 5, "edges %u", g.total);
-	/* D1 default: disabled -> IGNORED, never RESTORE */
+	/*@ D1 default: disabled -> IGNORED, never RESTORE */
 	mon_los_init(&g);
 	r = run_trace(&g, "0101010101111" "000000000000000", false, 600, 10, &tr, &ta);
 	CHECK((r & MON_LA_IGNORED) && !(r & (MON_LA_RESTORE | MON_LA_ARMED)), "disabled: ignored only (r=%x)", r);
@@ -106,7 +106,7 @@ static void t_los(void)
 	r = mon_los_step(&g, 11, 1, 1, false, 600, 10);
 	CHECK((r & MON_LA_CANCEL) && g.st == MON_LOS_IDLE, "off cancels");
 
-	/* F1 (W490 F1b): an UNREADABLE sample during the confirmation cancels; a later good sample never restores */
+	/* an UNREADABLE sample during the confirmation cancels; a later good sample never restores */ /*@ F1 (W490 F1b) */
 	mon_los_init(&g);
 	r = run_trace(&g, "0101010101" "1" "0", true, 600, 10, &tr, &ta);
 	CHECK(g.st == MON_LOS_CONFIRM, "F1: confirming (st=%d)", g.st);
@@ -115,7 +115,7 @@ static void t_los(void)
 	r = 0;
 	for (u32 t = 13; t < 40; t++) r |= mon_los_step(&g, t, 0, 0, true, 600, 10);
 	CHECK(!(r & MON_LA_RESTORE), "F1: no restore after the unknown sample (r=%x)", r);
-	/* F1 (W490 pure form): the caller stopped sampling (LOS check off) for 1000 s: the first sample back cancels */
+	/* the caller stopped sampling (LOS check off) for 1000 s: the first sample back cancels */ /*@ F1 (W490 pure form) */
 	mon_los_init(&g);
 	run_trace(&g, "0101010101" "1" "000", true, 600, 10, &tr, &ta);
 	CHECK(g.st == MON_LOS_CONFIRM, "F1: confirming before the gap");
@@ -185,7 +185,7 @@ static void t_tx(void)
 	for (u32 x = 2; x < 300; x++) if (mon_tx_decide(&t, x, 0, 5, x < 150 ? 6 : 5) == MON_TXD_ENABLE) en++;
 	CHECK(en == 0, "F6: WATCH/LISTEN states -> never re-enabled (%u)", en);
 	CHECK(mon_tx_decide(&t, 300, 0, 5, 1) == MON_TXD_ENABLE, "F6: PSM back to ACTIVE, TX still off -> enable");
-	/* F7 (W490): the back-off is not reset by one "on" sample: TX that goes off again (O7) keeps backing off */
+	/* the back-off is not reset by one "on" sample: TX that goes off again (O7) keeps backing off */ /*@ F7 (W490) */
 	mon_tx_init(&t);
 	mon_tx_decide(&t, 0, 1, -1, -1);
 	en = 0;
@@ -199,7 +199,7 @@ static void t_tx(void)
 	CHECK(t.backoff > 1, "F7: back-off grew (%u)", t.backoff);
 	for (u32 x = 200; x <= 200 + MON_TX_STABLE_S; x++) mon_tx_decide(&t, x, 1, -1, -1);
 	CHECK(t.backoff == 0, "F7: stable on resets (%u)", t.backoff);
-	/* W490's F7 reproducer (TX off/on every second in O5, nothing explains the off): now held after the first off */
+	/*@ W490's F7 reproducer (TX off/on every second in O5, nothing explains the off): now held after the first off */
 	mon_tx_init(&t);
 	en = 0;
 	for (u32 x = 0; x < 120; x++) if (mon_tx_decide(&t, x, (x % 2) ? 1 : 0, 5, 1) == MON_TXD_ENABLE) en++;
@@ -263,7 +263,7 @@ static void t_kcount(void)
 	mon_kcount_feed(&k, "\n", 1);
 	mon_kcount_end(&k);
 	CHECK(k.lines == 1 && k.fsm_o5 == 1, "long line %u %u", k.lines, k.fsm_o5);
-	/* N1 (W490): dmesg text keeps a line that starts with a space (grep -c counts it); kmsg mode skips it */
+	/* N1: dmesg text keeps a line that starts with a space (grep -c counts it); kmsg mode skips it */ /*@ W490 */
 	mon_kcount_init(&k);
 	KFEED(&k, " FIFO[device] overflow, count=1, lost=1\n");
 	CHECK(k.fifo_overflow == 1, "N1: dmesg leading-space line counted (%u)", k.fifo_overflow);
@@ -355,7 +355,7 @@ static void t_cfg(void)
 	CHECK(c.sigstatus && !c.los_restore, "missing onu section = defaults");
 }
 
-/* TASKS #465 (W518): gpon.onu.fifo_overflow_action, and "the lines after the last action" in the sequence store */
+/* gpon.onu.fifo_overflow_action, and "the lines after the last action" in the sequence store */ /*@ TASKS #465 (W518) */
 static void t_fifo_image(void)
 {
 	static u8 mem[16 * 1024];
@@ -402,7 +402,7 @@ static void t_fifo_image(void)
 	CHECK(mon_kseq_count_after(&s, MON_KP_FIFO, 0xfffffff0u) == 5, "wrap-safe: a mark just below the 32-bit wrap");
 }
 
-/* TASKS #583 (W740; W757): the stuck-omcid verdict. step(): one monitor tick; the driver is read only when asked. */
+/* the stuck-omcid verdict. step(): one monitor tick; the driver is read only when asked. */ /*@ TASKS #583 (W740; W757) */
 static u32 stk_reads, stk_deaf;
 /* verdict A's tests: every message omcid reads is a request it answers at once (req = rsp = pg), so B stays silent unless
  * it is wrong; a B verdict is counted in stk_deaf and fails the A test that sees one */
@@ -415,8 +415,8 @@ static bool stk_step(struct mon_stuck *s, u32 t, bool o5, bool page_ok, u32 inst
 	stk_reads++;
 	return mon_stuck_drv(s, t, drv);
 }
-/* verdict B's tests (W757): down = req (every message read is a request), rsp separately; the driver count follows the page
- * (A must stay silent: omcid READS). Returns the step's kind; an A verdict is counted in stk_a. */
+/* verdict B's tests: down = req (every message read is a request), rsp separately; the driver count follows the page
+ * (A must stay silent: omcid READS). Returns the step's kind; an A verdict is counted in stk_a. */ /*@ W757 */
 static u32 stk_a;
 static enum mon_stk stkb_step(struct mon_stuck *s, u32 t, bool o5, u32 inst, u32 req, u32 rsp, u32 dls, u32 dle)
 {
@@ -426,7 +426,7 @@ static enum mon_stk stkb_step(struct mon_stuck *s, u32 t, bool o5, u32 inst, u32
 	return k;
 }
 
-/* W757: the r637 live stall (2026-10-09), replayed at the monitor's real cadence. t = seconds after 12:27:00. The monitor
+/*@ W757: the r637 live stall (2026-10-09), replayed at the monitor's real cadence. t = seconds after 12:27:00. The monitor
  * ticks every 2 s (LOS check on, signal present) and samples the PLOAM state every 5 ticks, at t = 8, 18, 28, ... (its
  * "[vlanexec_monitor] ONU reached O5 state" lines at 12:27:38 / 12:28:08 / 12:30:48 and "FSM O5 detected" at :48 / :58 /
  * :18). The PON was out of O5 over [27,33) and [57,62) (netifd's host link down/up, which the monitor's non-O5 samples at
@@ -458,7 +458,7 @@ static void t_stuck(void)
 {
 	struct mon_stuck s;
 	u32 fired_at, n, t;
-	/* the 2026-10-08 shape: omcid takes messages until t=10, then nothing; the OLT goes on at one frame a second */
+	/*@ the 2026-10-08 shape: omcid takes messages until t=10, then nothing; the OLT goes on at one frame a second */
 	memset(&s, 0, sizeof s); fired_at = 0; n = 0; stk_reads = 0;
 	for (t = 1; t <= 200; t++) {
 		u32 pg = t <= 10 ? t : 10, drv = 1000 + t;
@@ -503,8 +503,8 @@ static void t_stuck(void)
 		if (stk_step(&s, t, true, true, 1, t <= 10 ? t : 10, dls, dle, 1000 + t) && !fired_at) fired_at = t;
 	}
 	CHECK(fired_at == 30, "download ended: verdict as usual (t=%u)", fired_at);
-	/* W757: O5 left at 25 s, back at 41 s, the page still: the episode PAUSED, its frames already waited -> the verdict at the
-	 * first read back in O5 (pre-W757: none — the O5 exit wiped the episode and a deaf omcid never moves the page again) */
+	/* O5 left at 25 s, back at 41 s, the page still: the episode PAUSED, its frames already waited -> the verdict at the
+	 * first read back in O5 (pre-W757: none — the O5 exit wiped the episode and a deaf omcid never moves the page again) */ /*@ W757 */
 	memset(&s, 0, sizeof s); n = 0; fired_at = 0;
 	for (t = 1; t <= 200; t++) {
 		bool o5 = t < 25 || t > 40;
@@ -512,20 +512,20 @@ static void t_stuck(void)
 	}
 	CHECK(n == 1 && fired_at == 41, "W757: O5 left before the verdict, page still after: the verdict at re-entry (t=%u n=%u)",
 	      fired_at, n);
-	/* W757: O5 left for good before the verdict: no verdict outside O5 */
+	/* O5 left for good before the verdict: no verdict outside O5 */ /*@ W757 */
 	memset(&s, 0, sizeof s); n = 0;
 	for (t = 1; t <= 300; t++) n += stk_step(&s, t, t < 25, true, 1, t <= 10 ? t : 10, 0, 0, 1000 + t);
 	CHECK(n == 0, "W757: never back in O5: no verdict (%u)", n);
-	/* W757: the r637 live sequence (r637_replay): a verdict, once, within the design bound — not the 3-minute FIFO path */
+	/* the r637 live sequence (r637_replay): a verdict, once, within the design bound — not the 3-minute FIFO path */ /*@ W757 */
 	fired_at = r637_replay(false, &n);
 	CHECK(n == 1 && fired_at >= 15 + MON_STUCK_S && fired_at < 58,
 	      "W757 r637 replay: one verdict, inside the O5 stretch after the first flap (38..57) (t=%u n=%u)", fired_at, n);
 	CHECK(fired_at < 144, "W757 r637 replay: before the FIFO filled (t=%u)", fired_at);
-	/* the replay's own positive control: the pre-W757 rule (an O5 exit wipes the episode) gives NO verdict on the same input —
+	/*@ the replay's own positive control: the pre-W757 rule (an O5 exit wipes the episode) gives NO verdict on the same input —
 	 * the failure seen on the live unit. If this ever fires, the replay no longer reproduces the incident. */
 	fired_at = r637_replay(true, &n);
 	CHECK(n == 0, "W757 r637 replay under the pre-W757 rule: no verdict, as on the live unit (t=%u n=%u)", fired_at, n);
-	/* W757 normal sequences that must NOT fire ------------------------------------------------------------------------- */
+	/*@ W757 normal sequences that must NOT fire ------------------------------------------------------------------------- */
 	/* (a) OLT MIB reset + upload + provisioning, O5 flapping meanwhile: omcid takes every frame (the page follows the
 	 *     driver one tick late, up to 8 frames behind) -> never */
 	memset(&s, 0, sizeof s); n = 0;
@@ -535,7 +535,7 @@ static void t_stuck(void)
 		n += stk_step(&s, t, o5, true, 1, 8 * (t - 1), 0, 0, d);
 	}
 	CHECK(n == 0, "W757 provisioning, page one tick behind the driver, O5 flapping: no verdict (%u)", n);
-	/* (b) O1 <-> O5 re-registration of a healthy, idle omcid: the page stood still 90 s (idle OLT), O5 left 100..159; back in
+	/*@ (b) O1 <-> O5 re-registration of a healthy, idle omcid: the page stood still 90 s (idle OLT), O5 left 100..159; back in
 	 *     O5 the OLT's first burst (8 frames) reaches the driver count the tick BEFORE the page shows it -> never. (Since W757
 	 *     the episode survives the exit, so this is the case the frame-age rule exists for: the base and the 20 s are
 	 *     already there at re-entry.) */
@@ -607,7 +607,7 @@ static void t_stuck(void)
 	CHECK(stk_deaf == 0, "verdict B never fired in the A tests, where every request is answered at once (%u)", stk_deaf);
 }
 
-/* W757 verdict B: omcid reads the OLT's requests and answers none (a deadlock that leaves its reader thread running) */
+/*@ W757 verdict B: omcid reads the OLT's requests and answers none (a deadlock that leaves its reader thread running) */
 static void t_stuck_b(void)
 {
 	struct mon_stuck s;
@@ -679,7 +679,7 @@ static void t_stuck_b(void)
 	CHECK(n == 2, "B: two episodes, two verdicts (%u)", n);
 }
 
-/* TASKS #632 step 3 (W830): omcid.json's counts, as omcid_ubusapi.c renders them (the monitor's input since step 3) */
+/*@ TASKS #632 step 3 (W830): omcid.json's counts, as omcid_ubusapi.c renders them (the monitor's input since step 3) */
 static void t_stuck_doc(void)
 {
 	static const char good[] = "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"version\":\"omci-utils-ng omcid 1\",\"pid\":4242,"
@@ -718,7 +718,7 @@ static void t_stuck_doc(void)
 }
 
 
-/* W1462 AO: the module's own repair's wake — a 1-s PLOAM trace ('5' O5, '2'/'3' other states, '?' unread); returns the wakes as
+/*@ W1462 AO: the module's own repair's wake — a 1-s PLOAM trace ('5' O5, '2'/'3' other states, '?' unread); returns the wakes as
  * a string of 'L' / 'H' / '.' per second */
 static void aw_run(struct mon_aw *w, const char *trace, char *out)
 {
@@ -735,7 +735,7 @@ static void t_aw(void)
 	static char tr[2000], out[2000];
 	struct mon_aw w;
 	u32 i, n;
-	/* the ds8 line at OMCC 160 (IN11 §1): O5 for 5 s, out for 1-2 s, again and again — the third exit wakes, then the gap */
+	/*@ the ds8 line at OMCC 160 (IN11 §1): O5 for 5 s, out for 1-2 s, again and again — the third exit wakes, then the gap */
 	memset(&w, 0, sizeof w); w.prev = -1;
 	n = 0;
 	for (i = 0; i < 60; i++) { memcpy(tr + n, "555553", 6); n += 6; }

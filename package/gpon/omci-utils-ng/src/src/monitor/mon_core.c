@@ -4,7 +4,7 @@
 #include "str/str.h"
 #include "parse/parse.h"
 #include "ucf/ucf.h"
-#include "../common/gpon_keys.h"   /* W1280: gk_flag, THE flag truth rule */
+#include "../common/gpon_keys.h"   /* gk_flag, THE flag truth rule */ /*@ W1280 */
 #include <string.h>
 #include <signal.h>
 
@@ -65,7 +65,7 @@ void mon_cfg_from_uci(struct mon_cfg *c, const ucf_pkg *p)
 	opt_get(p, "tryreboot", v, sizeof v); c->tryreboot = gk_flag("gpon.onu.tryreboot", v);
 	opt_get(p, "totalrebootwait", v, sizeof v); c->totalrebootwait = mon_atoi(v);
 	opt_get(p, "totalreboottry", v, sizeof v); c->totalreboottry = mon_atoi(v);
-	/* MON-FIX(flag truth): "1" alone sets each flag (gk_flag, the option table's one rule since W1280). stock2's monitor tested `[ -n "$x" ]`, so '0' disabled the LOS
+	/*@ MON-FIX(flag truth): "1" alone sets each flag (gk_flag, the option table's one rule since W1280). stock2's monitor tested `[ -n "$x" ]`, so '0' disabled the LOS
 	 * check and turned the laser auto re-enable ON — the opposite of what it says (TASKS #774, DEVIATIONS §G) */
 	opt_get(p, "disable_sigstatus", v, sizeof v); c->sigstatus = !gk_flag("gpon.onu.disable_sigstatus", v);
 	opt_get(p, "enable_txstatus", v, sizeof v); c->txstatus = gk_flag("gpon.onu.enable_txstatus", v);
@@ -80,7 +80,7 @@ void mon_cfg_from_uci(struct mon_cfg *c, const ucf_pkg *p)
 	c->fifo_action_bad = v[0] && !str_eq(v, "restart") && !str_eq(v, "reboot") && !str_eq(v, "log");
 }
 
-/* ---------------------------------------------------------------------------- D1: the LOS restore gesture */
+/*@ ---------------------------------------------------------------------------- D1: the LOS restore gesture */
 void mon_los_init(struct mon_los *g) { memset(g, 0, sizeof *g); }
 
 static void los_reset(struct mon_los *g) { g->st = MON_LOS_IDLE; g->n = 0; g->head = 0; }
@@ -104,8 +104,8 @@ u32 mon_los_step(struct mon_los *g, u32 now, int prev, int cur, bool enabled, u3
 	g->t_last = now;
 	g->stepped = true;
 	if (!enabled && g->st != MON_LOS_IDLE) { los_reset(g); r |= MON_LA_CANCEL; }
-	/* F1 (W490): the confirmation must OBSERVE the signal every second. An unreadable sample or a gap in the samples
-	 * is not "signal present": it cancels, so a later good sample can never fire a restore nobody saw coming. */
+	/* the confirmation must OBSERVE the signal every second. An unreadable sample or a gap in the samples
+	 * is not "signal present": it cancels, so a later good sample can never fire a restore nobody saw coming. */ /*@ F1 (W490) */
 	if (g->st == MON_LOS_CONFIRM && (cur < 0 || gap)) { los_reset(g); return r | MON_LA_CANCEL | MON_LA_UNKNOWN; }
 	if (prev == 0 && cur == 1) {                          /* signal -> loss: stock's "0, sleep 1, 1" */
 		g->total++;
@@ -143,7 +143,7 @@ u32 mon_los_off(struct mon_los *g)
 	return r;
 }
 
-/* --------------------------------------------------------------------------------- D2: the TX re-enable */
+/*@ --------------------------------------------------------------------------------- D2: the TX re-enable */
 void mon_tx_init(struct mon_tx *t) { memset(t, 0, sizeof *t); }
 
 bool mon_psm_laser_off(int psm_state) { return psm_state > MON_PSM_ACTIVE_MAX; }
@@ -154,7 +154,7 @@ enum mon_txd mon_tx_decide(struct mon_tx *t, u32 now, int tx_enable, int ploam_s
 	if (tx_enable < 0) { d = MON_TXD_UNKNOWN_TX; goto out; }   /* no information: nothing changes */
 	if (tx_enable != 0) {
 		if (!t->on_run) { t->on_run = true; t->on_since = now; }
-		/* F7 (W490): the back-off is forgotten only after TX has STAYED on, not after one "on" sample */
+		/* the back-off is forgotten only after TX has STAYED on, not after one "on" sample */ /*@ F7 (W490) */
 		if (t->backoff && now - t->on_since >= MON_TX_STABLE_S) { t->backoff = 0; t->next_try = 0; }
 		t->seen_on = true;
 		t->cause = MON_TXC_NONE;
@@ -324,7 +324,7 @@ bool mon_ipv4_ok(const char *s)
 	return *s == 0;
 }
 
-/* ------------------------------------------------------------------------------ omcid stuck (TASKS #583, W740; W757) */
+/* ------------------------------------------------------------------------------ omcid stuck */ /*@ TASKS #583, W740; W757 */
 enum mon_stk mon_stuck_page(struct mon_stuck *s, u32 now, bool o5, bool page_ok, u32 inst, const struct mon_stuck_in *p)
 {
 	if (!page_ok || !p) {                               /* no page: nothing to follow, every episode ends */
@@ -378,7 +378,7 @@ enum mon_stk mon_stuck_page(struct mon_stuck *s, u32 now, bool o5, bool page_ok,
 		s->full = false;
 		s->fired = false;
 	}
-	if (!s->moved || !o5) return MON_STK_NONE;          /* W757: out of O5 the episodes PAUSE, nothing is forgotten */
+	if (!s->moved || !o5) return MON_STK_NONE;          /* out of O5 the episodes PAUSE, nothing is forgotten */ /*@ W757 */
 	if ((s32)(p->dl_start - p->dl_end) > 0 && now - s->dl_start_at < MON_STUCK_DL_S) {
 		s->base_ok = false;                         /* a download runs: the driver count is not omcid's */
 		s->full = false;
@@ -478,7 +478,7 @@ bool mon_stuck_drv(struct mon_stuck *s, u32 now, u32 drv)
 	return false;
 }
 
-/* ------------------------------------------------------------------- the module's own repair's wake (W1462 AO; mon_core.h) */
+/*@ ------------------------------------------------------------------- the module's own repair's wake (W1462 AO; mon_core.h) */
 int mon_aw_step(struct mon_aw *w, u32 now, int state)
 {
 	int r = MON_AW_NONE;

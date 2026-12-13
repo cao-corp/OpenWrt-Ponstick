@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_test_request.c — THE OLT'S REQUEST READ BY THE MODEL'S CLASS TABLE (W1334 §5.8 line C; TASKS #804). The module passes
+/*@ omcid_test_request.c — THE OLT'S REQUEST READ BY THE MODEL'S CLASS TABLE (W1334 §5.8 line C; TASKS #804). The module passes
  * as the operator's OEM ONT, and an OEM ONT reads a request by ITS class table, not by omcid's.
  *
  * C1 — THE CREATE'S LAYOUT (omcid_me_datapath.c dp_sbc_layout: the accessor's set_by_create of each attribute — the class table
@@ -113,7 +113,7 @@
 #include "omcid_asked.h"     /* C5: the ledger reads a done-with-nothing answer as the stock ONT's own */
 #include "omcid_olt.h"       /* C6: the kept OLT reset after a synthetic rows model (its modes) */
 #include "../../common/omng_prof_rows.h"
-#include "json/json.h"   /* W1334 part T21: the rule's reading of a compiled table document */
+#include "json/json.h"   /* the rule's reading of a compiled table document */ /*@ W1334 part T21 */
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>    /* C2: the synthetic table reader (-ENOENT, -EFBIG) */
@@ -180,7 +180,7 @@ static void t_request_layout_household(void)
 }
 OMCID_UTEST(t_request_layout_household);
 
-/* THE KNOWN ANSWERS of the rule below (W1334 part T21): the classes four shipped table documents change the Create layout of,
+/*@ THE KNOWN ANSWERS of the rule below (W1334 part T21): the classes four shipped table documents change the Create layout of,
  * with the document's set-by-create set — counted by hand from the generated documents' access words (build/oem_tables,
  * gen_oem_classes.py over src/presets/oem_tables; W1334_parts/C1.md §4): an attribute worded with S is carried, one worded
  * without is not, one the OEM's class lacks is not (C1b; the accessor's rule). The rule's reading of each of these devices'
@@ -211,7 +211,7 @@ static const struct { const char *dev; u16 cls, lay; } MODEL_LAYOUT[] = {
 	{ "sercomm_fg1000r", 311, 0x0000 }, { "sercomm_fg1000r", 65528, 0x0000 },
 };
 
-/* W1334 part T21: THE RULE'S READING of a device's compiled table document (build/oem_tables/<sha256>.json beside the library)
+/*@ W1334 part T21: THE RULE'S READING of a device's compiled table document (build/oem_tables/<sha256>.json beside the library)
  * — read here by JSON, never through the loader's class table or the accessor. With no OLT identified the mode in force is the
  * document's first mode that states no `when` (none when the document has no modes); a class's entry is its FIRST in the
  * document's order that holds there (no `mode` or that mode; no `when`: no OLT release is known). An entry stated unknown
@@ -249,11 +249,11 @@ static bool lm_load(struct lm_doc *x, const struct omcid_persona *d, const char 
 			}
 	return true;
 }
-/* (W1334 part T29) AN ENTRY WITHOUT `attrs` states nothing of the attribute set — its front end did not read it (the table's
+/* AN ENTRY WITHOUT `attrs` states nothing of the attribute set — its front end did not read it (the table's
  * `attrs: null`, compiled to an entry with no member; `[]` = the class shows no attribute): the module's own class stands
  * (gen_oem_classes.py "the list"; the loader takes such an entry of a class omcid models — omcid_library.c one_class only_acc,
  * part M16). *unlisted (may be NULL) = the entry in force is one. *kept (may be NULL; part M20's fix) = the set-by-create
- * attributes of the class's own the entry in force leaves NOT READ (its `not_read`): the reading keeps them carried */
+ * attributes of the class's own the entry in force leaves NOT READ (its `not_read`): the reading keeps them carried */ /*@ W1334 part T29 */
 static u16 lm_layout(const struct lm_doc *x, const struct me_class *c, bool *unlisted, u16 *kept)
 {
 	struct jv e, a, v;
@@ -295,7 +295,7 @@ static u16 lm_layout(const struct lm_doc *x, const struct me_class *c, bool *unl
 			if (jv_s64(v, &n) && n >= 1 && n <= 16)
 				absent |= (u16)(0x8000u >> (n - 1));
 		}
-	/* (W1427 V1, part M20) an attribute in the entry's `not_read` — a list that is not whole did not name it because its front
+	/*@ (W1427 V1, part M20) an attribute in the entry's `not_read` — a list that is not whole did not name it because its front
 	 * end did not read it — is the class's own: never absent */
 	if (jv_get(e, "not_read", &a) && jit_start(a, &jt))
 		while (jit_next(&jt, NULL, &v)) {
@@ -474,16 +474,16 @@ static void t_request_layout_models(void)
 	expect(plain >= 1 && bad_plain == 0, t);
 	SAY("  " RL "%u devices without a table document compared, %u with a difference\n", plain, bad_plain);
 	omcid_test_persona_set(NULL);
-	/* W1334 part T29: THE SAME RULE ON THE SYNTHETIC LIBRARY (src/presets/test/compiled), whose table documents hold what no
+	/* THE SAME RULE ON THE SYNTHETIC LIBRARY (src/presets/test/compiled), whose table documents hold what no
 	 * shipped one need hold — an entry WITHOUT `attrs` of a class omcid models, with a Create (synth_tables_nd: 268): every
 	 * device on a table document measured as above, and each such class's layout omcid's own (the known answer: the reading
-	 * of an unlisted entry is "not read", never "no attribute"); at least one such class met, or the fixture lost its subject */
+	 * of an unlisted entry is "not read", never "no attribute"); at least one such class met, or the fixture lost its subject */ /*@ W1334 part T29 */
 	lm_synthetic(&doc, &m, "src/presets/test/compiled/personas.json", "src/presets/test/lib_rows/persona/", &sr);
 	snprintf(t, sizeof t, RL "the synthetic library's %u devices on a table document: every class's Create layout is the "
 		 "rule's reading of its document; an entry without an attribute list (%u class(es) with a Create) keeps omcid's "
 		 "own layout", sr.dev, sr.nun);
 	expect(sr.loaded && sr.dev >= 1 && !sr.unread && !sr.bad && sr.nun >= 1 && !sr.unbad, t);
-	/* W1334 part M20's fix (W1427 V1; its second reader's F2): THE SAME RULE ON A DOCUMENT WHOSE LISTS ARE NOT WHOLE — the
+	/*@ W1334 part M20's fix (W1427 V1; its second reader's F2): THE SAME RULE ON A DOCUMENT WHOSE LISTS ARE NOT WHOLE — the
 	 * not-whole test library (src/presets/test/lib_not_whole, attrs_whole false), compiled by the real compiler at build time
 	 * (build/lib_not_whole: src/presets/tool.mk; never committed compiled): its 171 lists 1-5 and 8, so the compiled entry
 	 * carries not_read [6, 7] and attribute 7, set by omcid's Create, is the class's own — carried, never absent. At least one
@@ -692,7 +692,7 @@ static void t_request_refusal(void)
 }
 OMCID_UTEST(t_request_refusal);
 
-/* C3 (W1410): MitraStar's Dot1ag MD (299) and MA (300) are classes its libmos.so meInfo does not carry — its front end READ no
+/*@ C3 (W1410): MitraStar's Dot1ag MD (299) and MA (300) are classes its libmos.so meInfo does not carry — its front end READ no
  * set-by-create mask for them, so the table document says null and the restated class takes omcid's set-by-create attributes.
  * A Create of each with valid values in omcid's layout is taken and stores every one as sent, with the device as with none
  * (before C3 the document said false: the Create carried nothing and the validator refused the zeros, 1 — C1b §3) */
@@ -937,7 +937,7 @@ static void t_request_create_lacked(void)
 }
 OMCID_UTEST(t_request_create_lacked);
 
-/* ============================================================================================================================
+/*@ ============================================================================================================================
  * C2 — THE REQUEST A CLASS DOES NOT TAKE (W1334 §5.8 part C2). The requests are OLT frames to the daemon environment's MIB
  * (omcid_test_cli_env*, origin OLT): the dispatcher's whole path, the answer rule included */
 #define RA "request action: "
@@ -1227,7 +1227,7 @@ static void t_request_action_table(void)
 	if (!pre || r[0] || r[1] || r[2] != 2 || r[6] != 1 || r[3] || k30 != 1 || r[4] != 2 || r[5] == 2 || r[7])
 		SAY("  " RA "table: %u %u | %u (clean %u) | %u (kind %d) %u %u | %u\n", r[0], r[1], r[2], r[6], r[3], k30, r[4], r[5],
 		    r[7]);
-	/* THE loader: the member on every table entry (W1334 C4: absent refused — null is "not read", below), on no hand entry */
+	/*@ THE loader: the member on every table entry (W1334 C4: absent refused — null is "not read", below), on no hand entry */
 	l = ra_load(RA_LIB(RA_SHA2, ""), RA_TAB(RA_SHA2, ""));
 	d = ra_in(l, "c2t");
 	why[0] = 0;
@@ -1245,7 +1245,7 @@ static void t_request_action_table(void)
 }
 OMCID_UTEST(t_request_action_table);
 
-/* W1334 C4 (W1416): the table above with 65030's word NOT READ (`actions` null) under the model c2t, with the slot 2 (pol) or no
+/*@ W1334 C4 (W1416): the table above with 65030's word NOT READ (`actions` null) under the model c2t, with the slot 2 (pol) or no
  * slot at all: r[0] Create 65030 #1, r[1] Set 65030 #1, r[2] Create 65032 #1 (its word lacks Create); *nul = 65030's entry is in
  * force with no word and 65032's lacks Create. false = the library did not attach (said) */
 static bool ra_null_run(const char *lib, u8 r[3], bool *nul)
@@ -1674,7 +1674,7 @@ static void t_request_unknown_create(void)
 }
 OMCID_UTEST(t_request_unknown_create);
 
-/* AN OWN RULE (`unsupported` refuse | success) reads the class set only where the policy answers a class outside it by a word of
+/*@ AN OWN RULE (`unsupported` refuse | success) reads the class set only where the policy answers a class outside it by a word of
  * its own (W1334 §5.5 (C)): unsupported success + unknown_class 0 (the household ONT's two statements) — the Create of 312 answered
  * 0 with nothing made, its Get 0 with mask 0 (without the set read the class is the module's: the ME made, its Get its values);
  * unsupported refuse + create_unknown_class 4 alone — the Create answered 4 (without the set read: made) */
@@ -1728,7 +1728,7 @@ static void t_request_unknown_items(void)
 }
 OMCID_UTEST(t_request_unknown_items);
 
-/* ================================================================================================================================
+/*@ ================================================================================================================================
  * C6 — THE UPLOAD IS THE INSTANCES' (W1334 part C6, W1427 V2; omcid_persona.c omcid_persona_class_denied): under unknown_class 4
  * or 0 the word decides the ANSWERS to a class outside the stock ONT's class set; the MIB upload holds a class's MEs wherever the
  * model in force gives the class instances — a row in force states it, or its not_decoded names it while the statement is whole.
@@ -1747,7 +1747,7 @@ OMCID_UTEST(t_request_unknown_items);
 #define UP_SHA "687f8e938ef92faf585fe1d6273c65ab4ed6393b6704f63ecb32a0dc54cd952f"
 #define UP_SHA6 "c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6"
 static bool g_up_tab;
-/* W1440 S1: the library is read with synth_rows BY NAME ONLY (omcid_test_syn_by_name) but for the identity cases, which read
+/*@ W1440 S1: the library is read with synth_rows BY NAME ONLY (omcid_test_syn_by_name) but for the identity cases, which read
  * the compiled automatic one (the debt shape) — g_up_auto, set by up_run for a configuration naming the test key test.automatic */
 static bool g_up_auto;
 static bool up_sub(char *buf, long *n, u32 cap, const char *old, const char *with)
@@ -1900,7 +1900,7 @@ static void t_request_unknown_upload(void)
 }
 OMCID_UTEST(t_request_unknown_upload);
 
-/* A CLASS SET PER MODE (the G-010G-D's 160 / 441: W1365 §9.3, §9.7 — the firmware makes them and its upload copies them in every
+/*@ A CLASS SET PER MODE (the G-010G-D's 160 / 441: W1365 §9.3, §9.7 — the firmware makes them and its upload copies them in every
  * mode, while a mode's parser table lacks the class): synth_rows by name under unknown_class 4, its table document planted to state
  * class 7 in mode b alone, its rows stating 7 #0 / #1 with no mode. Mode b (no OLT kept): 7 in the set — uploaded, a Get of 7 #0
  * answered by the module (0). Mode a (an identified OLT kept, not ALCL; the MIB built again): 7 outside the set — STILL uploaded

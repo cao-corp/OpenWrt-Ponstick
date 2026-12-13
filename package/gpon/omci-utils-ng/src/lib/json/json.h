@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* json.h — THE JSON reader of omci-utils-ng's C programs (W1091: the agent applet's ag_json.c reader, moved so OUR omcid reads
+/*@ json.h — THE JSON reader of omci-utils-ng's C programs (W1091: the agent applet's ag_json.c reader, moved so OUR omcid reads
  * the persona library with the same code). A value is a span of the document's text; nothing is copied or allocated. PURE. */
 #ifndef LIB_JSON_H
 #define LIB_JSON_H

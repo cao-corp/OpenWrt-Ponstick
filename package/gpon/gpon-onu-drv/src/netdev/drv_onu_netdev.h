@@ -13,7 +13,7 @@
 
 #define ONU_NETDEV_NAME         "onu_netdev"
 #define ONU_NETDEV_DESC         "FALC(tm) ON Ethernet Driver"
-/* #FAITHFUL-999zzzzm5 (#360): the ORACLE's banner literal is
+/*@ #FAITHFUL-999zzzzm5 (#360): the ORACLE's banner literal is
    "FALC(tm) ON Ethernet Driver, Version 7.5.1.0 (c) Copyright 2017, Intel Corporation -
    Testpatch GPONSW-3406 v H05\n" at mod_onu_netdev.ko .rodata.str1.4+0x1c4 (readelf -x, bytes
    46 41 4c 43 ... 20 48 30 35 0a 00). This macro carried 4.5.0's "0.7.0". get_drvinfo already
@@ -23,7 +23,7 @@
 
 #undef CONFIG_ONU_NETDEV_DEBUG
 
-/* #FAITHFUL-PORT(W439): THE MESSAGE PREFIX IS THE ORACLE'S LITERAL "[onu_netdev]: ", COLON INCLUDED.
+/*@ #FAITHFUL-PORT(W439): THE MESSAGE PREFIX IS THE ORACLE'S LITERAL "[onu_netdev]: ", COLON INCLUDED.
    Every message the oracle mod_onu_netdev.ko prints carries it inside ONE .rodata.str1.4 literal --
    "\x013[onu_netdev]: no dev\n" @+0x188, "\x013[onu_netdev]: netif not running\n" @+0x1a0 (both
    onu_netdev_rx), "\x016[onu_netdev]: %s register failed, error=%d\n" @+0x138 and
@@ -42,7 +42,7 @@
 
 #define ONU_TX_TIMEOUT           HZ*400
 
-/* #FAITHFUL-111, CORRECTED BY 999zzzzp6 (#372): the 7.5.1 oracle mod_onu_netdev.ko names this
+/*@ #FAITHFUL-111, CORRECTED BY 999zzzzp6 (#372): the 7.5.1 oracle mod_onu_netdev.ko names this
    device "host", the live stock unit shows `host` in /proc/net/dev, and our
    files/etc/config/{network,firewall} already refer to `host`, so "wan" left those references
    dangling. Do NOT revert to "wan".
@@ -55,16 +55,16 @@
 #define ONU_NETDEV_NAME_WAN	"host"
 #define ONU_NETDEV_NAME_LAN	"lct"
 #define ONU_NETDEV_NAME_EXC	"exc"
-/* #FAITHFUL-999zzzzp6: `.rodata.str1.4` +0x2c8 and +0x2cc, entries 6 and 7 of the name array. */
+/*@ #FAITHFUL-999zzzzp6: `.rodata.str1.4` +0x2c8 and +0x2cc, entries 6 and 7 of the name array. */
 #define ONU_NETDEV_NAME_DBG	"dbg"
 #define ONU_NETDEV_NAME_DBC	"dbc"
 
-/* #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: no per-UNI status mask any more (the oracle's priv is {dev, port,
+/*@ #FAITHFUL-PORT(473 netdev api) — 999zzzzzzzzz88994: no per-UNI status mask any more (the oracle's priv is {dev, port,
    list node} at dev+0x3c0); the mask could only ever hold this netdev's own UNI bit (W613 §B N10). */
 struct onu_netdev_if_priv {
 	struct net_device *dev;
 	unsigned int port_number;
-	/* #FAITHFUL-DEVIATION(gpon cpu0 island), TASKS #535: frames sent from CPU1 wait here for CPU0 (in order); the
+	/*@ #FAITHFUL-DEVIATION(gpon cpu0 island), TASKS #535: frames sent from CPU1 wait here for CPU0 (in order); the
 	   promiscuous switch, asked for in atomic context off CPU0, is applied by a work item on CPU0 */
 	struct sk_buff_head island_txq;
 	struct work_struct island_tx_work;

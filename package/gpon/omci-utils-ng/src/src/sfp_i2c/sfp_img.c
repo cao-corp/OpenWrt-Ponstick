@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* sfp_img.c — see sfp_img.h. PURE. */
 #include "sfp_img.h"
-#include "sfp_defaults.h"   /* the default images' ONE definition (sfp_img.h declares them; W922: sfp_a2_serial compares with A2's serial) */
+#include "sfp_defaults.h"   /*@ the default images' ONE definition (sfp_img.h declares them; W922: sfp_a2_serial compares with A2's serial) */
 #include "base/base.h"
 #include <stdio.h>
 #include <string.h>
@@ -199,14 +199,14 @@ u8 sfp_loid_write_mode(u32 idx, const u8 *a2, u8 prev, const u8 *pw_before, bool
 	*pw = 0;
 	const struct sfp_field *f = &sfp_fields[idx == 10 ? 10 : 9], *o = &sfp_fields[idx == 10 ? 9 : 10];
 	if (sfp_loid_has_value(a2 + f->off, f->len)) return 1;
-	if (prev == 2) {                                        /* W1036: 2 only while a password is there (sfp_pw_write_mode) */
+	if (prev == 2) {                                        /* 2 only while a password is there (sfp_pw_write_mode) */ /*@ W1036 */
 		if (idx == 9) *pw = pw_before;
 		return sfp_pw_has_value(idx == 9 ? pw_before : a2 + 191) ? 2 : 0;
 	}
 	if (prev != 1) return prev;
 	if (sfp_loid_has_value(a2 + o->off, o->len)) return 1;
 	if (!env_known) return 1;
-	if (env_pw && !sfp_pw_has_value(env_pw)) env_pw = 0;   /* W1036: ten 0x00 in the env is no password to put back */
+	if (env_pw && !sfp_pw_has_value(env_pw)) env_pw = 0;   /* ten 0x00 in the env is no password to put back */ /*@ W1036 */
 	if (env_pw) { *pw = env_pw; return 2; }
 	return 0;
 }
@@ -265,7 +265,7 @@ bool sfp_a0_serial(const u8 *a0, const u8 *a0orig, bool a0v_set, char *out)
 	return vsn != NULL;
 }
 
-/* W922 — sfp_img.h */
+/*@ W922 — sfp_img.h */
 static const char *const IDENT_NAME[6] = { "nSerial", "ploam_password", "omci_loid", "omci_lpwd", "equipment_id", "vendor_id" };
 
 u32 sfp_ident_changed(const u8 *stored, const u8 *now)
@@ -356,7 +356,7 @@ u32 sfp_cc_fix(u8 *b, int minor, u8 old[2])
 static bool all_zero(const u8 *p, u32 n) { for (u32 i = 0; i < n; i++) if (p[i]) return false; return true; }
 bool sfp_thresholds_zero(const u8 *a2) { return all_zero(a2, 40); }
 
-/* fn_403998 — SFP-THR-ZERO (W1291; DEVIATIONS §G): `judged` bit pair q = quantity q has a non-zero threshold; its flags are stock's */
+/* fn_403998 — SFP-THR-ZERO: `judged` bit pair q = quantity q has a non-zero threshold; its flags are stock's */ /*@ W1291; DEVIATIONS §G */
 static u16 judged_mask(const u16 thr[4][5])
 {
 	u16 m = 0;
@@ -382,7 +382,7 @@ u16 sfp_ddm_flags(const u16 thr[4][5], int warn, const u16 v[5])
 	return f & judged_mask(thr);
 }
 
-/* D31: the MA5671A factory alarm/warning thresholds, A2[0..39]. PROVENANCE (DATA): the spare unit's stored
+/*@ D31: the MA5671A factory alarm/warning thresholds, A2[0..39]. PROVENANCE (DATA): the spare unit's stored
  * `sfp_a2_info` (SN HWTC5EED1A2B), identical in both CRC-valid copies of every full env dump of it in
  * device_backup/spare/ — 23 dumps, 46 copies, from spare_mtd1_uboot_env.bin (file dated 2026-07-09, before any of
  * our tools wrote its env) to pre_r591_uboot_page_2026-09-29/mtd1.bin; the only MA5671A sample we have with non-zero
@@ -453,7 +453,7 @@ int sfp_fmt_tval(char *out, u32 cap, int q, u16 raw)
 	return k;
 }
 
-/* ------------------------------------------------------------------ IO4 (W680): the A0h vendor fields a user may set */
+/* ------------------------------------------------------------------ IO4: the A0h vendor fields a user may set */ /*@ W680 */
 const struct sfp_a0v_field sfp_a0v_fields[SFP_A0V_N] = {
 	{ "a0_vendor_name", "vendor", 20, 16 },
 	{ "a0_vendor_oui", "vendor_oui", 37, 3 },
@@ -569,7 +569,7 @@ bool sfp_a0v_rec_parse(const char *t, u32 n, u8 *a0)
 	return n == hl + 192 || (t[hl + 192] == '\n' && n == hl + 193);
 }
 
-/* ------------------------------------------------------------------------------------ SFP-BR-LANE (TASKS #623) */
+/* ------------------------------------------------------------------------------------ SFP-BR-LANE */ /*@ TASKS #623 */
 static bool str_is(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
 
 int sfp_br_parse(const char *t, u8 *value)
@@ -613,9 +613,9 @@ u8 sfp_br_want(int src, u8 ovr, int lane, const u8 *base)
 	       : sfp_br_lane_value(lane, base[SFP_BR_OFF]);
 }
 
-/* W814 (the user, 2026-10-18: a log line says what happened, in plain words — no task numbers, no checksum trivia): why the
+/* why the
  * byte changed, for the syslog line. Lane modes as sfp_br_lane_value: 1 (SGMII), 3 / 4 (TBI SerDes) are 1G; 2, 5 and unset
- * are 2.5G. */
+ * are 2.5G. */ /*@ W814 (the user, 2026-10-18: a log line says what happened, in plain words — no task numbers, no checksum trivia) */
 const char *sfp_br_why(int src, int m)
 {
 	if (src == SFP_BR_SRC_FACTORY) return "back to the factory value";
@@ -723,7 +723,7 @@ bool sfp_br_rec_parse(const char *t, u32 n, const char *boot_id, struct sfp_br *
 	return i == n && t[n - 1] == '\n';
 }
 
-/* ------------------------------------------------------------------------------------ TASKS #624 (SFP-WP) */
+/*@ ------------------------------------------------------------------------------------ TASKS #624 (SFP-WP) */
 void sfp_wp_sdk(int minor, u8 wp[256])
 {
 	for (u32 i = 0; i < 256; i++) wp[i] = i < SFP_WP_SDK_END ? 0xFF : 0;
@@ -792,7 +792,7 @@ u32 sfp_wp_runs_fmt(char *out, u32 cap, const u8 wp[256], bool *more)
 	return w.over ? 0 : w.n;
 }
 
-/* W1455 part EE2: env sfp_snapshot (sfp_img.h; the driver's sfp_early.h is the format of record) */
+/* env sfp_snapshot (sfp_img.h; the driver's sfp_early.h is the format of record) */ /*@ W1455 part EE2 */
 u8 sfp_snap_bin(u8 banks, const u8 *a0, const u8 *a2, u8 *bin)
 {
 	banks &= 3;

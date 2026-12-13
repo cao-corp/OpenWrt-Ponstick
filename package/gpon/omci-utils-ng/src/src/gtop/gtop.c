@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gtop.c - the vendor `gtop` (ONU / GPE "top"), OUR musl re-derivation of opt/lantiq/bin/gtop (TASKS #589 complete 2026-10-13,
+/*@ gtop.c - the vendor `gtop` (ONU / GPE "top"), OUR musl re-derivation of opt/lantiq/bin/gtop (TASKS #589 complete 2026-10-13,
  * W761 §6/§12.5; DEVIATIONS §G "gtop's leaked `ioctl` inputs are ZEROED" and "`otop`/`gtop` take the path, and the top UI Ctrl-C
  * bug is FIXED"). This file is the 84-row group table and the per-tool constants; the batch engine and the interactive tty UI
  * are src/top/top_core.c (shared with otop), the 14 formatted groups src/gtop/gtop_fmt.c.
@@ -136,10 +136,10 @@
 	""
 
 
-/* the group table (DATA: gtop @0x405278, 84 rows). The 14 fmt==NULL non-proc rows are FORMATTED groups (all ported in
+/*@ the group table (DATA: gtop @0x405278, 84 rows). The 14 fmt==NULL non-proc rows are FORMATTED groups (all ported in
  * gtop_fmt.c); the 70 rows with a `proc` name are /proc/driver/onu/<proc> dumps. */
 static const struct top_group gtop_groups[] = {
-    { 0,   '?',  "Help", NULL, gtop_fmt_help, NULL, NULL },             /* PORTED (W761 §12.5): fixed key legend + group table */
+    { 0,   '?',  "Help", NULL, gtop_fmt_help, NULL, NULL },             /* PORTED: fixed key legend + group table */ /*@ W761 §12.5 */
     { 0,   '1',  "OCTRLG dump", "octrlg", NULL, NULL, NULL },
     { 0,   '2',  "LAN port out", "octrll", NULL, NULL, NULL },
     { 0,   '3',  "ICTRLG dump", "ictrlg", NULL, NULL, NULL },
@@ -150,11 +150,11 @@ static const struct top_group gtop_groups[] = {
     { 0,   '8',  "GTC dump", "gtc", NULL, NULL, NULL },
     { 0,   '9',  "SSB dump", "ssb", NULL, NULL, NULL },
     { 0,   '0',  "GPE arbiter dump", "gpearb", NULL, NULL, NULL },
-    { 0,   'a',  "Status", NULL, gtop_fmt_status, NULL, NULL },         /* PORTED (W761 §12.5): 2 _IOR + 10 fixed fields + GEM-port rows */
-    { 0,   'b',  "Configuration", NULL, gtop_fmt_config, NULL, NULL },  /* PORTED (W761 §12.5): 4 _IOR + LAN loop; D12 PLOAM pw */
+    { 0,   'a',  "Status", NULL, gtop_fmt_status, NULL, NULL },         /* PORTED: 2 _IOR + 10 fixed fields + GEM-port rows */ /*@ W761 §12.5 */
+    { 0,   'b',  "Configuration", NULL, gtop_fmt_config, NULL, NULL },  /*@ PORTED (W761 §12.5): 4 _IOR + LAN loop; D12 PLOAM pw */
     { 0,   'd',  "GPE info", "gpe_gem_port", NULL, NULL, NULL },
     { 0,   'e',  "GEM port", "gpe_gem_port_cnt", NULL, NULL, NULL },
-    { 0,   'f',  "Alloc ID", NULL, gtop_fmt_alloc_id, NULL, NULL },     /* PORTED (W761 §12.5): 32 rows; stack-leak input zeroed+masked */
+    { 0,   'f',  "Alloc ID", NULL, gtop_fmt_alloc_id, NULL, NULL },     /* PORTED: 32 rows; stack-leak input zeroed+masked */ /*@ W761 §12.5 */
     { 0,   'g',  "TMU dump", "tmu", NULL, NULL, NULL },
     { 0,   'h',  "TMU EQT dump", "tmu_eqt", NULL, NULL, NULL },
     { 0,   'i',  "TMU EPT dump", "tmu_ept", NULL, NULL, NULL },
@@ -162,11 +162,11 @@ static const struct top_group gtop_groups[] = {
     { 0,   'k',  "TMU SBOT dump", "tmu_sbot", NULL, NULL, NULL },
     { 0,   'm',  "TMU TBST dump", "tmu_tbst", NULL, NULL, NULL },
     { 0,   'o',  "MERGE dump", "merge", NULL, NULL, NULL },
-    { 0,   's',  "Bridge port counter", NULL, gtop_fmt_bridge_port, NULL, NULL }, /* PORTED (W761 §12.5): 32 rows, 64-bit */
-    { 0,   'u',  "Upstream flow", NULL, gtop_fmt_upstream_flow, NULL, NULL }, /* PORTED (W761 §12.5): header + per-GEM scan rows */
+    { 0,   's',  "Bridge port counter", NULL, gtop_fmt_bridge_port, NULL, NULL }, /* PORTED: 32 rows, 64-bit */ /*@ W761 §12.5 */
+    { 0,   'u',  "Upstream flow", NULL, gtop_fmt_upstream_flow, NULL, NULL }, /* PORTED: header + per-GEM scan rows */ /*@ W761 §12.5 */
     { 0,   'v',  "Version", "version", NULL, NULL, NULL },
-    { 0,   'w',  "GPE capability", NULL, gtop_fmt_gpe_capability, NULL, NULL }, /* PORTED (W761 §12.5): 5 lines from CAPABILITY reply */
-    { 0,   'x',  "FW perfmeter", NULL, gtop_fmt_fw_perfmeter, /* the sampler thread's two lines (W917) */
+    { 0,   'w',  "GPE capability", NULL, gtop_fmt_gpe_capability, NULL, NULL }, /* PORTED: 5 lines from CAPABILITY reply */ /*@ W761 §12.5 */
+    { 0,   'x',  "FW perfmeter", NULL, gtop_fmt_fw_perfmeter, /* the sampler thread's two lines */ /*@ W917 */
       gtop_fw_perfmeter_enter, gtop_fw_perfmeter_leave },
     { 'c', 'a',  "GPE status", "gpe_status", NULL, NULL, NULL },
     { 'c', 'b',  "GPE exception", "gpe_exp", NULL, NULL, NULL },
@@ -218,22 +218,22 @@ static const struct top_group gtop_groups[] = {
     { 'p', 'q',  "GPE ethertype exception", "gpe_ethertype_exp", NULL, NULL, NULL },
     { 't', '1',  "OCTRLG table dump", "octrlg_table", NULL, NULL, NULL },
     { 't', '3',  "ICTRLG table dump", "ictrlg_table", NULL, NULL, NULL },
-    { 't', 'a',  "GTC alarms", NULL, gtop_fmt_gtc_alarms, NULL, NULL },  /* PORTED (W761 §12.5): 1 _IOR + 20 lines (PEE bitmask) */
-    { 't', 'b',  "BWM trace", NULL, gtop_fmt_bwm_trace, NULL, NULL },    /* PORTED (W761 §12.5): 2 _IOR + 21 lines */
-    { 't', 'c',  "GTC counters", NULL, gtop_fmt_gtc_counters, NULL, NULL }, /* PORTED (W761 §12.5): 1 _IOR + 20 %llu lines */
-    { 't', 'd',  "FW detailed status", NULL, gtop_fmt_fw_detailed, NULL, NULL }, /* PORTED (W761 §12.5): shared fetch + 9-line PE blocks */
-    { 't', 'e',  "Meter", NULL, gtop_fmt_meter, NULL, NULL },           /* PORTED (W761 §12.5): 256-meter 2D loop; leak inputs zeroed+masked */
-    { 't', 's',  "FW status", NULL, gtop_fmt_fw_status, NULL, NULL },    /* PORTED (W761 §12.5): 1 _IOR + header + PE/reason rows */
+    { 't', 'a',  "GTC alarms", NULL, gtop_fmt_gtc_alarms, NULL, NULL },  /* PORTED: 1 _IOR + 20 lines (PEE bitmask) */ /*@ W761 §12.5 */
+    { 't', 'b',  "BWM trace", NULL, gtop_fmt_bwm_trace, NULL, NULL },    /* PORTED: 2 _IOR + 21 lines */ /*@ W761 §12.5 */
+    { 't', 'c',  "GTC counters", NULL, gtop_fmt_gtc_counters, NULL, NULL }, /* PORTED: 1 _IOR + 20 %llu lines */ /*@ W761 §12.5 */
+    { 't', 'd',  "FW detailed status", NULL, gtop_fmt_fw_detailed, NULL, NULL }, /* PORTED: shared fetch + 9-line PE blocks */ /*@ W761 §12.5 */
+    { 't', 'e',  "Meter", NULL, gtop_fmt_meter, NULL, NULL },           /* PORTED: 256-meter 2D loop; leak inputs zeroed+masked */ /*@ W761 §12.5 */
+    { 't', 's',  "FW status", NULL, gtop_fmt_fw_status, NULL, NULL },    /* PORTED: 1 _IOR + header + PE/reason rows */ /*@ W761 §12.5 */
 };
 
-/* the device-open check (gtop_device_open @0x4011ac): FIO_GPE_CAPABILITY_GET into c->cap through the one driver call */
+/*@ the device-open check (gtop_device_open @0x4011ac): FIO_GPE_CAPABILITY_GET into c->cap through the one driver call */
 static int gtop_open_check(struct top_ctx *c)
 {
 	memset(c->cap, 0, sizeof c->cap);
 	return gtop_iocmd(c->fd, TOP_FIO_GPE_CAPABILITY_GET, c->cap, (u32)sizeof c->cap);
 }
 
-/* the activity check (gtop_activity_check @0x401130 over terr_get @0x402f54): FIO_GPE_SCE_STATUS_GET, and the FW TERR
+/*@ the activity check (gtop_activity_check @0x401130 over terr_get @0x402f54): FIO_GPE_SCE_STATUS_GET, and the FW TERR
  * word at reply+4 — nonzero means the firmware reported an error, which is printed to fd and stops the page. A failed
  * ioctl reads as TERR 0 (terr_get returns 0 then). */
 static int gtop_activity_check(const struct top_ctx *c, int fd)
@@ -249,7 +249,7 @@ static int gtop_activity_check(const struct top_ctx *c, int fd)
 	return -1;
 }
 
-/* the live display's driver keys (gtop_custom_key @0x401154): Ctrl-R resets the counters (FIO_ONU_COUNTERS_RESET with
+/*@ the live display's driver keys (gtop_custom_key @0x401154): Ctrl-R resets the counters (FIO_ONU_COUNTERS_RESET with
  * BE32(1)), Ctrl-V / Ctrl-B switch the raw mode on / off (FIO_ONU_TEST_MODE_SET with the text "raw_mode=1" /
  * "raw_mode=0" in a 32-byte buffer). The screen does not change (the vendor redraws at the next refresh); a failed ioctl()
  * prints gtop_iocmd's line. Any other key: -1 (not ours). GTOP-KEY-ZEROED (DEVIATIONS §G): the vendor strcpy()s the text

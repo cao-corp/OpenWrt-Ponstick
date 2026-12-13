@@ -51,7 +51,7 @@ MUTANTS = [
      "\tif (!d->stall_fired && now - d->down_ms >= POL_DET_STALL_MS) {"),
     # the O5 silence
     ("o5_no_entry_test", "\tif (cur == 5u && prev != 5u) {", "\tif (cur == 5u) {"),
-    ("o5_rx_keeps_armed", "\td->o5_armed = false;                         /* W713 P1b: the provider talked after the O5 entry */", "\t(void)0;"),
+    ("o5_rx_keeps_armed", "\td->stall_fired = false;\n\td->o5_armed = false;", "\td->stall_fired = false;\n\t(void)0;"),
     ("o5_left_keeps_armed", "\t} else if (cur != 5u) {\n\t\td->o5_armed = false;", "\t} else if (cur != 5u) {\n\t\t(void)0;"),
     ("o5_every_tick", "\t\td->o5_armed = false;\n\t\td->n_o5++;", "\t\td->n_o5++;"),
     # the provisioning tracker

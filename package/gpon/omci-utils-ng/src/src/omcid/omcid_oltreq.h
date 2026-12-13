@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omcid_oltreq.h — what the OLT ASKED this ONU to do that it never does (TASKS #622; DECISIONS D35 / D36, 2026-10-15):
+/*@ omcid_oltreq.h — what the OLT ASKED this ONU to do that it never does (TASKS #622; DECISIONS D35 / D36, 2026-10-15):
  * the commands an OLT writes into ME 158 (ONU remote debug — accepted, NEVER executed, logged) and the software images
  * it pushes through ME 7 (downloaded, kept in RAM for the user, never installed). PURE tier (host + mips).
  *
@@ -27,7 +27,7 @@
 
 #define OMCID_OLTREQ_RING  16u          /* the newest requests kept (the document's `recent`) */
 #define OMCID_OLTREQ_TEXT  112u         /* one entry's text: 25 command bytes escaped as \xHH need 100 + NUL */
-#define OMCID_OLTREQ_DOC   13312u       /* the largest document rendered (16 entries x ~400 B + the download + the pretence +
+#define OMCID_OLTREQ_DOC   13312u       /*@ the largest document rendered (16 entries x ~400 B + the download + the pretence +
                                            TASKS #632 N2.3's remote_control: OMCID_RC_N items x ~110 B) */
 #define OMCID_RC_N         8u           /* the remote-control writes kept: (class, instance, action) triples (ngd.h NGD_RC_N) */
 #define OMCID_OLTREQ_PATH  "/var/run/omci-ng/olt_requests.json"
@@ -67,7 +67,7 @@ void omcid_oltreq_hooks_set(const struct omcid_oltreq_hooks *h);   /* copied; NU
 #define OMCID_SWDL_OUT_SIZE      3u      /* End: the size differs from the Start's */
 #define OMCID_SWDL_OUT_TIMEOUT   4u      /* 15 minutes without an End */
 #define OMCID_SWDL_OUT_ABORTED   5u      /* a new Start, or a MIB reset, ended it */
-#define OMCID_SWDL_OUT_REJECTED  6u      /* CRC and size right, but shorter than OMCID_SWDL_IMAGE_MIN (version_why too_short):
+#define OMCID_SWDL_OUT_REJECTED  6u      /*@ CRC and size right, but shorter than OMCID_SWDL_IMAGE_MIN (version_why too_short):
                                             not stored, refused as stock2's store refuses (W1451 FWC; every longer image is stored) */
 #define OMCID_SWDL_OUT_REFUSED   7u      /* refuse mode: stock2-on-our-kernel's answers, nothing kept */
 /* the RAM capture of the newest download (the memory rule: omcid_swimage.h) */
@@ -121,7 +121,7 @@ struct omcid_swdl_status {
 };
 void omcid_oltreq_swdl(const struct omcid_swdl_status *st);
 
-/* ================================================================================ the pretence (D36), as persisted
+/*@ ================================================================================ the pretence (D36), as persisted
  * After the OLT ACTIVATES an image — one it downloaded, or a REAL slot that already presents the version it wants (W868: no
  * download, `over` 0) — ME 7 reports that image as the one running, with the OLT's version or the slot's own; the COMMITTED
  * slot is the model's rule (W1462 SW): as the vendor's activate also commits (stock2 0x4417a6: committed_image <id>) the
@@ -145,7 +145,7 @@ struct omcid_swdl_pretend {
 	u8   active;              /* the slot ME 7 reports running (0 / 1) */
 	u8   committed;           /* the slot ME 7 reports committed (0 / 1) */
 	u8   over;                /* bit i: instance i reports an OLT-pushed image (version below, valid 1); 0 = the OLT activated a
-	                             real slot (no image of its own): only the slots move, each instance keeps its version (W868) */
+	                             real slot (no image of its own): only the slots move, each instance keeps its version */ /*@ W868 */
 	u8   ver[2][14];          /* the OLT's version per overridden instance */
 	u8   sha256[2][32];       /* the pushed image's digest per overridden instance (information) */
 	u32  size[2];
@@ -170,13 +170,13 @@ void omcid_oltreq_rdebug(u16 instance, u16 mask, u8 fmt, const u8 cmd[25], u8 re
 /* one software-download step (what: "start", "end", "activate", "commit", "timeout", "aborted", "rejected"…): a ring entry
  * with a short note, the syslog line `line` (already worded by the caller; NULL = none) at prio, and the document */
 void omcid_oltreq_swdl_step(u8 action, u16 instance, const char *what, u8 result, int prio, const char *line);
-/* TASKS #632 N2.3 (TASKS #600's record, moved from omci_ngd's ngd.json olt_remote): one Create / Delete / Set the OLT sent on a
+/*@ TASKS #632 N2.3 (TASKS #600's record, moved from omci_ngd's ngd.json olt_remote): one Create / Delete / Set the OLT sent on a
  * remote-control class — ME 245 (HSGQ factory reset) or ME 65437 (Huawei's remote command line; ME 158 is the remote-debug
  * record above). olt = the OLT's vendor id now (NULL: it has not named itself). Counted per (class, instance, action) with the
  * first and the newest time; the document's `remote_control` {watching, dropped, items}. The first write of a triple writes one
  * syslog line; returns true for it. Any other class: false, nothing recorded. */
 bool omcid_oltreq_rc(u16 cls, u16 inst, u8 action, const u8 *olt);
-/* TASKS #656: the OLT's verdict on the LOID — ME 65530 attribute 4 (CTC LOID authentication status) each time the OLT writes it
+/*@ TASKS #656: the OLT's verdict on the LOID — ME 65530 attribute 4 (CTC LOID authentication status) each time the OLT writes it
  * (omcid_me_misc.c loid_update, origin OLT). Values (DATA, Zyxel's 7.5.1-family image: its omci's MeHguLoidAutSet @0x43f6c0 writes
  * the class-0xfffa instance byte at +0x180 — attribute 4, after 4 + 24 + 12 bytes — to /tmp/CtcLoidAuthStatus, its web binary
  * prints that file as loid_status and gpon_info.js names it loid_auth_status[value], unpacked/zyxel/rootfs_A/www/js/language.js:1304
@@ -203,7 +203,7 @@ void omcid_oltreq_publish(void);
 /* n bytes as printable text for a log line and the document: trailing 0x00 trimmed, 0x20-0x7e kept but '\\' (-> "\\\\"),
  * every other byte as \xHH; cut (never mid-escape) to fit cap - 1; returns the length written */
 u32  omcid_oltreq_escape(const u8 *p, u32 n, char *out, u32 cap);
-/* the ONE allowlist of the paths the software-download glue may WRITE (omcid_sys_swdl.c asks it before every open):
+/*@ the ONE allowlist of the paths the software-download glue may WRITE (omcid_sys_swdl.c asks it before every open):
  * the RAM capture files OMCID_SWDL_CAPTURE_DIR "/" OMCID_SWDL_CAPTURE_PART / _FILE, the pretence state file, the status
  * document (+ each one's ".tmp"), and the memory request to the logger (OMCID_YIELD_*, W857). Anything else — a flash
  * partition, /dev, the env, /overlay — is refused. */
@@ -212,8 +212,8 @@ bool omcid_swdl_path_ok(const char *path);
 #define OMCID_SWDL_CAPTURE_PART "/tmp/olt_fw/olt_image.part"     /* while it downloads */
 #define OMCID_SWDL_CAPTURE_FILE "/tmp/olt_fw/olt_image.bin"      /* the kept image: what LuCI downloads */
 #define OMCID_SWDL_STATE_PATH   "/etc/omci-ng/olt_fw.state"      /* the pretence (flash; written only at Activate / Commit) */
-/* TASKS #643 (W857): omcid's memory request to the logger before a capture (omng_yield.h: OMNG_YIELD_DIR "/omcid.req", written
- * through its temporary; the answer is read and removed) — RAM files in the logger's door, nothing else there */
+/* omcid's memory request to the logger before a capture (omng_yield.h: OMNG_YIELD_DIR "/omcid.req", written
+ * through its temporary; the answer is read and removed) — RAM files in the logger's door, nothing else there */ /*@ TASKS #643 (W857) */
 #define OMCID_YIELD_REQ  "/var/run/pon_watch.yield/omcid.req"
 #define OMCID_YIELD_TMP  "/var/run/pon_watch.yield/.omcid.req.tmp"
 #define OMCID_YIELD_ACK  "/var/run/pon_watch.yield/omcid.ack"

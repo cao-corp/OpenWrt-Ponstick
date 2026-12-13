@@ -7,7 +7,7 @@
   this software module.
 
 ******************************************************************************/
-/* #FAITHFUL-PORT(ioctl trace) — 999zzzzzzzzz91: rewritten from 7.5.1 (see drv_onu_cli_dump.c). */
+/*@ #FAITHFUL-PORT(ioctl trace) — 999zzzzzzzzz91: rewritten from 7.5.1 (see drv_onu_cli_dump.c). */
 #ifndef _drv_onu_cli_dump_misc_h
 #define _drv_onu_cli_dump_misc_h
 

@@ -183,7 +183,7 @@ void js_event(struct js_server *s, const char *type, const char *data, u32 dlen)
 	for (u32 i = 0; i < JS_MAXCL; i++) {
 		struct js_client *c = &s->cl[i];
 		if (c->fd < 0 || !c->sub) continue;
-		/* (W836: musl's send returns -1 + errno; W833's rename left rt's -errno test, so a full socket buffer read as a dead
+		/*@ (W836: musl's send returns -1 + errno; W833's rename left rt's -errno test, so a full socket buffer read as a dead
 		 *  client and the subscriber was dropped — the stalled-subscriber measurement fell from 856 delivered to 278) */
 		long r = -EAGAIN;
 		if (!c->qlen) {

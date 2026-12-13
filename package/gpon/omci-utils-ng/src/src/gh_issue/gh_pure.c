@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* gh_pure.c — the GitHub issue backend's PURE half (TASKS #764, W1274): the texts the module posts and the checks of what
- * GitHub answers. No syscalls: host-testable. gh_issue.h says what each function does. */
+/* gh_pure.c — the GitHub issue backend's PURE half: the texts the module posts and the checks of what
+ * GitHub answers. No syscalls: host-testable. gh_issue.h says what each function does. */ /*@ TASKS #764, W1274 */
 #include "gh_issue.h"
 #include "../common/omng_status.h"
 #include <string.h>
@@ -179,7 +179,7 @@ bool gh_device_ok(const char *d)
 	return d[0] && d[0] != '.' && all_in(d, "_.-", 1, 48);
 }
 
-/* W1446 part RP (I4): the model reports' own members */
+/* the model reports' own members */ /*@ W1446 part RP (I4) */
 static const char *model_parse(struct jv d, struct gh_input *in)
 {
 	const char *bad = NULL;
@@ -296,9 +296,9 @@ void gh_issue_title(strbuf *sb, const struct gh_input *in, const struct gh_modul
 	if (m->rev[0]) { sb_puts(sb, " ("); gh_line(sb, m->rev, 40); sb_putc(sb, ')'); }
 }
 
-/* W1446 part RP (I4): a model report's issue. model_works: the module's report IS the body (no archive, no gist) — doc NULL =
+/* a model report's issue. model_works: the module's report IS the body (no archive, no gist) — doc NULL =
  * the by-hand form (the owner pastes the document the page shows); model_data: the gist holding the data, or (gist_url NULL) the
- * files to attach by hand */
+ * files to attach by hand */ /*@ W1446 part RP (I4) */
 /* the closing line of every issue the module writes (the line details are NEVER in a public issue: they go to the gist) */
 static void footer(strbuf *sb, const struct gh_input *in)
 {
@@ -526,7 +526,7 @@ bool gh_fallback_url(strbuf *sb, const struct gh_input *in, const struct gh_modu
 	return false;
 }
 
-/* ------------------------------------------------------------------------------------------- W1446 part RP: model data */
+/*@ ------------------------------------------------------------------------------------------- W1446 part RP: model data */
 static void part_line(strbuf *sb, const char *name, const struct gh_part *p)
 {
 	if (p->bytes < 0) return;
@@ -592,7 +592,7 @@ bool gh_sealed_ok(const char *t, u32 n)
 	return true;
 }
 
-/* ------------------------------------------------------------------------------------------- W1446 part RP: the frames */
+/*@ ------------------------------------------------------------------------------------------- W1446 part RP: the frames */
 static int hexv(char c)
 {
 	return (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;

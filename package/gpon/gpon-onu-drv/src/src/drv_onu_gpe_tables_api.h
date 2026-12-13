@@ -27,7 +27,7 @@ EXTERN_C_BEGIN
 */
 #ifndef SWIG
 
-/* ⚠⚠ 7.5.1 COP COUNTER MAP. These addresses are defined by the GPE FIRMWARE, and we run
+/*@ ⚠⚠ 7.5.1 COP COUNTER MAP. These addresses are defined by the GPE FIRMWARE, and we run
    stock's 9.90.6.1 — so the 7.5.1 values are the correct ones for our image, NOT 4.5.0's.
    4.5.0 pitches the five bridge-port blocks at 0x80 (128) entries; 7.5.1 pitches them at
    0x58 (88) == ONU_GPE_BRIDGE_PORT_TABLE_SIZE, and everything downstream shifts. 11 of our
@@ -39,7 +39,7 @@ EXTERN_C_BEGIN
    Full derivation, both tables, and the values NOT changed:
    port_scoping/COP_COUNTER_MAP_ORACLE_SPEC.md
    Counters based on bridge port number (88 entries each, was 128) */
-#define COP_COUNT_BASE_IBP_GOOD					0x0000	/* unchanged (oracle 0x0000) */
+#define COP_COUNT_BASE_IBP_GOOD					0x0000	/*@ unchanged (oracle 0x0000) */
 #define COP_COUNT_BASE_IBP_DISCARD				0x0058	/* was 0x0080 */
 #define COP_COUNT_BASE_LIM						0x00B0	/* was 0x0100 */
 #define COP_COUNT_BASE_EBP_GOOD					0x0108	/* was 0x0180 */
@@ -96,7 +96,7 @@ struct sce_cnt_get_helper {
 	uint16_t offset_max;
 };
 
-/* #FAITHFUL-PORT(999zzzzy4): struct gpe_mc_match and union gpe_mc_addr (4.5.0) are gone with the
+/*@ #FAITHFUL-PORT(999zzzzy4): struct gpe_mc_match and union gpe_mc_addr (4.5.0) are gone with the
    multicast-port engine that used them; the oracle's worker takes a finished port mask and a key
    pointer (W416 §3.1). */
 
@@ -149,7 +149,7 @@ enum onu_errorcode gpe_table_entry_search(struct onu_device *p_dev,
 enum onu_errorcode gpe_table_entry_do(struct onu_device *p_dev,
 				      struct gpe_table_entry *param,
 				      uint32_t instruction_id);
-/* #FAITHFUL-999zzzx1 (W133 §2, §4.2) */
+/*@ #FAITHFUL-999zzzx1 (W133 §2, §4.2) */
 void gpe_table_raw_swap(const uint32_t *src, void *dst, uint8_t n);
 enum onu_errorcode gpe_table_raw_do(struct onu_device *p_dev,
 				    const struct gpe_table_raw *in,
@@ -165,7 +165,7 @@ enum onu_errorcode gpe_table_entry_intresp(struct onu_control *ctrl,
 enum onu_errorcode gpe_table_entry_intcmd(struct onu_control *ctrl,
 					  struct gpe_table_entry *param,
 					  uint32_t cmd);
-/* #FAITHFUL-999zzzw9 (W133 §1.4) */
+/*@ #FAITHFUL-999zzzw9 (W133 §1.4) */
 enum onu_errorcode gpe_table_entry_intcmd_masked(struct onu_control *ctrl,
 						 struct gpe_table_entry *param,
 						 uint32_t mask);
@@ -285,7 +285,7 @@ enum onu_errorcode gpe_vlan_fid_delete(struct onu_device *p_dev,
 enum onu_errorcode gpe_bridge_cnt_get(struct onu_control *ctrl,
 				      const uint32_t bridge_index,
 				      struct gpe_cnt_bridge_val *counter);
-/* #FAITHFUL-DEVIATION(counter sweep once per tick) (#425 W437, #438 W451): the bridge-port table as
+/*@ #FAITHFUL-DEVIATION(counter sweep once per tick) (#425 W437, #438 W451): the bridge-port table as
    the periodic sweep read it ONCE this tick. Entries [0, n_read) were read successfully; member[] is
    the entry's bridge_index, or 0xFF when the entry is not valid. Entries >= n_read were NOT read (a
    failed read, or a !curr tick that reads nothing) and their users fall back to the oracle's own read. */
@@ -293,7 +293,7 @@ struct gpe_bridge_port_snapshot {
 	uint16_t n_read;
 	uint8_t member[ONU_GPE_BRIDGE_PORT_TABLE_SIZE];
 };
-/* #FAITHFUL-DEVIATION(counter sweep once per tick): all ONU_GPE_MAX_BRIDGES sums from one
+/*@ #FAITHFUL-DEVIATION(counter sweep once per tick): all ONU_GPE_MAX_BRIDGES sums from one
    read of the bridge-port table (the periodic sweep only). counter[] and status[] have
    ONU_GPE_MAX_BRIDGES entries; the table read is left in *snap for the bridge-port loop (#438). */
 void gpe_bridge_cnt_get_sweep(struct onu_control *ctrl,
@@ -328,11 +328,11 @@ enum onu_errorcode gpe_cop_debug_server(struct onu_device *p_dev,
 /**
    Dump the gpe tables.
 */
-/** procfs view "gpe_gem_port" — one row per configured GEM port
+/*@* procfs view "gpe_gem_port" — one row per configured GEM port
     (oracle gpe_gem_port_dump @0x2ba70). */
 void gpe_gem_port_dump(struct seq_file *s);
 
-/** procfs view "gpe_gem_port_cnt" — TX/RX frame and byte counters per GEM port
+/*@* procfs view "gpe_gem_port_cnt" — TX/RX frame and byte counters per GEM port
     (oracle gpe_gem_port_counters_dump @0x2bb14). */
 void gpe_gem_port_counters_dump(struct seq_file *s);
 
@@ -341,7 +341,7 @@ void gpe_table_dsgem(struct seq_file *s);
 void gpe_table_usgem(struct seq_file *s);
 void gpe_table_fidhash(struct seq_file *s);
 void gpe_table_fidass(struct seq_file *s);
-/* #FAITHFUL-999zzzw8 (W132 §6.4) */
+/*@ #FAITHFUL-999zzzw8 (W132 §6.4) */
 void gpe_table_fidassmasked(struct seq_file *s);
 void gpe_table_shortfwdmacalt(struct seq_file *s);
 void gpe_table_vlan_start_id(struct seq_file *s);
