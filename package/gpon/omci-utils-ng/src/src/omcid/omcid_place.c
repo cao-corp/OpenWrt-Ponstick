@@ -3767,6 +3767,11 @@ static void place_tv(const struct omcid_intent *in)
 	}
 	J = e.J;
 	R = e.R;
+	/* Explicit multicast-to-auth VLAN (mc_vlan='A[@P]:M', in->mc_olt_vid != 0): when OLT ME 309 passes upstream
+	 * IGMP transparently (us_ctrl == 0), keep upstream IGMP on the auth/router VLAN A (in->mc_vid) rather than
+	 * letting plain_us(untagged) rewrite it into an unrelated default untagged VLAN (e.g. VLAN 22). */
+	if (in->mc_olt_vid && !in->mc_untag && e.g.us_ctrl == 0)
+		J = (struct tv_tag){ TV_ONE, in->mc_vid, -1 };
 	/* downstream to X — the multicast egress set always ON while the choice is in force (a control 0 would hand the frames
 	 * to P's plain VLAN handling): strip (a no-op on an untagged frame), or replace the VID (an untagged frame gets the tag) */
 	if (in->mc_untag) {
