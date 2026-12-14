@@ -124,6 +124,7 @@ function K(key, i) { return gpon.keyText(key, i); }
  * shows them; the others are hidden in Simple mode. */
 const ONU_MODE = {
 	"nSerial": { "simple": "basic" },
+	"_auth_mode": { "simple": "basic" },
 	"omci_loid": { "simple": "basic" },
 	"omci_lpwd": { "simple": "basic" },
 	"ploam_password_fmt": { "simple": "basic" },
@@ -428,14 +429,51 @@ return view.extend({
 		T(o, K('gpon.onu.nSerial') + '\n' +
 			gpon.applyText(caps, 'gpon.onu.nSerial'));
 
+		/* Mutual exclusion between LOID (+ LOID Password) and PLOAM Password; GPON SN stays independent. */
+		o = s.taboption('basic', form.ListValue, '_auth_mode', _('Authentication Method'),
+			_('Choose either LOID or PLOAM Password (mutually exclusive). GPON SN is always sent independently.'));
+		o.value('none', _('None (SN only)'));
+		o.value('loid', _('LOID + LOID Password (CheckCode)'));
+		o.value('ploam', _('PLOAM Password'));
+		o.cfgvalue = function(section_id) {
+			const pw = uci.get('gpon', section_id, 'ploam_password');
+			const loid = uci.get('gpon', section_id, 'omci_loid');
+			const lpwd = uci.get('gpon', section_id, 'omci_lpwd');
+			if (pw != null && String(pw).trim() !== '')
+				return 'ploam';
+			if ((loid != null && String(loid).trim() !== '') || (lpwd != null && String(lpwd).trim() !== ''))
+				return 'loid';
+			return 'none';
+		};
+		o.write = function(section_id, value) {
+			if (value === 'loid') {
+				uci.unset('gpon', section_id, 'ploam_password');
+				uci.unset('gpon', section_id, 'ploam_password_fmt');
+			} else if (value === 'ploam') {
+				uci.unset('gpon', section_id, 'omci_loid');
+				uci.unset('gpon', section_id, 'omci_lpwd');
+			} else {
+				uci.unset('gpon', section_id, 'omci_loid');
+				uci.unset('gpon', section_id, 'omci_lpwd');
+				uci.unset('gpon', section_id, 'ploam_password');
+				uci.unset('gpon', section_id, 'ploam_password_fmt');
+			}
+		};
+		o.remove = function(section_id) {
+			this.write(section_id, 'none');
+		};
+		T(o, _('LOID authentication and PLOAM Password authentication are mutually exclusive. Switching modes hides and clears the other method\'s credentials on Save & Apply. GPON SN is always sent regardless of this choice.'));
+
 		/* LOID: omcid sends the saved pair itself (D37, #621 Step 3); a change re-registers (gpon_keys.h). The old "after the next
 		   reboot" text for a backend that declared nothing is gone: this page ships with a backend that declares it */
 		const loidEffect = (restarts('gpon.onu.omci_loid') || restarts('gpon.onu.omci_lpwd')) ? gpon.omcidRestartText() : '';
 		o = s.taboption('basic', form.Value, 'omci_loid', _('LOID'), _('Logical ONU ID, for OLTs that authenticate by LOID.'));
+		o.depends('_auth_mode', 'loid');
 		o.validate = gpon.vKey('gpon.onu.omci_loid');
 		T(o, K('gpon.onu.omci_loid') + '\n' + loidEffect);
 
 		o = s.taboption('basic', form.Value, 'omci_lpwd', _('LOID Password'), _('The password (check code) that belongs to the LOID.'));
+		o.depends('_auth_mode', 'loid');
 		/* plain text, not a masked input: nothing on a page is hidden from the unit's own user (D12 amended, TASKS #521) */
 		o.validate = gpon.vKey('gpon.onu.omci_lpwd');
 		T(o, K('gpon.onu.omci_lpwd') + '\n' + loidEffect);
@@ -445,6 +483,7 @@ return view.extend({
 		   rules, one vector file). The format is stored as the option's absence for text (rmempty), so an older file reads the
 		   same, and a stored value the selector does not offer is saved as text. */
 		o = s.taboption('basic', form.ListValue, 'ploam_password_fmt', _('PLOAM Password Format'), _('How the PLOAM password below is written.'));
+		o.depends('_auth_mode', 'ploam');
 		const pwFmt = o;
 		o.value('', _('Text (up to 10 characters)'));
 		o.value('hex', _('Hex (20 hex digits)'));
@@ -452,6 +491,7 @@ return view.extend({
 			gpon.applyText(caps, 'gpon.onu.ploam_password_fmt'));
 
 		o = s.taboption('basic', form.Value, 'ploam_password', _('PLOAM Password'), _('Registration password checked by some OLTs during activation.'));
+		o.depends('_auth_mode', 'ploam');
 		const pwOpt = o;
 		/* plain text, not a masked input: nothing on a page is hidden from the unit's own user (D12 amended, TASKS #521) */
 		o.validate = gpon.vKey('gpon.onu.ploam_password', function(section_id) {
@@ -797,8 +837,44 @@ return view.extend({
 		};
 
 		/* ---------------------------------------------------------------- Delivery (was VLAN; W1206 §2) */
+		const extractTvlanOltVids = function(str) {
+			const out = [];
+			if (!str)
+				return out;
+			String(str).split(',').forEach(function(tok) {
+				tok = tok.trim();
+				if (!tok)
+					return;
+				const rhs = tok.indexOf(':') >= 0 ? tok.split(':')[1] : tok;
+				const vid = String(rhs || '').split('@')[0].trim();
+				if (/^[0-9]+$/.test(vid))
+					out.push(String(parseInt(vid, 10)));
+			});
+			return out;
+		};
+		const baseUvlanValidate = gpon.vKey('gpon.onu.uvlan');
+		const baseTvlanValidate = gpon.vKey('gpon.onu.tvlan');
+		let uvlanOpt, tvlanOpt;
+
 		o = s.taboption('vlan', form.Value, 'uvlan', _('PVID'), _('VLAN tag added to untagged frames from the router (0-4094, or "u").'));
-		o.validate = gpon.vKey('gpon.onu.uvlan');
+		uvlanOpt = o;
+		o.validate = function(section_id, value) {
+			const res = baseUvlanValidate.call(this, section_id, value);
+			if (res !== true)
+				return res;
+			const v = String(value || '').split('@')[0].trim();
+			if (/^[0-9]+$/.test(v) && tvlanOpt) {
+				const vid = String(parseInt(v, 10));
+				if (extractTvlanOltVids(tvlanOpt.formvalue(section_id)).indexOf(vid) >= 0)
+					return _('VLAN %s is already configured in VLAN Translation (tvlan). PVID and VLAN Translation are mutually exclusive for the same VLAN.').format(vid);
+			}
+			return true;
+		};
+		o.onchange = function(ev, section_id) {
+			const el = tvlanOpt && tvlanOpt.getUIElement(section_id);
+			if (el)
+				el.triggerValidation();
+		};
 		/* TASKS #692 (W1090): with the field empty the module decides — the OLT's rule when it reaches a service, else R9 */
 		T(o, K('gpon.onu.uvlan') +
 			((eff('gpon.onu.uvlan') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
@@ -811,13 +887,30 @@ return view.extend({
 		};
 
 		o = s.taboption('vlan', form.Value, 'tvlan', _('VLAN Translation'), _('Map router-side VLANs to operator VLANs, e.g. 2:41,3:43,4:u,5:44@5'));
+		tvlanOpt = o;
 		/* the same setting per service on the Connection page (the user, 2026-11-11): said, with the link */
 		below(o, function() {
 			return E('div', { 'class': 'cbi-value-description gpon-also' }, [ _('Also set per service on GPON › Connection, from the ✎ at each service\'s router end.') + ' ',
 				E('a', { 'href': L.url('admin/gpon/connection') }, [ _('Open the Connection page') ]) ]);
 		});
 		o.placeholder = '2:41,3:43,4:u,5:44@5';
-		o.validate = gpon.vKey('gpon.onu.tvlan');
+		o.validate = function(section_id, value) {
+			const res = baseTvlanValidate.call(this, section_id, value);
+			if (res !== true)
+				return res;
+			const uv = String((uvlanOpt && uvlanOpt.formvalue(section_id)) || '').split('@')[0].trim();
+			if (/^[0-9]+$/.test(uv)) {
+				const vid = String(parseInt(uv, 10));
+				if (extractTvlanOltVids(value).indexOf(vid) >= 0)
+					return _('VLAN %s is already configured as PVID (uvlan). PVID and VLAN Translation are mutually exclusive for the same VLAN.').format(vid);
+			}
+			return true;
+		};
+		o.onchange = function(ev, section_id) {
+			const el = uvlanOpt && uvlanOpt.getUIElement(section_id);
+			if (el)
+				el.triggerValidation();
+		};
 		T(o, K('gpon.onu.tvlan') +
 			((eff('gpon.onu.tvlan') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
 

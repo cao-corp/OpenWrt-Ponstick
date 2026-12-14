@@ -1,36 +1,59 @@
 {
  "format": "oem-model-1",
  "id": "starnet_sg350",
- "label": "Star-Net SG350 (V1.3.1)",
+ "label": "Star-Net SG350 (China Mobile 10G-PON)",
  "engine": {
   "family": "zte",
-  "takes": [
-   "answers"
-  ],
-  "src": "DATA: ZTE ZXIC gpon_omci stack (102 MEs including ME 247 ont3_g, ME 329 VEIP 0x0601, ME 340 tr069manaser, ME 347 ipv6_host)"
+  "src": "DATA: ZTE ZXIC gpon_omci stack (102 MEs including ME 247 ont3_g, ME 329 VEIP 0x0601, ME 340 tr069manaser, ME 347 ipv6_host, ME 65282 mc_ext_oper_pro, ME 65528-65530)"
  },
- "answers_src": "DATA: ZTE ZXIC gpon_omci stack answers",
  "identity": {
-  "src": "DATA: live ONT OMCI MIB inspection (ME 256, ME 257, DevInfo SoftwareVer)",
-  "256.1": { "text": "STAR" },
-  "256.2": { "text": "HV1.0.350" },
-  "256.4": { "v": 2 },
-  "257.1": { "text": "SG350" },
-  "257.2": { "v": 160 },
-  "7.0.1": { "text": "V1.3.1" },
-  "7.0.2": { "v": 1 },
-  "7.0.3": { "v": 1 },
-  "7.0.4": { "v": 1 },
-  "7.1.1": { "text": "V1.3.1" },
-  "7.1.2": { "v": 0 },
-  "7.1.3": { "v": 0 },
-  "7.1.4": { "v": 1 }
+  "src": "DATA: ME 256 Vendorid STAR, Version HV1.0.350, TrafficMO 0x02; ME 257 EquipmentID SG350, OmccVersion 0xa0 (160); DevInfo SoftwareVer V1.3.1",
+  "256.1": {
+   "text": "STAR"
+  },
+  "256.2": {
+   "text": "HV1.0.350"
+  },
+  "256.4": {
+   "v": 2
+  },
+  "257.1": {
+   "text": "SG350"
+  },
+  "257.2": {
+   "v": 160
+  },
+  "7.0.1": {
+   "text": "V1.3.1"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.1.1": {
+   "text": "V1.3.1"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  }
  },
  "service_point": {
-  "not_known": "live MIB dump without OLT line recording; no fixed router_point forced"
+  "class": 329,
+  "src": "DATA: Star-Net SG350 10G-PON HGU presents VEIP (ME 329 0x0601)"
  },
  "mib": {
-  "not_decoded": "live ONT MIB inspection only; uses module default MIB template",
-  "src": "DATA: live ONT OMCI MIB inspection; no full MIB template override needed"
+  "not_decoded": "live ONT MIB inspection only; full firmware MIB table not statically decoded",
+  "src": "DATA: live ONT OMCI MIB inspection (sidbg 132 omcidebug showmedef, showmedata 256/257, printuniinfo)"
  }
 }

@@ -20,7 +20,7 @@
  "operators": [
   "China Telecom"
  ],
- "operators_src": "DATA: China Telecom Changzhou GPON E8-C HGU",
+ "operators_src": "DATA: China Telecom E8-C GPON terminal (Changzhou China Telecom: TR-069 VLAN 45 PRI 7, INTERNET VLAN 11, IPTV VLAN 43 / MC 40, VOIP VLAN 42)",
  "lines": [],
  "lines_src": "no tester report shows this device in force yet"
 }

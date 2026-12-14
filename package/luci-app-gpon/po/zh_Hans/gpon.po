@@ -22939,3 +22939,24 @@ msgstr "设备伪装："
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Simple mode shows basic device spoofing. Switch to Expert mode above to manage ONT Profiles, custom ME rules, MIB templates, and live MIB."
 msgstr "当前为简易模式，仅展示基础设备伪装。切换至上方高级模式可管理 ONT 配置文件、自定义 ME 规则、MIB 模板与实时 MIB 检视。"
+
+msgid "Authentication Method"
+msgstr "认证方式"
+
+msgid "Choose either LOID or PLOAM Password (mutually exclusive). GPON SN is always sent independently."
+msgstr "在 LOID 与 PLOAM 密码之间二选一（互斥）。GPON SN 始终独立发送，不受此项限制。"
+
+msgid "None (SN only)"
+msgstr "无（仅 SN）"
+
+msgid "LOID + LOID Password (CheckCode)"
+msgstr "LOID + LOID 密码（CheckCode）"
+
+msgid "LOID authentication and PLOAM Password authentication are mutually exclusive. Switching modes hides and clears the other method's credentials on Save & Apply. GPON SN is always sent regardless of this choice."
+msgstr "LOID 认证与 PLOAM 密码认证互斥。切换方式并在点击「保存并应用」后，会自动隐藏并清空另一组凭据。无论选择哪一项，GPON SN 始终正常发送。"
+
+msgid "VLAN %s is already configured in VLAN Translation (tvlan). PVID and VLAN Translation are mutually exclusive for the same VLAN."
+msgstr "VLAN %s 已在 VLAN 转换 (tvlan) 中配置。同一个 VLAN 不能同时配置 PVID 和 VLAN 转换（互斥）。"
+
+msgid "VLAN %s is already configured as PVID (uvlan). PVID and VLAN Translation are mutually exclusive for the same VLAN."
+msgstr "VLAN %s 已配置为 PVID (uvlan)。同一个 VLAN 不能同时配置 PVID 和 VLAN 转换（互斥）。"
