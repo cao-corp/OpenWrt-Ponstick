@@ -4195,6 +4195,9 @@ msgstr "请输入 0 到 4094 之间的 VLAN ID、“u”或“x”。"
 msgid "Enter a VLAN ID from 0 to 4094, or \"u\"."
 msgstr "请输入 0 到 4094 之间的 VLAN ID，或“u”。"
 
+msgid "Enter a VLAN ID from 0 to 4094 (optionally @0-7 for PCP, :1-4094 for source VLAN), \"u\", or \"x\"."
+msgstr "请输入 0 到 4094 之间的 VLAN ID（可选 @0-7 优先级、:1-4094 源 VLAN）、“u”或“x”。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:989
 msgid "Enter a VLAN ID from 1 to 4094."
 msgstr "请输入 1 到 4094 之间的 VLAN ID。"
