@@ -681,7 +681,7 @@ return view.extend({
 		o = s.taboption('ident', form.DummyValue, '_ident_nav');
 		o.render = function() {
 			if (expert)
-				return E('div', { 'data-name': '_ident_nav' }, [ gpon.spoofNav('basic') ]);
+				return gpon.mountIdentSubtabs();
 			return E('div', {
 				'data-name': '_ident_nav',
 				'style': 'margin:.2em 0 .9em; font-size:90%; opacity:.8'

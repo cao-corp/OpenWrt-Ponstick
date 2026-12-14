@@ -1173,12 +1173,12 @@ function onuDraws(c) {
 }
 
 /* Unified sub-navigation bar for the Device Spoofing domain (Basic Spoofing / ONT Profile / MIB Viewer).
- * Shown in Expert mode inside ONU Configuration › What the OLT sees, and at the top of ONT Profile & MIB. */
-function spoofNav(active) {
+ * When `onSelect` is given, renders in-place sub-tab buttons; otherwise links back to ONU Configuration › What the OLT sees. */
+function spoofNav(active, onSelect) {
 	const items = [
 		{ id: 'basic',   label: _('Basic Spoofing'), href: L.url('admin/gpon/config_onu') + '#ident' },
-		{ id: 'profile', label: _('ONT Profile'),    href: L.url('admin/gpon/profile') },
-		{ id: 'mib',     label: _('MIB'),            href: L.url('admin/gpon/mib') }
+		{ id: 'profile', label: _('ONT Profile'),    href: L.url('admin/gpon/config_onu') + '#ident-profile' },
+		{ id: 'mib',     label: _('MIB'),            href: L.url('admin/gpon/config_onu') + '#ident-mib' }
 	];
 	return E('div', {
 		'class': 'gpon-spoof-nav',
@@ -1189,12 +1189,139 @@ function spoofNav(active) {
 		E('span', { 'style': 'font-size:88%; opacity:.78; margin-right:.35em' }, [ _('Device Spoofing:') ])
 	].concat(items.map(function(it) {
 		const isAct = (it.id === active);
+		if (typeof onSelect === 'function') {
+			return E('button', {
+				'type': 'button',
+				'data-subtab': it.id,
+				'class': isAct ? 'btn cbi-button cbi-button-action' : 'btn cbi-button',
+				'style': 'font-size:90%; padding:.25em .75em' + (isAct ? '; font-weight:600' : ''),
+				'aria-pressed': isAct ? 'true' : 'false',
+				'click': function(ev) { ev.preventDefault(); if (!isAct) onSelect(it.id); }
+			}, [ it.label ]);
+		}
 		return E(isAct ? 'span' : 'a', Object.assign(
 			{ 'class': isAct ? 'btn cbi-button cbi-button-action' : 'btn cbi-button',
 			  'style': 'font-size:90%; padding:.25em .75em; text-decoration:none' + (isAct ? '; pointer-events:none; font-weight:600' : '') },
 			isAct ? { 'aria-current': 'page' } : { 'href': it.href }
 		), [ it.label ]);
 	})));
+}
+
+/* Mounts Basic Spoofing / ONT Profile / MIB as native-style secondary cbi-tabmenu sub-tabs
+ * inside ONU Configuration › What the OLT sees (Expert mode). */
+function mountIdentSubtabs() {
+	let cur = 'basic';
+	const loaded = {};
+	const panes = {
+		profile: E('div', { 'class': 'gpon-ident-subpane', 'style': 'display:none' }),
+		mib: E('div', { 'class': 'gpon-ident-subpane', 'style': 'display:none' })
+	};
+	const items = [
+		{ id: 'basic',   label: _('Basic Spoofing') },
+		{ id: 'profile', label: _('ONT Profile') },
+		{ id: 'mib',     label: _('MIB') }
+	];
+	const tabs = {};
+	const tabMenu = E('ul', {
+		'class': 'cbi-tabmenu gpon-ident-subtabs',
+		'style': 'margin:.2em 0 1em'
+	}, items.map(function(it) {
+		const li = E('li', {
+			'class': it.id === 'basic' ? 'cbi-tab' : 'cbi-tab-disabled',
+			'data-subtab': it.id
+		}, [
+			E('a', {
+				'href': '#ident-' + it.id,
+				'click': function(ev) { ev.preventDefault(); select(it.id); }
+			}, [ it.label ])
+		]);
+		tabs[it.id] = li;
+		return li;
+	}));
+	const wrap = E('div', { 'data-name': '_ident_nav' }, [ tabMenu, panes.profile, panes.mib ]);
+
+	function setOuterActions(show) {
+		const act = document.querySelector('.cbi-page-actions:not(.gpon-subpane-actions)');
+		if (act) act.style.display = show ? '' : 'none';
+	}
+
+	function toggleBasicRows(show) {
+		const tabPane = wrap.closest('[data-tab="ident"]');
+		if (!tabPane) return;
+		Array.prototype.forEach.call(tabPane.children, function(ch) {
+			if (ch === wrap) return;
+			if (ch.getAttribute('data-name') === '_ident_notice') return;
+			if (ch.classList && ch.classList.contains('cbi-tab-descr')) return;
+			ch.style.display = show ? '' : 'none';
+		});
+	}
+
+	function loadSub(id) {
+		if (loaded[id]) return;
+		loaded[id] = true;
+		const pane = panes[id];
+		ppt.content(pane, E('div', { 'class': 'spinning', 'style': 'margin:1.2em 0' }, [ _('Loading…') ]));
+		L.require('tools.pp_' + id + '_pane').then(function(paneMod) {
+			const inst = paneMod.createEmbedded();
+			return Promise.resolve(inst.load()).then(function(data) {
+				return Promise.resolve(inst.render(data)).then(function(node) {
+					const kids = [ node ];
+					if (typeof inst.handleSaveApply === 'function') {
+						kids.push(E('div', { 'class': 'cbi-page-actions gpon-subpane-actions', 'style': 'margin-top:1em' }, [
+							E('button', {
+								'type': 'button', 'class': 'btn cbi-button cbi-button-apply',
+								'click': ui.createHandlerFn(inst, function(ev) { return inst.handleSaveApply(ev, '0'); })
+							}, [ _('Save & Apply') ]),
+							' ',
+							E('button', {
+								'type': 'button', 'class': 'btn cbi-button cbi-button-save',
+								'click': ui.createHandlerFn(inst, function(ev) { return inst.handleSave(ev); })
+							}, [ _('Save') ])
+						]));
+					}
+					ppt.content(pane, kids);
+				});
+			});
+		}).catch(function(err) {
+			loaded[id] = false;
+			ppt.content(pane, E('div', { 'class': 'alert-message error' }, [ String(err && err.message ? err.message : err) ]));
+		});
+	}
+
+	function select(id) {
+		if (cur === id && id === 'basic') return;
+		cur = id;
+		items.forEach(function(it) {
+			tabs[it.id].className = (it.id === id) ? 'cbi-tab' : 'cbi-tab-disabled';
+		});
+		toggleBasicRows(id === 'basic');
+		panes.profile.style.display = (id === 'profile') ? '' : 'none';
+		panes.mib.style.display = (id === 'mib') ? '' : 'none';
+		setOuterActions(id === 'basic');
+		if (id !== 'basic') loadSub(id);
+	}
+
+	window.setTimeout(function() {
+		const tabPane = wrap.closest('[data-tab="ident"]');
+		if (tabPane && tabPane.parentNode) {
+			Array.prototype.forEach.call(tabPane.parentNode.children, function(p) {
+				const t = p.getAttribute && p.getAttribute('data-tab');
+				if (!t) return;
+				p.addEventListener('cbi-tab-active', function() {
+					if (t === 'ident') setOuterActions(cur === 'basic');
+					else setOuterActions(true);
+				});
+			});
+		}
+		const h = String(window.location.hash || '');
+		if (h === '#ident-profile' || h === '#ident-mib') {
+			const tabBtn = document.querySelector('.cbi-tabmenu:not(.gpon-ident-subtabs) li[data-tab="ident"] a');
+			if (tabBtn) tabBtn.click();
+			select(h === '#ident-profile' ? 'profile' : 'mib');
+		}
+	}, 0);
+
+	return wrap;
 }
 
 /* WHERE a place of the identity is set (the one-time notice's "Where it is set now"): place { kind: cell | group | option, id } ->
@@ -3248,7 +3375,13 @@ function overridesNote(o) {
 		return E('div', { 'class': 'gpon-ov', 'data-ov': 'plan' }, [ E('p', {}, [ line ]),
 			E('ul', {}, rows.map(function(ov) { return E('li', { 'data-ov-id': String(ov.id) }, [ overrideText(ov) ]); })) ]);
 	return E('p', { 'class': 'gpon-cell-src gpon-ov', 'data-ov': 'saved' }, [ line,
-		o.link ? ' ' : '', o.link ? E('a', { 'href': L.url('admin/gpon/profile') }, [ _('ONT Profile ›') ]) : '' ]);
+		o.link ? ' ' : '', o.link ? E('a', {
+			'href': L.url('admin/gpon/config_onu') + '#ident-profile',
+			'click': function(ev) {
+				const btn = document.querySelector('.gpon-ident-subtabs li[data-subtab="profile"] a');
+				if (btn) { ev.preventDefault(); btn.click(); }
+			}
+		}, [ _('ONT Profile ›') ]) : '' ]);
 }
 
 /* how identity works (design §3.2): what the OLT does with it, the layers and which wins, the shipped models, the credentials,
@@ -3927,6 +4060,7 @@ return baseclass.extend({
 	identityRowOf: identityRowOf,
 	onuDraws: onuDraws,
 	spoofNav: spoofNav,
+	mountIdentSubtabs: mountIdentSubtabs,
 	cellName: cellName,
 	profileGroup: profileGroup,
 	layerWords: layerWords,
