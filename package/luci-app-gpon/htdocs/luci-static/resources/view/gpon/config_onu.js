@@ -130,6 +130,7 @@ const ONU_MODE = {
 	"ploam_password": { "simple": "basic" },
 	"omci_psk": { "simple": "basic" },
 	"_ident_notice": { "simple": "ident" },
+	"_ident_nav": { "simple": "ident" },
 	"persona": { "simple": "ident" },
 	"vendor_id": { "simple": "ident" },
 	"equipment_id": { "simple": "ident" },
@@ -398,20 +399,7 @@ return view.extend({
 		if (expert) {
 			s.tab('basic', _('Authentication'));
 			s.tab('ident', _('What the OLT sees'), identDescr);
-			/* W1206 §2: "Delivery" (was "VLAN") — what the ROUTER receives. TASKS #740: the TV delivery choice is made on the Connection
-			 * page (gpon.onu.mc_vlan); while one is set the tab's text says so, read only, so it never hides that TV reaches the router
-			 * another way than its fields say (a tab text, not an option; its own line, .gpon-tv-line) */
-			const mcv = String(uci.get('gpon', 'onu', 'mc_vlan') || '').trim();
-			const mcm = /^([0-9]+)(?:@([0-7]))?(?::([0-9]+))?$/.exec(mcv);
-			const mcWhat = (mcv === 'u') ? _('untagged (no VLAN)') : mcm ? (mcm[2] != null ? _('VLAN %d (PCP %d)').format(+mcm[1], +mcm[2]) : _('VLAN %d').format(+mcm[1])) : null;
-			/* (a sentence of its own for "off": a negation does not fit into "reaches the router %s" in every language) */
-			const mcLine = (mcv === 'x') ? _('TV does not reach the router (turned off).') : mcWhat ? _('TV reaches the router %s.').format(mcWhat) : null;
-			/* W1439 (two owners used this tab's VLAN fields and did not find the TV choice): with no TV choice set the line is a
-			 * pointer to where it is made — one sentence, no claim about what this line's OLT set up */
-			s.tab('vlan', _('Delivery'), E('span', {}, [ _('What the router receives. The OLT does not see these settings.'),
-				E('span', { 'class': 'gpon-tv-line', 'style': 'display:block; margin-top:.3em' }, mcLine
-					? [ mcLine + ' ', E('a', { 'href': L.url('admin/gpon/connection') }, _('Change it on the Connection page')) ]
-					: [ E('a', { 'href': L.url('admin/gpon/connection') }, _('How TV reaches the router is chosen on the Connection page.')) ]) ]));
+			s.tab('vlan', _('Delivery'), _('What the router receives. The OLT does not see these settings.'));
 			/* W1461 LR2: every setting that exists only to reach O5 or deliver a service has ONE home, the last-resort list on GPON ›
 			 * Connection; this tab's one line points there */
 			s.tab('advanced', _('Advanced'), E('a', { 'href': L.url('admin/gpon/connection') + '#gpc-lr' },
@@ -650,6 +638,16 @@ return view.extend({
 					ppt.content(ovBox, gpon.overridesNote({ list: gpon.cellsReplacing(r.persona) }) || []);
 			});
 		};
+		o = s.taboption('ident', form.DummyValue, '_ident_nav');
+		o.render = function() {
+			if (expert)
+				return E('div', { 'data-name': '_ident_nav' }, [ gpon.spoofNav('basic') ]);
+			return E('div', {
+				'data-name': '_ident_nav',
+				'style': 'margin:.2em 0 .9em; font-size:90%; opacity:.8'
+			}, [ _('Simple mode shows basic device spoofing. Switch to Expert mode above to manage ONT Profiles, custom ME rules, MIB templates, and live MIB.') ]);
+		};
+
 		o = s.taboption('ident', form.Value, 'persona', _('The operator\'s ONT model'),
 			_('Automatic picks the model from the Vendor ID and Equipment ID below.'));
 		o.rmempty = true;

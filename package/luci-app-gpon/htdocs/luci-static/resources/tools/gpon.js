@@ -1165,11 +1165,36 @@ function identityRowOf(persona, uci) {
 	return identityRows(persona).filter(function(c) { return c.place && c.place.store === 'unit' && c.place.uci === uci; })[0] || null;
 }
 
-/* THE rows ONU Configuration › What the OLT sees draws (its six common rows and the shape question, gpon.onu.uni_type): their one
+/* THE rows ONU Configuration › What the OLT sees draws (its six common rows and uni_type): their one
  * home; the ONT Profile page shows them read-only with a link there */
 function onuDraws(c) {
 	const h = (c && c.place) || {};
 	return !!(c && (c.common || (h.store === 'unit' && h.uci === 'gpon.onu.uni_type')));
+}
+
+/* Unified sub-navigation bar for the Device Spoofing domain (Basic Spoofing / ONT Profile / MIB Viewer).
+ * Shown in Expert mode inside ONU Configuration › What the OLT sees, and at the top of ONT Profile & MIB. */
+function spoofNav(active) {
+	const items = [
+		{ id: 'basic',   label: _('Basic Spoofing'), href: L.url('admin/gpon/config_onu') + '#ident' },
+		{ id: 'profile', label: _('ONT Profile'),    href: L.url('admin/gpon/profile') },
+		{ id: 'mib',     label: _('MIB'),            href: L.url('admin/gpon/mib') }
+	];
+	return E('div', {
+		'class': 'gpon-spoof-nav',
+		'style': 'display:flex; flex-wrap:wrap; align-items:center; gap:.5em; margin:.4em 0 1em; padding:.55em .8em; ' +
+			'border:1px solid var(--border-color-medium,#d0d7de); border-radius:var(--pp-radius,8px); ' +
+			'background:var(--background-color-low,rgba(127,127,127,.06))'
+	}, [
+		E('span', { 'style': 'font-size:88%; opacity:.78; margin-right:.35em' }, [ _('Device Spoofing:') ])
+	].concat(items.map(function(it) {
+		const isAct = (it.id === active);
+		return E(isAct ? 'span' : 'a', Object.assign(
+			{ 'class': isAct ? 'btn cbi-button cbi-button-action' : 'btn cbi-button',
+			  'style': 'font-size:90%; padding:.25em .75em; text-decoration:none' + (isAct ? '; pointer-events:none; font-weight:600' : '') },
+			isAct ? { 'aria-current': 'page' } : { 'href': it.href }
+		), [ it.label ]);
+	})));
 }
 
 /* WHERE a place of the identity is set (the one-time notice's "Where it is set now"): place { kind: cell | group | option, id } ->
@@ -3901,6 +3926,7 @@ return baseclass.extend({
 	identityRows: identityRows,
 	identityRowOf: identityRowOf,
 	onuDraws: onuDraws,
+	spoofNav: spoofNav,
 	cellName: cellName,
 	profileGroup: profileGroup,
 	layerWords: layerWords,

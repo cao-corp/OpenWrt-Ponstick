@@ -1530,6 +1530,7 @@ return view.extend({
 		return E('div', {}, [
 			E('h2', {}, [ _('ONT Profile') ]),
 			E('div', { 'class': 'cbi-map-descr' }, [ _('What the module presents to the OLT, value by value, and the custom profiles that change the model\'s values. Save & Apply applies them.') ]),
+			gpon.spoofNav('profile'),
 			modeNote, gpon.identityNotice(data[8]) || '', gpon.identityHow(), this.topBox, this.root ]);
 	},
 

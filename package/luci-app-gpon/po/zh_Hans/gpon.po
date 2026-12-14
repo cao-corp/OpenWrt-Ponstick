@@ -22927,3 +22927,15 @@ msgstr "自动（按 LOID / 密码 / SN 派生）"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Enables G.988 ME 332 Enhanced Security Control when set to \"auto\" or a custom PSK (ASCII or 32 hex digits)."
 msgstr "设为 auto 或自定义 PSK（ASCII 或 32 位十六进制）时启用 G.988 ME 332 增强安全控制。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Basic Spoofing"
+msgstr "基础伪装"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Device Spoofing:"
+msgstr "设备伪装："
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Simple mode shows basic device spoofing. Switch to Expert mode above to manage ONT Profiles, custom ME rules, MIB templates, and live MIB."
+msgstr "当前为简易模式，仅展示基础设备伪装。切换至上方高级模式可管理 ONT 配置文件、自定义 ME 规则、MIB 模板与实时 MIB 检视。"

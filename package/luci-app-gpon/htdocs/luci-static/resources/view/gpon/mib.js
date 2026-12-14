@@ -372,6 +372,7 @@ return view.extend({
 		const page = E('div', {}, [
 			E('h2', {}, [ _('MIB') ]),
 			E('div', { 'class': 'cbi-map-descr' }, [ _('Every managed entity of the module\'s OMCI database — what the OLT provisioned, what the MIB template brought, what this module added — drawn, listed and decoded. For troubleshooting.') ]),
+			gpon.spoofNav('mib'),
 			note, this.root
 		]);
 		if (!this.expert) ppt.content(note, gpon.expertNote());
