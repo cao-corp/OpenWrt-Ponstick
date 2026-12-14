@@ -13,7 +13,7 @@
 	},
 	"admin/gpon/connection": {
 		"title": "Connection",
-		"order": 5,
+		"order": 70,
 		"action": {
 			"type": "view",
 			"path": "gpon/connection"
