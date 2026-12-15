@@ -643,12 +643,15 @@ static enum omci_result sec_tbl_copy(struct omci_ctx *ctx, struct mib *mib, stru
 	}
 	case 11: {
 		u32 need = (u32)g_sec.bcast_rows * 18u;
-		if (need > cap || (need && !g_sec.msk_valid))
+		if (need > cap)
 			return OMCI_MR_PARAM_ERR;
 		for (u32 r = 0; r < g_sec.bcast_rows; r++) {
 			buf[r * 18u] = (u8)(g_sec.bcast[r][0] & 0xf0u);
 			buf[r * 18u + 1u] = g_sec.bcast[r][1];
-			omcid_aes128_encrypt(g_sec.msk, g_sec.bcast[r] + 2, buf + r * 18u + 2u);
+			if (g_sec.msk_valid)
+				omcid_aes128_encrypt(g_sec.msk, g_sec.bcast[r] + 2, buf + r * 18u + 2u);
+			else
+				memcpy(buf + r * 18u + 2u, g_sec.bcast[r] + 2, 16u);
 		}
 		*size = need;
 		return OMCI_MR_OK;
@@ -855,11 +858,14 @@ static int sec_update(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				memset(g_sec.bcast[g_sec.bcast_rows], 0, 18u);
 			}
 		} else if (act == 0u) {
-			if (!g_sec.msk_valid || (id >> 6) == 0u || row >= SEC_BCAST_MAX)
+			if ((id >> 6) == 0u || row >= SEC_BCAST_MAX)
 				return -1;
 			g_sec.bcast[row][0] = (u8)(ctrl & 0xf0u);
 			g_sec.bcast[row][1] = id;
-			omcid_aes128_decrypt(g_sec.msk, new_data + O_BCAST_ROW + 2u, g_sec.bcast[row] + 2u);
+			if (g_sec.msk_valid)
+				omcid_aes128_decrypt(g_sec.msk, new_data + O_BCAST_ROW + 2u, g_sec.bcast[row] + 2u);
+			else
+				memcpy(g_sec.bcast[row] + 2u, new_data + O_BCAST_ROW + 2u, 16u);
 			if (row == g_sec.bcast_rows)
 				g_sec.bcast_rows++;
 		} else {
