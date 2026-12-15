@@ -658,10 +658,16 @@ static enum omci_result sec_tbl_copy(struct omci_ctx *ctx, struct mib *mib, stru
 	}
 }
 
+static bool sec_has_aes_cmac_128(const u8 caps[16])
+{
+	/* ITU-T G.988 §9.13.11: 128-bit bitmap, bit 1 (AES-CMAC-128) is LSB of byte 15 (0x01).
+	 * Also accept MSB-first byte 0 bit 7 (0x80) for backward compatibility. */
+	return ((caps[15] & 0x01u) != 0u) || ((caps[0] & SEC_CAP_AES_CMAC_128) != 0u);
+}
+
 static void sec_run_step2(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
-	/* Check OLT crypto capabilities: AES-CMAC-128 = bit 0 of byte 0 (0x80) */
-	if (!(me->data[O_OLT_CAPS] & SEC_CAP_AES_CMAC_128) || g_sec.olt_chal_rows == 0u) {
+	if (!sec_has_aes_cmac_128(me->data + O_OLT_CAPS) || g_sec.olt_chal_rows == 0u) {
 		me->data[O_ONU_SEL_CAP] = 0u;
 		me->data[O_ONU_AUTH_ST] = SEC_AUTH_FAILED;
 		g_sec.onu_chal_len = 0u;

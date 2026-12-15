@@ -154,10 +154,10 @@ static void t_sec_me332_handshake(void)
 	       "ME 332 unsupported challenge -> Attr 9 == 4 (failed)");
 	g_avc_cnt = 0;
 
-	/* Step 1: OLT Set Attr 1 (AES-CMAC-128 = 0x80), clearing Attr 3 */
+	/* Step 1: OLT Set Attr 1 (G.988 standard LSB: byte 15 bit 0 = 0x01 for AES-CMAC-128), clearing Attr 3 */
 	memset(buf, 0, sizeof buf);
 	set_be16(buf, 0x8000u);
-	buf[2] = 0x80u;
+	buf[17] = 0x01u;
 	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 18, &rsp) == OMCI_MR_OK, "ME 332 Set Attr 1");
 	expect(omcid_me_attr_get(&ctx, mib, me, 3u, buf, 1u) == 0 && buf[0] == 0u,
 	       "ME 332 Attr 1 write clears Attr 3");
