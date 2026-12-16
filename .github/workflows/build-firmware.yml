@@ -74,6 +74,14 @@ jobs:
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          # Workaround GCC 15 + MIPS16 + LTO R_MIPS16_26 relocation error in feeds/packages sqlite3
+          if [ -f feeds/packages/libs/sqlite3/Makefile ] && ! grep -q 'no-mips16' feeds/packages/libs/sqlite3/Makefile; then
+            if grep -q '^PKG_BUILD_FLAGS' feeds/packages/libs/sqlite3/Makefile; then
+              sed -i 's/^PKG_BUILD_FLAGS.*/& no-mips16 no-lto/' feeds/packages/libs/sqlite3/Makefile
+            else
+              sed -i '/^PKG_BUILD_PARALLEL:=1$/a PKG_BUILD_FLAGS:=no-mips16 no-lto' feeds/packages/libs/sqlite3/Makefile
+            fi
+          fi
 
       - name: Load config.seed
         run: |
