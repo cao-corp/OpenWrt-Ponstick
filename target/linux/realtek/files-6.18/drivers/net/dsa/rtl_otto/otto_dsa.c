@@ -35,7 +35,7 @@
 #include "otto_tc.h"
 #include "otto_vlan.h"
 
-int rtl83xx_port_is_under(const struct net_device *dev, struct otto_dsa_priv *priv)
+int otto_dsa_port_from_netdev(const struct net_device *dev, struct otto_dsa_priv *priv)
 {
 	/* Is the lower network device a DSA user network device of our RTL930X-switch?
 	 * Unfortunately we cannot just follow dev->dsa_prt as this is only set for the
@@ -111,30 +111,6 @@ static void otto_dsa_port_set_salrn(struct otto_dsa_priv *priv,
 			  SALRN_MODE_MASK << shift, val << shift);
 }
 
-/* Unknown unicast is flooded to front ports only. See
- * otto_dsa_83xx_mc_pmasks_setup() and the 93xx L2_UNKN_UC_FLD_PMSK setup.
- *
- * A standalone port has no CPU-port FDB row for its own address. Trap its
- * lookup misses so the frame reaches the CPU and is not flooded to other
- * front ports. A bridged port forwards the miss. The bridge MAC is a static
- * CPU-port FDB row from assisted learning.
- */
-static void otto_l2_port_sync_uc_lm(struct otto_dsa_priv *priv, int port)
-{
-	u32 action;
-
-	if (!priv->r->l2_set_uc_lm_act)
-		return;
-	if (port < 0 || port >= priv->r->cpu_port)
-		return;
-	if (!priv->ports[port].phy && !priv->ports[port].has_pcs)
-		return;
-
-	action = priv->ports[port].bridged ? OTTO_L2_ACTION_FORWARD
-					   : OTTO_L2_ACTION_TRAP2CPU;
-	priv->r->l2_set_uc_lm_act(priv, port, action);
-}
-
 static int otto_dsa_83xx_setup(struct dsa_switch *ds)
 {
 	struct otto_dsa_priv *priv = ds->priv;
@@ -147,13 +123,15 @@ static int otto_dsa_83xx_setup(struct dsa_switch *ds)
 	priv->ports[priv->r->cpu_port].enable = true;
 
 	/* Configure ports so they are disabled by default, but once enabled
-	 * they will work in isolated mode (only traffic between port and CPU).
+	 * they will work in isolated mode (only traffic between port and CPU)
+	 * and without address learning.
 	 */
 	for (int i = 0; i < priv->r->cpu_port; i++) {
 		if (priv->ports[i].phy || priv->ports[i].has_pcs) {
 			priv->ports[i].pm = BIT_ULL(priv->r->cpu_port);
 			priv->r->traffic_set(priv, i, BIT_ULL(i));
 			otto_l2_port_sync_uc_lm(priv, i);
+			otto_dsa_port_set_salrn(priv, i, false);
 		}
 	}
 	priv->r->traffic_set(priv, priv->r->cpu_port, BIT_ULL(priv->r->cpu_port));
@@ -212,13 +190,15 @@ static int otto_dsa_93xx_setup(struct dsa_switch *ds)
 	priv->ports[priv->r->cpu_port].enable = true;
 
 	/* Configure ports so they are disabled by default, but once enabled
-	 * they will work in isolated mode (only traffic between port and CPU).
+	 * they will work in isolated mode (only traffic between port and CPU)
+	 * and without address learning.
 	 */
 	for (int i = 0; i < priv->r->cpu_port; i++) {
 		if (priv->ports[i].phy || priv->ports[i].has_pcs) {
 			priv->ports[i].pm = BIT_ULL(priv->r->cpu_port);
 			priv->r->traffic_set(priv, i, BIT_ULL(i));
 			otto_l2_port_sync_uc_lm(priv, i);
+			otto_dsa_port_set_salrn(priv, i, false);
 		}
 	}
 	priv->r->traffic_set(priv, priv->r->cpu_port, BIT_ULL(priv->r->cpu_port));
@@ -286,7 +266,6 @@ static void otto_dsa_port_disable(struct dsa_switch *ds, int port)
 	if (!dsa_is_user_port(ds, port))
 		return;
 
-	/* BUG: This does not work on RTL931X */
 	/* remove port from switch mask of CPU_PORT */
 	priv->r->traffic_disable(priv, priv->r->cpu_port, port);
 
@@ -370,7 +349,11 @@ static int otto_dsa_port_bridge_join(struct dsa_switch *ds, int port, struct dsa
 		priv->ports[port].qinq = true;
 	}
 
+	if (!br_vlan_enabled(bridge.dev))
+		otto_fdb_vlan_macs_drop(priv, 0);
+
 	priv->ports[port].bridged = true;
+	otto_fdb_port_nexthops_unpin(priv, port);
 	otto_vlan_port_untagged_set(priv, port);
 
 	otto_dsa_update_port_member(priv, port, bridge.dev, true);
@@ -404,6 +387,7 @@ static void otto_dsa_port_bridge_leave(struct dsa_switch *ds, int port, struct d
 	}
 
 	priv->ports[port].bridged = false;
+	otto_l3_port_changed(priv, port);
 	otto_vlan_port_untagged_set(priv, port);
 
 	if (priv->r->set_static_move_action)
@@ -415,6 +399,7 @@ static void otto_dsa_port_bridge_leave(struct dsa_switch *ds, int port, struct d
 	otto_stp_port_non_cist_states_set(priv, port, BR_STATE_FORWARDING);
 
 	mutex_unlock(&priv->reg_mutex);
+	otto_fdb_vlan_macs_changed(priv);
 }
 
 static int otto_dsa_port_vlan_protocol(struct dsa_switch *ds, int port, u16 proto,
@@ -1033,9 +1018,13 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 	for (int i = 0; i < 4; i++)
 		priv->mirror_group_ports[i] = -1;
 
-	err = otto_l3_probe(dev, priv);
+	err = otto_fdb_vlan_macs_start(priv);
 	if (err)
 		goto err_register_l3;
+
+	err = otto_l3_probe(dev, priv);
+	if (err)
+		goto err_vlan_macs;
 
 	/* TODO: put this into l2_setup() */
 	if (priv->r->spcl_trap_eapol_ctrl) {
@@ -1061,6 +1050,8 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 
 	return 0;
 
+err_vlan_macs:
+	otto_fdb_vlan_macs_stop(priv);
 err_register_l3:
 	otto_dsa_switch_irq_disable(priv);
 	if (priv->link_state_irq_requested)
@@ -1091,6 +1082,7 @@ static void otto_dsa_sw_remove(struct platform_device *pdev)
 	 * work items to avoid them still accessing the DSA structures
 	 * when they are getting shut down.
 	 */
+	otto_fdb_vlan_macs_stop(priv);
 	otto_l3_remove(priv);
 	cancel_delayed_work_sync(&priv->counters_work);
 
