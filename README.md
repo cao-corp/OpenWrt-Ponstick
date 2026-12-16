@@ -4,7 +4,7 @@
 
 Modern OpenWrt firmware for **GPON** (Lantiq FALC ON) and **XGS-PON / XG-PON** (MaxLinear PRX126) SFP / SFP+ ONT stick modules. Plug the module into your router's SFP/SFP+ cage: to the operator's OLT it presents as the operator's own ONT, and every service the OLT provisions (Internet, IPTV, VoIP, Management) arrives cleanly at your router.
 
-Built on upstream OpenWrt snapshot (Linux 6.18) and [Peter-Pon](https://github.com/metal-stress/peter-pon-openwrt-falcon), with full **PRX126 XGS-PON / XG-PON** support (including a clean-room open-source MIPS 4Kec `bootcore`), **ITU-T G.988 ME 332** enhanced security control, **TR-069**, **VoIP**, **IPTV (`msd_lite`)**, **N:1 VLAN**, and complete Simplified Chinese (`zh-cn`) & English LuCI localization.
+Built on upstream OpenWrt snapshot (Linux 6.18) and [Peter-Pon](https://github.com/metal-stress/peter-pon-openwrt-falcon), with full **PRX126 XGS-PON / XG-PON** support (including a clean-room open-source MIPS 4Kec `bootcore`), **TR-069**, **VoIP**, **IPTV (`msd_lite`)**, **N:1 VLAN**, and complete Simplified Chinese (`zh-cn`) & English LuCI localization.
 
 ---
 
@@ -32,7 +32,6 @@ A PON SFP/SFP+ stick is a complete optical network terminal and an embedded Linu
 - **OMCI Daemon & Interoperability (`omci-utils-ng`):**
   - Built-in ONT profile library and shareable custom ONT profiles so the module matches the operator's ONT identity (Vendor ID, Equipment ID, Version, Software Image versions, OMCC version, MIB template).
   - **Authentication:** Serial Number, PLOAM Password, and CTC/Huawei **LOID** (with mutual exclusion between LOID and PLOAM password in the UI).
-  - **Enhanced Security Control (ME 332):** Full ITU-T G.988 §9.13.11 three-step challenge/response authentication and Broadcast Key Table handling.
   - **OLT Firmware Protection:** Software images pushed by the OLT are never written to flash.
 - **Flexible VLAN & Multicast Delivery:**
   - Per-service VLAN translation (`tvlan`), untagged delivery, and QinQ.
@@ -60,8 +59,8 @@ cd openwrt-prx300
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
-# Select Target System: Lantiq -> Subtarget: PRX300 -> Target Profile: MaxLinear PRX126 SFP PON
-make menuconfig
+cp config.seed .config
+make defconfig
 make -j"$(nproc)"
 ```
 
@@ -78,8 +77,8 @@ cd openwrt-lantiq
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
-# Select Target System: Lantiq -> Subtarget: Falcon -> Target Profile: Lantiq Falcon SFP Stick
-make menuconfig
+cp config.seed .config
+make defconfig
 make -j"$(nproc)"
 ```
 

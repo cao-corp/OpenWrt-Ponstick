@@ -4,7 +4,7 @@
 
 面向 **GPON**（Lantiq FALC ON）与 **XGS-PON / XG-PON**（MaxLinear PRX126）SFP / SFP+ 光猫棒的现代 OpenWrt 固件。将模块插入路由器的 SFP/SFP+ 光口即可替代运营商光猫：对局端 OLT 完整呈现运营商光猫身份，并将 OLT 下发的各类业务（宽带、IPTV、语音、管理等）干净透明地交付至路由器。
 
-本项目基于上游 OpenWrt 主线快照（Linux 6.18）与 [Peter-Pon](https://github.com/metal-stress/peter-pon-openwrt-falcon) 构建，重点扩展了 **MaxLinear PRX126 XGS-PON / XG-PON** 完整支持（含从零编写的开源 MIPS 4Kec `bootcore`）、**ITU-T G.988 ME 332** 增强安全认证、**TR-069**、**VoIP 语音**、**IPTV 组播转发（`msd_lite`）**、**N:1 VLAN** 以及完整的中文/英文 LuCI 界面本地化。
+本项目基于上游 OpenWrt 主线快照（Linux 6.18）与 [Peter-Pon](https://github.com/metal-stress/peter-pon-openwrt-falcon) 构建，重点扩展了 **MaxLinear PRX126 XGS-PON / XG-PON** 完整支持（含从零编写的开源 MIPS 4Kec `bootcore`）、**TR-069**、**VoIP 语音**、**IPTV 组播转发（`msd_lite`）**、**N:1 VLAN** 以及完整的中文/英文 LuCI 界面本地化。
 
 ---
 
@@ -32,7 +32,6 @@ PON SFP/SFP+ 模块本质上是一台完整的光网络终端加嵌入式 Linux 
 - **OMCI 守护进程与互通性（`omci-utils-ng`）：**
   - 内置多款运营商 ONT 配置文件库，并支持自定义与分享配置文件，完整模拟 Vendor ID、Equipment ID、硬件/软件版本、OMCC 版本与 MIB 模板。
   - **多种认证方式：** 支持序列号（SN）、PLOAM Password 与 CTC/华为 **LOID** 认证（Web 界面自动处理 LOID 与 PLOAM 密码互斥）。
-  - **增强安全控制（ME 332）：** 实现 ITU-T G.988 §9.13.11 三步挑战/响应认证与组播密钥表（Broadcast Key Table）处理。
   - **防局端推送固件：** 仅应答流程，绝不将 OLT 下发的固件写入闪存。
 - **灵活的 VLAN 与组播交付：**
   - 支持按业务配置 VLAN 转换（`tvlan`）、去标签（Untagged）与 QinQ 交付。
@@ -60,8 +59,8 @@ cd openwrt-prx300
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
-# 选择 Target System: Lantiq -> Subtarget: PRX300 -> Target Profile: MaxLinear PRX126 SFP PON
-make menuconfig
+cp config.seed .config
+make defconfig
 make -j"$(nproc)"
 ```
 
@@ -78,8 +77,8 @@ cd openwrt-lantiq
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
-# 选择 Target System: Lantiq -> Subtarget: Falcon -> Target Profile: Lantiq Falcon SFP Stick
-make menuconfig
+cp config.seed .config
+make defconfig
 make -j"$(nproc)"
 ```
 
