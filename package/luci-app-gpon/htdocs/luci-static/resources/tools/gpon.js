@@ -1,6 +1,7 @@
 'use strict';
 'require baseclass';
 'require fs';
+'require poll';
 'require rpc';
 'require uci';
 'require ui';
@@ -3968,6 +3969,32 @@ function saveFile(name, data, mime) {
 const callProfilePreview = rpc.declare({ object: 'luci.gpon', method: 'profile_preview', params: [ 'set' ] });
 const callProfileTry = rpc.declare({ object: 'luci.gpon', method: 'profile_try', params: [ 'set', 'dry', 'i_understand' ], nobatch: true });
 const callOltAsked = rpc.declare({ object: 'luci.gpon', method: 'olt_asked' });
+const callTrialConfirm = rpc.declare({ object: 'luci.gpon', method: 'trial_confirm', params: [ 'id' ], nobatch: true });
+
+function tdKbit(v, kbit) {
+	return kbit ? v : Math.floor(v * 8 / 1000);
+}
+
+function rateKbit(map, r) {
+	if (!r || typeof r !== 'object')
+		return null;
+	const kbit = !!(map && map.td_unit && map.td_unit.unit === 'kbit');
+	const k = function(v) { return (typeof v === 'number' && v >= 0) ? tdKbit(v, kbit) : null; };
+	return { cir: k(r.cir), pir: (typeof r.pir_kbps === 'number') ? r.pir_kbps : k(r.pir) };
+}
+
+function pollShown(fn, secs, node) {
+	let last = 0;
+	const tick = function() {
+		if (document.hidden || Date.now() - last < 1000)
+			return Promise.resolve();
+		last = Date.now();
+		return fn();
+	};
+	poll.add(tick, secs);
+	ppt.on(document, 'visibilitychange', tick, { node: node });
+	return tick;
+}
 
 return baseclass.extend({
 	callProfilePreview: callProfilePreview,
@@ -4088,5 +4115,9 @@ return baseclass.extend({
 	route: route,
 	openTab: openTab,
 	onTab: onTab,
-	followUntil: followUntil
+	followUntil: followUntil,
+	pollShown: pollShown,
+	tdKbit: tdKbit,
+	rateKbit: rateKbit,
+	callTrialConfirm: callTrialConfirm
 });
