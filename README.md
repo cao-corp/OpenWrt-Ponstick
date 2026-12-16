@@ -1,108 +1,124 @@
-![OpenWrt logo](include/logo.png)
+# OpenWrt-Ponstick
 
-OpenWrt Project is a Linux operating system targeting embedded devices. Instead
-of trying to create a single, static firmware, OpenWrt provides a fully
-writable filesystem with package management. This frees you from the
-application selection and configuration provided by the vendor and allows you
-to customize the device through the use of packages to suit any application.
-For developers, OpenWrt is the framework to build an application without having
-to build a complete firmware around it; for users this means the ability for
-full customization, to use the device in ways never envisioned.
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-Sunshine!
+Modern OpenWrt firmware for **GPON** (Lantiq FALC ON) and **XGS-PON / XG-PON** (MaxLinear PRX126) SFP / SFP+ ONT stick modules. Plug the module into your router's SFP/SFP+ cage: to the operator's OLT it presents as the operator's own ONT, and every service the OLT provisions (Internet, IPTV, VoIP, Management) arrives cleanly at your router.
 
-## Download
+Built on upstream OpenWrt snapshot (Linux 6.18) and [Peter-Pon](https://github.com/metal-stress/peter-pon-openwrt-falcon), with full **PRX126 XGS-PON / XG-PON** support (including a clean-room open-source MIPS 4Kec `bootcore`), **ITU-T G.988 ME 332** enhanced security control, **TR-069**, **VoIP**, **IPTV (`msd_lite`)**, **N:1 VLAN**, and complete Simplified Chinese (`zh-cn`) & English LuCI localization.
 
-Built firmware images are available for many architectures and come with a
-package selection to be used as WiFi home router. To quickly find a factory
-image usable to migrate from a vendor stock firmware to OpenWrt, try the
-*Firmware Selector*.
+---
 
-* [OpenWrt Firmware Selector](https://firmware-selector.openwrt.org/)
+## Branches & Supported Hardware
 
-If your device is supported, please follow the **Info** link to see install
-instructions or consult the support resources listed below.
+This repository maintains two active platform branches tracking upstream OpenWrt `main`:
 
-##
+| Branch | SoC / Target | PON Standard | Supported Modules | Notes |
+|---|---|---|---|---|
+| [`lantiq`](https://github.com/wackejohn/OpenWrt-Ponstick/tree/lantiq) | Lantiq FALC ON (`lantiq/falcon`) | GPON (2.5G / 1.25G) | Huawei MA5671A, FS GPON-ONU-34-20BI, Nokia G-010S-P, Nokia G-010S-A*, Zyxel PMG3000-D20B* | 16 KiB pages, microLZMA EROFS, dual-slot flash on 16 MiB sticks |
+| [`prx300`](https://github.com/wackejohn/OpenWrt-Ponstick/tree/prx300) | MaxLinear PRX126 (`lantiq/prx300`) | XGS-PON / XG-PON (10G) | MaxLinear PRX126 SFP+ PON sticks | Open-source MIPS 4Kec `bootcore`, SPI-NAND UBI dual-bank (`Bank A`/`B`), ZSTD EROFS |
 
-An advanced user may require additional or specific package. (Toolchain, SDK, ...) For everything else than simple firmware download, try the wiki download page:
+<sub>* G-010S-A and PMG3000-D20B require serial console conversion for first-time installation.</sub>
 
-* [OpenWrt Wiki Download](https://openwrt.org/downloads)
+---
 
-## Development
+## What It Is
 
-To build your own firmware you need a GNU/Linux, BSD or macOS system (case
-sensitive filesystem required). Cygwin is unsupported because of the lack of a
-case sensitive file system.
+A PON SFP/SFP+ stick is a complete optical network terminal and an embedded Linux computer. Vendor firmwares are typically frozen on decade-old kernels (Linux 3.10 / 4.9). OpenWrt-Ponstick replaces them with a modern, maintainable stack:
 
-### Requirements
+- **Modern OpenWrt Base:** Upstream OpenWrt snapshot (Linux 6.18, `apk` package manager, `nftables` firewall, `procd` service management, UCI configuration). Upgrades preserve your settings, and dual-slot / dual-bank layouts give you a safe fallback.
+- **Drivers & Hardware Offload:**
+  - **`lantiq` (FALC ON):** Ported vendor GPON, optic, and SFP I2C/EEPROM drivers built into Linux 6.18 with both VPEs active for Linux, all six packet processors utilized, and a built-in SFP EEPROM engine.
+  - **`prx300` (PRX126):** Linux 6.18 support with `kmod-prx300-mpe` hardware offload, SPI-NAND UBI dual-bank (`Bank A` / `Bank B`) with ZSTD-compressed EROFS rootfs, and a **clean-room open-source MIPS 4Kec `bootcore`** (`target/linux/lantiq/prx300/bootcore`) compiled from source and packaged directly into `sysupgrade.bin` and `fullimage.img`.
+- **OMCI Daemon & Interoperability (`omci-utils-ng`):**
+  - Built-in ONT profile library and shareable custom ONT profiles so the module matches the operator's ONT identity (Vendor ID, Equipment ID, Version, Software Image versions, OMCC version, MIB template).
+  - **Authentication:** Serial Number, PLOAM Password, and CTC/Huawei **LOID** (with mutual exclusion between LOID and PLOAM password in the UI).
+  - **Enhanced Security Control (ME 332):** Full ITU-T G.988 §9.13.11 three-step challenge/response authentication and Broadcast Key Table handling.
+  - **OLT Firmware Protection:** Software images pushed by the OLT are never written to flash.
+- **Flexible VLAN & Multicast Delivery:**
+  - Per-service VLAN translation (`tvlan`), untagged delivery, and QinQ.
+  - **N:1 VLAN Mode:** Shared VLAN MAC learning allowing multiple router-side VLANs to map to a single OLT VLAN.
+  - **IPTV Multicast-to-Auth VLAN (`mc_vlan`):** Flexible `A[@P][:M]` syntax (e.g., `43@5:40`, `45:4000`, `u`, `x`) plus built-in **`msd_lite`** multicast-to-HTTP relay.
+  - **Operator Services:** Local management VLAN DHCP client, **TR-069 (`tr069d`)** ACS management, and **VoIP** (H.248 / SIP) support.
+- **Web Interface (LuCI Footstrap):**
+  - **Simple / Expert mode** switch keeping daily settings clean while exposing advanced tools on demand.
+  - Unified **ONU Configuration** with integrated **OLT Identity** sub-tabs (*Basic Spoofing*, *ONT Profile*, *MIB*), interactive **Connection** delivery-lane diagram, **Flash** dual-bank inspector & integrity verifier (supporting XZ, LZMA, and ZSTD EROFS), **Optic Calibration**, **Bootloader**, and **PON Logger** (personal data masked by default).
+  - Full **English** and **Simplified Chinese (`zh-cn`)** translations built in.
+- **CLI & Diagnostics (`omng`):** Single unified tool for OMCI state inspection, connection assistant diagnostics, flash verification (`omng slot_verify`), and script/agent integration (`omng agent`).
 
-You need the following tools to compile OpenWrt, the package names vary between
-distributions. A complete list with distribution specific packages is found in
-the [Build System Setup](https://openwrt.org/docs/guide-developer/build-system/install-buildsystem)
-documentation.
+---
 
+## Build
+
+You need a Linux host with standard OpenWrt build dependencies (`build-essential`, `git`, `python3`, `flex`, `bison`, `gawk`, `unzip`, `zstd`, etc.) and ~20 GB of free disk space.
+
+### 1. Build for MaxLinear PRX126 (`prx300` branch)
+
+```sh
+git clone -b prx300 https://github.com/wackejohn/OpenWrt-Ponstick.git openwrt-prx300
+cd openwrt-prx300
+
+./scripts/feeds update -a
+./scripts/feeds install -a
+
+# Select Target System: Lantiq -> Subtarget: PRX300 -> Target Profile: MaxLinear PRX126 SFP PON
+make menuconfig
+make -j"$(nproc)"
 ```
-binutils bzip2 diff find flex gawk gcc-6+ getopt grep install libc-dev libz-dev
-make4.1+ perl python3.8+ rsync subversion unzip which
+
+Build outputs in `bin/targets/lantiq/prx300/`:
+- `openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin` — Web UI / CLI `sysupgrade` image (includes kernel, ZSTD EROFS rootfs, and open-source `bootcore`)
+- `openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-fullimage.img` — Full flash / U-Boot recovery image
+
+### 2. Build for Lantiq FALC ON (`lantiq` branch)
+
+```sh
+git clone -b lantiq https://github.com/wackejohn/OpenWrt-Ponstick.git openwrt-lantiq
+cd openwrt-lantiq
+
+./scripts/feeds update -a
+./scripts/feeds install -a
+
+# Select Target System: Lantiq -> Subtarget: Falcon -> Target Profile: Lantiq Falcon SFP Stick
+make menuconfig
+make -j"$(nproc)"
 ```
 
-### Quickstart
+Build output in `bin/targets/lantiq/falcon/`:
+- `openwrt-lantiq-falcon-lantiq_falcon-sfp-erofs-sysupgrade.bin` — Universal `sysupgrade` image for supported FALC ON GPON sticks
 
-1. Run `./scripts/feeds update -a` to obtain all the latest package definitions
-   defined in feeds.conf / feeds.conf.default
+---
 
-2. Run `./scripts/feeds install -a` to install symlinks for all obtained
-   packages into package/feeds/
+## Install & Upgrade
 
-3. Run `make menuconfig` to select your preferred configuration for the
-   toolchain, target system & firmware packages.
+- **Existing OpenWrt-Ponstick / Peter-Pon installs:** Upload the `*-erofs-sysupgrade.bin` image via **System › Backup / Flash Firmware** in LuCI, or run `sysupgrade /tmp/<image>.bin` over SSH. Settings are preserved automatically (unless you untick *Keep settings* or pass `-n`).
+- **PRX126 dual-bank safety:** `sysupgrade` writes to the inactive UBI bank and updates the boot bank pointer (and `bootcore` volume) atomically; you can inspect or verify both banks anytime in **XG-PON / XGS-PON › Flash** or via `omng slot_verify --slot 0` / `--slot 1`.
+- **First-time flashing from vendor firmware:** Back up your original flash and calibration partitions first. On FALC ON sticks, you can inspect and manage slots from the **Flash** page once booted.
 
-4. Run `make` to build your firmware. This will download all sources, build the
-   cross-compile toolchain and then cross-compile the GNU/Linux kernel & all chosen
-   applications for your target system.
+---
 
-### Related Repositories
+## Reporting Issues
 
-The main repository uses multiple sub-repositories to manage packages of
-different categories. All packages are installed via the OpenWrt package
-manager called `opkg`. If you're looking to develop the web interface or port
-packages to OpenWrt, please find the fitting repository below.
+In LuCI, open **PON › PON Logger › Download report** to generate a diagnostic archive. Personal data (MAC/IP addresses, serial numbers, hostnames, equipment IDs) is masked by default. Please review the generated archive before attaching it to a public GitHub issue.
 
-* [LuCI Web Interface](https://github.com/openwrt/luci): Modern and modular
-  interface to control the device via a web browser.
+---
 
-* [OpenWrt Packages](https://github.com/openwrt/packages): Community repository
-  of ported packages.
+## Licenses
 
-* [OpenWrt Routing](https://github.com/openwrt/routing): Packages specifically
-  focused on (mesh) routing.
+Each component retains its original license as stated in its source headers and `LICENSE` files:
 
-* [OpenWrt Video](https://github.com/openwrt/video): Packages specifically
-  focused on display servers and clients (Xorg and Wayland).
+| Component | License |
+|---|---|
+| OpenWrt base, kernel patches, build system, PRX300 `bootcore`, `omci-utils-ng` daemon & tools, logger | GPL-2.0-only |
+| Vendor-derived FALC ON GPON & optic drivers (`gpon-onu-drv`, `gpon-optic-drv`, `gpon-sfp-i2c-drv`) | GPL-2.0-only OR BSD-2-Clause |
+| Embedded XZ (`xz-embedded`), ZSTD (`zstddeclib`), and `sha512crypt` in `omci-utils-ng` | 0BSD / BSD-3-Clause / MIT |
+| LuCI pages (`luci-app-gpon`), translations, and Footstrap theme | Apache-2.0 |
 
-## Support Information
+---
 
-For a list of supported devices see the [OpenWrt Hardware Database](https://openwrt.org/supported_devices)
+## Credits
 
-### Documentation
-
-* [Quick Start Guide](https://openwrt.org/docs/guide-quick-start/start)
-* [User Guide](https://openwrt.org/docs/guide-user/start)
-* [Developer Documentation](https://openwrt.org/docs/guide-developer/start)
-* [Technical Reference](https://openwrt.org/docs/techref/start)
-
-### Support Community
-
-* [Forum](https://forum.openwrt.org): For usage, projects, discussions and hardware advise.
-* [Support Chat](https://webchat.oftc.net/#openwrt): Channel `#openwrt` on **oftc.net**.
-
-### Developer Community
-
-* [Bug Reports](https://bugs.openwrt.org): Report bugs in OpenWrt
-* [Dev Mailing List](https://lists.openwrt.org/mailman/listinfo/openwrt-devel): Send patches
-* [Dev Chat](https://webchat.oftc.net/#openwrt-devel): Channel `#openwrt-devel` on **oftc.net**.
-
-## License
-
-OpenWrt is licensed under GPL-2.0
+- **[Peter-Pon](https://github.com/metal-stress/peter-pon-openwrt-falcon) (metal-stress & contributors)** — for the modern OpenWrt FALC ON architecture, Linux 6.18 driver ports, `omci-utils-ng` (`omcid` / `omng`), connection assistant, ONT profile framework, and Footstrap LuCI UI that this project builds upon and syncs with.
+- **[The OpenWrt Project](https://openwrt.org/)** — the operating system, build system, and LuCI web interface.
+- **[Anime4000](https://github.com/Anime4000)** — for pioneering community improvements to Lantiq and Realtek GPON SFP stick firmwares.
+- **[hack-gpon.org](https://hack-gpon.org/)** & **Right.com.cn (恩山无线论坛)** — for hardware documentation, pinouts, OMCI captures, and community testing.
+- **Community contributors & testers** — 鲜牛奶 (Fresh Milk), 色铁, 封印帝国, T-0, Carlitoxx, and all users who contributed ONT profiles, OMCI logs, and real-OLT verification reports.
