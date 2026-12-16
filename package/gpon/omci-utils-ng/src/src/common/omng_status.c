@@ -20,14 +20,31 @@ static void json_u4(strbuf *sb, u32 v)
 	sb_putn(sb, e, 6);
 }
 
-/*@ A JSON string, always printable ASCII (the D12 strippers and the golden files rely on it). TASKS #501, 2026-09-30: a
- * well-formed UTF-8 sequence becomes the \u escape of its CODE POINT (a surrogate pair above U+FFFF) — before, every byte
- * >= 0x7f was escaped on its own as \u00XX (Latin-1), so an em-dash reached every consumer as "â\x80\x94". A byte that is
- * not part of a well-formed sequence (overlong, surrogate, beyond U+10FFFF, truncated, a stray continuation byte) keeps the
- * old \u00XX, so binary junk reads exactly as before. */
 static inline bool json_plain(u8 c)
 {
 	return c >= 0x20 && c < 0x7f && c != '"' && c != '\\';
+}
+
+/* the code point of the escaped unit at s[i] (a byte that is neither plain nor printable ASCII): a well-formed UTF-8 sequence's,
+ * else the byte's own; returns the bytes it takes. ONE reading for the writer and the length below */
+static u32 json_unit(const char *s, u32 i, u32 n, u32 *cp)
+{
+	u8 c = (u8)s[i];
+	*cp = c;
+	if (c >= 0xc2 && c <= 0xf4) {
+		u32 need = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3, v = c & (0x3fu >> need), k = 1;
+		for (; k <= need && i + k < n; k++) {
+			u8 d = (u8)s[i + k];
+			if ((d & 0xc0) != 0x80) break;
+			v = (v << 6) | (d & 0x3fu);
+		}
+		if (k == need + 1 && !(need == 2 && v < 0x800) && !(need == 3 && (v < 0x10000 || v > 0x10ffff)) &&
+		    !(v >= 0xd800 && v <= 0xdfff)) {
+			*cp = v;
+			return need + 1;
+		}
+	}
+	return 1;
 }
 
 void omng_json_strn(strbuf *sb, const char *s, u32 n)
@@ -35,7 +52,7 @@ void omng_json_strn(strbuf *sb, const char *s, u32 n)
 	sb_putc(sb, '"');
 	for (u32 i = 0; i < n && s[i]; ) {
 		u8 c = (u8)s[i];
-		if (json_plain(c)) {                     /*@ r626 (W713 P5): a run of plain bytes in ONE append */
+		if (json_plain(c)) {
 			u32 j = i + 1;
 			while (j < n && json_plain((u8)s[j])) j++;
 			if (!sb->overflow && j - i <= sb->cap - 1 - sb->len) {
@@ -43,7 +60,6 @@ void omng_json_strn(strbuf *sb, const char *s, u32 n)
 				i = j;
 				continue;
 			}
-			/*@ it does not fit: byte by byte, so even a cut document holds exactly what it held before r626 */
 			for (; i < j; i++) sb_putc(sb, s[i]);
 			continue;
 		}
@@ -58,20 +74,7 @@ void omng_json_strn(strbuf *sb, const char *s, u32 n)
 			i++;
 			continue;
 		}
-		u32 cp = c, len = 1;
-		if (c >= 0xc2 && c <= 0xf4) {
-			u32 need = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3, v = c & (0x3fu >> need), k = 1;
-			for (; k <= need && i + k < n; k++) {
-				u8 d = (u8)s[i + k];
-				if ((d & 0xc0) != 0x80) break;
-				v = (v << 6) | (d & 0x3fu);
-			}
-			if (k == need + 1 && !(need == 2 && v < 0x800) && !(need == 3 && (v < 0x10000 || v > 0x10ffff)) &&
-			    !(v >= 0xd800 && v <= 0xdfff)) {
-				cp = v;
-				len = need + 1;
-			}
-		}
+		u32 cp, len = json_unit(s, i, n, &cp);
 		if (cp >= 0x10000) {
 			json_u4(sb, 0xd800 + ((cp - 0x10000) >> 10));
 			json_u4(sb, 0xdc00 + ((cp - 0x10000) & 0x3ff));
@@ -81,6 +84,23 @@ void omng_json_strn(strbuf *sb, const char *s, u32 n)
 		i += len;
 	}
 	sb_putc(sb, '"');
+}
+
+u64 omng_json_strn_len(const char *s, u32 n)
+{
+	u64 k = 2;                                    /* the quotes */
+	for (u32 i = 0; i < n && s[i];) {
+		u8 c = (u8)s[i];
+		if (c >= 0x20 && c < 0x7f) {
+			k += (c == '"' || c == '\\') ? 2u : 1u;
+			i++;
+			continue;
+		}
+		u32 cp, len = json_unit(s, i, n, &cp);
+		k += cp >= 0x10000 ? 12u : 6u;              /* a surrogate pair, or one \uXXXX */
+		i += len;
+	}
+	return k;
 }
 
 void omng_json_bool(strbuf *sb, bool v) { sb_puts(sb, v ? "true" : "false"); }
@@ -157,7 +177,7 @@ static int write_once(const char *path, const char *tmp, const char *buf, u32 le
 	long w;
 	int r;
 	if (fd < 0) return fd;
-	if (fchmod(fd, mode)) {                               /* an existing temp keeps its mode through O_TRUNC */ /*@ W1038 */
+	if (fchmod(fd, mode)) {                               /* an existing temp keeps its mode through O_TRUNC */
 		r = -errno;
 		close(fd);
 		unlink(tmp);
@@ -226,7 +246,7 @@ int omng_publish(struct omng_pub *p, strbuf *doc, bool force)
 		p->failures++;
 		return -ENOBUFS;
 	}
-	if (doc->len - body < sizeof p->tail) {              /* the tail as written (,"uptime_s":N,"updated_s":N}\n) */ /*@ W895 */
+	if (doc->len - body < sizeof p->tail) {              /* the tail as written (,"uptime_s":N,"updated_s":N}\n) */
 		memcpy(p->tail, doc->buf + body, doc->len - body);
 		p->tail_len = doc->len - body;
 	} else {

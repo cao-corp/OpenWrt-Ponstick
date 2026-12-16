@@ -74,7 +74,6 @@ enum optic_errorcode optic_ll_int_bosa_handle ( const enum optic_irq_type type,
 					        const uint16_t thresh_cw_ovl,
 					        struct optic_interrupts *irq );
 
-/*@ #599 W772 items 4+3, DEVIATIONS §C `lol live in bosa mode` */
 enum optic_errorcode optic_ll_int_lol_recheck ( struct optic_interrupts *irq );
 
 void optic_enable_irq (uint32_t irq);

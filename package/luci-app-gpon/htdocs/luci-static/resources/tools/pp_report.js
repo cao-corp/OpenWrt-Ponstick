@@ -1,40 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require baseclass';
 'require rpc';
+'require fs';
 'require request';
 'require tools.gpon as gpon';
 'require tools.pp_theme as ppt';
 'require tools.pp_foreign as ppf';
 
-/*
- * pp_report — "Report to the project": THE report form (TASKS #764 W1274; TASKS #871 W1446 parts LU / LU2: its two model kinds). One
- * home: the PON Logger page draws it as a card, GPON › ONT Profile opens it in a dialog from "Help improve this model" (pp_fidelity).
- *
- *   card(o)    -> node   the form; o = { kind ('bug' | 'suggestion' | 'model_works' | 'model_data'), file (a File for model_data,
- *                        already chosen), device / label (the model in
- *                        force, its name and its words; else read from profile_get), download (the logger report's download, for the
- *                        fallback's step; none: not offered), cls (the page's card class) }
- *   open(o)    the same form in a dialog (o as card's, + opener)
- *   repo()     -> Promise(OWNER/REPO | null)   gh_status's repository (the "How to" pages)
- *   copyButton(text, node, label) -> node   a Copy button (the clipboard where the browser allows it, else node's text selected)
- *   fmtKB(kb)  PURE -> '1.5 MB' | '12 KB' | 'unknown'
- * THE KINDS, each with its own lead. A problem / A suggestion: the words, the line details, the logger report (unchanged). It works on
- *   my line (model_works): one question — is the operator's own ONT this model — and the text it posts shown before sending (gh_preview
- *   of the document `omng agent model_report --original …` prints: omci.agent model_report), led by one plain sentence the page
- *   composes from that document (worksSentence: the page's own — gh_issue posts the document alone); offered only when the document's
- *   ready.ok holds, else why is said. Data from my original ONT (model_data): a file, read HERE (pp_foreign.detect / extract) — what
- *   it recognised and that it goes without serial numbers, passwords and addresses; on Send its messages go to the module in chunks
- *   (luci.gpon foreign_put / foreign_done: the module writes them as an OMCI log and runs the logger's own export without personal
- *   data, then refuses a file that holds this module's own serial number or passwords, in its own words); a file it cannot read can
- *   be sent SEALED (a box, off by default): uploaded (cgi-upload) and encrypted by the module to the project's key (foreign_seal).
- * NOTHING IS SENT — to the module or to GitHub — BEFORE THE AGREEMENT IS TICKED. The agreement is the sentence `gh_issue consent
- * --kind` prints for the kind chosen (luci.gpon gh_consent: what that kind posts), nothing of the page's own; changing the kind
- * clears the tick, and without the module's sentence the box cannot be ticked.
- * The form's own validation (a missing text, file, sealed box, agreement, readiness) is said UNDER ITS CONTROL in the theme's error
- * colour (.ppr-err), never as a page banner.
- * Backends: luci.gpon gh_status / gh_prefill / gh_reachable / gh_consent / gh_preview / gh_login_start / gh_login_poll / gh_logout / gh_send,
- * foreign_put / foreign_done / foreign_seal (part RP), profile_get; omci.agent model_report (part RU).
- */
 
 const callGhStatus = rpc.declare({ object: 'luci.gpon', method: 'gh_status' });
 const callGhPrefill = rpc.declare({ object: 'luci.gpon', method: 'gh_prefill' });
@@ -52,7 +25,7 @@ const callForeignDone = rpc.declare({ object: 'luci.gpon', method: 'foreign_done
 const callForeignSeal = rpc.declare({ object: 'luci.gpon', method: 'foreign_seal' });
 const callModelReport = rpc.declare({ object: 'omci.agent', method: 'model_report', params: [ 'args' ] });
 
-const FOREIGN_UPLOAD = '/tmp/omci-ng-foreign.upload';   /* the one file the ACL lets the page write (part RP) */
+const FOREIGN_UPLOAD = '/tmp/omci-ng-foreign.upload';   /* the one file the ACL lets the page write */
 const CHUNK = 256;                                        /* frames a foreign_put takes */
 const SEAL_MAX = 2 * 1024 * 1024;                         /* what gh_issue seal takes */
 
@@ -80,8 +53,6 @@ function fmtKB(kb) {
 	return (kb >= 1024) ? '%.1f MB'.format(kb / 1024) : '%d KB'.format(kb);
 }
 
-/* the preview's report line: gh_issue's dry run judged the report by its own bytes (r684 part RV1) — what its index says, or why it
-   is left out; nothing when the owner did not ask for it */
 function reportLine(a, r) {
 	if (!a || !a.report)
 		return '';
@@ -99,7 +70,9 @@ function injectStyle() {
 		'.ppr-code { font-size:1.4em; letter-spacing:.1em }',
 		/* a form's own validation, under the control it is about, in the theme's error colour (never a page banner) */
 		'.ppr-err { color:var(--pp-err-fg, var(--error-color-high, #c62828)); font-size:92%; margin:.2em 0 }',
-		'.ppr-err:empty { display:none }'
+		'.ppr-err:empty { display:none }',
+		/* the folded card: its body flush with the title, as an open card's */
+		'details.gpa-details.ppr-fold { margin:0 } details.gpa-details.ppr-fold > .gpa-details-body { padding:.4em 0 0 }'
 	]);
 }
 
@@ -110,9 +83,6 @@ function notReady(why) {
 		'no internet service is delivered': _('Now: no internet service is delivered.') }[why] || String(why);
 }
 
-/* "It works on my line": the one sentence that leads the document in the preview (W1446 LU2; the page's composer — gh_issue
-   posts the document alone, part RP gives no sentence): the model, the services delivered and the hours in service of
-   model_report's document, the owner's answer */
 function worksSentence(doc, label, ans) {
 	const n = (Array.isArray(doc.services) ? doc.services : []).filter(function(x) { return x && x.delivered === 'yes'; }).length;
 	const h = (doc.line && typeof doc.line.hours_o5 === 'number') ? doc.line.hours_o5 : 0;
@@ -127,7 +97,7 @@ function leadText(k) {
 		return _('Tell the project that this ONT model works on this line. The issue is public: it carries the model, the OLT\'s maker, the services and the counts shown below — no serial number, password or address.');
 	if (k === 'model_data')
 		return _('Send what the original ONT recorded, to improve this model. The module removes serial numbers, passwords and addresses before it is sent.');
-	return _('Report a problem or suggest a feature on the project\'s GitHub page. The issue is public; the logger report and the line details go in a secret gist that only someone with its link can open. Personal data stays out.');
+	return _('Report a problem or suggest a feature on the project\'s GitHub page. The issue is public. Personal data stays out of it and of the logger report.');
 }
 
 /* what pp_foreign recognised, in words: the format and its messages */
@@ -158,7 +128,9 @@ function form(o) {
 		consent: E('input', { 'type': 'checkbox', 'disabled': true, 'data-agree': '' }), consentText: E('span'),
 		acct: E('p', { 'class': 'gpa-small gpa-muted' }),
 		works: E('div'), data: E('div'), fileOut: E('div', { 'aria-live': 'polite' }), worksOut: E('div', { 'aria-live': 'polite' }),
-		lead: E('p'), out: E('div')
+		lead: E('p'), out: E('div'),
+		sendBtn: E('button', { 'class': 'btn cbi-button-action', 'click': function() { return send(); } }, [ _('Send') ]),
+		netLine: E('p', { 'class': 'gpa-small gpa-muted', 'aria-live': 'polite' }), missing: E('span')
 	};
 	/* the form's own validation messages, each under its control */
 	const err = { comment: null, file: null, seal: null, consent: null, works: null };
@@ -169,7 +141,7 @@ function form(o) {
 	const row = function(box, text) { return E('label', { 'class': 'ppr-row' }, [ box, ' ', text ]); };
 	const words = E('div', {}, [ E('div', { 'class': 'ppr-field' }, [ g.comment, err.comment ]),
 		gpon.details(_('Line details (optional)'), [
-			E('p', { 'class': 'gpa-small gpa-muted' }, [ _('They help find similar lines; leave a field empty if unsure. They go in the secret gist, never in the public issue.') ]),
+			E('p', { 'class': 'gpa-small gpa-muted' }, [ _('They help find similar lines; leave a field empty if unsure. They are never written in the public issue text.') ]),
 			g.country, ' ', g.isp, ' ', g.ont, ' ', g.olt ]),
 		row(g.report, _('Attach the logger report (personal data removed)')) ]);
 	ppt.content(g.works, [ E('label', { 'class': 'ppr-row' }, [ _('Is the operator\'s own ONT this model?'), ' ', g.original ]), g.worksOut, err.works ]);
@@ -189,17 +161,26 @@ function form(o) {
 		if (k === 'model_works')
 			works();
 	};
-	/* the agreement: the module's sentence for this kind (gh_issue consent --kind), re-asked and un-ticked at every kind change */
+	/* the agreement, re-asked and un-ticked at every change of the kind or of the way. The module's own way: the module's sentence
+	   for this kind (gh_issue consent --kind: what the module posts). The browser way: the module posts nothing — the sentence says
+	   what the owner himself publishes. Shown once the way is known, in one replacement. */
 	const agreement = function(k) {
 		g.consent.checked = false;
 		g.consent.disabled = true;
 		ppt.content(g.consentText, '');
-		return L.resolveDefault(callGhConsent(k), null).then(function(r) {
+		return Promise.all([ L.resolveDefault(callGhConsent(k), null), net.p ]).then(function(rs) {
+			const r = rs[0];
 			if (kind() !== k)
 				return;
+			net.agreed = net.online;
+			if (!net.online) {
+				ppt.content(g.consentText, _('This is posted from this browser, under the GitHub login used there. The issue is public, and so is a file attached to it.'));
+				g.consent.disabled = false;
+				return;
+			}
 			const t = (r && r.ok && r.text) ? String(r.text) : '';
 			if (!t)
-				return say('consent', _('The module did not give the agreement for this report: %s').format((r && (r.error || r.code)) || _('unknown error')));
+				return say('consent', _('Could not retrieve the agreement for this report (%s).').format((r && (r.error || r.code)) || _('unknown error')));
 			ppt.content(g.consentText, t.charAt(0).toUpperCase() + t.slice(1) + '.');
 			g.consent.disabled = false;
 		});
@@ -284,7 +265,6 @@ function form(o) {
 		return { kind: k, comment: v(g.comment), report: !!g.report.checked,
 			details: { country: v(g.country), isp: v(g.isp), ont: v(g.ont), olt_maker: v(g.olt) } };
 	};
-	/* (each call spelled out with its arguments in the declaration's order: gate_rpc_args checks them at the call site) */
 	const callPreview = function(a) {
 		return L.resolveDefault(callGhPreview(a.kind, a.comment, a.details, a.report, a.device, a.model_report, a.original_is_model,
 			a.session, a.sealed), null);
@@ -367,6 +347,37 @@ function form(o) {
 		});
 	};
 
+	/* THE MODULE'S OWN INTERNET ACCESS, learned once as the form opens (gh_reachable asks the two hosts the module's own way
+	   uses) and again on "Check again": one calm line under the form, the Send button's label, and the fold that says how to
+	   give the module access. Online: the module posts itself. Not online: the owner finishes in this browser. */
+	const net = { online: false, done: false, re: null };
+	const missingText = function(re) {
+		const m = re && re.missing;
+		if (m === 'route')
+			return _('Missing now: a default route (the module has no gateway).');
+		if (m === 'dns')
+			return _('Missing now: a name server (the module cannot look up github.com).');
+		return _('Missing now: an answer from GitHub.') + ((re && re.why) ? ' (' + re.why + ')' : '');
+	};
+	const checkNet = function() {
+		net.done = false;
+		ppt.content(g.netLine, E('span', { 'class': 'spinning' }, [ _('Checking whether the module has internet access…') ]));
+		net.p = L.resolveDefault(callGhReachable(6), null).then(function(re) {
+			net.re = re;
+			net.online = !!(re && re.reachable);
+			net.done = true;
+			ppt.content(g.netLine, net.online ? _('The module posts this itself, after a GitHub sign-in.')
+				: _('The module has no internet access. Complete the submission in this browser.'));
+			ppt.content(g.sendBtn, net.online ? _('Send') : _('Continue in this browser'));
+			ppt.content(g.missing, net.online ? '' : missingText(re));
+			g.access.style.display = net.online ? 'none' : '';
+			/* "Check again" changed the way: the agreement shown is the other way's */
+			if (net.agreed !== undefined && net.agreed !== net.online)
+				agreement(kind());
+		});
+		return net.p;
+	};
+
 	const send = function() {
 		const a = args();
 		quiet();
@@ -384,21 +395,26 @@ function form(o) {
 		return prepare(a).then(function(ok) {
 			if (!ok)
 				return;
-			ppt.content(g.out, E('p', { 'class': 'spinning' }, [ _('Checking whether the module reaches GitHub…') ]));
-			return L.resolveDefault(callGhReachable(6), {}).then(function(re) {
-				if (!re || !re.reachable)
-					return job('fallback', a, re || {});
+			return net.p.then(function() {
+				if (!net.online)
+					return browser(a, null);
 				return L.resolveDefault(callGhStatus(), {}).then(function(s) {
-					return (s && s.logged_in) ? job('submit', a) : login(a);
+					return (s && s.logged_in) ? submit(a) : login(a);
 				});
 			});
 		});
 	};
 
+	const busy = function() {
+		return ppt.content(g.out, gpon.notice('warn', E('p', {}, [ _('Another report from this module is being sent. Wait a moment, then press the button again.') ])));
+	};
+
+	/* EVERY FAILURE OF THE MODULE'S OWN WAY — the sign-in not starting, a poll, the post — goes on in the browser way, its reason in
+	   one line (gh_issue links a gist it already posted instead of offering the file again) */
 	const login = function(a) {
 		return L.resolveDefault(callGhLoginStart(), {}).then(function(r) {
 			if (!r || r.code !== 'login-pending')
-				return ppt.content(g.out, gpon.notice('err', E('p', {}, [ _('GitHub sign-in could not start: %s').format((r && (r.error || r.code)) || _('unknown error')) ])));
+				return browser(a, _('GitHub sign-in could not start: %s').format((r && (r.error || r.code)) || _('no answer')));
 			const code = E('code', { 'class': 'ppr-code' }, [ r.user_code ]);
 			ppt.content(g.out, gpon.notice('info', [ E('p', {}, [ _('Sign in to GitHub once so the module can post under that account: open '),
 				E('a', { 'href': r.verification_uri, 'target': '_blank', 'rel': 'noopener' }, [ r.verification_uri ]), _(' and enter this code:') ]),
@@ -408,9 +424,11 @@ function form(o) {
 			const step = function(wait) {
 				window.setTimeout(function() {
 					L.resolveDefault(callGhLoginPoll(), {}).then(function(p) {
-						if (p && p.code === 'logged-in') { account(); return job('submit', a); }
+						if (p && p.code === 'logged-in') { account(); return submit(a); }
 						if (p && p.code === 'login-pending' && Date.now() < until) return step(p.wait_s || p.interval_s || 5);
-						ppt.content(g.out, gpon.notice('warn', E('p', {}, [ (p && p.code === 'login-denied') ? _('GitHub sign-in was declined.') : _('GitHub sign-in expired. Press Send to try again.') ])));
+						browser(a, (p && p.code === 'login-denied') ? _('GitHub sign-in was declined.')
+							: (p && p.code === 'login-expired') || (p && p.code === 'login-pending') ? _('GitHub sign-in expired.')
+							: _('GitHub sign-in failed: %s').format((p && (p.error || p.code)) || _('no answer')));
 					});
 				}, Math.max(1, wait) * 1000);
 			};
@@ -418,58 +436,103 @@ function form(o) {
 		});
 	};
 
-	const job = function(action, a, re) {
-		ppt.content(g.out, E('p', { 'class': 'spinning' }, [ action === 'submit' ? _('Sending to GitHub…') : _('Preparing the report…') ]));
+	/* gh_issue's send in the background (gh_send, then gh_status.job until it ends) -> Promise(its answer, or its refusal) */
+	const run = function(action, a) {
 		return callSend(action, a, true).then(function(r) {
-			/* gh_issue refuses at once (W1281): not-logged-in (sign in, then send), busy (another send of this module, e.g. the
-			   agent's), consent-missing / bad-input / not-configured */
-			if (r && r.code === 'not-logged-in')
-				return login(a);
 			if (!r || !r.ok)
-				return ppt.content(g.out, gpon.notice('err', E('p', {}, [ (r && r.code === 'busy') ? _('Another report from this module is being sent. Wait a moment, then press Send again.')
-					: (r && r.error) || _('The module could not start the send.') ])));
+				return r || { ok: false, code: 'failed', error: _('the module did not answer') };
 			const wait = function() {
 				return L.resolveDefault(callGhStatus(), {}).then(function(s) {
 					const j = (s && s.job) || {};
 					if (j.running) return new Promise(function(ok) { window.setTimeout(ok, 2000); }).then(wait);
-					return result(action, j.result || {}, re, a);
+					return j.result || { ok: false, code: 'stopped' };
 				});
 			};
 			return wait();
 		});
 	};
 
-	const result = function(action, r, re, a) {
-		const out = g.out, link = function(u, t) { return E('a', { 'href': u, 'target': '_blank', 'rel': 'noopener' }, [ t ]); };
-		/* the owner asked for the report and gh_issue left it out (its own judgement of the archive's bytes): said, with its reason */
-		const leftOut = !!(a && a.report && !r.report);
-		if (r.code === 'stopped')
-			return ppt.content(out, gpon.notice('warn', E('p', {}, [ _('The send stopped before it finished. Press Send to try again.') ])));
-		if (action === 'submit') {
-			if (r.code === 'posted' || r.code === 'already-posted')
-				return ppt.content(out, gpon.notice(r.code === 'posted' && leftOut ? 'warn' : 'ok', E('p', {}, [ r.code !== 'posted' ? _('This was already sent a moment ago. ')
+	const link = function(u, t) { return E('a', { 'href': u, 'target': '_blank', 'rel': 'noopener' }, [ t ]); };
+
+	const submit = function(a) {
+		ppt.content(g.out, E('p', { 'class': 'spinning' }, [ _('Sending to GitHub…') ]));
+		return run('submit', a).then(function(r) {
+			if (r.code === 'not-logged-in')
+				return login(a);
+			if (r.code === 'busy')
+				return busy();
+			if (r.code === 'posted' || r.code === 'already-posted') {
+				const leftOut = !!(a.report && !r.report && !(r.gist && r.gist.reused));
+				return ppt.content(g.out, gpon.notice(r.code === 'posted' && leftOut ? 'warn' : 'ok', E('p', {}, [ r.code !== 'posted' ? _('This was already sent a moment ago. ')
 					: leftOut ? _('Sent without the logger\'s report: %s. ').format(r.report_note || _('no reason was given')) : _('Sent. Thank you. '),
-					r.issue ? link(r.issue.url, _('Issue #%d').format(r.issue.number)) : '',
-					r.gist ? [ ' · ', link(r.gist.url, _('secret gist')) ] : '' ])));
-			if (r.code === 'login-expired') { account(); return ppt.content(out, gpon.notice('warn', E('p', {}, [ _('The GitHub sign-in is no longer valid. Press Send to sign in again.') ]))); }
-			return ppt.content(out, gpon.notice('err', E('p', {}, [ _('GitHub did not accept it: %s').format(r.error || r.code || _('unknown error')) ])));
-		}
-		if (r.code !== 'fallback')
-			return ppt.content(out, gpon.notice('err', E('p', {}, [ _('The report could not be prepared: %s').format(r.error || r.code || _('unknown error')) ])));
-		const det = E('pre', { 'class': 'ppr-pre' }, [ r.details_text || '' ]);
-		/* the download re-reads the report file when clicked: while the logger records WITH consent (its status, not the setting) that
-		   file includes personal data, and the owner is told before he attaches it to a public issue */
-		return L.resolveDefault(gpon.callLoggerStatus(), {}).then(function(ls) {
-			const personal = !!(ls && ls.status && +ls.status.personal === 1);
-			ppt.content(out, gpon.notice('info', [
-				E('p', {}, [ _('The module cannot reach GitHub itself'), (re && re.why) ? ' (' + re.why + ')' : '', _('. Finish in this browser, signed in to GitHub:') ]),
-				E('ol', {}, [
-					E('li', {}, [ link(r.new_issue_url, _('Open the new issue on GitHub')), r.body_cut ? ' ' + _('(the text was shortened to fit: paste the rest there)') : '' ]),
-					(r.report && typeof o.download === 'function') ? E('li', {}, [ E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); return o.download(false); } }, [ _('Download the report') ]), _(' and drag it into the issue.'),
-						personal ? ' ' + _('This file includes personal data (the logger records with "Include personal data" on): do not post it publicly.') : '' ])
-						: leftOut ? E('li', {}, [ _('The logger report is left out: %s.').format(r.report_note || _('no reason was given')) ]) : '',
-					(r.details_text || '').trim() ? E('li', {}, [ _('Optional: paste the line details into a secret gist at '), link(r.gist_new_url || 'https://gist.github.com/', 'gist.github.com'), _(' and add its link to the issue.'), det, copyButton(r.details_text, det) ]) : ''
-				]) ]));
+					r.issue ? link(r.issue.url, _('Issue #%d').format(r.issue.number)) : '' ].concat(
+					r.gist ? [ ' · ', link(r.gist.url, _('secret gist')) ] : []))));
+			}
+			if (r.code === 'login-expired')
+				account();
+			return browser(a, r.code === 'login-expired' ? _('The GitHub sign-in is no longer valid.')
+				: r.code === 'stopped' ? _('The send stopped before it finished.') : (r.error || r.code || _('unknown error')));
+		});
+	};
+
+	/* copy a text where the browser allows it (a secure page: the clipboard; a plain http page: a selection and copy) */
+	const copyText = function(text) {
+		if (navigator.clipboard && window.isSecureContext)
+			return navigator.clipboard.writeText(text).catch(function() {});
+		const ta = E('textarea', { 'readonly': '', 'style': 'position:fixed;top:0;left:0;opacity:0' }, [ text ]);
+		document.body.appendChild(ta);
+		ta.select();
+		try { document.execCommand('copy'); } catch (e) {}
+		ta.remove();
+	};
+	const tick = function(btn, label) { btn.classList.add('ppr-done'); ppt.content(btn, [ gpon.icon('check', 18), label ]); };
+
+	/* a file of the browser way, downloaded from the module (cgi-io; acl.d grants exactly these paths) */
+	const download = function(f, btn, label) {
+		return fs.read_direct(f.path, 'blob').then(function(blob) {
+			const url = URL.createObjectURL(blob);
+			const el = E('a', { 'href': url, 'download': f.name, 'style': 'display:none' });
+			document.body.appendChild(el);
+			el.click();
+			el.remove();
+			window.setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
+			tick(btn, label);
+		}, function(err) {
+			gpon.notify(false, _('The file could not be downloaded: %s').format(err.message || err));
+		});
+	};
+
+	/* THE BROWSER WAY: gh_issue fallback — the new-issue address with everything filled in, the one file to drag into it when the
+	   report has one, a part too long for the address copied as GitHub opens. why: the module's own way's failure, or null */
+	const browser = function(a, why) {
+		ppt.content(g.out, E('p', { 'class': 'spinning' }, [ _('Preparing the issue for this browser…') ]));
+		return run('fallback', a).then(function(r) {
+			if (r.code === 'busy')
+				return busy();
+			if (r.code !== 'fallback' || !r.new_issue_url)
+				return ppt.content(g.out, gpon.notice('err', E('p', {}, [ _('The issue could not be prepared: %s').format(r.error || r.code || _('unknown error')) ])));
+			const files = Array.isArray(r.files) ? r.files : [];
+			const names = { country: _('the country'), isp: _('the operator'), ont: _('the operator\'s ONT'), olt_maker: _('the OLT maker') };
+			const notIn = (r.details_left_out || []).map(function(k) { return names[k] || k; });
+			const pre = r.paste ? E('pre', { 'class': 'ppr-pre' }, [ r.paste ]) : null;
+			const openLabel = _('Open on GitHub');
+			const toGitHub = E('a', { 'class': 'btn gpa-btn cbi-button-action', 'href': r.new_issue_url, 'target': '_blank', 'rel': 'noopener',
+				'click': function() { if (r.paste) copyText(r.paste); tick(this, openLabel); } }, [ gpon.icon('link', 18), openLabel ]);
+			const dls = files.map(function(f) {
+				const label = (f.name === 'pon_report.tgz') ? _('Download the report') : _('Download the file');
+				const b = E('button', { 'class': 'btn gpa-btn cbi-button', 'click': function() { return download(f, b, label); } }, [ gpon.icon('download', 18), label ]);
+				return b;
+			});
+			ppt.content(g.out, gpon.notice('info', [
+				why ? E('p', { 'class': 'gpa-small' }, [ _('The module could not post it itself: %s').format(why) ]) : '',
+				E('div', { 'class': 'ppr-acts' }, dls.concat([ toGitHub ]).reduce(function(l, n) { return l.length ? l.concat([ ' ', n ]) : [ n ]; }, [])),
+				E('p', {}, [ files.length ? _('Drag the downloaded file into the issue\'s text box, then submit the issue. The file becomes public with it.') : _('Submit the issue there.') ]),
+				pre ? E('p', { 'class': 'gpa-small' }, [ _('The text is too long for the GitHub address. Opening GitHub copies the text. Paste it where indicated in the issue.') ]) : '',
+				pre ? gpon.details(_('The text to paste'), [ pre, copyButton(r.paste, pre) ]) : '',
+				(a.report && !r.report && !r.gist && (a.kind === 'bug' || a.kind === 'suggestion'))
+					? E('p', { 'class': 'gpa-small gpa-muted' }, [ _('The logger report is left out: %s.').format(r.report_note || _('no reason was given')) ]) : '',
+				notIn.length ? E('p', { 'class': 'gpa-small gpa-muted' }, [ _('Not included: %s. Add them in the issue if you wish.').format(notIn.join(', ')) ]) : ''
+			]));
 		});
 	};
 
@@ -479,19 +542,46 @@ function form(o) {
 	});
 	account();
 	ppt.content(g.lead, leadText(g.kind.value));
+	/* how to give the module internet access: shown while it has none (the same text is in the guide) */
+	g.access = gpon.details(_('How to give the module internet access'), [
+		E('p', { 'aria-live': 'polite' }, [ g.missing ]),
+		E('ol', {}, [
+			E('li', {}, [ _('On the router: give it an address on the module\'s management network, and allow that network out to the internet.') ]),
+			E('li', {}, [ _('On the module: Network › Interfaces › LCT › Edit. Set that router address as the IPv4 gateway, and under Advanced Settings a DNS server (for example, the same address).') ]) ]),
+		E('button', { 'class': 'btn gpa-btn cbi-button', 'click': function() { return checkNet(); } }, [ gpon.icon('refresh', 18), _('Check again') ]) ]);
+	g.access.style.display = 'none';
+	checkNet();
 	const kids = [
 		g.lead,
 		g.kind, words, g.works, g.data,
 		row(g.consent, g.consentText), err.consent,
 		E('div', { 'class': 'ppr-acts' }, [
 			E('button', { 'class': 'btn cbi-button', 'click': function() { return preview(); } }, [ _('Preview') ]), ' ',
-			E('button', { 'class': 'btn cbi-button-action', 'click': function() { return send(); } }, [ _('Send') ]) ]),
+			g.sendBtn ]),
+		g.netLine, g.access,
 		g.acct, g.out
 	];
 	if (o.bare)   /* (in a dialog: its title is the card's) */
 		return E('div', { 'data-report-form': '' }, kids);
 	return E('section', { 'class': 'gpa-card gpa-s-info' + (o.cls ? ' ' + o.cls : ''), 'data-report-form': '' }, [
 		E('div', { 'class': 'gpa-card-head' }, [ gpon.icon('talk', 22), E('h3', { 'class': 'gpa-card-title' }, [ _('Report to the project') ]) ]) ].concat(kids));
+}
+
+/* the card closed: its title is the opener (a disclosure), and the form — with its reads of the module — is made the first time it
+   opens; closing and opening again keeps the same form, filled in as it was */
+function folded(o) {
+	injectStyle();
+	o = o || {};
+	const d = gpon.details([ gpon.icon('talk', 22), E('h3', { 'class': 'gpa-card-title' }, [ _('Report to the project') ]) ], [], { 'class': 'ppr-fold' });
+	d.firstChild.classList.add('gpa-card-head');      /* the title as every card's: its icon in the card's colour */
+	let made = false;
+	d.addEventListener('toggle', function() {
+		if (!d.open || made)
+			return;
+		made = true;
+		ppt.content(d.lastChild, form(Object.assign({}, o, { bare: true })));
+	});
+	return E('section', { 'class': 'gpa-card gpa-s-info' + (o.cls ? ' ' + o.cls : '') }, [ d ]);
 }
 
 function open(o) {
@@ -509,6 +599,7 @@ function repo() {
 
 return baseclass.extend({
 	card: form,
+	folded: folded,
 	open: open,
 	repo: repo,
 	copyButton: copyButton,

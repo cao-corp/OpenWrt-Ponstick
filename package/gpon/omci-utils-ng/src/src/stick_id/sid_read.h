@@ -1,8 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ sid_read.h — the stick's board and maker inputs read from the unit (SYS tier): S1 the U-Boot partition, S2 /proc/cmdline, S4 the
- * U-Boot environment — read-only, every file O_RDONLY, the env through omci-utils-ng's env layer (fw_printenv's lock taken for the
- * read, as fw_printenv takes it). The reader of `omng stick_id` (stick_id.c, which adds S3 and renders the document); since W1291
- * no other program judges the board. root prefixes every path ("" on the unit; a test's tree). */
 #ifndef SID_READ_H
 #define SID_READ_H
 
@@ -17,6 +13,10 @@ void sid_uboot_dev(const char *root, char *out, u32 cap);
 void sid_read_uboot(struct sid_in *in, u8 *m, const char *dev, char *rel, u32 rel_cap);
 /* a small file under root, NUL-terminated: its length, -1 absent / unreadable / a path that does not fit */
 long sid_read_small(const char *root, const char *p, char *buf, u32 cap);
+/* S5: the first factory-record partition of the board table (sid_frec_parts) that /proc/mtd lists, whole, into buf (cap bytes;
+ * a larger partition is not read) -> in->frec; read-only. Nothing when no row names one or /proc/mtd lists none */
+#define SID_FREC_CAP (64u << 10)
+void sid_read_frec(struct sid_in *in, const char *root, u8 *buf, u32 cap);
 /* S2 into in (cmd: the caller's buffer; 4 KiB holds any /proc/cmdline) */
 void sid_read_cmdline(struct sid_in *in, const char *root, char *cmd, u32 cap);
 /* S4: the env (cfg / lock NULL = the unit's own) into in->env (kv: SID_MAX_ENV entries). The images stay mapped in *x until the

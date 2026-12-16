@@ -31,8 +31,6 @@
 #endif
 #include "drv_optic_reg_dcdc.h"
 
-/*@ #FAITHFUL-999zzzzzzz7 / W1393: optic_ll_dcdc_ddr_set / _get / _voltage_get (-4000 stubs since 999zzzzzzz7, called
-   only by the ours-only DDR rail handlers) are DELETED with that surface (W1393, 999zzzzzzzzzzzzzzz1). */
 
 #if ((OPTIC_DEBUG == ACTIVE) && (OPTIC_DEBUG_PRINTOUT_DUMP_DCDC == ACTIVE))
 enum optic_errorcode optic_ll_dcdc_ddr_dump ( void )

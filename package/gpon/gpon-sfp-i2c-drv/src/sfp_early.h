@@ -1,38 +1,9 @@
-/* SPDX-License-Identifier: GPL-2.0 */
-/*@
- * sfp_early.h — the EARLY EEPROM's snapshot: which copy of the U-Boot environment is the one U-Boot boots, the variable
- * `sfp_snapshot` in it, its decoding and its checks, and which bank may answer with it. OURS ONLY (W1455 part EE2, the owner's
- * question of 2026-12-06; #FAITHFUL-DEVIATION(sfp_i2c early serve), DEVIATIONS §G).
- *
- * PURE: no kernel call, no allocation. mod_sfp_i2c includes it (SECTION 5e) and test/early_test.c compiles THIS file on the host
- * (cc -O2 -Wall -Wextra -o early_test test/early_test.c && ./early_test; rc 0 = every case passed). The includer provides
- * u8 / u32 / u64 / bool and memcmp; SFPE_CRC32_LE(seed, p, n), when it defines it, is the table CRC (the kernel's crc32_le) —
- * otherwise the bitwise one below (the same polynomial: zlib's / U-Boot's crc32 = ~crc32_le(~0, p, n)).
- *
- * THE VARIABLE (the format of record; port_scoping/a4_specs/W1455_parts/EE2.md §2 states it for a boot loader too):
- *   sfp_snapshot=<528 characters: standard base64 (RFC 4648 alphabet A-Z a-z 0-9 + /, no padding, no line break)>
- *   decoding to 396 bytes:
- *     0    4    magic "SFPS"
- *     4    1    version 1
- *     5    1    banks: bit 0 = A0h served at 0x50, bit 1 = A2h served at 0x51 (userland's request at its last complete start);
- *                other bits 0
- *     6    2    payload length, big-endian: 384
- *     8    256  A0h bytes 0..255 as served (all 0 when bit 0 is clear)
- *     264  128  A2h bytes 0..127: 0..95 as served (thresholds, calibration, CC_DMI); 96..127 all 0 but byte 110 = 0x01 —
- *                live values not there yet (SFF-8472 A2h 110 bit 0, Data_Ready_Bar), every alarm / warning flag clear, no
- *                host control bit, page 0 (all 0 when bit 1 is clear)
- *     392  4    CRC-32 (IEEE 802.3, zlib's / U-Boot's crc32 with seed 0) of bytes 0..391, big-endian
- *   A2h 128..639 (the GPON serial, the PLOAM password, the LOID and its password, the vendor / equipment ids) are NOT in the
- *   snapshot: the early answer serves them as 0 until userland loads the stored image. A snapshot holds no credential.
- * Written by omci-utils-ng (src/sfp_i2c/sfp_i2c.c sfp_snapshot_sync) through its one guarded env writer, only when what the
- * module serves differs from the stored snapshot; read here. Anything this file does not accept is not served: no answer at all
- * is the rule without a valid snapshot (a blank or wrong page is worse than none).
- */
+/* SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause */
 #ifndef SFP_EARLY_H
 #define SFP_EARLY_H
 
 #define SFPE_VAR		"sfp_snapshot"
-#define SFPE_COPY_SIZE		0x10000u	/* one copy of the environment (both units, every Falcon env held in the repo) */
+#define SFPE_COPY_SIZE		0x10000u	/* one copy of the U-Boot environment (64 KiB) */
 #define SFPE_COPY1_OFF		0x40000u	/* the redundant copy's offset in a 512 KiB uboot_env partition */
 #define SFPE_BIN_LEN		396u
 #define SFPE_B64_LEN		528u		/* 396 / 3 * 4: no padding */

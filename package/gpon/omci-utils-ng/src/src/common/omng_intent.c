@@ -74,6 +74,36 @@ static void refused(struct omcid_intent *out, const char *opt, const char *text,
 	snprintf(r->why, sizeof r->why, "%s", why);
 }
 
+static void wrap_conflicts(struct omcid_intent *out, int *rc)
+{
+	struct omcid_vid_map t[OMCID_INTENT_TR_MAX];
+	u32 k = 0, n = out->n_tr;
+	memcpy(t, out->tr, n * sizeof t[0]);
+	for (u32 i = 0; i < n; i++) {
+		const struct omcid_vid_map *m = &t[i];
+		const char *why = NULL;
+		char w[24];
+		if (omcid_vid_map_wrapped(m)) {
+			if (out->has_untag)
+				why = "untagged frames also set by uvlan: this pair is not used";
+			for (u32 j = 0; j < n && !why; j++)
+				if (!omcid_vid_map_off(&t[j]) && !omcid_vid_map_wrapped(&t[j]) && t[j].to_pcp != 15 && t[j].to_vid == m->to_vid)
+					why = "VLAN also delivered by another pair: this pair is not used";
+			for (u32 j = 0; j < k && !why; j++)
+				if (omcid_vid_map_wrapped(&out->tr[j]))
+					why = "untagged frames named by an earlier pair: this pair is not used";
+		}
+		if (why) {
+			*rc = -1;
+			snprintf(w, sizeof w, "u:%u.%u", (unsigned)m->to_vid, (unsigned)m->inner);
+			refused(out, "tvlan", w, why);
+			continue;
+		}
+		out->tr[k++] = *m;
+	}
+	out->n_tr = (u8)k;
+}
+
 /* ONE form per VLAN for a pair "R:S.R" (the router's VLAN R carried inside operator VLAN S): it is left out, the other setting
  * standing, when uvlan or another pair already delivers S (plain, translated or with the router's own outer tag), when an
  * earlier "R':S.R'" names S, or when R is the router-side VLAN of another pair (the two would share one rule: the router's
@@ -255,6 +285,21 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 				m.from_vid = m.to_vid = (u16)vo;
 				m.from_pcp = m.to_pcp = -1;
 				m.outer = (u16)so;
+			} else if (!strcmp(g, "u") && strchr(colon + 1, '.')) {
+				char *dot = strchr(colon + 1, '.');
+				u32 vo, ri;
+				*dot = 0;
+				trim(colon + 1);
+				trim(dot + 1);
+				if (!num(colon + 1, OMCID_INTENT_VID_MAX, &vo) || vo < 1u || !num(dot + 1, OMCID_INTENT_VID_MAX, &ri) || ri < 1u) {
+					rc = -1;
+					refused(out, "tvlan", grp, "not u:outer.VLAN, both 1-4094, no priority: this pair is not used");
+					continue;
+				}
+				m.to_vid = (u16)vo;
+				m.inner = (u16)ri;
+				m.from_pcp = -1;
+				m.to_pcp = 0;
 			} else if (strchr(colon + 1, '.')) {
 				/* "R:S.R": the router's VLAN R carried inside operator VLAN S (the module adds S towards the operator and
 				 * removes it towards the router) */ /*@ W1451 R5 (TASKS #822 option 1) */
@@ -289,6 +334,7 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 			}
 			out->tr[out->n_tr++] = m;
 		}
+		wrap_conflicts(out, &rc);
 		nest_conflicts(out, &rc);
 		stack_conflicts(out, &rc);
 		off_conflicts(out, &rc);

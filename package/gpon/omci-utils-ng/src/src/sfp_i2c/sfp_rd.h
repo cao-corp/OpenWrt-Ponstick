@@ -1,19 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ sfp_rd.h — TASKS #546 PHASE 2 (W652): which EEPROM offsets the HOST read, and how busy the EEPROM engine was. PURE
- * (host-testable).
- *
- * (1) The read-presence bitmap. mod_sfp_i2c's oracle ioctl i2c_eeprom_rd_get (0xc2845307, nr 7) drains — clear-on-read —
- *     the per-instance rd_flags bitmap at +0x3A1 into one 0/1 byte per offset (the same reply shape as wr_get). The daemon
- *     drains both minors once per DDM pass and folds the set bits into buckets (W638 §9, W647 PHASE 2):
- *       A0 (minor 0):  identity [0,128) · vendor [128,256)
- *       A2 (minor 1):  thresholds [0,96) · ddm_status [96,128) · upper [128,256)
- *     A bit is PRESENCE (the offset was read at least once since the previous drain), never a count. The bit index is the
- *     raw 8-bit cursor, so pages 0x70-0x72 share bits 128..255 with the flat upper half: `upper` = "upper half or a page".
- *     The engine (sfp_i2c_tc.bin) sets one bit per byte the host reads (7.5.1's vendor firmware set none; not shipped since
- *     W915).
- * (2) /proc/driver/sfp_i2c/stats (mod_sfp_i2c, B37): the EEPROM engine's counters (sfp_i2c_tc.bin's header: busy_ticks / txn /
- *     seq …); "state: not present" when the engine is not running. The daemon samples it at the status cadence and publishes
- *     the deltas (the JSON key stays `vpe1`: the engine shares VPE1 with Linux). */
 #ifndef SFP_RD_H
 #define SFP_RD_H
 
@@ -45,11 +30,6 @@ u32 sfp_rd_fmt(char *out, u32 cap, const struct sfp_rd_minor m[2]);
 /* ---- /proc/driver/sfp_i2c/stats ---- */
 struct sfp_vpe1 { bool present, consistent; u32 busy_ticks, txn, seq, count_hz; bool have_wp; u32 wp_refused;
                   bool have_away; u32 aways, away_peak; int margin_min; };
-/*@ have_away / aways / away_peak / margin_min (W1307 R-5, engine header v3): the own-clock rule's calibration — gaps between two
- * looks longer than the engine's own code allows, the longest gap, the smallest margin a gap not counted as away left (Count
- * ticks; margin_min -1 = none measured yet); absent (have_away false) in an older engine */
-/*@ have_wp / wp_refused (TASKS #624, SFP-TC-WP): the engine's `wp_refused:` line — host data bytes whose change wp[] blocked;
- * absent (have_wp false) in an engine older than #624 */
 /* the view's text -> out. 0 = parsed (present or not), -1 = not the view's format (no `state:` line, or a present view
  * without its five numbers). */
 int sfp_vpe1_parse(const char *txt, struct sfp_vpe1 *out);
@@ -73,17 +53,10 @@ u32 sfp_vpe1_fmt(char *out, u32 cap, const struct sfp_vpe1_track *t);
 
 /* WHERE the engine runs: the view's `engine:` line — `engine: tc (TC2 on VPE1, shared with Linux CPU)` from our
  * thread-context engine (drv_sfp_i2c.c sfp_tc_stats_show; ", shared …" only on an SMP kernel, where the VPE is a Linux
- * CPU's). 0 = parsed, -1 = no `engine:` line, or not that format. */ /*@ #535, W707 */
+ * CPU's). 0 = parsed, -1 = no `engine:` line, or not that format. */
 struct sfp_engine { char kind[4]; int tc, vpe; bool shared; };
 int sfp_engine_parse(const char *txt, struct sfp_engine *out);
 
-/*@ SFP-TC-SHARE (W1291): mod_sfp_i2c's census of the router's bus and its per-bank state, from the stats view —
- * host_census ran|not run|not measured (W1307 F-C1: its own drive did not reach the pins — nodrive) · host_a0 / host_a2
- * free|occupied|unknown … · host_a0_read yes|no · loaded A0 A2 (each 0|1) ·
- * contention / foreign_ack A0 A2 (the engine's collision guard; foreign ACKs while listening) · bank A0 A2 (hex: what each bank
- * answers now — its address, 0x80 | it listening, ff off: the engine's decision, W1298).
- * v[n]: SFP_CENSUS_UNKNOWN / _FREE / _OCCUPIED (n 0 = A0h at 0x50, 1 = A2h at 0x51). ran false = a module without the census
- * (every v unknown). Returns 0, or -1 when the text has no census lines at all (an older module, or no view). */
 enum { SFP_CENSUS_UNKNOWN = 0, SFP_CENSUS_FREE, SFP_CENSUS_OCCUPIED };
 struct sfp_census { bool ran, nodrive, a0_read, have_loaded, have_bank; int v[2]; bool loaded[2]; u32 contention[2], foreign_ack[2];
                     u8 bank[2]; };

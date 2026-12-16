@@ -21,7 +21,8 @@
  * from_vid = R, to_vid = S (the operator VLAN the service is keyed on, as for a pair R:V), from_pcp = to_pcp = -1, outer 0. It
  * is a flag of its own so that `outer` keeps meaning an outer tag on the ROUTER's side for every reader of it */
 /*@ W1451 R5 (TASKS #822 option 1, #889 (b)): omcid_place_row_tvlan gives its row, omcid_me_vlan.c its downstream removal (R7) */
-struct omcid_vid_map { u16 from_vid, to_vid; s8 from_pcp, to_pcp; u16 outer; u8 nest; };
+struct omcid_vid_map { u16 from_vid, to_vid; s8 from_pcp, to_pcp; u16 outer; u8 nest; u16 inner; };
+static inline bool omcid_vid_map_wrapped(const struct omcid_vid_map *m) { return m->inner != 0; }
 #define OMCID_INTENT_OUTER_MIN 1u
 static inline bool omcid_vid_map_stacked(const struct omcid_vid_map *m) { return m->outer != 0; }
 static inline bool omcid_vid_map_nested(const struct omcid_vid_map *m) { return m->nest != 0; }

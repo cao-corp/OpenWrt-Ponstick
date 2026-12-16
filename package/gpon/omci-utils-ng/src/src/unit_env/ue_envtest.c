@@ -1,8 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ue_envtest.c — the PURE part of `omng unit_env envtest | rebuild | calgate` (W846, TASKS #638 design step 7): the env
- * partition's block map, THE BLOCK RULE (which block may be erased now), the rebuilt area, the test patterns and the calibration
- * gate. The flow, the power-cut table and the reasons: ue.h "the env test + rebuild" and port_scoping/a4_specs/W846_env_rebuild.md.
- * Host-tested (test/ue_test.c "et:" checks) and mutation-tested (test/ue_mutate.py, the W846 mutants). */
 #include "ue.h"
 #include "co_goi.h"
 #include "uenv/uenv.h"
@@ -36,9 +32,6 @@ const char *ue_et_role_name(u8 r)
 	return r == UE_ET_COPY0 ? "copy0" : r == UE_ET_COPY1 ? "copy1" : "unused";
 }
 
-/* ⛔ THE BLOCK RULE — mutation-tested (src/unit_env/test/ue_mutate.py). A block of the env partition may be erased or programmed
- * only when no reader can be booting from it: an unused block always; the block of copy t only while the OTHER copy is the one
- * BOTH readers (U-Boot 2011.12's rule and fw_env's / uenv's) select — sel is that copy, or -1 (none valid, or they disagree). */
 bool ue_et_block_ok(const struct ue_et_geo *g, u32 b, int sel)
 {
 	if (g->refused || b >= g->nblocks) return false;

@@ -1,56 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ onu_sce.c — SCE (GPE classification) table dumps for the vendor `onu` program (TASKS #589, W761 §8;
- * REVERSES W790 §3 "keep-dropped" per the user directive 2026-10-12: the SCE dumps are now PORTED, the
- * BETTER way). This is the schema-driven generator behind `onu <xml_table|json_table|xml_wrapper|
- * json_wrapper> <table> <index>`, replacing the vendor's ~95 hand-written per-table formatters with ONE
- * generic emitter driven by a DATA TABLE extracted mechanically from the shipped uClibc `onu` ELF.
- *
- * ┌─ HOW THE SCHEMA WAS DERIVED (DATA; reproduce-able) ───────────────────────────────────────────────────┐
- * │ The vendor formatters read a GPE table entry via FIO_GPE_TABLE_ENTRY_READ (0xc0540504, 84-byte          │
- * │ exchange: table_id[BE u32]@0, flag=1[BE u32]@4, index[BE u32]@8; the driver returns the entry at        │
- * │ reply offset 16) and print each field as XML/JSON. The field name/type/width AND the XML/JSON framing   │
- * │ are byte-for-byte what the vendor emits (captured by running the shipped ELF under the vendor_exec_diff │
- * │ chroot). Each field's VALUE is a bit-gather from the entry-data region (reply[16..16+esize)); the exact │
- * │ per-bit source (sce_seg below: copy / invert / const) was solved by a binary bit-probe of the vendor    │
- * │ (each of 609 fields × 4 random fixtures reproduced with ZERO mismatches). The -1 "dump all" loop model  │
- * │ (endmax upper bound + optional valid-gate bit) was read from each formatter's prologue and matches the  │
- * │ vendor's own entry counts exactly (status 25, counter 704, constants 51, …).                            │
- * │                                                                                                         │
- * │ DEVIATIONS vs the vendor (EXPECT'd in the exec-diff harness, DEVIATIONS §G when this ships):             │
- * │   • The FIRST table-read's request buffer tail (bytes [12..esize)) is UNINITIALISED STACK in the vendor │
- * │     (it fills only the 12-byte header; the driver overwrites the rest with the reply). We zero it. The  │
- * │     meaningful 12-byte header is byte-identical; the benign tail divergence is masked per the harness   │
- * │     (the "better way": do not reproduce an uninitialised-memory leak). Subsequent reads reuse the       │
- * │     buffer (reply echo) exactly like the vendor, so their request bytes are byte-identical.             │
- * │   • The vendor's JSON is reproduced byte-for-byte INCLUDING its own quirks (the double "{{", the        │
- * │     `"width" :"N"` spacing). These are vendor-format quirks, not memory-safety bugs, so byte-identity   │
- * │     is kept rather than "fixed".                                                                        │
- * WRAPPERS (xml_wrapper/json_wrapper: gpe_egress_queue, gpe_egress_port, gpe_scheduler,
- *   gpe_token_bucket_shaper, gpe_gem_port_id, gpe_tcont) -- a DISTINCT mechanism, now PORTED (TASKS #589,
- *   W794; user directive 2026-10-12, feature-complete). Each wrapper reads ONE or TWO GPE config structs via
- *   the FIO_GPE_*_GET/_CFG_GET ioctls (DATA: the ioctl numbers/sizes + each field's struct offset, type
- *   string and name read from the six vendor formatters @0x401ad4/0x401d34/0x401f00/0x4020b0/0x402214/
- *   0x4022d4, and confirmed byte-for-byte against the shipped ELF under the exec-diff chroot). A field VALUE
- *   is the full 32-bit BIG-ENDIAN word at reply[offset] printed "0x%x" -- the declared C type
- *   (uint8_t/uint16_t/uint32_t/bool/enum) is COSMETIC (the vendor `lw`s the whole word regardless). Format is
- *   `<field name='%s' type='%s'>0x%x</field>` (NO width) and the JSON twin, framed by <wrapper>/<entry>; see
- *   the wr_* schema + sce_wrapper_dump() below. A -1 ("all") dump runs 0..cap (egress_queue/token 255,
- *   egress_port 71, scheduler 127, gem_port 4095, tcont 31). The per-field JSON comma is suppressed exactly
- *   where the vendor's emit helper (a2 @0x4024b4) suppresses it -- a quirk reproduced verbatim: token_bucket
- *   suppresses it for TWO fields and tcont for ALL THREE (so that JSON is "invalid", by design, byte-identical
- *   to the vendor). gem_port's `valid` is COMPUTED, = ((u32)ioctl_rc < 1), not a struct read (@0x402290 sltiu).
- *   EXPECT'd SS-G divergence (the table-dump class GENERALISED): EVERY wrapper read's request-buffer tail
- *   (bytes [4..size)) is uninitialised stack in the vendor -- only the 4-byte index@0 is meaningful. We zero
- *   it (no stack leak); the harness masks each wrapper read line's in= to its 4-byte index header on both sides.
- * └─────────────────────────────────────────────────────────────────────────────────────────────────────┘
- */
 #include "base/base.h"
 #include "str/str.h"
 #include "io/io.h"
 #include "gpon/gpon.h"
 #include <string.h>
 
-#define GPON_FIO_GPE_TABLE_ENTRY_READ 0xc0540504u   /*@ DATA: vendor read helper @0x4023f0, IOWR size 84 */
+#define GPON_FIO_GPE_TABLE_ENTRY_READ 0xc0540504u
 
 /* kind: 0 = copy input bit, 1 = copy-inverted, 2 = const 0, 3 = const 1 (len bits) */
 struct sce_seg   { unsigned char kind; unsigned short dst; unsigned short src; unsigned char len; };
@@ -1718,9 +1673,6 @@ static strbuf sce_sb;
 static void sce_flush(void) { if (sce_sb.len) { io_write_all(1, sce_sb.buf, sce_sb.len); sb_reset(&sce_sb); } }
 static void sce_maybe_flush(void) { if (sce_sb.len > sizeof sce_obuf - 8192) sce_flush(); }
 
-/*@ The 84-byte request/reply buffer, REUSED across reads exactly like the vendor (so a read after the first
- * carries the previous reply in its tail; only the 12-byte header changes). Static => the first read's tail
- * is zero (the vendor's is uninitialised stack; see the §G note at the top). */
 static unsigned char sce_buf[84];
 
 static int sce_read(int fd, const struct sce_table *t, u32 index)
@@ -1741,32 +1693,17 @@ static void sce_emit_fields(const struct sce_table *t, const unsigned char *e, i
 		if (json) {
 			if (fi) sb_puts(&sce_sb, ",\n");
 			sb_printf(&sce_sb,
-#ifdef ONU_SCE_MUTANT   /* a guaranteed-divergent build the exec-diff suite MUST catch (0X vs 0x) */ /*@ W761 §11.5 */
-				"\t\t\"%s\" : {{\n\t\t\t\"type\" : \"%s\",\n\t\t\t\"width\" :\"%u\",\n\t\t\t\"value\" : \"0X%x\"\n\t\t}",
-#else
 				"\t\t\"%s\" : {{\n\t\t\t\"type\" : \"%s\",\n\t\t\t\"width\" :\"%u\",\n\t\t\t\"value\" : \"0x%x\"\n\t\t}",
-#endif
 				f->name, f->type, (unsigned)f->width, val);
 		} else {
 			sb_printf(&sce_sb,
-#ifdef ONU_SCE_MUTANT
-				"\t\t<field name='%s'type='%s' width='%u'>0X%x</field>",
-#else
 				"\t\t<field name='%s'type='%s' width='%u'>0x%x</field>",
-#endif
 				f->name, f->type, (unsigned)f->width, val);
 		}
 	}
 }
 
-/*@ ---- xml_wrapper / json_wrapper (gpe_egress_queue/egress_port/scheduler/token_bucket_shaper/gem_port_id/
- * tcont) — a DISTINCT mechanism from the table dumps: each wrapper reads ONE or TWO GPE config structs via the
- * FIO_GPE_*_GET/_CFG_GET ioctls and prints each struct word (`lw` + "0x%x", type cosmetic). DATA (the vendor
- * formatters @0x401ad4/0x401d34/0x401f00/0x4020b0/0x402214/0x4022d4; the shared emit/header/footer helpers
- * @0x40243c/0x40245c/0x402478/0x402498/0x4024b4; error_print @0x401ac0). See the WRAPPERS note at the top. */
 struct wr_read  { u32 req; unsigned char size; };
-/*@ computed: 0 = BE u32 at reads[rd]+off; 1 = gem_port `valid` = ((u32)ioctl_rc < 1). first: suppress the JSON
- * comma for this field (a2 @0x4024b4) — reproduced per-field verbatim (token_bucket 2, tcont 3). */
 struct wr_field { const char *name; const char *type; unsigned char first; unsigned char rd;
                   unsigned char off; unsigned char computed; };
 /* errstyle 0 (egress_queue/port/scheduler/token): any read error -> error_print + return rc, NO footer.
@@ -1829,29 +1766,20 @@ static const struct wr_table wr_tables[] = {
 	WRT("gpe_tcont",               31, 1, 1, wr_rd_tcont,        wr_fl_tcont),
 };
 #define WR_NTAB (sizeof wr_tables / sizeof wr_tables[0])
-#define WR_EC_NOTAVAIL (-3011)          /*@ DATA: vendor `addiu v0,3011; beqz` (gem @0x402258, tcont @0x40231c) */
+#define WR_EC_NOTAVAIL (-3011)
 
 static unsigned char wr_buf[2][64];     /* the one/two read buffers, reused across entries like the vendor's stack */
 
-/*@ The shared field emitter (vendor @0x4024b4): JSON suppresses the leading comma when `first`. */
 static void wr_emit(int json, int first, const char *name, const char *type, u32 val)
 {
 	if (json) {
 		if (!first) sb_putc(&sce_sb, ',');
 		sb_printf(&sce_sb,
-#ifdef ONU_SCE_MUTANT   /* 0X vs 0x — the exec-diff suite MUST catch it on a wrapper too */ /*@ W794 */
-			"\n\t\t\"%s\" : {\n\t\t\t\"type\" : \"%s\",\n\t\t\t\"value\" : \"0X%x\"\n\t\t}",
-#else
 			"\n\t\t\"%s\" : {\n\t\t\t\"type\" : \"%s\",\n\t\t\t\"value\" : \"0x%x\"\n\t\t}",
-#endif
 			name, type, val);
 	} else {
 		sb_printf(&sce_sb,
-#ifdef ONU_SCE_MUTANT
-			"\t\t<field name='%s' type='%s'>0X%x</field>\n",
-#else
 			"\t\t<field name='%s' type='%s'>0x%x</field>\n",
-#endif
 			name, type, val);
 	}
 }
@@ -1892,7 +1820,7 @@ static int sce_wrapper_dump(int fd, const char *name, s32 uidx, int json)
 		}
 		if (skip) continue;
 		if (brk) {
-			sb_printf(&sce_sb, "ERROR: ioctl returned %d\n", rc);   /*@ vendor error_print @0x401ac0 */
+			sb_printf(&sce_sb, "ERROR: ioctl returned %d\n", rc);
 			sce_flush();
 			return rc;
 		}
@@ -1948,9 +1876,7 @@ int sce_dump(int fd, int argc, char **argv)
 		if (sce_read(fd, t, i) != 0)
 			break;                      /* read error: stop (vendor bnez break) */
 		const unsigned char *e = sce_buf + 16;
-		if (uidx < 0 && t->valid_bit >= 0) {    /*@ -1 dump: SKIP (not stop) entries whose valid bit is clear,
-							 * exactly as the vendor (valid-fail jumps to the loop
-							 * increment, not the exit — ds_gem @0x40254e->0x402b20) */
+		if (uidx < 0 && t->valid_bit >= 0) {
 			u32 p = (u32)t->valid_bit;
 			if (((e[p >> 3] >> (p & 7)) & 1u) == 0)
 				continue;

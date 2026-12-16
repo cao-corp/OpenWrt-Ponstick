@@ -1,52 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require baseclass';
 'require tools.gpon as gpon';
 'require tools.pp_theme as ppt';
 'require tools.pp_fidelity as ppfid';
 
-/*
- * pp_models — THE model chooser (W1225 §2, built by W1229): the operator's ONT model picked from the persona library, at the
- * two places that pick one — ONU Configuration's "What the OLT sees" (mode `choose`: it hands back the value of
- * gpon.onu.persona, which LuCI's footer saves: D39) and the Connection page's identity form (mode `fill`: it hands back a device,
- * whose name the form sends and whose label values it shows as placeholders — W1242; no Automatic / generic rows). The generic parts are gpon.js's (dialog, searchList,
- * pickButton, foldText; the grade mark and the statement are pp_fidelity's); this file holds only what is about models.
- *
- *   forget()           the next library() reads it again (a local profile was removed)
- *   library(persona)   -> Promise(library.json + makers | { error })   luci.gpon profile_library, fetched when a dialog first
- *                         opens (W1225 §2.9: not at every page load) and kept for the page's life, keyed by the library persona
- *                         names (its device / stack counts, the local profiles' names); an answer that failed is not kept
- *   (models(lib)       PURE, internal -> rows   a row is a MODEL: the entries sharing vendor ID + equipment ID (their cells 256.1 / 257.1 —
- *                         W1334 §5.6: library.json entries {name, label, oem, family, grade, evidence_from, lines, operators, auto,
- *                         installed, service_point {class, words}, cells[] {id, value, hex, state, words, inferred}, router_advice});
- *                         its versions; an entry with no equipment ID is its own row); title = the labels' common start cut at a
- *                         word, else the one label; sp = its service point ('VEIP' | 'PPTP') where every version states the same
- *                         one, else null; mark = pp_fidelity's grade mark of its best version (library.json g / l), beside its
- *                         title — the legend line under the list while any row has one)
- *   spOf(d)            PURE -> 'VEIP' | 'PPTP' | null   an entry's service point (service_point.class 329 | 11)
- *   (cellOf(d, id)     PURE, internal -> the value of the entry's cell `id` (a row id of the identity table: vendor_id, equipment_id, …) where
- *                         the model states one, else null)
- *   (suggest(rows, ctx) PURE, internal -> [{ row, why }]   at most 6: the equipment ID with the vendor ID, the equipment ID alone,
- *                         the serial number's family, the vendor ID alone; within a reason by grade, lines, title. ctx = { vid,
- *                         eid, family })
- *   (makerRows(rows, code) PURE, internal -> { rows, families }   the rows the serial number's maker makes: a version whose
- *                         vendor-ID cell is the serial's maker code (persona.serial_maker_code), by strength; families = the
- *                         distinct families those versions state — the coordinator's review 2026-11-18, item 11, and W1414)
- *   search(rows, q)    PURE -> [{ row, score }]   every blank-separated token must match a field (folded text, or its letters
- *                         and digits only); a token scores 100 the equipment ID, 80 its start, 60 a word of the label or the vendor
- *                         ID, 50 a word of an operator, 20 any substring; + grade (model 10, maker 6) + min(lines, 5); a
- *                         model's score is its best version's; ties by title
- *   open(o)            the dialog: o = { mode, value, ctx, persona, names, profiles: [{ name, label, base }] (the unit's custom
- *                         profiles, read from UCI by the page), opener, stack, onUse(r) }; r = { value, device } (choose: a pick
- *                         changes the model option ONLY — the owner's values stay, W1345 design §0.5) | { device } (fill: a model
- *                         named, never its values copied — design §6.B). With nothing typed and no maker filtered, the serial
- *                         number's maker's models come FIRST (none when the library holds none of that maker; never a
- *                         pre-selection): choose mode under one plain line in bold, with — no model in force and those models of
- *                         more than one family — the sentence that this maker's ONTs differ on a line of its own under it; fill
- *                         mode (the Connection page's identity step) under the heading "From the serial number's maker"
- * ⚠ LIMITATIONS: the library is the unit's library.json as rpcd hands it over (no page-side check of its fields); a model's title
- *   is the common start of its versions' labels (a library whose labels drift apart gets the first label); the ranking is one
- *   rule for every language (the texts searched are the library's, which are English); fill mode has no Automatic row.
- */
 
 let libCache = null;   /* { key, p } */
 
@@ -55,7 +13,6 @@ function libKey(persona) {
 	return [ l.devices, l.stacks ].concat((Array.isArray(l.local) ? l.local : []).map(function(x) { return x && x.name; })).join('|');
 }
 
-/* the next library() reads the library again (a local profile was removed) */
 function forget() {
 	libCache = null;
 }
@@ -64,7 +21,12 @@ function library(persona) {
 	const key = libKey(persona);
 	if (libCache && libCache.key === key)
 		return libCache.p;
-	const p = L.resolveDefault(gpon.callProfileLibrary(), { error: 'unreadable' }).then(function(r) {
+	const p = L.resolveDefault(gpon.callProfileLibrary(), { error: 'unreadable' }).then(function(a) {
+		/* the module hands the document over as its text (doc), parsed here; else its { error } */
+		let r = { error: (a && a.error) || 'unreadable' };
+		if (a && typeof a.doc === 'string') {
+			try { r = JSON.parse(a.doc); } catch (e) { r = { error: 'unreadable' }; }
+		}
 		const ok = r && Array.isArray(r.devices);
 		if (!ok && libCache && libCache.p === p)
 			libCache = null;
@@ -74,10 +36,15 @@ function library(persona) {
 	return p;
 }
 
-/* MODELS-PURE BEGIN (luci_live_check.py's chooser half runs these on the SHIPPED library) */
+/* MODELS-PURE BEGIN */
 const EV_RANK = { model: 0, maker: 1, provisional: 2 };
 
-function devLabel(d) { return String((d && (d.label || d.name)) || ''); }
+/* a model's name as the lists show it; a profile installed on this module from a file says so (its label can be the shipped
+ * model's it was made from) */
+function devLabel(d) {
+	const t = String((d && (d.label || d.name)) || '');
+	return (d && d.installed === true) ? _('%s (custom)').format(t) : t;
+}
 
 /* a model's name with its service point in parentheses ("Nokia G-010G-R (VEIP)"); the name alone when none is stated */
 function withSp(t, sp) { return sp ? String(t) + ' (' + sp + ')' : String(t); }
@@ -109,7 +76,6 @@ function commonTitle(labels) {
 
 function evRank(d) { const r = EV_RANK[d && d.grade]; return (r == null) ? 3 : r; }
 
-/* an entry's service point: the UNI the OLT provisions services on (W1345 design §2.2), as the entry states it */
 function spOf(d) {
 	const c = (d && d.service_point && typeof d.service_point === 'object') ? d.service_point['class'] : null;
 	return (c === 329) ? 'VEIP' : (c === 11) ? 'PPTP' : null;
@@ -171,8 +137,6 @@ function models(lib) {
 		r.versions = (r.devices.length > 1) ? r.devices.map(function(d) { return { name: String(d.name), text: versionText(r, d) }; }) : null;
 		const sps = r.devices.map(spOf);
 		r.sp = (sps[0] && sps.every(function(x) { return x === sps[0]; })) ? sps[0] : null;
-		/* how well the module knows it (W1446 LU, library.json g / l — part FL): the best grade of its versions, ✓ where a line runs
-		 * or matched one of them; '' with no grade */
 		const gs = r.devices.map(function(d) { return +d.g || 0; }), ls = r.devices.map(function(d) { return d.l; });
 		r.mark = ppfid.mark(Math.max.apply(null, gs), (ls.indexOf('matched') >= 0) ? 'matched' : (ls.indexOf('runs') >= 0) ? 'runs' : null);
 	});
@@ -324,7 +288,6 @@ function open(o) {
 	const fam = (pe && pe.family) || {};
 	const genText = fam.maker ? _('A generic %s ONT', 'the serial number\'s maker').format(String(fam.maker))
 		: _('A generic ONT of the serial number\'s maker');
-	/* the unit's custom profiles (UCI sections, read by the page: W1334 §5.6 — not in library.json) */
 	const profiles = Array.isArray(o.profiles) ? o.profiles.filter(function(x) { return x && x.name; }) : [];
 	let lib = null, rows = [], makers = {}, failed = false;
 	let sel = null;   /* { kind: auto | generic | row | name | profile, row, value, version } */
@@ -362,7 +325,6 @@ function open(o) {
 			bits.push(N_(r.versions.length, '%d version', '%d versions').format(r.versions.length));
 		return E('div', { 'class': 'ppm-l2' }, [ bits.join(' · ') ].concat((why != null) ? [ bits.length ? ' — ' : '', E('span', { 'class': 'ppm-why' }, [ WHY(why) ]) ] : []));
 	};
-	/* a row: its title (a model's with its grade mark — W1446 LU2: the mark is the one indicator, no evidence chips) and its line */
 	const item = function(id, section, title, sub, extra) {
 		const node = E('div', { 'class': 'ppm-row' }, [ E('div', { 'class': 'ppm-l1' }, [ E('span', { 'class': 'ppm-title' }, [ title ]) ]), sub || '' ]);
 		return Object.assign({ id: id, section: section, node: node,
@@ -371,7 +333,6 @@ function open(o) {
 	const rowItem = function(r, section, why) {
 		return item('r:' + r.key, section, withSp(r.title, r.sp) + r.mark, rowLine2(r, why), { kind: 'row', row: r });
 	};
-	/* a custom profile's model: its base (a library device, or the detected model) with the base's service point (design §6.C) */
 	const baseOf = function(p) {
 		return (lib && Array.isArray(lib.devices)) ? lib.devices.filter(function(d) { return d && d.name === p.base; })[0] || null : null;
 	};
@@ -425,9 +386,6 @@ function open(o) {
 			return out;
 		}
 		const shown = {};
-		/* the review of 2026-11-18 (item 11, decided with the owner): the serial number's maker's models first — choose mode under one
-		 * plain line, with no model in force and those of more than one family a second line saying this maker's ONTs differ (W1414);
-		 * fill mode (the Connection page's own select) under a heading, as an option group */
 		const mk = makerRows(rows, makerCode);
 		if (mk.rows.length) {
 			const none = !(pe && pe.name && pe.name !== 'generic');
@@ -507,8 +465,6 @@ function open(o) {
 				vs.addEventListener('change', function() { sel.version = vs.value || null; drawDetail(); const f = document.getElementById('ppm-version'); if (f) f.focus(); });
 				kids.push(E('div', { 'class': 'ppm-ver' }, [ E('label', { 'for': 'ppm-version' }, [ _('Version') ]), vs ]));
 			}
-			/* how well the module knows the SELECTED model (W1446 LU2): its library entry's counts (pp_fidelity.of); the model in
-			 * force's is persona.json's, which adds what this line's OLT asked for */
 			if (d)
 				kids.push(ppfid.statement((pe && pe.name === d.name && pe.fidelity) ? pe.fidelity : ppfid.of(d)) || '');
 			kids.push.apply(kids, facts(d));

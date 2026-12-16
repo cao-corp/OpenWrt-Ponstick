@@ -388,17 +388,6 @@ fcsi_w(BFD_Base + BFD_CTRL1  ,      0x0 <<  BFD_CTRL1_TDSEL |
                                     0x0 <<  BFD_CTRL1_LDO   |
                                     0x0 <<  BFD_CTRL1_IRED  |
                                     0x0 <<  BFD_CTRL1_PDLS  ); */
-/*@ 999zzzzh — THE LDO REGULATOR FIELD OF THE BIAS FEEDBACK DETECTOR WAS PROGRAMMED TO 2, NOT 3.
-   BFD_CTRL1 is FCSI register index 0x12. Its bits [9:8] are the LDO field
-   (BFD_CTRL1_LDO_MASK == 0x0300 at BFD_CTRL1_LDO_OFFSET == 8), so 0x0200 selects LDO = 2 and
-   the oracle's 0x0300 selects LDO = 3. Read straight out of 7.5.1's own .rodata init tables:
-   the NOMODE table (@.rodata+0x1968) entry [17] and the BOSA table (@.rodata+0x1800) entry [18]
-   both carry idx=0x12 val=0x0300. The OMU table (@0x18b8) writes 0x0000 there, and ours already
-   did, which is why only two of the three constants change here.
-   ⚠ ONE VALUE, TWO CONSTANTS, AND THEY ARE GENUINELY THE SAME VALUE in 7.5.1 — hence the shared
-   OPTIC_FCSI_BFD_CTRL1_LDO3 below rather than two independent literals. Checked for the r123
-   'constant with two meanings' hazard first: these macros are referenced at exactly 8 sites, all
-   of them FCSI init tables in drv_optic_ll_fcsi.c, and nowhere else in the tree. */
 #define OPTIC_FCSI_BFD_CTRL1_LDO3       0x0300
 #define OPTIC_FCSI_BFD_CTRL1_RESET      OPTIC_FCSI_BFD_CTRL1_LDO3
 #define OPTIC_FCSI_BFD_CTRL1_RESET_BOSA OPTIC_FCSI_BFD_CTRL1_LDO3

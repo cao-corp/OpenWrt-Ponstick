@@ -1,40 +1,39 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""mib_rows.py — the ONE row shape of a firmware decode's instance set (W1334 §5.3 3b, ruled by W1383): the first check of
-lib_dist.py (which imports it plainly, from this directory) and the shape every decode front end writes (the eight under
-port_scoping/scripts/ import it from here: nokia_, mos_, zte_, broadcom_, realtek_, econet_, huawei_oem_tables.py and
-cig_ontmib.py), and the hand-written row documents (W1364). W1384. ITS HOME is omci-utils-ng/src/presets/ (W1334 §5.8 part T4,
-W1408 ruling 4): beside ident_cells.py, whose coordinates it reads, and lib_dist.py, whose first check it is — the package's
-build copies omci-utils-ng alone, so a model with rows compiles there too. A library with ONE command line, its own selftest:
+"""mib_rows.py — the ONE row shape of a firmware decode's instance set: the first check of
+lib_dist.py (which imports it plainly, from this directory), the shape every decode front end writes, and the shape of the
+hand-written row documents. It lives beside ident_cells.py, whose coordinates it reads, and lib_dist.py, whose first check it
+is: the package's build copies omci-utils-ng alone, so a model with rows compiles there too. A library with ONE command line,
+its own selftest:
 
     mib_rows.py --selftest     the shape's own clauses (a good document holds; each old-shape token and each broken rule is
-                               refused); rc 0 all hold · 1 a clause fails · 2 usage. Run by `make test-library`.
+                               refused); rc 0 all hold · 1 a clause fails · 2 usage.
 
 A decode writes TWO documents, never one mixing both:
   the ROW document  (format mib-rows-1)      {"format", "model", "oem", "image", "binary", "sha256"[, "image_sha256"], "mib": MIB}
                     MIB is exactly what a model's `mib` member holds under the ruling — a landing pastes it. It is THE shape of
                     every model's `mib` but `{"not_decoded": WORDS}` alone (lib_dist.mib_form: a model that knows nothing), a
-                    TEXT alone included (W1334 §5.3 THE SHAPE, W1416: one shape, on a text as on rows):
+                    TEXT alone included (one shape, on a text as on rows):
                       file          a text of persona/ (its lines), and / or
                       classes       [ROW…]; a class stated in both is refused (the landing checks `file`, this library cannot)
                                     — but a T-CONT / queue / scheduler row (ENGINE_VALUED) beside the text's own lines of its
-                                    class (W1441 part TX: the rows are what the OLT is SHOWN, the text what the module RUNS)
+                                    class (the rows are what the OLT is SHOWN, the text what the module RUNS)
                       not_created   [{class, when, address}]   decoded: the stock ONT makes none under this configuration, or never
                       not_decoded   [class…]
                       values_not_decoded  WORDS: the decode did not read the objects whole (what it read; what settles the
                                     rest) — then a row states exactly what its decode READ, a zero included, and an attribute
-                                    nothing states is NOT DECODED, never zero (W1334 §5.3 3b, W1389). Only beside `classes`
+                                    it states nothing of is NOT DECODED, never zero. Only beside `classes`
                       configuration {INPUT: {"v" | "not_known", "kind", "src"}}   every input the decode names; kind ∈ KINDS
                                     (EVIDENCE: nothing on the unit reads it, no row holds a condition on an input). EXACTLY ONE of
                                     `v` (the value read) and `not_known` (WORDS, not empty: what the decode knows of an input it
                                     BOUNDS without reading it, and what settles it — the G-010G-R's EepHwFunctionMajor, known only
-                                    as "not 0xa9"): the cells' own state, never words inside `v` (W1334 §5.3 THE SHAPE, W1407)
+                                    as "not 0xa9"): the cells' own state, never words inside `v`
                       builds        [build…]  every build whose decode gives this very document
                       evidence      model | provisional        (a row's default)
                       modes         {MODE: {"not_known": WORDS[, "src"]}}   a mode of the model's own list whose MIB the decode
-                                    did NOT read (W1344's member, a member of every form since W1416): what the model states
-                                    naming no mode loads in it as it is, and the owner is told — compiled to `mib_not_known`
-                      upload        [PLAN…]   THE UPLOAD PLAN (W1440 §2.8-2.9, part S2): the OEM's MIB upload record list, per
+                                    did NOT read: what the model states naming no mode loads in it as it is, and the owner is
+                                    told — compiled to `mib_not_known`
+                      upload        [PLAN…]   THE UPLOAD PLAN: the OEM's MIB upload record list, per
                                     mode — only beside rows (it is compiled into the rows document). PLAN = {"records": [REC…],
                                     "src": WORDS[, "modes": [NAME…]][, "evidence": model | provisional]}: at most one plan holds
                                     in a mode (no `modes` = every mode); `evidence` defaults to mib.evidence. REC = {"class",
@@ -42,7 +41,7 @@ A decode writes TWO documents, never one mixing both:
                                     at most one of "upload_values": {ATTR: hex} (a cell the OEM uploads with another value
                                     than it answers to a Get — ATTR a bit of the mask) and "raw": {"bytes": hex (0-26 bytes),
                                     "sources": one letter a byte, c = a constant of the code, u = per unit, n = not held,
-                                    r = recorded: the OEM ONT's own upload, W1445} (a record of a class no layout in force lays
+                                    r = recorded: the OEM ONT's own upload} (a record of a class no layout in force lays
                                     out: its bytes as stated; a `u` or `n` byte is a VALUE UNKNOWN, counted at the compile). The FACTS (a mask in the layout in force, the sizes,
                                     the instance stated, a value unknown only where no identity alone applies it) are
                                     lib_dist.py's (upload_compile)
@@ -59,13 +58,13 @@ A decode writes TWO documents, never one mixing both:
                            "get_own" [attr…], "per_unit" {ATTR: WORDS}, "not_uploaded": true | [id…], "not_uploaded_in", "evidence", "routine",
                            "address", "rule", "src"}
                     Nothing else is a member. ATTR and ID are decimal strings; a value is lowercase hex of whole bytes.
-                    W1443 SV: `get_values` / `get_values_by_id` — what the OEM ANSWERS A GET where it is not what it uploads
+                    `get_values` / `get_values_by_id`: what the OEM ANSWERS A GET where it is not what it uploads
                     (`values` / `values_by_id`: both, the upload and the Get); an attribute stated only there is uploaded
                     as it too (one stated, the other follows). `get_own` [attr…] (ascending): a Get answers the module's
                     own value there whatever the row uploads (an OEM that uploads a stored value and answers a Get from a
                     live read — the Realtek trio's 263.1). Only on a list row of a class whose instance the MODULE
                     holds (a class decoded in its ids alone, the UNI 11 / VEIP 329): lib_dist.py refuses it elsewhere.
-                    A ROW NAMES NO CELL COORDINATE (W1334 §5.3 3b, W1389 finding 12): `values`, `values_by_id` and `per_unit`
+                    A ROW NAMES NO CELL COORDINATE: `values`, `values_by_id` and `per_unit`
                     hold no attribute at a coordinate of ident_cells.COORDS (256.1 / .2 / .4, 257.1 / .2 / .3, 7.I.1-6 — read
                     from that module, never a list of this one's): the cell is the one carrier. split_cells() moves such
                     members out of a row (move_cells() out of a decode's rows) as cells in ident_cells' form, for the
@@ -81,34 +80,34 @@ complement `not_uploaded`), `requests_unknown` (not written: the class tables st
 `object`, `records`, `masks`, `sites`, `calls`, `count`, `grade`, `handler`, `call`, `words`, `not_decoded_why`.
 
 ENGINE_OWNED (the ruling's table: T-CONT 262, priority queue 277, traffic scheduler 278, PPTP Ethernet UNI 11, VEIP 329, the
-PPTP LCT UNI 83 — the module's management port, made by the module's own code beside its UNI (W1420) —, the self-description
+PPTP LCT UNI 83 — the module's management port, made by the module's own code beside its UNI —, the self-description
 287 / 288 / 289): a row of one of these keeps the stock ONT's ids (and what it withholds of them) and carries no
 `values` / `values_by_id` here — the decodes put the OEM's values of those classes in the evidence document (the loader never
-makes such a row; a value in it would read as one to apply). THE ONE TABLE of them is the daemon's (W1334 §5.3, part M2:
-src/omcid/omcid_persona.c ENGINE_OWNED, beside the closure); this tuple is checked equal to it (lib_dist.py --selftest).
-SHOWN_OVER_OWNED (W1443 SV): of those, the PPTP Ethernet UNI 11 and the VEIP 329 — and (W1444 S4) the UNI-G 264 beside them,
+makes such a row; a value in it would read as one to apply). THE ONE TABLE of them is the daemon's
+(src/omcid/omcid_persona.c ENGINE_OWNED, beside the closure); this tuple is checked equal to it by the library's tests.
+SHOWN_OVER_OWNED: of those, the PPTP Ethernet UNI 11 and the VEIP 329 — and the UNI-G 264 beside them,
 which the module's template makes with its UNI and whose validation refuses the OEMs' config option status (0x000e beyond
-stock2's mask 0x7000) — a row of one may state the stock ONT's values: SHOWN values (lib_dist.py rows_compile: compiled as the
+the module's mask 0x7000) — a row of one may state the stock ONT's values: SHOWN values (lib_dist.py rows_compile: compiled as the
 row's id_common / id_values, never on its line — the module's instance runs its own bytes; omcid_present.c lays them over the
 answer at the OMCI boundary).
-ENGINE_VALUED (W1440 §2.3, part S4D): of those, the T-CONT 262, priority queue 277 and traffic scheduler 278 — a row of one
+ENGINE_VALUED: of those, the T-CONT 262, priority queue 277 and traffic scheduler 278 — a row of one
 STATES the stock ONT's values (`values` / `values_by_id`: what the OLT reads of the OEM's QoS entities — 277 attributes 6 / 7
 and 278 attributes 1 / 2 say how they hang together; the queue option, sizes, weight, policy, mode), and its ids stay the
 engine's index as before. Compiled into the row's lines like any list row's (lib_dist.py); the module's build skips an
-engine-owned class's lines, so nothing on the unit reads the values yet (the binding is a later part's: design §2.4).
-MODULE_MADE (W1334 §5.3 THE BINDING, part M2): the classes the module's own code makes beside a parent — ME 46 beside 45
+engine-owned class's lines, so nothing on the unit reads the values yet.
+MODULE_MADE: the classes the module's own code makes beside a parent — ME 46 beside 45
 (omcid_me_bridge.c), 79 / 48 / 49 / 50 beside 47 and 303 / 304 beside 302 (omcid_me_misc.c) — src/omcid/omcid_persona.c
 MODULE_MADE, checked equal the same way. Neither is ever the model's own class (no `replaces`, no class for the MIB alone): a row
 of one keeps the module's class and its layout (lib_dist.template_of), and a `parent` row of a MODULE_MADE class states a value
-only at an attribute the OLT cannot write (lib_dist.olt_writes, part M6 (i): the class tables' fact, beyond this document).
-HANDLED (W1334 §5.3 "A CLASS THE MODULE'S OWN CODE MAKES OR DRIVES IS NEVER GIVEN A LAYOUT BY A MODEL", W1422 P3; part M15): every
+only at an attribute the OLT cannot write (lib_dist.olt_writes: the class tables' fact, beyond this document).
+HANDLED (a class the module's own code makes or drives is never given a layout by a model): every
 class a handler group of the daemon registers (src/omcid/omcid_me_*.c, OMCID_GROUP: omcid_groups.c omci_me_class_find) — read
-from the daemon's source by lib_dist.handled_from_code and checked equal to this tuple (lib_dist.py --selftest). keeps(c) is THE
+from the daemon's source by the library's tests and checked equal to this tuple. keeps(c) is THE
 ONE PREDICATE "the module keeps the class" — engine-owned, module-made or a handler group's —, the compiler's reading of the
 daemon's omcid_module_keeps (omcid_persona.c: keeps_driven, the build's validator omcid_library_check_tables and the loader's
 known-false entry read it): such a class is never the model's own (no `replaces`, no layout for the MIB alone, no model entry
 with `attrs`); its table entry is the restatement in every mode, a row's value there is laid on the module's layout.
-THE INSTANCES THE MODULE'S OWN CODE NEEDS (W1334 §5.3 THE MECHANISM, W1416 ruling 4; §5.8 parts M2, M1c (2), M6 (ii)): a model
+THE INSTANCES THE MODULE'S OWN CODE NEEDS: a model
 WITH ROWS gives — in every mode of its list — each instance the module's own code addresses by a constant: BY A LINE OF ITS TEXT
 where it has one (the text's alone: rows can be set aside or held, a text cannot — a row giving one beside a text is refused),
 else by list rows naming the id or by leaving the class to the module (the module's template); lib_dist.mandatory_missing
@@ -118,7 +117,6 @@ a row set without the addressee of the MIB upload is a decode that did not read 
 function the compiler reads:
   MANDATORY        THE ENGINE'S — (class, instance, name), each with the site that dereferences it (also its comment below):
                    ONU data 2 #0 — the MIB upload, upload-next, MIB reset and get-all-alarms are addressed to it (the dispatcher's
-                   instance lookup: without it every one is answered 5 and the upload's count is garbage, W1334 part M2's first
                    build of synth_rows_cfg2), and its attribute 1 is the data sync counter (omcid_mib.c mib_data_sync_set, the
                    build's read of the template's "2 0" line); ONU-G 256 #0 — every GEM port network CTP's Create and Set is
                    answered a processing error without it, so the line gets no service (omcid_me_datapath.c
@@ -129,13 +127,11 @@ function the compiler reads:
                    0; CLASS.INSTANCE.ATTRIBUTE: that instance), COMPUTED from that tuple and listed nowhere else: every model
                    states those cells (lib_dist._model_ok) and the cell loop presents them on that instance, so a MIB without it
                    is a model stating a cell it never presents.
-The 3-tuple shape of MANDATORY is read as it is by port_scoping/scripts/decode_compile_check.py (line T's: its per-row compile keeps
-the rows of MANDATORY's classes beside a row compiled alone).
 
-MODES (W1385, an addition): check(doc, modes=[NAME…]) — the model's own mode list (its table document's `modes`) — also checks
+MODES: check(doc, modes=[NAME…]) — the model's own mode list (its table document's `modes`) — also checks
 every row's `modes` and `not_uploaded_in` and `mib.modes`' names against it (a non-empty list of its names; `not_uploaded_in`
 within the row's own modes) and that, in each mode, an id is given by ONE row of the class across rows of DIFFERENT mode lists
-(a class whose rows hold in several modes: W1334 §5.3 "an id given by one row only"); modes=[] = the model HAS no modes: a row
+(a class whose rows hold in several modes); modes=[] = the model HAS no modes: a row
 or `mib.modes` naming one is refused. Without `modes` (None) none of the names is checked (the front ends' own call).
 
 LIMITS: check() reads the document alone — it cannot see a `file` text's classes (so "a class in both" is the landing's check), a
@@ -158,13 +154,11 @@ PLAN_MEMBERS = ('records', 'src', 'modes', 'evidence')
 REC_MEMBERS = ('class', 'id', 'mask', 'upload_values', 'raw')
 RECORD_VALUES = 26                 # the values of one baseline upload-next record (omcid.h OMCID_MIB_COPY_VALUES)
 RAW_SOURCES = 'cunr'               # a raw byte's source: a constant of the code / per unit / not held / RECORDED
-                                   # (W1445: the OEM ONT's own recording of the upload — a byte held)
 _MASK = re.compile(r'^[0-9a-f]{4}$')
 ROWS = ('classes', 'not_created', 'not_decoded')   # what the compiled rows document carries: has_rows()
 ROW_MEMBERS = ('class', 'ids', 'parents', 'modes', 'values', 'values_by_id', 'get_values', 'get_values_by_id', 'get_own', 'per_unit',
                'default_alloc_ids', 'unassigned_alloc_id', 'not_uploaded', 'not_uploaded_in', 'evidence', 'routine', 'address', 'rule', 'src')
-SHOWN_OVER_OWNED = (11, 263, 264, 329)   # W1443 SV: the classes whose row states SHOWN values (UNI, ANI-G, UNI-G, VEIP);
-                                   # W1443 ND3: also beside a MIB text that holds the class (the row is shown, the text runs)
+SHOWN_OVER_OWNED = (11, 263, 264, 329)
 NOT_CREATED_MEMBERS = ('class', 'when', 'address')
 KINDS = ('product', 'operator', 'unit', 'assumed', 'module')
 EVIDENCE = ('model', 'provisional')
@@ -182,10 +176,6 @@ def keeps(c):
     return c in ENGINE_OWNED or c in MODULE_MADE or c in HANDLED
 
 
-# W1334 part M12 (W1420 ruling L1c): THE MODULE'S PLUG-IN UNIT TYPES — the ONE list of the types the module's classes take:
-# a circuit pack's type (6.1) and a cardholder's actual / expected type (5.1, 5.2), which also takes 0 (an empty slot). Checked
-# equal to the daemon's (src/omcid/omcid_me_equip.c cp_cp_type, and cp_plugin = 0 + it) by lib_dist.py --selftest. A row's value
-# or a class default stating another type compiles only under the model's policy word cp_type_any (lib_dist.plugin_type_ok)
 PLUGIN_TYPES = (22, 23, 24, 47, 48, 243, 244, 245, 246, 247, 248, 249, 32, 35, 37)
 PLUGIN_ATTRS = {(5, 1): True, (5, 2): True, (6, 1): False}   # (class, attribute): 0 taken too (an empty slot)
 # THE ENGINE'S, each with its site (the docstring's paragraph): ONU data — omcid_mib.c, the upload / upload-next / MIB reset /
@@ -218,7 +208,7 @@ def ident_cells():
 
 
 def cell_instances():
-    """THE CELLS' instances (W1334 §5.3 THE MECHANISM (b)): {(class, instance): [coordinate…]} of ident_cells.CORE, in CORE's
+    """THE CELLS' instances: {(class, instance): [coordinate…]} of ident_cells.CORE, in CORE's
     order — CLASS.ATTRIBUTE names the class's one instance (0), CLASS.INSTANCE.ATTRIBUTE that instance"""
     out = {}
     for k in ident_cells().CORE:
@@ -340,7 +330,7 @@ def _attr_map(where, m, words=False):
 
 
 def has_rows(mib):
-    """W1416 (W1334 §5.3 THE SHAPE): the model HAS ROWS — its `mib` states `classes`, `not_created` or `not_decoded` as a class
+    """
     list (the members the compiled rows document carries; `{"not_decoded": WORDS}` is a model that knows nothing). The ONE test
     of what lib_dist.py compiles as a rows document — never a member of the decode's shape beside them"""
     return isinstance(mib, dict) and (any(k in mib for k in ROWS[:2]) or isinstance(mib.get('not_decoded'), list))
@@ -375,8 +365,6 @@ def check(doc, modes=None):
     for k in ROWS:
         if k in mib and mib[k] == []:
             bad.append('mib.%s is empty — it states nothing: leave it out' % k)
-    # W1416: what the MODEL is (configuration + builds: together, required with rows) and what speaks of ROWS (evidence,
-    # values_not_decoded: only where there are rows / rows of classes)
     if rows and mib.get('evidence') not in EVIDENCE:
         bad.append('mib.evidence: one of %s' % ', '.join(EVIDENCE))
     if not rows and 'evidence' in mib:
@@ -484,7 +472,7 @@ def check(doc, modes=None):
             bad.append('%s: ids is [id…] (0..65535, not empty) or "parent"' % where)
         if 'modes' in r and not (isinstance(r['modes'], list) and r['modes'] and all(isinstance(m, str) for m in r['modes'])):
             bad.append('%s: modes is [NAME…]' % where)
-        for k in ('modes', 'not_uploaded_in'):   # W1416: a statement cannot hold in a mode the model does not know
+        for k in ('modes', 'not_uploaded_in'):
             nk = sorted(set(m for m in r.get(k) or [] if isinstance(m, str)) & set(mm)) if isinstance(r.get(k), list) else []
             if nk:
                 bad.append('%s: %s names %s, stated not known (mib.modes) — no statement names a mode the model does not '
@@ -533,11 +521,6 @@ def check(doc, modes=None):
                 any(k in r for k in ('values', 'values_by_id', 'get_values', 'get_values_by_id', 'get_own')):
             bad.append('%s: an engine-owned class carries no values (its OEM values go to the evidence document)' % where)
         if c == 262:
-            # W1442 EA: a T-CONT row states attribute 1 (the Alloc-ID) only as the OEM's IN-USE constant (the household's 0x8000 =
-            # 0x0001, a firmware constant): the binding shows that T-CONT alone (omcid_present.c). Unassigned (0x00ff / 0xffff) is
-            # what the module's own T-CONT reads — stated, it would hide a free T-CONT from the OLT. (`per_unit` 1 — the GN630V's
-            # — states no bytes: the line's Alloc-ID stays the OLT's, nothing binds on it. A line's own Alloc-ID cannot be told
-            # from a constant here; the front ends never write one: their NOT_WRITTEN)
             a1 = [(r.get('values') or {}).get('1')] + [m.get('1') for m in (r.get('values_by_id') or {}).values()
                                                        if isinstance(m, dict)]
             for v in a1:
@@ -546,9 +529,6 @@ def check(doc, modes=None):
                                '2 bytes, never unassigned (00ff / ffff): unassigned is the module\'s own T-CONT\'s value' %
                                (where, v))
         if 'default_alloc_ids' in r:
-            # W1443 EA2: the ids whose Alloc-ID is THE DEFAULT ALLOCATION'S — the unit's own ONU-ID, a line's number the OEM writes
-            # at every MIB upload (the Huawei firmwares' T-CONT 0x8000): never a value on a row, the engine presents its own
-            # (omcid_present.c: in use, shown alone). A 262 row's ids; never beside a stated attribute 1 at the same id
             da = r['default_alloc_ids']
             st = '1' in (r.get('values') or {})
             if c != 262 or not isinstance(da, list) or not da or not isinstance(ids, list) or \
@@ -558,9 +538,6 @@ def check(doc, modes=None):
                 bad.append('%s: default_alloc_ids beside a stated attribute 1 at the same id — the default allocation\'s Alloc-ID '
                            'is the line\'s, the engine presents it; a stated one is a constant: one or the other' % where)
         if 'unassigned_alloc_id' in r:
-            # W1444 UM: THE OEM'S "NO ALLOC-ID" MARKER — the value its firmware uploads and answers in a T-CONT's attribute 1 while
-            # the T-CONT is unassigned (G.988 allows 0x00ff and 0xffff: which one is a constant of that firmware). Never "in use":
-            # a stated attribute 1 means in use (EA), so the two exclude each other on a row (omcid_present.c)
             ua = r['unassigned_alloc_id']
             byid = r.get('values_by_id') or {}
             if c != 262 or not isinstance(ua, str) or ua.lower() not in ('00ff', 'ffff'):
@@ -589,8 +566,6 @@ def check(doc, modes=None):
         for k in ('routine', 'address', 'rule'):
             if not (isinstance(r.get(k), str) and r[k].strip()):
                 bad.append('%s: %s missing' % (where, k))
-    # W1440 S4c: THE BINDING (omcid_present.c) engages on a model whose rows of 277 / 278 state, at EVERY id, 277 attributes 6
-    # and 7 and 278 attributes 1 and 2 — a statement for some ids and not all would engage nothing silently: refused, ids named
     need, have, lack = {277: ('6', '7'), 278: ('1', '2')}, False, []
     for r in (mib.get('classes') if isinstance(mib.get('classes'), list) else []):
         c = r.get('class') if isinstance(r, dict) else None
@@ -692,7 +667,7 @@ def check_upload(up, modes=None, not_known=()):
 
 
 def value_unknown(rec):
-    """a plan record is a VALUE UNKNOWN (W1440 D7): a raw record one of whose bytes is per unit or not held — or which states no
+    """
     byte at all though its mask names attributes (the record's bytes are not held)"""
     rv = rec.get('raw')
     if not isinstance(rv, dict):
@@ -701,7 +676,7 @@ def value_unknown(rec):
 
 
 def check_modes(doc, modes):
-    """[problem…] of the mode-conditioned rows of a row document against the model's mode list (W1385): `modes` and
+    """[problem…] of the mode-conditioned rows of a row document against the model's mode list: `modes` and
     `not_uploaded_in` name only those modes (not_uploaded_in within the row's own), and in each mode an id of a class is given
     by one row only, whatever the rows' mode lists; `mib.modes` names only those modes. modes=[]: the model has none — a row's
     `modes` / `not_uploaded_in` and `mib.modes` are refused"""
@@ -766,15 +741,14 @@ def not_uploaded_of(ids, uploaded):
     return True if len(nu) == len(ids) else nu
 
 
-GET_MEMBERS = ('id_get_common', 'id_get_values')   # W1443 SV: the compiled Get values (what the OEM answers a Get, not uploads)
+GET_MEMBERS = ('id_get_common', 'id_get_values')
 
 
 def id_values_compiled(ids, common, byid, names=('id_common', 'id_values')):
-    """W1441 CR: a compiled list row's values per id (lib_dist.py rows_compile; omcid_library.h THE COMPILED ROWS). An id's image
+    """
     is the row's values with that id's values_by_id over them; the attributes whose bytes are EQUAL AT EVERY ID are stated once,
     `id_common` {ATTR: hex}, and `id_values` {ID: {ATTR: hex}} keeps per id only the others (an id holding none of its own is
     absent; a member is absent when empty). ids: the row's, in order; common {attr: bytes}; byid {id: {attr: bytes}} -> the
-    members to add to the row, in that order. W1443 SV: names = GET_MEMBERS compiles a row's get_values / get_values_by_id the
     same way (id_get_common / id_get_values)"""
     imgs = [(i, {**common, **byid.get(i, {})}) for i in ids]
     same = {a: v for a, v in (imgs[0][1] if imgs else {}).items() if all(img.get(a) == v for _, img in imgs)}
@@ -805,7 +779,6 @@ def dumps(doc):
                 lines.append('%s}%s' % (ind, comma))
             elif k == 'upload' and isinstance(v, list) and all(isinstance(p, dict) and isinstance(p.get('records'), list)
                                                                 for p in v):
-                # (W1440 part S2: a plan's members on its first line, then one record a line)
                 lines.append('%s%s: [' % (ind, j(k)))
                 for n, p in enumerate(v):
                     head = ', '.join('%s: %s' % (j(a), j(b)) for a, b in p.items() if a != 'records')
@@ -864,7 +837,6 @@ def selftest():
     mut('words at mib level', lambda d: d['mib'].update(words='w'), 'mib.words is not a member')
     mut('a configuration as a word', lambda d: d['mib'].update(configuration='mosuserconfig_BR'), 'mib.configuration')
     mut('an input without its kind', lambda d: d['mib']['configuration']['card_list'].pop('kind'), 'exactly {v | not_known')
-    # W1407 (T1): an input the decode bounds without reading it states not_known WORDS in place of v — exactly one of the two
     nk = {'not_known': 'not 0xa9 (read off one stored count); the board\'s record decoded settles it', 'kind': 'product',
           'src': 's'}
     mut('an input with v AND not_known', lambda d: d['mib']['configuration'].update(major=dict(nk, v=0xa9)),
@@ -893,28 +865,23 @@ def selftest():
         'engine-owned')
     mut('get_values_by_id naming an id not the row\'s', lambda d: rows(d)[5].update(get_values_by_id={'1': {'1': '18'}}),
         'not one of the row')
-    # W1443 SV: the UNI 11 / VEIP 329 state SHOWN values (and a Get value beside the upload's)
     import copy as _q
     qs = _q.deepcopy(good)
     rows(qs).append(row(11, [0x0101], 'r', '0xb', 'slot 1', values={'1': '22', '8': '07f0'}, get_values={'1': '2f'}))
     rows(qs).append(row(329, [0x0601], 'r', '0xb', 'veip', values_by_id={'1537': {'5': '01'}}))
     out.append(('the UNI 11 / VEIP 329 state shown values, a Get value beside the upload\'s', check(qs) == []))
-    # W1440 part S4D: an engine-valued class (ENGINE_VALUED: T-CONT, priority queue, traffic scheduler) states its OEM's values
     qd = _q.deepcopy(good)
     rows(qd)[1].update(values={'3': '01'})
     rows(qd).append(row(277, [0x8001, 0x0000], 'r', '0xc', 'two queues', values={'1': '00', '7': '0000'},
                         values_by_id={'32769': {'6': '80010000'}, '0': {'6': '00000000'}}))
     rows(qd).append(row(278, [0x8001], 'r', '0xd', 'one', values={'1': '8000', '2': '0000'}))
     out.append(('rows of the engine-valued classes 262 / 277 / 278 with values hold', check(qd) == []))
-    # W1442 EA: a T-CONT's in-use Alloc-ID constant holds; unassigned is refused
     qa = _q.deepcopy(qd)
     rows(qa).append(row(262, [0x8005], 'r', '0xe', 'in use', values_by_id={'32773': {'1': '0001'}}))
     out.append(('a T-CONT row stating an in-use Alloc-ID constant holds', check(qa) == []))
-    # W1443 EA2: default_alloc_ids holds on a 262 row's own ids; beside a stated attribute 1, or on another class, refused
     qe = _q.deepcopy(qd)
     rows(qe).append(row(262, [0x8006, 0x8007], 'r', '0xf', 'default', default_alloc_ids=[0x8006]))
     out.append(('a T-CONT row naming its default allocation\'s id holds', check(qe) == []))
-    # W1444 UM: unassigned_alloc_id holds as 00ff / ffff on a 262 row; another value, or beside a stated attribute 1, refused
     qm = _q.deepcopy(qd)
     rows(qm).append(row(262, [0x8006], 'r', '0xf', 'marker', unassigned_alloc_id='ffff'))
     out.append(('a T-CONT row stating its firmware\'s unassigned marker holds', check(qm) == []))
@@ -933,7 +900,7 @@ def selftest():
         rows(qb).append(dict(row(262, [0x8005], 'r', '0xe', 'refused'), **bad1))
         out.append(('a T-CONT row stating attribute 1 %s is refused' % sorted(bad1), any(how in x for x in check(qb))))
     qp = _q.deepcopy(qd)
-    rows(qp)[-1].update(values={'1': '8000'})   # (W1440 S4c: the scheduler without its attribute 2 — a partial statement)
+    rows(qp)[-1].update(values={'1': '8000'})
     out.append(('a partial binding statement is refused, the id named',
                 any('partial statement' in x and '278 #0x8001' in x for x in check(qp))))
     out.append(('ENGINE_VALUED is 262, 277, 278 — each engine-owned', ENGINE_VALUED == (262, 277, 278) and
@@ -944,7 +911,6 @@ def selftest():
         lambda d: rows(d).append(row(83, [0x0501], 'r', '0xa', 'slot 5', values_by_id={'1281': {'1': '00'}})), 'engine-owned')
     mut('per unit and stated', lambda d: rows(d)[0]['per_unit'].update({'5': 'w'}), 'both per unit and stated')
     mut('the old format', lambda d: d.update(format='mib-classes-1'), 'format is')
-    # W1394 (W1334 §5.3 3b as restated by W1389): values_not_decoded is words; requests_unknown refused by name; no cell
     mut('values_not_decoded empty', lambda d: d['mib'].update(values_not_decoded=' '), 'mib.values_not_decoded: words')
     mut('values_not_decoded not words', lambda d: d['mib'].update(values_not_decoded=True), 'mib.values_not_decoded: words')
     mut('requests_unknown', lambda d: rows(d)[4].update(requests_unknown=True),
@@ -971,7 +937,6 @@ def selftest():
         out.append(('split_cells refuses a value ident_cells does not take', False))
     except ValueError:
         out.append(('split_cells refuses a value ident_cells does not take', True))
-    # the mode-conditioned rows (W1385): checked only against the model's mode list
     md = copy.deepcopy(good)
     rows(md).append(row(2, [0], 'r', '0x8', 'one', modes=['huawei'], not_uploaded=True, not_uploaded_in=['huawei']))
     out.append(('a mode-conditioned row holds against the model\'s modes', check(md, ['third_party', 'huawei']) == []))
@@ -992,7 +957,7 @@ def selftest():
 
 
 def selftest_upload(good):
-    """W1440 part S2: mib.upload's shape — a plan holds (order, a split, an upload-only value, a raw record), and each broken
+    """
     rule is refused by its words; value_unknown on the three raw forms -> [(why, ok)]"""
     import copy
     out = []
@@ -1050,8 +1015,6 @@ def selftest_upload(good):
     return out
 
 
-# W1334 §5.8 part M1c (2): THE INSTANCES THE MODULE'S OWN CODE NEEDS, the known answer by hand — the engine's 2 #0 and 256 #0, then
-# the cells' 257 #0, 7 #0, 7 #1 (256 #0 is both: listed once, the engine's); the refusals by name are lib_dist.py's selftest
 MANDATORY_KNOWN = [(2, 0), (256, 0), (257, 0), (7, 0), (7, 1)]
 
 
@@ -1083,7 +1046,7 @@ def selftest_mandatory():
 
 
 def selftest_shape(good):
-    """W1416 (W1334 §5.3 THE SHAPE): ONE shape on a text as on rows — each rule a right form that holds, a wrong one refused by
+    """
     its words, and a MUTANT of this module (the rule taken out of a copy: its wrong form then holds, or its right form is
     refused) -> [(why, ok)]"""
     import copy

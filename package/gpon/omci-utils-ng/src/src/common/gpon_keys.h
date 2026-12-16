@@ -203,9 +203,9 @@
 /* the kind and the side start at 1: a row that omits either is a finding (keys_test.c R) */
 enum gk_kind { GKF_UINT = 1, GKF_NUM, GKF_ENUM, GKF_FLAG, GKF_WORD, GKF_TEXT, GKF_SAFE, GKF_FILE, GKF_IDENT, GKF_SERIAL, GKF_PLOAM,
 	       GKF_OMCC, GKF_UVLAN, GKF_TVLAN, GKF_MGMT, GKF_IPV4, GKF_MAC, GKF_A0, GKF_BR, GKF_PERSONA, GKF_MCVLAN, GKF_PROW,
-	       GKF_HEX, GKF_PCELL, GKF_PPOLICY, GKF_UCELL };
+	       GKF_HEX, GKF_PCELL, GKF_PPOLICY, GKF_UCELL, GKF_A0BYTE };
 enum gk_side { GKS_OLT = 1, GKS_ROUTER, GKS_MODULE };
-enum gk_judge { GKJ_LINE = 0, GKJ_CREDENTIAL, GKJ_ROUTER, GKJ_TV, GKJ_REBOOT };
+enum gk_judge { GKJ_LINE = 0, GKJ_CREDENTIAL, GKJ_ROUTER, GKJ_TV, GKJ_REBOOT, GKJ_HOST };
 
 struct gpon_key_bit {
 	unsigned bit;
@@ -959,6 +959,25 @@ const struct gpon_key GPON_KEYS[] = {
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "auto|1|0", .def = "|auto", .side = GKS_ROUTER,
 	  .meaning = GK_T("N:1 VLAN mode (shared-VLAN MAC learning): auto = enable when tvlan maps multiple router VLANs to one OLT VLAN; 1 = force on; 0 = off (1:1)") },
 	/* config_onu's own debug lines (stock2's [config_onu cmd] syslogs) and the monitor's (its reader: mon_core.c) */
+	{ .key = "gpon.onu.host_link", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "router", .label = GK_T("Link speed to the router"),
+	  .helps = GK_T("The link to the router does not come up, or comes up at the wrong speed."),
+	  .tech = GK_T("Automatic follows the router: the module tries 2.5 Gbit/s and 1 Gbit/s until the link holds. A fixed speed ends that search and is also the speed the module shows the router in its EEPROM."),
+	  .untested = true,
+	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_HOST, .kind = GKF_ENUM, .arg = "auto|1g|2g5", .def = "|auto", .side = GKS_ROUTER,
+	  .meaning = GK_T("auto or empty (the default): follow the router (try 2.5 Gbit/s and 1 Gbit/s until the link holds); 1g = 1000BASE-X only; 2g5 = 2500BASE-X only") },
+	{ .key = "sfp_eeprom.default.a0_enh_options", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPI2C,
+	  .rescue = true, .stage = "router", .label = GK_T("Status signals shown to the router"),
+	  .helps = GK_T("The router intermittently drops its link to the module on its own."),
+	  .tech = GK_T("Sets the enhanced options of EEPROM page A0h (byte 93), which tell a router whose SFP cage lacks the TX fault and loss of signal pins to poll those states in page A2h instead."),
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_A0BYTE, .side = GKS_ROUTER,
+	  .meaning = GK_T("The enhanced options byte the module tells the router (A0h byte 93: bit 6 soft TX disable, bit 5 soft TX fault, bit 4 soft loss of signal): 0-255 or 0x00-0xff, factory or empty (the module's stored value); emulated EEPROM only") },
+	{ .key = "gpon.onu.us_pause", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "router", .label = GK_T("Hold the router back when the upload queue fills"),
+	  .helps = GK_T("Uploads to far servers are much slower than to near ones."),
+	  .tech = GK_T("The module's upload queue is short. When the module's packet memory fills, it sends the router Ethernet PAUSE frames, so the router holds the packets instead of the module dropping them."),
+	  .flags = GK_LUCI, .judge = GKJ_HOST, .kind = GKF_ENUM, .arg = "auto|on|off", .def = "|auto", .side = GKS_ROUTER,
+	  .meaning = GK_T("auto or empty (the default): the chip sends the router PAUSE frames while more than 6,144 of its 18,432 packet buffers are in use; on = always on; off = disabled") },
 	{ .key = "gpon.onu.vlandebug", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_MODULE,
 	  .meaning = GK_T("1 = config_onu and the monitor log the commands they run"),
@@ -1928,6 +1947,7 @@ bool gk_list_item_id(const struct gpon_key *f, const char *item, char *id, size_
 /* the form of cell COORD's value (PROFILE_FIELDS: its own form, else its option's — gk_form_spec) into out, and
  * whether the cell is one of the six common ones (*common, may be NULL): true; false = not a cell of the identity */ /*@ W1334 §5.6 */
 bool gk_cell_form(const char *coord, char *out, size_t cap, bool *common);
+#define GK_CELL_FORM_MAX 128u
 /* a custom profile section's name — u_ + 1 to 22 of a-z 0-9 _ (the prefix reserved: no fixed section starts so) */ /*@ W1334 §5.6 */
 bool gk_profile_section(const char *name, size_t n);
 /* key gpon.u_NAME.OPTION -> OPTION (a pointer into key), NAME into section (cap bytes, may be NULL); NULL for any other key */

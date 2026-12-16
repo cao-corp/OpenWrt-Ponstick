@@ -1,6 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omng_board.c — the board fact (W1178; the rules: omng_board.h). PURE part (the rows, the match, the goi text); the
- * SYSTEM reader is omng_board_sys.c. */
 #define _GNU_SOURCE                                         /* memmem (glibc host builds; musl has it by default) */
 #include "omng_board.h"
 #include "str/str.h"
@@ -12,7 +10,7 @@
 #include "omng_board_gen.h"
 
 static const struct omng_board_row DEFAULT_ROW = { "default", "no board row", { NULL }, 0, { NULL }, 0, NULL, 0, false, "1", false,
-						   NULL, 0, true, false, NULL, 0, 0, 0, NULL, { 0 }, 0, false };
+						   NULL, 0, true, false, NULL, 0, 0, 0, NULL, { 0 }, 0, false, false };
 
 const struct omng_board_row *omng_board_default(void) { return &DEFAULT_ROW; }
 
@@ -23,9 +21,6 @@ const struct omng_board_row *omng_board_by_id(const char *id)
 	return NULL;
 }
 
-/*@ the low two bits of U-Boot's simple_strtoul(v, NULL, 10) (DATA, the G-010S-A's U-Boot @0xbf2285b8): "0x" followed by a hex
- * digit switches to base 16; then the digits below the base; none = 0. An unsigned long wraps modulo 2^32, which keeps the low
- * two bits. */
 static u32 asc0_low2(const char *v)
 {
 	u32 r = 0, base = 10;
@@ -118,7 +113,7 @@ u32 omng_board_goi_text(const struct omng_board_row *b, const char *def, u32 len
 	sb_init(&sb, out, cap);
 	sb_putn(&sb, def, len);
 	if (len && def[len - 1] != '\n') sb_putc(&sb, '\n');
-	sb_printf(&sb, "\n# This module's board (%s): its own default values (sticks.json). A key in goi_config still wins.\n",
+	sb_printf(&sb, "\n# This module's board (%s): its own default values (the firmware's board table). A key in goi_config still wins.\n",
 		  b->name);
 	for (u32 i = 0; i < b->ngoi; i++) {
 		bool first = true;

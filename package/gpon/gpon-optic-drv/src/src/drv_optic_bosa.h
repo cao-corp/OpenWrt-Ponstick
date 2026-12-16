@@ -28,24 +28,13 @@ EXTERN_C_BEGIN
 
 
 enum optic_errorcode optic_bosa_init ( struct optic_control *p_ctrl );
-/* 7.5.1 body behind the 8-byte bosa_tx_enable wrapper — see drv_optic_bosa.c for the
-   TX_DISABLE interlock and the +0x778/+0x779 field mapping. */
+/* the body behind bosa_tx_enable, as in the vendor's 7.5.1 driver — see drv_optic_bosa.c for the
+   TX_DISABLE interlock and its field mapping. */
 enum optic_errorcode optic_bosa_tx_enable ( struct optic_control *p_ctrl );
-/*@* #FAITHFUL-PORT 7.5.1 optic_bosa_tx_disable @0xf640 (8 B) — the internal TX-off path:
-    a bare tail-call to optic_ll_fcsi_predriver_switch(OPTIC_DISABLE).
-    ⚠ Its body is BYTE-IDENTICAL to the oracle's own `bosa_tx_disable` @0xf334 (which we
-    already have as the ioctl-facing verb). 7.5.1 keeps BOTH symbols, so this is not a
-    duplicate we are inventing — it is the ctrl-taking twin the event path calls. */
 enum optic_errorcode optic_bosa_tx_disable ( struct optic_control *p_ctrl );
-/*@* #FAITHFUL-PORT the three loop-mode servos — 7.5.1 `bosa_openloop_ctrl` @0x10120 (136 B),
-    `bosa_singleloop_ctrl` @0x101a8 (500 B), `bosa_dualloop_ctrl` @0xfe58 (712 B).  Dispatched
-    from optic_thread_worker's fifo-id-3 arm on config.bosa.loop_mode (oracle ctrl+0x730).
-    ⚠ All three return void in the oracle (every caller discards $2) and none takes a lock. */
 void bosa_openloop_ctrl ( struct optic_control *p_ctrl );
 void bosa_singleloop_ctrl ( struct optic_control *p_ctrl );
 void bosa_dualloop_ctrl ( struct optic_control *p_ctrl );
-/*@* #FAITHFUL-PORT 7.5.1 optic_event_tx_disable @0x14c0 (24 B) — the OPTIC_FIFO_TX_DISABLE
-    event handler.  Routes on the sampled PIN LEVEL: non-zero disables TX, zero enables it. */
 enum optic_errorcode optic_event_tx_disable ( struct optic_control *p_ctrl,
                                               const uint32_t pin_level );
 /** read the temperature-corrected laser threshold current / slope efficiency

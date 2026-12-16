@@ -1,100 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require baseclass';
 
-/*
- * Peter-Pon — the THEME ADAPTER and the ONE place a colour comes from (TASKS #498 phase 3b; DESIGN_LIVE_PAGES_498.md §5,
- * port_scoping/omci_utils/THEME_BASELINE_498.md §5).
- *
- * Our CSS (tools/gpon.js, tools/gpon_svg.js, tools/pp_*.js, the views' own style blocks) reads bootstrap's design tokens
- * (--background-color-high, --text-color-*, --border-color-*, --primary/success/warn/error-color-high, --on-*-color) plus the
- * adapter's own --pp-* colours. adapt() makes both exist on every theme:
- *   · a theme that DEFINES a bootstrap token (bootstrap, footstrap; material's two --on-* ones) keeps it — nothing of it is
- *     overridden, so bootstrap and footstrap look exactly as they did;
- *   · a token the theme lacks (material, openwrt-2020, the legacy openwrt: 0 of them) is DERIVED from the page's computed
- *     colours: the background under #view (walked up to the first opaque layer, translucent ones composited), the text colour
- *     of #view, the colour of a link (primary); borders are the text colour at 20 % / 35 %; ok / warn / err come from a light or a
- *     dark set chosen by the background's luminance (the "dark" flag), each with an --on-* ink that reads on it;
- *   · on EVERY theme the adapter sets --pp-muted-fg = color-mix(in srgb, var(--text-color-high) K%, transparent): the theme's own
- *     text colour faded over whatever it is drawn on, K (55-100) the most fading that keeps 5.4:1 on the background — pure CSS, so
- *     muted text can never come out in the background's colour, whatever a colour read returned; --pp-ok-fg / --pp-warn-fg /
- *     --pp-err-fg / --pp-info-fg, the semantic colour moved toward black on a light background, white on a dark one, until it is
- *     >= 5.0:1 on it (bootstrap's --warn-color-high #efbd0b is a background colour: 1.76:1 as text); --pp-fg = var(--text-color-high);
- *     --pp-bg / --pp-dark (1 or 0) and --pp-pole (black on a light page, white on a dark one: what a fill is pulled toward so
- *     page-background text reads on it).
- * The values go into ONE <style id="pp-theme-adapter" data-reliable="1|0"> rule on `#view, #modal_overlay` (the view root, and
- * LuCI's modal, which ui.showModal() puts outside it), so CSS, gpon_svg.js and the canvas code (tokens() below) read the same
- * values. They are recomputed on a theme change (data-darkmode / data-theme / class on <html> — footstrap's toggle, material's
- * media script — and prefers-color-scheme).
- * READING COLOURS — what the second tester's r599 browser taught (his 2026-10-01 Overview / Connection screenshots;
- * port_scoping/scripts/hostile_colour.py reproduces it): (1) a token is read from its own substituted text when that parses
- * (`getPropertyValue('--x')`: a hex, an rgb(), an hsl() chain), else through a probe element; (2) a probe is a FRESH element per
- * read, removed at once — r599 re-coloured ONE probe for every read, and a recolouring extension that locks inline colours
- * asynchronously (Dark Reader's inline-style design) made every read return the previous batch's colour: the Overview card came
- * out in a light theme's text colour on footstrap's dark panel with every mark one red; (3) before probe reads, a known-answer test
- * (two colours on one element, read back exactly) — a dishonest probe is not used; (4) colours are parsed in JS (rgb/hex/hsl/hwb,
- * color(srgb|srgb-linear|display-p3|rec2020|xyz…), lab/lch, oklab/oklch, `none`, alpha) — no canvas read-back, which
- * anti-fingerprinting extensions blank or randomise; (5) when nothing can be read with confidence (the theme's text below 3:1 on
- * its background, or unparseable) the adapter writes CSS that needs no read (currentColor / the theme's variables mixed) and the
- * light/dark flag comes from <html>'s data-darkmode / data-theme or prefers-color-scheme.
- *
- *   adapt()        -> the adapted values (idempotent; the first call installs the style element and the theme watcher)
- *   tokens(el?)    -> { bg, bg2, fg, fg2, muted, faint, grid, border, primary, ok, warn, err, info, onPrimary, dark, reliable,
- *                       okFg, warnFg, errFg, infoFg, mutedFg (== muted: every muted colour is a TEXT colour, --pp-muted-fg),
- *                       series: [8 colours], state: { 0..7: colour }, alpha(c, a), ink(c, under) -> text colour on c }
- *                     every value an 'rgb(…)'/'rgba(…)' string a canvas takes, resolved at DRAW time inside el (default #view);
- *                     reliable false = the theme-independent set (no background known, or the text does not read on it)
- *   coords(svg)    -> svg   a drawing laid out in coordinates keeps left-to-right in a right-to-left page (set on its root)
- *   watch(fn, { global?, node? }) -> stop()   calls fn when the theme's tokens may have changed (a dark mode, palette or wallpaper
- *                     switched live); the charts redraw from tokens() on it. Page-owned like own() (footstrap's SPA router keeps
- *                     this module): let go once another page is shown or opts.node has left the document, unless global
- *   on(target, type, fn, { global?, node?, passive?, capture? }) -> stop()   a window / document listener bound to its page the
- *                     same way (footstrap's router clears a view's setInterval timers, never its listeners): it removes itself at
- *                     its first call after another page is shown, or once opts.node has been in the document and left it (a second
- *                     visit of the same page); every add and every call also drops the other stale ones, and so does every change
- *                     of the document while one is held
- *   own(stop, { node? }) -> stop()   any other page-owned resource (an IntersectionObserver, …) let go the same way: stop() runs
- *                     once, when another page is shown or opts.node has been in the document and left it
- *   content(node, children) -> what LuCI's dom.content() returns: the box's content replaced, and THE READER STAYS WHERE HE IS
- *                     (W1410). The ONE way our pages replace what a box holds (no bare dom.content in luci-app-gpon: luci_replay
- *                     --hold says so). The first replacement of a task notes the elements of #view at the reading line (the
- *                     viewport's top, below what is pinned there) and at 1/4, 1/2, 3/4 of the window below it, and where they
- *                     stand; once the task's DOM work and every observer's reaction to it are done (a MutationObserver of this
- *                     module: created after the theme's own, so it runs after the theme re-fitted what it replaced — footstrap
- *                     stacks a fresh table on a phone while the reader scrolls, 365 px on Under the hood's interrupt table), the
- *                     page's scroll position is moved by however far the first of them still found moved: by node while it is in
- *                     the document, inside a re-drawn box by its place in the new content (the same child path, the same tags);
- *                     none found, the reading line's nearest ancestor left holds its place (its own content went). At the
- *                     page's top nothing is held, as a browser's own scroll anchoring holds nothing there. Moved: the window, or
- *                     the scrolling column that holds #view (footstrap's side menu). A move DOWN with the element unmoved in the
- *                     page is a scroll and is kept (a clamp only goes up: one of a page made short mid-swap is put back).
- *   scroller()     -> the element that scrolls the page — the nearest scrolling ancestor of #view (footstrap's side-menu layout
- *                     scrolls its content column, #maincontent, and the window stays at 0) — or null for the window: THE ONE
- *                     answer our pages ask (content()'s keeper, the section bar's scroll-spy)
- *   reveal(el, opts) -> el.scrollIntoView(opts): THE ONE WAY our pages scroll on purpose — the replacements of the same task then
- *                     hold nothing (their correction would undo the scroll, and an instant write stops a smooth one)
- *   reducedMotion() -> bool    prefers-reduced-motion: reduce
- *   fieldLook()    -> { reliable, vars: { '--pp-field-*': value } }   the theme's OWN <select class="cbi-input-select"> as it
- *                     renders in a form row (a fresh probe in a .cbi-value-field scaffold under #view, read once per theme: the
- *                     adapter drops it on a theme change): background, text colour, the four borders, radius, height, padding,
- *                     font size — what a control of ours that must sit in a form row (gpon.pickButton) puts on itself. reliable
- *                     false (the probe is not honest, a colour does not parse, the text does not read on the background): no
- *                     vars, and the caller draws its fallback form
- * The lane colours (W1227): --pp-lane-0 / -1 / -2 / -tv in the adapter's rule (pure CSS over the theme's tokens, no read) — the
- * service lanes (gpon_svg.js) and ONU Configuration's route strip (gpon.route) read the same four.
- *   contrast(a, b) -> the WCAG 2.x ratio of two colours     safeText(c, bg, ratio?) -> c moved until it reads on bg
- *   parse(c)       -> [r, g, b, a] or null   the colour parser above
- * ⚠ LIMITATIONS: the derived background is ONE colour for the whole view (a themed card inside #view with another background
- * gets the view's halos); a theme that paints the content with a gradient or an image is read as its background-color; "primary"
- * on a token-less theme is its link colour, which may be a poor FILL; the light/dark set switch is at relative luminance 0.2; a
- * theme changed by a stylesheet swap without touching <html>'s attributes is not seen until reload. TEXT that our CSS colours
- * through --pp-muted-fg / --pp-fg / the theme's own variables is read-independent; what tokens() returns (canvas, SVG fills, marks,
- * the semantic --pp-*-fg) still rests on reads — guarded by (1)-(5), but a browser whose every read lies CONSISTENTLY (a plausible
- * wrong palette, not one constant) is not detectable from JS. The parser rejects a98-rgb / prophoto-rgb, system colours and named
- * colours other than black / white / transparent (a computed value is never one).
- */
 
-/* [3] and [6] are also TEXT (the stick's 1310 / 1490 nm labels, the Overview card's ↑ / ↓): amber-700 / cyan-700, >= 5:1 on white
- * (#498; amber-600 #d97706 was 3.19:1, cyan-600 #0891b2 3.68:1) */
 const SERIES_LIGHT = [ '#2563eb', '#db2777', '#0d9488', '#b45309', '#7c3aed', '#16a34a', '#0e7490', '#dc2626' ];
 const SERIES_DARK = [ '#60a5fa', '#f472b6', '#2dd4bf', '#fbbf24', '#a78bfa', '#4ade80', '#22d3ee', '#f87171' ];
 const SEM_LIGHT = { ok: '#2e7d32', warn: '#ef6c00', err: '#c62828', primary: '#1976d2' };
@@ -107,8 +15,6 @@ const TOKENS = [ 'background-color-high', 'background-color-medium', 'text-color
 const TEXT_RATIO = 5.0, MUTED_RATIO = 5.4;
 
 let styleEl = null, adapted = null, watching = false, fieldMemo = null;
-/* the service lanes' colours (W1227: published once, read by gpon_svg.js serviceLanes and gpon.route): 0-2 the unicast tones in
- * turn, tv the multicast lane — the theme's own primary / success / warn / error tokens mixed, so no read is needed */
 const LANES = {
 	'0': 'color-mix(in oklch, var(--primary-color-high, #1976d2) 45%, var(--success-color-high, #2e7d32))',
 	'1': 'color-mix(in oklch, var(--warn-color-high, #ef6c00) 55%, var(--error-color-high, #c62828))',
@@ -116,12 +22,6 @@ const LANES = {
 	'tv': 'color-mix(in oklch, var(--primary-color-high, #1976d2) 50%, var(--error-color-high, #c62828))'
 };
 
-/* ---------------------------------------------------------------- colour parsing (no canvas)
- * Any colour string a browser hands back (getComputedStyle serialises a colour computed from a non-legacy function as
- * color(srgb …), oklch(), oklab(), lab(), lch() — footstrap's color-mix() and hue axes produce them) or that this library writes
- * -> [r, g, b, a] (sRGB 0-255, clamped; a 0-1), or null when it is not a colour this parser knows (a98-rgb, prophoto-rgb, a
- * system colour, currentColor, a keyword other than black / white / transparent). Pure arithmetic: a canvas read-back (what
- * r599 used) is blanked or randomised by anti-fingerprinting extensions, so none is taken. */
 const rgbaCache = {};
 const D50_D65 = [ [ 0.9554734527, -0.0230985368, 0.0632593086 ], [ -0.0283697069, 1.0099954580, 0.0210413989 ],
 	[ 0.0123140016, -0.0205076964, 1.3303659366 ] ];
@@ -144,7 +44,7 @@ function fromOklab(L, a, b) {
 	return fromLinear([ 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
 		-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s ]);
 }
-function fromLab(L, a, b) {             /* CIE Lab, D50 (CSS Color 4) */
+function fromLab(L, a, b) {
 	const e = 216 / 24389, k = 24389 / 27, fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
 	const x = Math.pow(fx, 3) > e ? Math.pow(fx, 3) : (116 * fx - 16) / k, y = L > k * e ? Math.pow(fy, 3) : L / k,
 		z = Math.pow(fz, 3) > e ? Math.pow(fz, 3) : (116 * fz - 16) / k;
@@ -366,12 +266,6 @@ function darkHint() {
 	return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 }
 
-/* ---------------------------------------------------------------- reading a CSS expression's colour
- * A FRESH probe element per read, removed at once. r599 kept ONE probe and re-coloured it for every expression: a
- * recolouring extension that locks inline colours asynchronously (a MutationObserver tagging the element + an !important
- * rule — Dark Reader's design for inline styles) made every later read return the colour of the PREVIOUS batch, and the
- * Overview card painted its values in a light theme's text colour on a dark panel (the second tester's r599 screenshot;
- * port_scoping/scripts/hostile_colour.py stale-inline reproduces it colour for colour). A fresh element has no history. */
 const PROBE_CSS = 'position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none';
 
 function hostOf(el) {
@@ -545,9 +439,6 @@ function unreliable(has, S, dark) {
 	return { set: set, pp: pp, dark: dark, bg: null, fg: null, reliable: false };
 }
 
-/* a module's CSS, added ONCE: the first css(key, rules[, first]) appends <style> with the rules (first() runs just before — the
- * adapter's adapt(), say), every later call with the same key does nothing; -> true the first time. One copy of the once-only
- * style injection every view and tool carried (W909, W903 F19: 18 private injectStyle()s) */
 const cssKeys = {};
 function css(key, rules, first) {
 	if (cssKeys[key] || typeof document === 'undefined')
@@ -575,11 +466,6 @@ function adapt() {
 	Object.keys(d.set).forEach(function(k) { decl.push('--' + k + ':' + d.set[k]); });
 	Object.keys(d.pp).forEach(function(k) { decl.push('--' + k + ':' + d.pp[k]); });
 	Object.keys(LANES).forEach(function(k) { decl.push('--pp-lane-' + k + ':' + LANES[k]); });
-	/* ⛔ CUSTOM PROPERTIES ONLY in this sheet, on this selector. A custom property the theme does not read is inert wherever it
-	 * lands; ONE ordinary property on a selector made of the theme's own names (#view svg { direction }, r684) and footstrap
-	 * judges the whole sheet able to repaint other pages: it binds the sheet to the page that injected it and switches it off
-	 * on every other page reached by an in-page navigation (its fs-sheets.js) — every --pp-* colour gone after the first click
-	 * (ticks and captions in the plain text colour, the service lanes transparent). A drawing's direction is coords() below. */
 	styleEl.textContent = '#view, #modal_overlay { ' + decl.join('; ') + ' }';
 	styleEl.setAttribute('data-reliable', d.reliable ? '1' : '0');
 	document.head.appendChild(styleEl);
@@ -592,14 +478,6 @@ function adapt() {
 	return d;
 }
 
-/* W739 (2026-10-09): the tokens of one page section (#view, the modal) are computed ONCE per task, not once per widget. Every
- * call reads ~25 custom properties from getComputedStyle — a forced style recalculation right after the previous widget wrote
- * its texts — and, for a token that does not parse (footstrap's color-mix()), appends a probe <span> into the widget: on the
- * bench ~50 such calls per poll answer on Under the hood, which with footstrap's fs-fit observer froze the page 100-450 ms.
- * The themes define these variables on :root only (bootstrap, footstrap: checked 2026-10-09) and our pages never redefine them,
- * so every widget of a section reads the same values. Not memoised: a call without an element, or one whose background had
- * to be read from the element's own ancestors (pageBg: the theme's background token unusable and no reliable adapter value).
- * The memo is dropped at the next task (a theme switch is a later task: ppt.watch). */
 let tokMemo = null, tokPerEl = false;
 function tokens(el) {
 	const root = (el && el.isConnected && el.closest) ? (el.closest('#view, #modal_overlay') || document.body) : null;
@@ -653,9 +531,6 @@ function tokensAt(el) {
 	t.bg2 = over(get('background-color-medium', t.bg), t.bg);
 	t.fg = get('text-color-highest', F.fg);
 	t.fg2 = get('text-color-high', F.fg2);
-	/* muted TEXT (axis labels, gauge ends, the card's labels): the adapter's text-safe muted colour (currentColor faded, read
-	 * here as it renders inside el), composited over the background so a canvas gets an opaque colour (bootstrap's
-	 * --text-color-medium #808080 is 3.95:1 on white, #498) */
 	t.muted = val('pp-muted-fg') || val('text-color-medium');
 	t.muted = t.muted ? over(t.muted, t.bg) : str(rgba(F.muted));
 	t.faint = get('text-color-low', F.faint);
@@ -694,7 +569,7 @@ function tokensAt(el) {
 	return t;
 }
 
-/* the theme's own field look (W1225 §2.3, W1229): a <select class="cbi-input-select"> in a form row's markup, read once per theme */
+/* the theme's own field look: a <select class="cbi-input-select"> in a form row's markup, read once per theme */
 function fieldLook() {
 	if (fieldMemo)
 		return fieldMemo;
@@ -805,14 +680,11 @@ function ownedSweep() {
 			owned[i].stop();
 	ownedWatch();
 }
-/* W1410: while anything page-owned is held, every change of the document sweeps too — what nothing else would call again (an
+/* while anything page-owned is held, every change of the document sweeps too — what nothing else would call again (an
  * observer: Under the hood's IntersectionObserver kept its whole left view alive across in-page navigation) is let go when the
  * next page replaces the content */
 const ownMo = (typeof MutationObserver !== 'undefined') ? new MutationObserver(function() { ownedSweep(); }) : null;
 let ownWatching = false, ownView = null;
-/* What it watches is a page SWAP: LuCI and footstrap's router replace #view's children (or #view itself, seen at its parent).
- * It was the whole document's subtree, which made the browser build a record for every node any poll tick touched, once a
- * second, to run a sweep that had nothing to do (found by the outside review). Without a #view the document is watched as before. */
 function ownedWatch() {
 	const want = owned.length > 0, view = want ? document.getElementById('view') : null;
 	if (!ownMo || (want === ownWatching && view === ownView))
@@ -870,10 +742,38 @@ function on(target, type, fn, opts) {
 	return e.stop;
 }
 
-/* ---------------------------------------------------------------- the reader stays where he is (content(), W1410)
- * A box replaced at or above the reader moves everything below it by its change of height, and a browser keeps the reader still
- * only while its scroll-anchor node survives — the old content took it away — and Safari has no scroll anchoring at all. The two
- * r684 reports: "on a phone, Under the hood … the page jumps back to the top", "the page moves up when something is updated". */
+/* ---------------------------------------------------------------- drawings in a folded section
+ * A section card the reader folded (pp_pages.js folds(): the card carries ppg-folded and hides its body) shows none of its
+ * drawings, so they are not drawn while it stays folded. shown(node, fn) -> a function that runs fn at once when node is not in a
+ * folded card, and otherwise keeps it for that card (one per node: the last asked); unfolded(card), called when the card is shown
+ * again, runs what it kept, once, and fn reads the data of that moment. The card holds them weakly: a page left while a card is
+ * folded takes its drawings with it. */
+const FOLDED_CARD = '.ppg-folded';
+const parked = new WeakMap();                  /* a folded card -> Map(node -> fn) */
+function shown(node, fn) {
+	return function() {
+		const card = (node && node.closest) ? node.closest(FOLDED_CARD) : null;
+		if (!card) {
+			fn();
+			return;
+		}
+		let m = parked.get(card);
+		if (!m)
+			parked.set(card, m = new Map());
+		m.set(node, fn);
+	};
+}
+function unfolded(card) {
+	const m = parked.get(card);
+	if (!m)
+		return;
+	parked.delete(card);
+	m.forEach(function(fn, node) {
+		if (node.isConnected && !node.closest(FOLDED_CARD))
+			fn();
+	});
+}
+
 const keep = { at: null };
 const keepMo = (typeof MutationObserver !== 'undefined') ? new MutationObserver(settle) : null;
 
@@ -1014,18 +914,12 @@ function reveal(el, opts) {
 /* adapt as soon as the library loads (every view requires it through tools.gpon), so no first paint uses the #fff fallbacks */
 adapt();
 
-/* a drawing laid out in coordinates (an <svg> whose texts sit at x positions with text-anchor) keeps left-to-right whatever the
- * page's direction: in a right-to-left page (footstrap dir=rtl, TASKS #775) an inherited direction:rtl turns text-anchor start
- * into the right-hand edge and every label leaves its place. Said ON the drawing's root — an inline property no stylesheet
- * handling of a theme can take away — by whoever creates it (gpon_svg's el(), pp_widgets' gauge, the About wordmark); -> svg */
 function coords(svg) {
 	if (svg && svg.style)
 		svg.style.direction = 'ltr';
 	return svg;
 }
 
-/* a number's minus sign (U+2212) — in right-to-left pages (footstrap dir=rtl, TASKS #775) led by a left-to-right mark, or the
- * bidirectional algorithm moves it behind the number ("dBm 18.2−"); left-to-right pages get the bare sign, so no text changes there */
 function minus() {
 	return (typeof document !== 'undefined' && document.documentElement && document.documentElement.dir === 'rtl') ? '\u200e\u2212' : '\u2212';
 }
@@ -1045,6 +939,8 @@ return baseclass.extend({
 	watch: watch,
 	on: on,
 	own: own,
+	shown: shown,
+	unfolded: unfolded,
 	content: content,
 	reveal: reveal,
 	scroller: scroller,

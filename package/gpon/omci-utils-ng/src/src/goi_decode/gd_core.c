@@ -10,7 +10,7 @@
 #include <math.h>
 #include <errno.h>
 
-/* ============================================================================ the CLI's line parser (fn_4024a8) */
+/* ============================================================================ the CLI's line parser */
 /* A sscanf subset with glibc/uClibc semantics for exactly the directives the CLI's ten patterns use: a blank skips any
  * whitespace (also none), a literal must match, %Ns skips whitespace then takes up to N non-blanks, %N[^c] takes 1..N
  * bytes that are not c (no whitespace skip). Returns the number of conversions made. */
@@ -55,10 +55,10 @@ static int mini_scan(const char *s, const char *f, char *o1, char *o2, u32 cap)
 	return n;
 }
 
-static const char *const cfg_pats[] = {        /* optic 0x40732c..0x40733c, tried in this order */
+static const char *const cfg_pats[] = {        /* the vendor CLI's, tried in this order */
 	"config \"goi\" \"%63[^\"]", "config 'goi' '%63[^']", "config goi \"%63[^\"]", "config goi '%63[^']", "config goi %63s",
 };
-static const char *const opt_pats[] = {        /* optic 0x407318..0x407328 */
+static const char *const opt_pats[] = {
 	" option \"%63[^\"]\" \"%63[^\"]", " option %63s \"%63[^\"]", " option '%63[^']' '%63[^']", " option %63s '%63[^']",
 	" option %63s %63s",
 };
@@ -72,7 +72,7 @@ struct gd_kv *gd_find(struct gd_tab *t, const char *key)
 
 static void tab_set(struct gd_tab *t, const char *key, const char *val, u8 src)
 {
-	struct gd_kv *kv = gd_find(t, key);              /* fn_402418: an existing key gets the new value */
+	struct gd_kv *kv = gd_find(t, key);              /* an existing key gets the new value */
 	if (!kv) {
 		if (t->n == GD_MAX_KEYS) return;
 		kv = &t->kv[t->n++];
@@ -96,7 +96,7 @@ void gd_load(struct gd_tab *t, const char *text, u32 len, u8 src) { gd_load_ex(t
 
 void gd_load_ex(struct gd_tab *t, const char *text, u32 len, u8 src, gd_ignored_fn ign, void *ctx)
 {
-	char sect[64] = "";                               /* fn_4024a8 zeroes it per file */
+	char sect[64] = "";                               /* the CLI starts every file with no section */
 	u32 p = 0, nline = 0;
 	while (p < len) {
 		char line[512];                               /* fgets(buf, 512): a longer line arrives in pieces */
@@ -140,8 +140,6 @@ void gd_parse_num(const char *s, struct gd_dec *d)
 	if (!s) return;
 	while (is_ws(*s)) s++;
 	if (*s == '+' || *s == '-') d->neg = *s++ == '-';
-	/* uClibc strtod's "inf" / "infinity" / "nan" (measured through the vendor CLI: a range key "inf" or "nan" goes out as
-	 * __fixunsdfsi's 0xffffffff, cases/optic.py table_range) */
 	if ((s[0] | 0x20) == 'i' && (s[1] | 0x20) == 'n' && (s[2] | 0x20) == 'f') {
 		static const char inity[] = "inity";
 		u32 k = 0;
@@ -211,8 +209,6 @@ void gd_parse_num(const char *s, struct gd_dec *d)
 	if (!d->mant) d->exp = 0;
 }
 
-/*@ the double the CLI's strtod reads from d's text: the decimal's 18 significant digits (a hex value as its integer) through
- * musl's strtod, which rounds to nearest (uClibc's may be 1 ulp off for a long decimal: W796 §2.10); inf/nan with their sign */
 double gd_value(const struct gd_dec *d)
 {
 	if (d->special) {
@@ -228,7 +224,7 @@ double gd_value(const struct gd_dec *d)
 
 /* the CLI's arithmetic: GD_C_M (v * num) / den, GD_C_R / GD_C_RS round(v * num), then __fixunsdfsi (trunc,
  * negative -> 0, >= 2^32 -> 0xffffffff) or __fixdfsi (trunc toward 0, clamped to s32). C's conversion of an out-of-range
- * double is undefined, so the clamps are written out; a NaN keeps soft-fp's sign rule below. */ /*@ W630 §3 */
+ * double is undefined, so the clamps are written out; a NaN keeps soft-fp's sign rule below. */
 bool gd_convert(const struct gd_dec *d, u8 conv, u32 num, u32 den, u32 *out, bool *sat)
 {
 	*sat = false;
@@ -309,7 +305,7 @@ static void jnum(strbuf *sb, bool *first, const char *k, s64 v)
 }
 static void jbool(strbuf *sb, bool *first, const char *k, bool v) { jk(sb, first, k); omng_json_bool(sb, v); }
 
-/* a list of coded events: {code, key?, value?, detail?} — codes are stable identifiers, never prose */ /*@ W630 §9.1 */
+/* a list of coded events: {code, key?, value?, detail?} — codes are stable identifiers, never prose */
 #define GD_MAX_MSG 48
 struct msgs { struct { const char *code; char key[GD_KEYLEN]; char value[GD_VALLEN]; char detail[160]; } m[GD_MAX_MSG]; u32 n; };
 static void msg(struct msgs *ms, const char *code, const char *key, const char *value, const char *detail)
@@ -363,24 +359,24 @@ static void parse_ocal(const char *ts, struct ver *vr)
 
 
 
-static const struct { u16 maj, min, pat; const char *key, *val; } verdef[] = {     /* optic 0x4071b8 */
+static const struct { u16 maj, min, pat; const char *key, *val; } verdef[] = {
 	{ 7, 0, 5, "monitor.TiaGain_PL0", "0" }, { 7, 0, 5, "monitor.TiaGain_PL1", "1" }, { 7, 0, 5, "monitor.TiaGain_PL2", "2" },
 	{ 7, 0, 5, "bosa.LoopMode", "1" }, { 7, 0, 5, "fcsi.GVS", "0xFEA5" },
 };
-static const char *const nonzero[] = {                                               /* optic 0x407208 */
+static const char *const nonzero[] = {
 	"measurement.Tscal_ref", "monitor.Dcalref0_PL0", "monitor.Dcalref1_PL0", "monitor.Dcalref0_PL1", "monitor.Dcalref1_PL1",
 	"monitor.Dcalref0_PL2", "monitor.Dcalref1_PL2", "ranges.Overcurrent_Ibias_Thr", "ranges.Overcurrent_Imod_Thr",
 	"ranges.Overcurrent_IbiasImod_Thr",
 };
-static const char *const int16keys[] = {                                             /* optic 0x407248 (scale 1) */
+static const char *const int16keys[] = {                                             /* scale 1 */
 	"monitor.Dcalref0_PL0", "monitor.Dcalref1_PL0", "monitor.Dcalref0_PL1", "monitor.Dcalref1_PL1", "monitor.Dcalref0_PL2",
 	"monitor.Dcalref1_PL2", "monitor.Dref0_PL0", "monitor.Dref1_PL0", "monitor.Dref0_PL1", "monitor.Dref1_PL1",
 	"monitor.Dref0_PL2", "monitor.Dref1_PL2",
 };
-static const struct { const char *key; u16 max; } ocmax[] = {                        /* optic 0x407230 */
+static const struct { const char *key; u16 max; } ocmax[] = {
 	{ "ranges.Overcurrent_Ibias_Thr", 78 }, { "ranges.Overcurrent_Imod_Thr", 95 }, { "ranges.Overcurrent_IbiasImod_Thr", 173 },
 };
-static const char *const migrate[][2] = {                                             /* optic 0x4072a8 */
+static const char *const migrate[][2] = {
 	{ "dcdc_apd.VAPD_offset", "temperature_tables.VAPD_offset" },
 	{ "dcdc_apd.VAPD_ext_inductivity", "temperature_tables.VAPD_ext_inductivity" },
 	{ "dcdc_apd.VAPD_ext_supply", "temperature_tables.VAPD_ext_supply" },
@@ -404,14 +400,6 @@ struct ctx {
 	const struct co_goi *g;
 };
 
-/*@ The legacy Tscal_ref rewrite (optic @0x404e14..0x404eb4, DATA: mips16_dis + the PLT JUMP_SLOTs __divdf3/__adddf3/
- * __nedf2/sprintf): an OLD calibration has no measurement.V0K_Tref, and its Tscal_ref is relative to another 0-K
- * extrapolation, so the vendor sets V0K_Tref 1255 and, when Tscal_ref != 0 (__nedf2), Tscal_ref =
- * sprintf("%.12lf", 321.0 / (321.0 / T + 55.0)). Skipping it (flag-only until 2026-10-17) drove an old-calibration laser
- * 27 K "hot" through the per-Kelvin tables (Wacke, r653, TASKS #625). The same doubles here; musl's "%.12f" prints that
- * double's exact digits rounded half to even, uClibc's from 17 significant digits rounded half up, so the two can differ
- * only when the double lies within ~1e-17 of a 12th-decimal tie. A NaN prints as uClibc prints it, "nan" whatever its sign
- * (musl would write "-nan"); a result of 1e5 or more, infinities included, is not guessed: false, the caller flags it. */
 static bool legacy_tscal(const struct gd_dec *d, char *out, u32 cap)
 {
 	double r = 321.0 / (321.0 / gd_value(d) + 55.0);
@@ -421,21 +409,8 @@ static bool legacy_tscal(const struct gd_dec *d, char *out, u32 cap)
 	return true;
 }
 
-/*@ ===================================== the legacy APD breakdown-table rebuild (TASKS #625, W796; optic @0x404cc2..0x404db6)
- * An OLD calibration stores the APD breakdown voltage as two keys, temperature_tables.Tref + VAPD_bd_ref. When both are in
- * goi_config and 0 <= Tref <= 1000 (__gedf2 / __ledf2 on strtod's double), the vendor CLI rewrites
- * /etc/optic/goi_table_vapd_bd.csv through its table writer fn_402818 (type 1 = VAPD_BD): the old file's head is kept up to
- * its first data line, then ONE row "%d;%.3f\n" = ((u16)__fixunsdfsi(Tref), (double)(float)VAPD_bd_ref). On success it
- * copies the TEXT of VAPD_scal_ref (when goi_config has it) into VAPD_scal_ref_low and _high, overriding goi_defaults'
- * slopes. The keys stay; the file is rebuilt on every run (idempotent). The value is the vendor's: strtod's double, cast to
- * float (__truncdfsf2), printed with uClibc's %.3f, which rounds an exact tie AWAY FROM ZERO (measured on the vendor ELF:
- * 46.0625 -> "46.063", 0.0625 -> "0.063") where musl's "%.3f" rounds it to even — so the digits come from round(), which
- * is exact here (a float times 1000 needs 34 bits). Domain: |value| < 1e9; beyond it, or a hex float ("0x1.8p3"), nothing
- * is guessed (the caller flags it). uClibc's strtod scales by repeated multiplication and may be 1 ulp off the nearest
- * double: the float can differ only when the decimal lies within ~2^-53 of a float midpoint (a calibration value with
- * <= 15 digits never does). */
 
-/* the table writer fn_402818 for type 1 with the one row: emulates fgets(256) / strcspn("#") / strstr over the old file.
+/* the CLI's table writer for type 1 with the one row: emulates fgets(256) / strcspn("#") / strstr over the old file.
  * Returns 0 (written) or -1 (the vendor's failure: "config table … not found" leaves an EMPTY file; "table type: … expect"
  * and "read line too long" still write the head read so far + the row). *why = the failure (NULL on success). */
 static int vapd_rewrite(const char *old, u32 len, bool exists, const char *row, strbuf *out, const char **why)
@@ -483,7 +458,7 @@ static void vapd_legacy(struct ctx *c)
 	struct gd_tab *t = &c->cfg;
 	struct gd_kv *tr = gd_find(t, "temperature_tables.Tref");
 	struct gd_kv *bd = gd_find(t, "temperature_tables.VAPD_bd_ref");
-	if (!tr || !bd) return;                                     /* fn_4025a0 found no value: the step is skipped */
+	if (!tr || !bd) return;                                     /* a key without a value: the step is skipped */
 	struct gd_dec dt, db;
 	gd_parse_num(tr->val, &dt);
 	gd_parse_num(bd->val, &db);
@@ -510,7 +485,7 @@ static void vapd_legacy(struct ctx *c)
 	}
 	g_vapd.fired = true;
 	snprintf(g_vapd.row, sizeof g_vapd.row, "%u;%s\n", (unsigned)(ip & 0xffff), v);
-	/* the file the CLI rewrites: what recover_goi.sh unpacked (the env archive's member) or the rootfs copy */
+	/* the file the CLI rewrites: what the boot's calibration step unpacked (the env archive's member) or the rootfs copy */
 	const char *old = NULL;
 	u32 olen = 0;
 	const struct co_goi_member *m = c->g ? co_goi_find(c->g, "etc/optic/goi_table_vapd_bd.csv") : NULL;
@@ -570,7 +545,7 @@ static void sanitize(struct ctx *c)
 			msg(&c->sanit, "version_default", verdef[i].key, verdef[i].val, NULL);
 		}
 	}
-	vapd_legacy(c);                                    /*@ optic @0x404cc2..0x404db6: before the zero / int16 checks */
+	vapd_legacy(c);
 	for (u32 i = 0; i < ARRAY_LEN(nonzero); i++) {
 		const struct gd_kv *kv = gd_find(t, nonzero[i]);
 		if (!kv) continue;
@@ -580,7 +555,7 @@ static void sanitize(struct ctx *c)
 		msg(&c->sanit, "removed_zero", nonzero[i], "0", NULL);
 		tab_del(t, nonzero[i]);
 	}
-	if (!c->in->no_legacy_tref && !gd_find(t, "measurement.V0K_Tref")) {    /* not on a board without it */ /*@ W1178 */
+	if (!c->in->no_legacy_tref && !gd_find(t, "measurement.V0K_Tref")) {    /* not on a board without it */
 		tab_set(t, "measurement.V0K_Tref", "1255", GD_SRC_BUILTIN);
 		msg(&c->sanit, "builtin_value", "measurement.V0K_Tref", "1255", NULL);
 		struct gd_kv *kv = gd_find(t, "measurement.Tscal_ref");
@@ -596,7 +571,7 @@ static void sanitize(struct ctx *c)
 			}
 		}
 	}
-	for (u32 i = 0; i < ARRAY_LEN(int16keys); i++) {      /*@ optic @0x404ec2..0x404f42: (double)(s16)__fixdfsi(v) != v */
+	for (u32 i = 0; i < ARRAY_LEN(int16keys); i++) {
 		const struct gd_kv *kv = gd_find(t, int16keys[i]);
 		if (!kv) continue;
 		struct gd_dec d;
@@ -617,9 +592,6 @@ static void sanitize(struct ctx *c)
 		msg(&c->sanit, "removed_over_max", ocmax[i].key, kv->val, NULL);
 		tab_del(t, ocmax[i].key);
 	}
-	/* the vendor's `n` (optic 0x404bb8.., ocal_goi.c og_sanitize): one per version default, per removed key, for the
-	 * VAPD table rebuilt (a CSV it could not write counts nothing) and for V0K_Tref added — a "not calibrated" counts nothing.
-	 * An unmodelled rebuild is counted: the vendor did write something there. */
 	static const char *const counted[] = { "version_default", "legacy_vapd_bd_rebuilt", "legacy_vapd_bd_unmodelled",
 	                                       "removed_zero", "builtin_value", "removed_not_int16", "removed_over_max" };
 	g_p1_changes = 0;
@@ -687,7 +659,7 @@ void gd_run_seq(struct gd_tab *t, struct gd_res *res)
 s32 gd_seq_index(const struct gd_field *f)
 {
 	for (u32 i = 0; i < gd_nseq; i++)
-		if (gd_seq[i].cli == f->cli && gd_seq[i].kind != 'X' && str_eq(gd_seq[i].key, f->id)) return (s32)i;
+		if (gd_seq[i].rid == f->rid && gd_seq[i].kind != 'X' && str_eq(gd_seq[i].key, f->id)) return (s32)i;
 	return -1;
 }
 
@@ -710,17 +682,6 @@ static const char *conv_name(const struct gd_field *f, char *buf, u32 cap)
 	case GD_C_RS: snprintf(buf, cap, "x%u round_signed", f->num); return buf;
 	}
 	return "?";
-}
-
-static void put_readers(strbuf *sb, const u32 *rd)
-{
-	sb_putc(sb, '[');
-	for (u32 i = 0; rd && rd[i]; i++) {
-		u32 fi = rd[i] >> 24;
-		if (i) sb_putc(sb, ',');
-		sb_printf(sb, "\"%s@0x%x\"", fi < gd_nfn ? gd_fn[fi] : "?", rd[i] & 0xffffffu);
-	}
-	sb_putc(sb, ']');
 }
 
 static const char *src_name(u8 s)
@@ -794,7 +755,7 @@ static void put_field(strbuf *sb, struct ctx *c, const struct gd_field *f)
 		if (txt) okc = gd_convert(&d, f->conv, f->num, f->den, &q, &sat);
 		if (txt && okc) {
 			q &= f->mask;
-			if (str_eq(f->id, "measurement.V0K_Tref") && (q - 1u) >= 3300u) q = 1200;   /*@ optic @0x4058ae */
+			if (str_eq(f->id, "measurement.V0K_Tref") && (q - 1u) >= 3300u) q = 1200;
 			if (f->wtype == GD_W_I16) sb_printf(sb, "%d", (int)(s16)(u16)q);
 			else if (f->wtype == GD_W_I32 && f->mask == 0xffffffffu) sb_printf(sb, "%d", (int)(s32)q);
 			else sb_printf(sb, "%u", q);
@@ -804,27 +765,7 @@ static void put_field(strbuf *sb, struct ctx *c, const struct gd_field *f)
 		}
 		sb_putc(sb, '}');
 	}
-	jk(sb, &fi, "kernel");
-	if (!f->setter) {
-		sb_puts(sb, "null");
-	} else {
-		bool fk = true;
-		sb_putc(sb, '{');
-		jstr(sb, &fk, "setter", f->setter);
-		if (f->ctrl) {
-			char o[12];
-			snprintf(o, sizeof o, "0x%x", f->ctrl);
-			jstr(sb, &fk, "ctrl", o);
-		}
-		if (f->stored) jstr(sb, &fk, "stored", f->stored);
-		jk(sb, &fk, "readers");
-		put_readers(sb, f->readers);
-		sb_putc(sb, '}');
-	}
-	char ca[16];
-	snprintf(ca, sizeof ca, "0x%x", f->cli);
-	jstr(sb, &fi, "cli", ca);
-	if (f->slot) jnum(sb, &fi, "slot", f->slot);
+	if (c->in->field_extra) c->in->field_extra(sb, f);
 	if (f->note) jstr(sb, &fi, "note", f->note);
 	sb_putc(sb, '}');
 }
@@ -1058,7 +999,6 @@ static void put_temptable(strbuf *sb, const char *text, u32 len)
 	sb_putc(sb, ']');
 }
 
-/*@ ===================================================== the P0/P1 normaliser (TASKS #544, W645; see gd.h) */
 static struct gd_tab n_cfg, n_def, n_ovl;          /* goi_config alone, goi_defaults alone, the overlay alone */
 
 static void norm_refuse(struct gd_norm *p, const char *why, const char *key)
@@ -1133,8 +1073,6 @@ void gd_norm(const char *cfg, u32 cfg_len, const char *def, u32 def_len, struct 
 		}
 	}
 	if (!p->n) return;
-	/*@ per power level it changes: the pair the CLI will read must be complete and P0 < P1 (else the driver's
-	 * optic_calc_ibiasimod builds no table for it — W644 §2.2) */
 	for (u32 pl = 0; pl < 3; pl++) {
 		if (!touched[pl]) continue;
 		s32 v[2];
@@ -1221,7 +1159,7 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 			cfg_text = (const char *)m->data;
 			cfg_len = m->size;
 			have_cfg = true;
-			/* config_onu's import rules: a value they refuse can still be decoded, but say so */ /*@ D3 */
+			/* config_onu's import rules: a value they refuse can still be decoded, but say so */
 			static struct co_goi strict;
 			char wb[256];
 			strbuf w;
@@ -1231,7 +1169,7 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 		} else {
 			msg(&c->err, "value_undecodable", NULL, NULL, sb_str(&why));
 		}
-	} else if (in->archive && co_goi_find(in->archive, CO_GOI_REQUIRED)) {   /*@ W1434 ZA: the record's files */
+	} else if (in->archive && co_goi_find(in->archive, CO_GOI_REQUIRED)) {
 		c->g = in->archive;
 		const struct co_goi_member *m = co_goi_find(c->g, CO_GOI_REQUIRED);
 		gd_load(&c->cfg, (const char *)m->data, m->size, GD_SRC_CAL);
@@ -1257,16 +1195,13 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 	/* 2. phase 1: the sanitizer on goi_config alone */
 	sanitize(c);
 
-	/* 3. phase 2: goi_defaults, then the sanitized goi_config over it (fn_402724 with a1 = 1) */
+	/* 3. phase 2: goi_defaults, then the sanitized goi_config over it */
 	if (in->def_text) {
 		gd_load(&c->def, in->def_text, in->def_len, GD_SRC_DEFAULT);
 		gd_load(t, in->def_text, in->def_len, GD_SRC_DEFAULT);
 	} else {
 		msg(&c->warn, "no_defaults", NULL, NULL, NULL);
 	}
-	/*@ our boot's optic step (TASKS #544, W645; optic.sh until TASKS #657 B): `omng goi_normalise --bind` hands config_apply a goi_defaults copy carrying the
-	 * transmitter.P{0,1}_n values as transmit_power.*; the same plan, on the same two texts (the env's goi_config is what
-	 * recover_goi.sh extracted), is applied here between the two loads exactly as the CLI reads the copy */
 	static struct gd_norm norm;
 	memset(&norm, 0, sizeof norm);
 	if (in->normaliser && have_cfg) {
@@ -1274,7 +1209,6 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 		for (u32 i = 0; norm.verdict == GD_NORM_ADD && i < norm.n; i++) tab_set(t, norm.key[i], norm.val[i], GD_SRC_CAL);
 	}
 	for (u32 i = 0; i < c->cfg.n; i++) tab_set(t, c->cfg.kv[i].key, c->cfg.kv[i].val, c->cfg.kv[i].src);
-	/*@ LaserAge (fn_402724 @0x40278c: the first line of goi_age, "0" when unreadable) */
 	{
 		const char *at = NULL;
 		u32 al = 0;
@@ -1287,9 +1221,6 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 		if (!n) msg(&c->warn, "no_laser_age", "LaserAge", "0", NULL);
 		tab_set(t, "LaserAge", n ? v : "0", n ? GD_SRC_CAL : GD_SRC_BUILTIN);
 	}
-	/*@ the dcdc_apd migration (optic 0x40500c) and VAPD_enable (0x40507c). W1435 Z45: on a board whose firmware runs the
-	 * calibration's old-place value (gd_in.dcdc_old_place), a goi_config value there also replaces a goi_defaults one at the new
-	 * place — the T&W board's start makes the unit's file the CLI's only goi file, so no default ever stood in its way */
 	for (u32 i = 0; i < ARRAY_LEN(migrate); i++) {
 		struct gd_kv *nk = gd_find(t, migrate[i][0]), *o = gd_find(t, migrate[i][1]);
 		if (nk && !(in->dcdc_old_place && nk->src == GD_SRC_DEFAULT && o && o->src == GD_SRC_CAL)) continue;
@@ -1365,7 +1296,7 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 		put_msgs(out, &fc, "stock_rewrites", &c->sanit);
 		sb_putc(out, '}');
 	}
-	/* the normaliser's plan: installed = this rootfs's bring-up calls it (goi_decode.c: /etc/init.d/gpon, or an older optic.sh); verdict nothing | added | refused */ /*@ W645 */
+	/* the normaliser's plan: installed = this rootfs's bring-up calls it (goi_decode.c: /etc/init.d/gpon, or an older optic.sh); verdict nothing | added | refused */
 	jk(out, &f0, "normaliser");
 	{
 		bool fn = true;
@@ -1457,7 +1388,6 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 			have[k] = tx != NULL;
 			q[k] = tx ? wire_of(tx, GD_C_M, rx[k].num, rx[k].den, rx[k].mask) : 0;
 		}
-		/*@ bosa.LosThreshold (legacy) replaces both when set and clear both converted to 0 (optic @0x405d0e) */
 		for (u32 i = 0; i < gd_nseq; i++) {
 			if (gd_seq[i].kind != 'C' || c->res[i].from == GD_R_NOTRUN) continue;
 			const char *tx = gd_eff_text(c->res, i);

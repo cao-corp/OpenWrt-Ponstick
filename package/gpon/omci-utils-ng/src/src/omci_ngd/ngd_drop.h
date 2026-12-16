@@ -1,46 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ngd_drop.h — THE DROP RECORDER of omci_ngd: one frozen record per exit from O5 (and per drop of the host link), kept apart
- * from every ring (TASKS #701, W1097, 2026-11-04).
- *
- * WHY. Two investigations of the live unit's 2026-11-03 drops (W1093 over ssh, W1094 through the agent API) found the evidence
- * gone within hours: the logger's 5-s ticks keep ~10 min, the PLOAM kept ring had already dropped the Deactivate_ONU-ID that
- * started the 13:28 event, omcid's OMCI log reaches ~4.5 h back, upstream PLOAMs were in no ring the API serves, and no answer
- * carried a wall-clock time. Both proposed this record independently.
- *
- * WHAT. A record OPENS at the trigger T — a timeline entry leaving O5 (previous 5, state not 5), or a host-link change from up to
- * down (ONU_EVENT_LINK_STATE_CHANGE new == 0: the driver's own up test is `new != 0`, W222 §2 DATA) — with a copy of everything
- * the rings still hold from T - NGD_DROP_BEFORE_MS on, and from then on every new ring entry is copied the moment the daemon
- * sees it (the scan after each drain), until T + NGD_DROP_AFTER_MS. A further trigger inside the window extends it (at most to
- * T + NGD_DROP_MAX_MS) — so the 13:28 event's two exits 11 s apart are ONE record. Then it CLOSES and never changes again.
- *   · the O-state timeline; PLOAM messages BOTH ways (downstream and the ONU's own upstream ones), each with its count and last
- *     time, its decode (`info`: for an Assign_ONU-ID / Serial_Number_Mask / Disable_Serial_Number also target=self|other, i.e.
- *     whether the serial was this ONU's — another module named by its pseudonym, neighbour=A …, TASKS #786) and its MAKER
- *     CODE (the serial's 4-letter vendor id, ours or a neighbour's: diagnostic, D40) — never a serial, an ident, another
- *     module's ONU-ID, or a credential byte: a Password / Encryption_Key entry keeps its name and `secret: true`, nothing of
- *     its content;
- *   · alarms (ONU and optic), link / LAN events, optic FSM states;
- *   · the OMCI messages of the window from omcid's log (omci.log): one entry per message — time, direction, TCI, action, AR/AK,
- *     class, instance, result (an answer), attribute mask (a Get / Set) and who made it — the CONTENTS are not frozen (they can
- *     carry credentials and personal values; omcid's log and the logger's omci_trace.log keep them); a stream of "next"
- *     messages (MIB upload next, Get all alarms next, Get next, Download section) is one entry with a count;
- *   · the 5-s samples (light, error counters, the host link's traffic: NGD_DROP_COLS) of a dedicated 5-s read that always runs
- *     (ngd_live_sys.c: its own previous values, so the live sampler's rates are not touched) and the minute samples of the same
- *     columns (the live sampler's SLOW samples).
- * Every entry is on the CLOCK_MONOTONIC ms axis (mono_ms, = uptime); the document adds the wall-clock time of each from the
- * offset (CLOCK_REALTIME - CLOCK_MONOTONIC) when the document is written — so a record frozen before the clock was set reads
- * right once it is — and each record keeps the offset it saw at its last update (`wall_off_ms`), so a reader sees a clock that
- * moved since.
- *
- * BOUNDS. NGD_DROP_N records, the oldest replaced; every list in a record has a fixed cap and counts what did not fit (`lost`).
- * The store is ONE fixed-size block (struct ngd_drop_store, POD): omci_ngd maps it from /var/run/omci-ng/drops.bin (MAP_SHARED:
- * one copy, and a daemon restart keeps the records — a record open across a restart says `restarted`). Nothing in it grows, so
- * no traffic can evict a record: only a newer record replaces the oldest one. The document (drops.json) is rendered only when a
- * record changed, and not while MemAvailable is under OMNG_MEM_FLOOR_KB (the record stays in the store; published once memory is
- * back) — omng_mem.h's floor rule for a writer of /tmp.
- *
- * PURE tier (no syscalls): the host tests compile it. The reads (the 5-s sampler, omci.log's mapping, the clocks) are the
- * daemon's (omci_ngd.c, ngd_live_sys.c). Schema: STATUS_SCHEMA.md §40 (tool `drops`).
- */
 #ifndef NGD_DROP_H
 #define NGD_DROP_H
 
@@ -54,7 +12,6 @@
 
 #define NGD_DROP_N 4u                  /* records kept (the oldest replaced) */
 #ifdef NGD_SANDBOX
-/* tests only (events_sbx.py ev_drops): the same rules on a scale the sandbox can wait for */
 #define NGD_DROP_BEFORE_MS 6000u
 #define NGD_DROP_AFTER_MS 4000u
 #define NGD_DROP_MAX_MS 20000u
@@ -67,7 +24,7 @@
 #endif
 /* the lists of one record (entries; what does not fit is counted in lost.*) */
 #define NGD_DROP_TL_N 24u
-#define NGD_DROP_PL_N 96u              /*@ the 2026-11-03 13:28 event: ~75 PLOAM entries in 22 s (W1094: 48 held + 27 lost) */
+#define NGD_DROP_PL_N 96u
 #define NGD_DROP_AL_N 24u
 #define NGD_DROP_LK_N 24u
 #define NGD_DROP_OS_N 8u

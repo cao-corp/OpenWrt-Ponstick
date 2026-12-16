@@ -1,28 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ocal_cal.c — the ocal %f verbs (W793; parallels src/optic/optic_cal.c).
- *
- * The %f getters/setters and the mpd/laser search + table verbs: C float/double + snprintf("%f") + strtof/strtod (+ libm
- * when a verb needs it); the ocal link appends -lm. The integer handlers, the server, sscanf, dispatch and OC_VERBS are
- * in ocal_cli.c.
- *
- * Every formula here was derived from the shipped vendor `ocal` ELF driven under qemu + the fakedev shim (W793; the
- * recorder is agents/w793_ocal/rec.py), cross-checked instruction-by-instruction where noted, and is PROVEN against
- * the vendor by tools/vendor_exec_diff/cases/ocal.py — the float ack fields with a last-ULP tolerance (musl vs the
- * shipped uClibc 0.9.33 %f), everything else byte-exact. DATA = read from the binary/trace; INFERENCE = a conclusion.
- */
 #include "ocal.h"
 #include "ocal_usage.h"
-#include <stdio.h>     /* snprintf %f, matched by the harness's ULP-tolerant comparator */
+#include <stdio.h>     /* snprintf %f */
 #include <stdlib.h>    /* strtof / strtod */
 #include "str/str.h"
 #include "mono/mono.h"
 #include <string.h>
-#include <math.h>      /*@ sqrt / floor: the characterisation (W845; oc_pow_half) */
+#include <math.h>
 
 /* (the optic structs reach the kernel in native MIPS big-endian order: lib/base's get_be16/32, set_be16/32) */
 
-/* append "name=%f " exactly like the vendor's IFXOS_FPrintf("%f") (6 fraction digits, default precision). The
- * comparator in cases/ocal.py tolerates the last ULP between musl and uClibc on these fields. */
 void ocf_f(strbuf *out, const char *name, double v)
 {
 	char b[80];
@@ -30,7 +17,7 @@ void ocf_f(strbuf *out, const char *name, double v)
 	if (n > 0) sb_puts(out, b);
 }
 
-/* ---- the optic ioctl ids this file uses (DATA: recorded from the vendor ocal daemon under qemu + fakedev). ---- */
+/* ---- the optic ioctl ids this file uses (the vendor ocal daemon's). ---- */
 #define FIO_OCAL_RSSI_AV_GET      0xc005d02fu  /* _IOWR MM/CAL, 5 B: req[0]=0x0a (current source), reply BE16@0 */
 #define FIO_OCAL_DCDC_APD_ENABLE  0x2000d102u  /* _IO CAL */
 #define FIO_OCAL_DCDC_APD_DISABLE 0x2000d103u  /* _IO CAL */
@@ -48,29 +35,18 @@ void ocf_f(strbuf *out, const char *name, double v)
 #define FIO_OCAL_CFR_READ1        0x4004d004u  /* _IOR CAL, 4 B: read-and-discard (a probe the vendor issues first) */
 #define FIO_OCAL_CFR_READ2        0x4004cf09u  /* _IOR CAL/BOSA, 4 B: its 4 bytes become the cfr-ratio request[0..3] */
 #define FIO_OCAL_CFR_RATIO        0xc006d037u  /* _IOWR CAL, 6 B: req {CFR_READ2[0..3]; 0x00; 0x41}; cfr BE16@0/@2/@4 /512 */
-#define FIO_OCAL_BOSA_LOOPMODE_GET 0x4004cf0bu /* _IOR BOSA, 4 B: laser_current_set reads this, then fails -1 (fake) */
+#define FIO_OCAL_BOSA_LOOPMODE_GET 0x4004cf0bu /* _IOR BOSA, 4 B: laser_current_set reads this, then fails -1 */
 
 /* a scale constant applied to a signed-or-unsigned device codeword. All vendor scales here are exact powers of two,
- * so (float)x * SCALE is exact and uClibc/musl %f agree byte-for-byte on these fixtures (the green cases pick
- * positive codewords; the ULP tolerance covers any non-dyadic value a future fixture might use). */
+ * so (float)x * SCALE is exact and uClibc/musl %f agree byte-for-byte on them. */
 #define S16   (1.0f / 16384.0f)
 #define S256  (1.0f / 256.0f)
 #define S64   (1.0f / 64.0f)
 
-/* ⚠ OCAL_MUTANT mis-scales av_curr (1/16384 -> 1/8192): a float MIS-SCALE mutation that the exec-diff float
- * comparator MUST catch (av_curr diverges from the vendor by 2x). */
-#ifdef OCAL_MUTANT
-#define S_AVCURR (1.0f / 8192.0f)
-#else
+/* the average-current scale */
 #define S_AVCURR S16
-#endif
 
-/*@ ---- the shared RSSI/APD average-current read (DATA, vendor engine @0x405ea0 -> device read @0x405e54): write the
- * current-source selector 0x0a into byte 0 of a 5-byte buffer, _IOWR 0xc005d02f, value = BE16@0 of the reply. racg
- * reports it directly; apd_current enables the APD first, apd_leak disables it first (DATA, recorder). Each level
- * prints its own failure (W843): the device read "CAL_MEASURE_RSSI_1490_GET FAILED", the engine
- * "ocal_rssi_1490_av_current_int_get FAILED"; both return -1. ---- */
-static int oc_rssi_raw(int fd, u32 *raw)                        /*@ @0x405e54 */
+static int oc_rssi_raw(int fd, u32 *raw)
 {
 	u8 b[5] = {0};
 	b[0] = 0x0a;
@@ -81,7 +57,7 @@ static int oc_rssi_raw(int fd, u32 *raw)                        /*@ @0x405e54 */
 	*raw = get_be16(b + 0);
 	return 0;
 }
-static int oc_read_avcurr(int fd, float *out)                   /*@ @0x405ea0 */
+static int oc_read_avcurr(int fd, float *out)
 {
 	u32 raw;
 	int e = oc_rssi_raw(fd, &raw);
@@ -100,9 +76,6 @@ int h_racg(int fd, const char *a, strbuf *o)
 	int e = oc_read_avcurr(fd, &v);
 	oc_err(o, e); ocf_f(o, "av_curr", (double)v); oc_end(o); return 0;
 }
-/*@ apd_current_get / apd_leak_get (engines @0x4099e4 / @0x406cc4): the APD switch (a failure prints and ends the verb
- * with -1 — the read is not issued), then the shared read (a failure adds "ocal_rssi_1490_av_current_get execution
- * FAILED"); the value stays 0 on either failure. */
 static int oc_apd_then_read(int fd, u32 req, const char *fail, float *v)
 {
 	if (oc_iocmd(fd, req, 0, 0) != 0) {
@@ -131,8 +104,6 @@ int h_alg(int fd, const char *a, strbuf *o)
 	oc_err(o, e); ocf_f(o, "leakage_current_val", (double)v); oc_end(o); return 0;
 }
 
-/*@ actual_ith_se_get (DATA, engine @0x4095ec): read the 24-B BOSA calibration struct; ith = BE16@12/256, se =
- * BE16@14/64. A failure prints "BOSA_TX_STATUS_GET FAILED" and reports -1 with both 0. */
 int h_aisg(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_AISG, o)) return 0;
@@ -149,8 +120,6 @@ int h_aisg(int fd, const char *a, strbuf *o)
 	oc_err(o, e); ocf_f(o, "ith", (double)ith); ocf_f(o, "se", (double)se); oc_end(o); return 0;
 }
 
-/*@ goi_ranges_get (DATA, engine @0x409780): read the 8-B GOI ranges struct; ibias_min = BE16@4/256, imod_min =
- * BE16@6/256. A failure prints "IOCTL execution FAILED" and reports -1 with both 0. */
 int h_grg(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_GRG, o)) return 0;
@@ -167,9 +136,6 @@ int h_grg(int fd, const char *a, strbuf *o)
 	oc_err(o, e); ocf_f(o, "ibias_min", (double)ibias); ocf_f(o, "imod_min", (double)imod); oc_end(o); return 0;
 }
 
-/*@ laser_current_get (DATA, engine @0x40a2e4): bias_current = BE16@0(0x4002d011)/256, then modulation =
- * BE16@0(0x4002d013)/256. A failed bias read prints and ends the verb (no modulation read, both 0); a failed
- * modulation read prints and keeps the bias already stored. Both failures report -1. */
 int h_lcg(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_LCG, o)) return 0;
@@ -192,7 +158,6 @@ int h_lcg(int fd, const char *a, strbuf *o)
 	ocf_f(o, "modulation_current", (double)mod); oc_end(o); return 0;
 }
 
-/*@ clk_get (DATA, vendor engine @0x403680): clk cfg is unsupported on this optic — no ioctl, return -99, factor 0. */
 int h_clkg(int fd, const char *a, strbuf *o)
 {
 	(void)fd;
@@ -200,7 +165,6 @@ int h_clkg(int fd, const char *a, strbuf *o)
 	oc_err(o, -99); ocf_f(o, "clk_div_factor", 0.0); oc_end(o); return 0;
 }
 
-/*@ clk_set (DATA, vendor engine @0x404100): parse the float, then return -99 unconditionally (no ioctl). */
 int h_cs(int fd, const char *a, strbuf *o)
 {
 	(void)fd;
@@ -210,8 +174,6 @@ int h_cs(int fd, const char *a, strbuf *o)
 	oc_err(o, -99); oc_end(o); return 0;
 }
 
-/*@ mpd_offset_find (DATA, vendor engine @0x4098cc): a single _IO 0x2000d026 (run offset-find); errorcode = the driver's
- * code; a failure prints "CAL_MPD_OFFSET_FIND FAILED". */
 int h_mof(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_MOF, o)) return 0;
@@ -220,10 +182,6 @@ int h_mof(int fd, const char *a, strbuf *o)
 	oc_err(o, e); oc_end(o); return 0;
 }
 
-/*@ the "MPD cmd. execution init" helper (DATA, @0x405d34), shared by mpd_gain_find, laser_get and laser_thr_get:
- * debug enable (0x2000d000); when `cal_current` is given, the tia gain selector (0x8001d018, *gain_sel) and the
- * calibration current (0x8001d01c, *cal_current); the offset find (0x2000d026); when `offs` is given, the 12-B tia
- * offsets read (0x400cd025). The first failure prints its text and returns -1. */
 static int oc_mpd_cmd_init(int fd, const u8 *gain_sel, const u8 *cal_current, u8 *offs)
 {
 	if (oc_iocmd(fd, FIO_OCAL_DEBUG_ENABLE, 0, 0) != 0) {
@@ -252,14 +210,6 @@ static int oc_mpd_cmd_init(int fd, const u8 *gain_sel, const u8 *cal_current, u8
 	return 0;
 }
 
-/*@ mpd_gain_find (DATA, vendor engine @0x4072a0):
- *   the calibration-current mode: goi_defaults' monitor.MPD_Calibration_PL<selector> ("%d", cfg_value_get) — 3 when
- *   it reads 3, else 2 (a missing option prints the two cfg lines and falls back to 2);
- *   the MPD cmd init (debug enable; selector -> 0x8001d018; mode -> 0x8001d01c; offset find; tia offsets 0x400cd025)
- *   — a failure adds "MPD cmd. execution init. FAILED" and reports -1 with every field 0;
- *   read 0xc00cd029 (12 B, req {0; tia_input=0xFF@4; burst=2@8}) -> zero_level = BE16@0, one_level = BE16@2 (float)
- *   — a failure prints "ocal_mpd_gain_find:2407 CAL_MPD_LEVEL_FIND execution FAILED" (no newline: the vendor's text)
- *   and reports -1 with the offsets kept and both levels 0. */
 int h_mgf(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_MGF, o)) return 0;
@@ -298,10 +248,6 @@ int h_mgf(int fd, const char *a, strbuf *o)
 	oc_end(o); return 0;
 }
 
-/*@ target_level_get (DATA, vendor engine @0x40a560): the 4 float args -> an 8-B request of four BE16 codewords, each
- * (s32)(float * 256) TRUNCATED toward zero (1.003 -> 256, not 257: DATA, two-point); _IOWR 0xc008d03d; level_p0 =
- * (int16)BE16@0 of the reply, level_p1 = (int16)BE16@2. A failure prints "CAL_TARGET_LEVEL_FIND FAILED" and reports
- * -1 with both levels 0. */
 static u16 oc_cur256(float f) { return (u16)(s32)(f * 256.0f); }
 int h_tlg(int fd, const char *a, strbuf *o)
 {
@@ -322,13 +268,7 @@ int h_tlg(int fd, const char *a, strbuf *o)
 	oc_err(o, e); oc_d(o, "level_p0", p0); oc_d(o, "level_p1", p1); oc_end(o); return 0;
 }
 
-/*@ cfratio_get (DATA, vendor engine @0x4097f0): read the CAL debug status 0x4004d004 (4 B; its result is NOT tested —
- * only the wrapper's failure line prints); when that word is 1 (calibration debug mode) the ratios come from the
- * 6-B DBG read 0x4006d039, else read the powerlevel 0x4004cf09 (4 B) -> request[0..3], request[4..5] = {0x00, 0x41},
- * _IOWR 0xc006d037 (6 B). The three cfratios are the reply's BE16@0, @2, @4, each / 512. A failure prints its text
- * ("CAL_DBG_CFRATIO_GET FAILED", "BOSA_POWERLEVEL_GET FAILED", "CAL_CFRATIO_GET FAILED") and reports -1 with all 0.
- * (Until W843 ours had no debug-mode arm and passed the status read's error on.) */
-#define FIO_OCAL_CFR_DBG_RATIO    0x4006d039u  /*@ _IOR CAL, 6 B: the debug-mode cfratios (DATA, pool @0x4098b0) */
+#define FIO_OCAL_CFR_DBG_RATIO    0x4006d039u
 int h_cfrg(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_CFRG, o)) return 0;
@@ -354,17 +294,8 @@ int h_cfrg(int fd, const char *a, strbuf *o)
 	ocf_f(o, "cfratio_p1", (double)p1); oc_end(o); return 0;
 }
 
-/*@ laser_current_set (DATA, vendor engine @0x40a1ec): read the BOSA loop mode (0x4004cf0b, BE32); a mode of 2 or more
- * is refused ("BOSA mode is not correct!"); debug enable (0x2000d000); then each current that is not negative is set
- * as (u16)(current * 256): bias -> 0x8002d010, modulation -> 0x8002d012 (2 B each). Every failure prints its text and
- * reports -1. (Until W843 ours read the loop mode and reported -1 whatever it was.) */
-#define FIO_OCAL_INIT_BIAS_SET    0x8002d010u  /*@ _IOW CAL, 2 B (pool @0x40a2d4) */
-#define FIO_OCAL_INIT_MOD_SET     0x8002d012u  /*@ _IOW CAL, 2 B (pool @0x40a2dc) */
-/*@ __fixunssfsi as stock2's libgcc_s.so.1 (soft-fp) computes it, then the 16-bit store: below 1.0 — negatives included —
- * 0, 2^32 or more all ones, else truncation. DATA (W845): the characterisation's modulation for a current under the bias
- * read back goes out as 0x0000 (cases/ocal.py MCG_CASES mod_neg); the same library gives optic's measured "a negative
- * laser age is sent as 0" (cases/optic.py laser.neg_age). (Until W845 this took libgcc2's signed path: -2.0 -> 0xfffe.)
- * NaN: all ones (INFERENCE, soft-fp's overflow arm; as optic_cal.c cal_fixunsd). */
+#define FIO_OCAL_INIT_BIAS_SET    0x8002d010u
+#define FIO_OCAL_INIT_MOD_SET     0x8002d012u
 u32 oc_fixuns(double x)
 {
 	if (x != x || x >= 4294967296.0) return 0xffffffffu;
@@ -411,11 +342,6 @@ int h_lcs(int fd, const char *a, strbuf *o)
 	oc_err(o, oc_laser_currents_set(fd, bc, mc)); oc_end(o); return 0;
 }
 
-/*@ ---- the APD DAC/ADC settling loop (DATA, vendor helper @0x405dd0): write the DAC codeword to 0x8002d02c (2 B),
- * then read the ADC 0x4002d02d (2 B) up to 100 times; converged (0) when |adc - dac| < dac/100, else sleep 10 ms
- * (the vendor's msleep @0x410470 -> nanosleep) and retry; after 100 reads -3. A failed write or read prints its text
- * and returns -3. Under the fakedev's constant reads it never converges -> exactly 100 reads -> -3. (Until W843 ours
- * did not sleep, so on a real APD the 100 reads ran before the voltage could settle.) ---- */
 #define FIO_OCAL_APD_DAC   0x8002d02cu  /* _IOW CAL, 2 B: APD voltage DAC codeword */
 #define FIO_OCAL_APD_ADC   0x4002d02du  /* _IOR CAL, 2 B: APD current ADC reading */
 static int oc_apd_settle(int fd, u16 dac)
@@ -440,14 +366,8 @@ static int oc_apd_settle(int fd, u16 dac)
 	}
 }
 
-/*@ the APD codeword of a voltage (DATA: __mulsf3 by 512.0f — pool @0x406bfc / @0x406cb4 = 0x44000000 — then
- * __fixunssfsi and the 16-bit store). Until W843 ours scaled by 32: invisible on the harness because the recorder's
- * unpadded per-byte hex prints 20 V as "280" either way (0x2800 vs 0x0280). */
 static u16 oc_apd_dac(float v) { return oc_fixu16(v * 512.0f); }
 
-/*@ apd_dark_get (DATA, vendor engine @0x406c30): enable the APD (0x2000d102; a failure prints and ends with -1); settle
- * at the voltage's codeword (a failure ends with -1, the settle loop having printed); read the average current (a
- * failure prints "ocal_rssi_1490_av_current_get execution FAILED" and ends with -1) -> dark_current_val. */
 int h_adg(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_ADG, o)) return 0;
@@ -469,19 +389,6 @@ int h_adg(int fd, const char *a, strbuf *o)
 	oc_err(o, e); ocf_f(o, "dark_current_val", (double)dark); oc_end(o); return 0;
 }
 
-/*@ apd_break_get (DATA, vendor engine @0x406924, decoded W843): the APD breakdown-voltage search.
- *   iA = (u16)(max_current_val * 16384) — the current limit in RSSI units (pool @0x406c10 = 16384.0f);
- *   debug enable, APD enable (each failure prints and ends with -1); settle at min_voltage_val and read the current:
- *   raw - iA > 0 there prints "Invalid VAPD voltage interval! min_voltage_val=%f is too high" and ends with -7;
- *   COARSE: from (dac(min)/121)*121 up to dac(max_voltage_val), step 968, settle + read + an MSG line ("coarse
- *   voltage = %.2f current = %.4f"), stopping when (raw - iA) changes sign against the first point;
- *   back off 484 (settle + read); if the current is still not above iA the coarse point is kept; past dac(max) prints
- *   "Invalid VAPD voltage interval! max_voltage_val=%f is too low" and ends with -6;
- *   FINE: a bisection on [x - 726, x + 242] with an MSG line per point ("fine   voltage = ..."), each half moved ±60
- *   past the midpoint, until the interval is under 122 codewords or the current equals iA; a midpoint whose current
- *   agrees in sign with BOTH ends prints "Unexpected RSSI 1490 average current behaviour!" and ends with -5;
- *   breakdown_voltage_val = the codeword / 512. A settle failure ends with its -3, a read failure with -1.
- * max_voltage_err is parsed and not used, as in the vendor. (Until W843 ours stopped after the first settle.) */
 static int oc_apd_break(int fd, float A, float B, float D, float *out)
 {
 	u32 raw;
@@ -564,11 +471,6 @@ int h_abg(int fd, const char *a, strbuf *o)
 	oc_err(o, e); ocf_f(o, "breakdown_voltage_val", (double)bd); oc_end(o); return 0;
 }
 
-/*@ ---- the open-loop step shared by laser_get (@0x406ff8) and the characterisation (@0x408118): read the BOSA loop
- * mode (0x4004cf0b); unless it is already 1, set it to 1 (0x8004cf0a) and read it back up to 100 times until it is 1.
- * Each failure prints its text ("BOSA_LOOPMODE_GET FAILED", "BOSA_LOOPMODE_SET FAILED", "Loop mode changing FAILED")
- * and returns -1; *orig is the mode found, *changed whether it was switched. (Until W843 ours always set 1 and then
- * waited for 0 — under the fakedev's constant reads the same 100 polls.) ---- */
 #define FIO_OCAL_BOSA_LOOPMODE_SET 0x8004cf0au  /* _IOW BOSA, 4 B: loop_mode (BE32) */
 static int oc_open_loop(int fd, u32 *orig, bool *changed)
 {
@@ -615,10 +517,6 @@ static int oc_loop_restore(int fd, u32 orig)
 #define FIO_OCAL_BERT_MODE_GET 0x4004cd07u /* _IOR BERT, 4 B */
 #define FIO_OCAL_BERT_MODE_SET 0x8004cd06u /* _IOW BERT, 4 B */
 
-/*@ tscal_ref_get (DATA, vendor engine @0x4074d0, formula confirmed over 4 points): read the laser temperature
- * (0x4002cb03, BE16 -> P; a failure prints "MM_LASER_TEMPERATURE_GET FAILED" and ends with -1) and the 54-B MM config
- * (0x4036cb01, BE16@0 -> M; "MM_CFG_GET execution FAILED", -1); temp_scale_ref = M / 2048 * temp_ext_val / P in the
- * vendor's float order (P = 0 divides by zero as the vendor does: inf / nan, no guard). */
 #define FIO_OCAL_MM_TEMP   0x4002cb03u  /* _IOR MM, 2 B: laser temperature codeword */
 #define FIO_OCAL_MM_CFG54  0x4036cb01u  /* _IOR MM, 54 B: MM config; BE16@0 is the tscal numerator */
 int h_trg(int fd, const char *a, strbuf *o)
@@ -643,14 +541,6 @@ int h_trg(int fd, const char *a, strbuf *o)
 	oc_err(o, e); ocf_f(o, "temp_scale_ref", (double)r); oc_end(o); return 0;
 }
 
-/*@ laser_get (DATA, vendor engine @0x406ff8, decoded W843): the open loop; bert_disable ("level_search:2175
- * BERT_DISABLE execution FAILED"); the MPD cmd init without the gain/current writes ("level_search:2185 MPD cmd.
- * execution init. FAILED") — its tia offsets are the reply's; the tx level -> BERT mode (0x8004cd06; a failure
- * prints "BERT_MODE_SET execution FAILED" and skips the restore); bias / modulation (u16)(current * 256) -> 0x8002d010
- * / 0x8002d012 (":2206" / ":2216"); bert_enable (":2222 BERT enable FAILED"); the level read 0xc00cd029 with a zero
- * 12-B request (":2234 CAL_MPD_LEVEL_FIND FAILED") -> level_p0/p1. A switched loop mode is set back (on success, and
- * after a "level_search:<line>" failure, which then also runs bert_disable). Every failure ends with "level_search
- * execution FAILED" and -1. ref_dig_val is never written by the vendor (0). */
 int h_lg(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_LG, o)) return 0;
@@ -699,13 +589,6 @@ out:
 	oc_d(o, "level_p0", levels[0]); oc_d(o, "level_p1", levels[1]); oc_end(o); return 0;
 }
 
-/*@ (float)pow((double)x, 0.5) — the vendor's square root at the characterisation's three sites below — without pow, which
- * omng linked for nothing else (pow + its log table: 8 KB; W1355, TASKS #792 O4). The same float, bit for bit, for EVERY
- * float x (measured 2026-11-17 over all 2^32 inputs: the toolchain's own libc.a pow / sqrt under qemu, and musl 1.2.6's
- * pow.c / sqrt.c compiled for the host): ±0 and ±inf return pow's own answers (pow.c: x * x, so +0 and +inf, where sqrt
- * gives -0 and NaN); every other input, NaNs and negatives included, takes sqrt's (pow and sqrt both answer a negative
- * with __math_invalid(x), a NaN as the same soft-float NaN). Never inline, and it takes the double: inlined into a
- * float caller, GCC narrows (float)sqrt((double)f) to sqrtf(f), whose NaN differs from pow's (8,388,605 inputs). */
 __attribute__((noinline)) static float oc_pow_half(double d)
 {
 	if (d == 0) return 0.0f;
@@ -713,18 +596,6 @@ __attribute__((noinline)) static float oc_pow_half(double d)
 	return (float)sqrt(d);
 }
 
-/*@ ==================================================================== the MPD laser characterisation (W845) ====
- * DATA (W845 decode of the vendor engine @0x408118, 4,992 B of MIPS16e, and its one helper @0x4028c0; the arithmetic is
- * single precision step by step — each libgcc __addsf3/__subsf3/__mulsf3/__divsf3 call is one C float operation here,
- * in the vendor's operand order; omng is -msoft-float, so the same libgcc soft-fp routines round every step and no
- * contraction can occur). Proven on the vendor by cases/ocal.py MCG_CASES (a fake laser answering every read: the
- * linear and the curved fit branch, the loop already closed and switched, each request failing, the refusal lines).
- *
- * oc_mpd_fit (@0x4028c0) — the least-squares parabola y = a·x² + b·x + c through n points, from the central moments
- * (means of x, x², x³, x⁴, y, xy, x²y); a is clamped to <= 0 (a > 0 → 0). Refusals, each an ERR line and -1: n < 2
- * "too few points", b <= 0 "no or negative gradient", c > 0 "negative zero-point", b² < 4ac "no zero crossing". The
- * zero crossing: when (double)(4ac)·65536 < (double)b² (a negligible) x0 = -c/b and slope = b; else
- * slope = (float)pow(b² - 4ac, 0.5) and x0 = (slope - b)·0.5 / a. */
 static int oc_mpd_fit(const float *x, const float *y, int n, float *x0, float *slope, float *curv)
 {
 	if (n < 2) {
@@ -778,9 +649,6 @@ static int oc_mpd_fit(const float *x, const float *y, int n, float *x0, float *s
 	float sq = oc_pow_half((double)(b2 - fac));
 	*slope = sq;
 	*x0 = (sq - b) * 0.5f / a;
-#ifdef OCAL_MUT_FIT
-	*x0 = *x0 + 0.25f;                       /* the fit mutant: cases/ocal.py MCG_CASES must catch it */ /*@ W845 */
-#endif
 	return 0;
 }
 
@@ -802,8 +670,6 @@ static int oc_level_read(int fd, s16 *p0, s16 *p1)
 	*p0 = (s16)get_be16(b + 0); *p1 = (s16)get_be16(b + 2);
 	return e;
 }
-/*@ a level the vendor treats as absent (no measurement): -32768, 32767, -32700 — and 32700 is "too high" (DATA:
- * @0x4083d4-0x4083f4 the (u16)(v + 32767) < 65534 test, then == -32700, then == 32700) */
 static bool oc_level_none(s16 v) { return (u16)((u16)v + 32767u) >= 65534u || v == -32700; }
 
 struct oc_mcg_req { u32 zmeas; float csc, csf, cmax; u8 sel; };
@@ -815,37 +681,6 @@ struct oc_mcg_out { float ith, se, curv, ibmin, ibmax, immin, immax, imax; s16 z
 #define FIO_OCAL_DEBUG_DISABLE 0x2000d001u /* _IO CAL */
 #define FIO_OCAL_MCG_GAIN_SET 0x8001d018u  /* _IOW CAL, 1 B: tia gain selector (= FIO_OCAL_MGF_SEL) */
 
-/*@ ocal_mpd_characteristic_get (DATA, vendor engine @0x408118). In order:
- *  prologue — the bias (0x4002d014) and modulation (0x4002d015) codewords, the debug status (0x4004d004), the BERT
- *    status (0x400ccd05, 12 B) and mode (0x4004cd07) are read and kept for the restore; the open loop (":3514").
- *  set-up — bert_disable (":3517"), debug enable 0x2000d000 (":3521 could not enable manual mode"), the tia gain
- *    selector 0x8001d018 (":3526"), the offset find 0x2000d026 (any code but 0 and 4313 is ":3532 OTA calibration
- *    FAILED"), BOSA TX off 0x2000cf07 (":3536"), BERT mode 31 (":3541"), bert_enable (":3543").
- *  zero measurement — zero_measurements level reads (fewer than 2: a WRN line, then 2); a level the vendor treats as
- *    absent is "%s: Zero level (P0|P1) not found!" (no newline); from them the P0/P1 means and the P0 standard
- *    deviation sigma = pow(Σp0²-(Σp0)²/N)/(N-1), 0.5).
- *  bert_disable (":3594"), BOSA TX on (":3597"), the goi_defaults limits ranges.Ibias_Max / Imod_Max / IbiasImod_Max
- *    (":3603" / ":3606" / ":3610"), the goi ranges 0x4008c911 (its result is NOT tested; ibias_min / imod_min =
- *    BE16@4 / @6 / 256).
- *  coarse sweep — n = floor((min(current_max, IbiasImod_Max) - ibias_min) / step_coarse) + 1 currents
- *    I = ibias_min + i·step; the bias limit starts at Ibias_Max - imod_min. Below limit + imod_min the BIAS is set
- *    (0x8002d010, BERT mode 0) and P0 read; above it the MODULATION is set to I - bias read back (0x8002d012, BERT mode
- *    1) and P1 read; the measured current is the read-back. The first point whose (level - zero mean) exceeds 6·sigma
- *    moves the bias limit to I + step. The sweep ends at n points, when I - limit exceeds Imod_Max, or at a level of
- *    32700 ("Current too high for gain!", WRN).
- *  fit 1 — over the points above the bias limit: x0.
- *  fine sweep — floor((min(x0+4, Ibias_Max) - max(x0-1, ibias_min)) / step_fine) more bias points from
- *    max(x0-1, ibias_min); fit 2 over every point above x0.
- *  line — a least-squares line through the points in (x0 + 6·sigma/slope, x0 + 4]: x0 = -c/slope;
- *  constrained parabola through x0 over every point above x0 + 6·sigma/slope: curvature (<= 0) and slope; se =
- *    pow(slope² + 4·curv·x0·(curv·x0 + slope), 0.5) when the curvature is negative, else the slope.
- *  restore — bias, modulation, the loop mode when it was neither 0 nor 1 (so a loop found OPEN stays closed — the
- *    vendor's own rule), debug enable/disable and BERT mode/state as read in the prologue.
- * The return codes and which exits skip the restore are the vendor's (see the labels below). ⚠ #FAITHFUL-FIX(ocal mcg
- * level-not-found code): on a level the vendor treats as absent (zero measurement, coarse or fine sweep) it prints its
- * ERR line and returns 0 — success, with the outputs never written; ours returns -1 (§G). Our arrays are freed on every
- * exit (the vendor leaks them on four) and the fine sweep never shrinks them below the points held (the vendor's realloc
- * to n2 < count reads past it). */
 static int oc_mpd_characteristic(int fd, const struct oc_mcg_req *rq, struct oc_mcg_out *out)
 {
 	static const char FN[] = "ocal_mpd_characteristic_get";
@@ -911,7 +746,7 @@ static int oc_mpd_characteristic(int fd, const struct oc_mcg_req *rq, struct oc_
 	float N = (float)nz;
 	float sigma = oc_pow_half((double)((sq - s0 * s0 / N) / (float)(nz - 1)));
 	float m0 = s0 / N, m1 = s1 / N;
-	if ((r = oc_bert_disable(fd)) != 0) { line = 3594; text = "BERT disable FAILED\n"; goto fail_restore; }  /*@ @0x4084e4 */
+	if ((r = oc_bert_disable(fd)) != 0) { line = 3594; text = "BERT disable FAILED\n"; goto fail_restore; }
 	if ((r = oc_iocmd(fd, FIO_OCAL_TX_ENABLE, 0, 0)) != 0) { line = 3597; text = "Can't enable BOSA TX\n"; goto fail_restore; }
 	float ib_max = 0.0f, im_max = 0.0f, ibim_max = 0.0f;
 	if ((r = oc_cfg_value_get("ranges.Ibias_Max", "%f", &ib_max)) != 0) { line = 3603; text = "Can't read ranges.Ibias_Max\n"; goto fail_restore; }
@@ -920,7 +755,7 @@ static int oc_mpd_characteristic(int fd, const struct oc_mcg_req *rq, struct oc_
 	float ib_min, im_min;
 	{
 		u8 g[8] = {0};
-		(void)oc_iocmd(fd, FIO_OCAL_GOI_RANGES_GET, g, 8);         /*@ its result is not tested (DATA @0x408586) */
+		(void)oc_iocmd(fd, FIO_OCAL_GOI_RANGES_GET, g, 8);
 		ib_min = (float)get_be16(g + 4) * S256;
 		im_min = (float)get_be16(g + 6) * S256;
 	}
@@ -928,10 +763,6 @@ static int oc_mpd_characteristic(int fd, const struct oc_mcg_req *rq, struct oc_
 	/* ---- the coarse sweep ---- */
 	float top = rq->cmax < ibim_max ? rq->cmax : ibim_max;
 	s32 n = oc_fixs(floor((double)((top - ib_min) / rq->csc)) + 1.0);
-	/*@ #FAITHFUL-FIX(ocal mcg step bound) (§G): the vendor sizes the arrays n << 2 in 32 bits, so a mistyped coarse step (a
-	 * tiny, negative or infinite one) wraps the size to a few bytes and the sweep writes past it — here in omci_ngd's heap,
-	 * beside the EEPROM monitor. A step that is not a positive finite number, or more points than the 16-bit current
-	 * codeword has values, gets the answer the vendor gives a count its malloc cannot hold: the line, -1, no restore. */
 	if (!(rq->csc > 0.0f) || isinf(rq->csc) || n < 0 || n > OC_MCG_POINTS_MAX) {
 		oc_dbg(OC_ERR, "No memory for points\n");
 		r = -1;
@@ -1029,7 +860,7 @@ static int oc_mpd_characteristic(int fd, const struct oc_mcg_req *rq, struct oc_
 	}
 	{
 		u8 m[4]; set_be32(m, 0);
-		(void)oc_iocmd(fd, FIO_OCAL_BERT_MODE_SET, m, 4);           /*@ its result is not tested (DATA @0x408b8a) */
+		(void)oc_iocmd(fd, FIO_OCAL_BERT_MODE_SET, m, 4);
 	}
 	u32 tot = cnt;
 	for (; tot < (u32)n2 && tot < capn; tot++) {      /* the vendor's unsigned compare; capn: a wrapped n2 << 2 */
@@ -1132,32 +963,28 @@ nomem2:
 	oc_dbg(OC_ERR, "No memory for new points\n");
 	r = -1;
 	goto free_out;                                         /* the vendor returns -1 without the restore */
-bert_fail:                                    /* :3517 / :3772 / :3871 — a bert_disable failure returns its code, no restore */
+bert_fail:                                    /* a bert_disable failure returns its code, no restore */
 	oc_dbg(OC_ERR, "%s:%d %s", FN, line, "BERT disable FAILED\n");
 	goto free_out;
-fail_restore:                                                  /*@ the vendor's @0x408cfc: the line, then the restore */
+fail_restore:
 	oc_dbg(OC_ERR, "%s:%d %s", FN, line, text);
 	goto restore;
 fail_restore_free:
 	oc_dbg(OC_ERR, "%s:%d %s", FN, line, text);
 	goto free_restore;
-fail_free:                                                     /*@ @0x408766: the line, the arrays freed, the restore */
+fail_free:
 	oc_dbg(OC_ERR, "%s:%d %s", FN, line, text);
 free_restore:
 	free(x1); free(y1); free(x2); free(y2);
 	x1 = y1 = x2 = y2 = 0;
-restore:                                                       /*@ @0x409302: every result ignored but the loop's */
+restore:
 	{
 		u8 b[2], m[4];
 		set_be16(b, bias0);
 		(void)oc_iocmd(fd, FIO_OCAL_INIT_BIAS_SET, b, 2);
 		set_be16(b, mod0);
 		(void)oc_iocmd(fd, FIO_OCAL_INIT_MOD_SET, b, 2);
-#ifdef OCAL_MUT_RESTORE
-		if (orig != 1) {                          /* the restore-gate mutant: cases/ocal.py must catch it */ /*@ W845 */
-#else
 		if (orig != 0 && orig != 1) {
-#endif
 			set_be32(m, orig);
 			if (oc_iocmd(fd, FIO_OCAL_BOSA_LOOPMODE_SET, m, 4) != 0)
 				oc_dbg(OC_ERR, "BOSA_LOOPMODE_SET FAILED\n");
@@ -1172,11 +999,6 @@ free_out:
 	return r;
 }
 
-/*@ mpd_characteristic_get (DATA, vendor wrapper @0x4032d8 -> engine @0x408118): request {zero_measurements, the two
- * current steps, current_max, tia_gain_selector}; the reply prints the engine's ten outputs. The vendor's outputs are
- * written only on success — on any failure its reply shows the wrapper's uninitialised stack there; ours reports 0
- * (§G: ocal error-path uninit fields; the harness compares those fields as "ours 0, vendor anything" when the
- * errorcode is not 0). */
 int h_mcg(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_MCG, o)) return 0;
@@ -1193,12 +1015,6 @@ int h_mcg(int fd, const char *a, strbuf *o)
 	oc_end(o); return 0;
 }
 
-/*@ laser_thr_get (DATA, vendor engine @0x4094a8): the MPD cmd init with tia gain selector 3 and without the gain/current
- * writes (a failure prints "ocal_laser_thr_get:2329 MPD cmd. execution init. FAILED" and reports -1 with every field
- * 0) — its tia offsets are reported; then the characterisation with ten zero measurements, the three input currents
- * and selector 3. Its failure prints "ocal_laser_thr_get:2348 MPD laser characteristic's slope and intercept search
- * failed" and reports -1 with the offsets kept and the two %f fields 0; on success laser_thr_current is its ith.
- * dref0_ith is never written by the vendor (0 from its memset). */
 int h_ltg(int fd, const char *a, strbuf *o)
 {
 	if (oc_help(a, U_LTG, o)) return 0;

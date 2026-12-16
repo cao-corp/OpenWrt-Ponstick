@@ -5,10 +5,9 @@
  *
  * The driver (mod_sfp_i2c) does the write: one write(2) of the 256-byte TARGET image to /proc/driver/sfp_i2c/chip_a0. It
  * decides everything itself: the target may differ from the chip's current copy only in the six vendor fields (bytes 20-35,
- * 37-39, 40-55, 56-59, 68-83, 84-91) and the two checksums (63, 95), bytes 0-1 stay 03 04, both checksums must be right,
- * at most 10 pages of 8 bytes may differ; or in byte 255 alone (the built-in test). It answers 256 when the chip, read back
- * whole, equals the target; otherwise an errno, and its stats view says why in one reason word. */ /*@ TASKS #893 b; the
- * contract between the driver and this program: CONTRACT.md of the #893 wave (scratch), DESIGN.md PART B */
+ * 37-39, 40-55, 56-59, 68-83, 84-91), byte 12 (the bit rate, SFP-CHIP-BR) and the two checksums (63, 95), bytes 0-1 stay 03 04,
+ * both checksums must be right, at most 11 pages of 8 bytes may differ; or in byte 255 alone (the built-in test). It answers 256 when the chip, read back
+ * whole, equals the target; otherwise an errno, and its stats view says why in one reason word. */
 #ifndef SFP_CHIP_H
 #define SFP_CHIP_H
 
@@ -20,11 +19,25 @@
 #define SFP_CHIP_JOURNAL SFP_CHIP_DIR "/chip_a0.journal"          /* a write that has not finished (see below) */
 #define SFP_CHIP_JOURNAL_BAD SFP_CHIP_DIR "/chip_a0.journal.bad"  /* a damaged journal, moved aside and never used */
 #define SFP_CHIP_ORIGINAL SFP_CHIP_DIR "/chip_a0.original"        /* the chip's first content: written once, never replaced */
+#define SFP_CHIP_ENV_ORIGINAL SFP_CHIP_DIR "/chip_a0.env_original"
 
 /* The target: the chip's copy with each field in `set` (bit f = sfp_a0v_fields[f]) placed by the registry's own forms
- * (want[] = sfp_a0v_config's output) and both checksums recomputed when a byte changed. Returns the mask of fields whose bytes
- * changed; 0 = the target equals the copy byte for byte (nothing to write). */
-u32 sfp_chip_target(const u8 copy[256], u8 want[SFP_A0V_N][SFP_A0V_MAXLEN], u32 set, u8 target[256]);
+ * (want[] = sfp_a0v_config's output), byte 12 := br when br is 0..255 (SFP-CHIP-BR: an owner's explicit
+ * sfp_eeprom.default.a0_br_nominal; -1 = left as the chip holds it), and both checksums recomputed when a byte changed. Returns
+ * the mask of what changed — bit f a field, SFP_CHIP_BR_BIT byte 12; 0 = the target equals the copy byte for byte (nothing to
+ * write). */
+#define SFP_CHIP_BR_BIT (1u << SFP_A0V_N)
+u32 sfp_chip_target(const u8 copy[256], u8 want[SFP_A0V_N][SFP_A0V_MAXLEN], u32 set, int br, u8 target[256]);
+/* the bytes the driver lets a target change (its sfp_chip_target.h sfp_ct_field — the same list, held equal by a0v_test's
+ * cw_env groups and the driver's host test): 12, 20-35, 37-59, 63, 68-91, 95 */
+bool sfp_chip_field_byte(u32 i);
+
+#define SFP_ENVA0_ABSENT (-1)
+#define SFP_ENVA0_SHAPE (-2)
+#define SFP_ENVA0_HEX 128u
+int sfp_enva0_parse(const char *v1, const char *v2, u8 out[128]);
+u32 sfp_enva0_edit(const char *const cur[2], const char *const orig[2], const u8 target[128], char out[2][SFP_ENVA0_HEX + 1]);
+int sfp_enva0_differs(const u8 img[128], const u8 copy[256]);
 
 /* THE JOURNAL (written, synced and renamed into place before the first byte goes to the driver; deleted after a write that
  * returned 256): 524 bytes = the magic "SFPCJRN1" (8) + the 256 bytes before + the 256 bytes of the target + CRC-32 (IEEE,
@@ -70,7 +83,6 @@ bool sfp_chip_word_known(const char *word);
  * EBUSY busy, EIO io, anything else error (err: the positive errno) */
 const char *sfp_chip_errno_word(int err);
 
-/*@ the status document's object (sfp_i2c.json `chip_write`, STATUS_SCHEMA §6) */
 enum { SFP_CJ_NONE, SFP_CJ_PENDING, SFP_CJ_BAD };
 struct sfp_chip_view {
 	bool supported;

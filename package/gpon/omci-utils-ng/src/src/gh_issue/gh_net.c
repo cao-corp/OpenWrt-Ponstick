@@ -1,25 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ gh_net.c — HTTPS to GitHub for gh_issue (TASKS #764, W1274; TASKS #777 R2, W1281): one request per connection, through the
- * image's libuclient (the one HTTP client of the image: apk, wget and this).
- *
- * THE LIBRARIES CARRY THE SECURITY PROPERTY (W1278, W1281): libuclient queues the request — headers, Authorization included —
- * before the TLS handshake ends. Two package patches make sure it never reaches a peer whose certificate is refused, each enough
- * alone: libustream-ssl 100 (a refusal in notify_connected stops the connection) and libuclient 100 (a refused certificate
- * marks the stream write_error, which drops the queue). libuclient 101 sends a Content-Length body without chunked framing;
- * libustream-ssl 101 resumes an fd-mode upload after a full socket (without it a multi-MB gist stalled to the deadline).
- * gh_issue_test.py's reach_otherhost / fetch_otherhost / submit_slow_reader / fetch_slow_upload checks prove each on the
- * image's own .so files.
- *
- * gh_issue's OWN RULES, kept here: TRUST = ONLY the pinned roots file (OMNG_GH_CA) with validation required; no redirect is ever
- * followed (a 3xx is an answer like any other: the caller refuses it; uclient_http_redirect() is never called); the token
- * (Authorization) goes only to GH_API — the caller passes it, this file refuses it for any other host; the body is PACED (never
- * more than ~32 KiB queued: a 4 MiB report stays on its file, not in RAM) and sent with Content-Length; no proxy (libuclient
- * reads no environment); the stages say where it failed — a default route and the name are checked here first (libuclient
- * reports a resolve failure and a refused TCP connection as one code).
- *
- * TIME: every step is bounded by the request's deadline (a uloop timeout over the whole exchange; libuclient's own timeout bounds
- * the TCP connect). Name resolution is musl's getaddrinfo, bounded by /etc/resolv.conf's own timeouts — the caller's watchdog
- * (gh_issue.c, SIGALRM) bounds the whole run. */
 #define _GNU_SOURCE
 #include "gh_issue.h"
 #include "io/io.h"
@@ -135,7 +114,7 @@ static void keep(struct gh_resp *r, const char *p, u32 n)
  * timeout. When the TLS verdict lands inside uclient_connect (libustream-ssl takes the first handshake steps there: with the
  * peer's certificate already in, it is verified before uclient_connect returns), uclient_request fails before any loop pass and
  * the callback never runs. So the code is read from the connection itself, never waited for. The verify text (on_log, called
- * before the error is set) names an expired certificate. */ /*@ TASKS #796 */
+ * before the error is set) names an expired certificate. */
 static void conn_fail(struct req *q, int code)
 {
 	const char *m = q->ssl_msg[0] ? q->ssl_msg : NULL;
@@ -321,7 +300,6 @@ int gh_https(const char *method, const char *host, const char *path, const char 
 		snprintf(auth, sizeof auth, "Bearer %s", token);
 		uclient_http_set_header(q.cl, "Authorization", auth);
 	}
-	/*@ a body (POST) or a method that may carry one (DELETE): Content-Length, so libuclient sends it as is (its patch 101) */
 	bool body_method = b || !strcmp(method, "POST") || !strcmp(method, "PUT") || !strcmp(method, "DELETE");
 	if (body_method) {
 		u64 total = 0;
@@ -375,13 +353,21 @@ static bool default_route(void)
 	return false;
 }
 
+/* the module's own way talks to TWO hosts — the sign-in to GH_WEB (its pages carry a header line of more than 4 KiB, which a
+ * client that cannot read one stalls on), the post to GH_API — so both are asked, each over its own TLS connection: GH_WEB
+ * HEAD / (any answer below 500), GH_API GET / (200) */
 int gh_reachable(struct gh_resp *r, u32 timeout_ms)
 {
 	r->stage = GH_ST_NONE;
 	r->why[0] = 0;
 	r->status = 0;
 	if (!default_route()) {
-		fail(r, GH_ST_ROUTE, "the module has no gateway, so it reaches only its own LAN: set the LCT gateway and DNS on the Network page");
+		fail(r, GH_ST_ROUTE, "the module has no default route (no gateway), so it reaches only its own network");
+		return -1;
+	}
+	if (gh_https("HEAD", GH_WEB, "/", NULL, false, NULL, r, timeout_ms)) return -1;
+	if (r->status >= 500) {
+		fail(r, GH_ST_HTTP, "%s answered HTTP %d", GH_WEB, r->status);
 		return -1;
 	}
 	if (gh_https("GET", GH_API, "/", NULL, false, NULL, r, timeout_ms)) return -1;

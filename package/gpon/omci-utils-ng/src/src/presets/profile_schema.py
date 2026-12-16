@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""profile_schema.py — W1446 part ED1 (TASKS #871): THE SCHEMA of the PROFILE DOCUMENT the custom-profile editor edits (GPON > ONT
+"""profile_schema.py — THE SCHEMA of the PROFILE DOCUMENT the custom-profile editor edits (GPON › ONT
 Profile), GENERATED from the ONE place that defines its members for the unit: THE LOADER'S OWN PARSE TABLES — every member list
 src/omcid/omcid_library.c hands its key check (`keys_ok(…, LIST, "what", EXTRA)`: the library, a profile document and an export,
 the entry, the model, a class entry and its attributes, a cell, a refusal, a fixed answer, the compiled rows document and its
 rows …) and the export document's top (src/profile/pf_doc.c TOP_KEYS). Never a second hand-kept list: a list is READ from the
 loader's source; this file adds only each member's value form in human terms (FORMS: a number / text / hex of N bytes / a class
 / an instance id / an attribute of a class / a list / a per-mode map, its bounds, what it excludes) and the same form for a PAGE
-(MACHINE, each member's "t": the custom-profile editor renders a member from it, never from its name — W1446 ED2).
+(MACHINE, each member's "t": the custom-profile editor renders a member from it, never from its name).
 
-THE SELFTEST, in both directions (the coordinator's decision of 2026-12-03, W1446 ED1 §7):
+THE SELFTEST, in both directions:
   · a member the LOADER parses that FORMS has no form for — fails;
   · a FORMS entry no loader table holds — fails (a form for nothing);
   · a member the COMPILER emits (every key of the compiled library: build/personas.json, build/mib_rows/*.json, and the synthetic
-    library that holds every member of the row form, test/compiled/) that no loader table parses — fails;
+    library that holds every member of the row form) that no loader table parses — fails;
   · and each with its negative control (a member planted into a parsed table, a form for nothing, a key planted into a compiled
     document).
 
@@ -73,7 +73,7 @@ FORMS = {
     "operator": "text: an operator", "country": "text: two capital letters", "image": "text: an image name",
     "olt_vendor": "text of 4 characters: an OLT's maker code", "router_advice": "a list of advice rows {kind, required, …}",
     "provisional_in_force": "an object {by: owner, date, src} — never in a profile", "by": "a word: owner",
-    "builds": "a list of {build, name}: the device's firmware builds, the default first (W1462 FV2) — never in a profile",
+    "builds": "a list of {build, name}: the device's firmware builds, the default first — never in a profile",
     "build_of": "text: the device a build variant is a build of — never in a profile",
     "build": "text: a build, the ME 7 version it presents (at most 14 characters)",
     "mib_values": "a list of {class, id, attr, written}: a build's values laid over its base's template — never in a profile",
@@ -139,6 +139,8 @@ FORMS = {
     "text": "text: printable, no blank at either end, at most the attribute's width (router advice: its text)",
     "v": "a number in the coordinate's range", "per_unit": "text: the unit's own value, where to read it — nothing presented",
     "not_known": "text: what would settle it — nothing presented", "inferred": "text: what the value is inferred from",
+    "typed": "text: the value as its option holds it (\\0 a zero byte, \\xHH any byte), decoding to the value's bytes — the "
+             "text every rule reads in place of the bytes' own",
     # modes / identify
     "olt_identified": "true | false", "olt_vendor_not": "a list of maker codes", "olt_version": "text: an OLT version",
     "olt_version_at": "a number: where it is read", "on": "an object {set, create}: the requests a rule reads",
@@ -149,7 +151,7 @@ FORMS = {
     "not_decoded": "a list of classes not decoded", "ids_alone": "a list of classes the rows give by their ids alone",
     "values_not_decoded": "text: what the decode did not read", "beside_text": "true: the rows stand beside a template text",
     "value_unknown": "a number: bytes no row fixes", "ids": "a list of instance ids", "named": "a list of the attributes a row names",
-    "unit": "a list of the attributes the stock ONT holds per unit (the unit's own card identity is laid there: W1446 ED1 §9)",
+    "unit": "a list of the attributes the stock ONT holds per unit (the unit's own card identity is laid there)",
     "named_by_id": "a map {ID: [attr…]}", "not_uploaded_in": "a list of mode names",
     "id_common": "a map {ATTR: hex}: the values equal at every id (shown)", "id_values": "a map {ID: {ATTR: hex}}",
     "id_get_common": "a map {ATTR: hex}: Get values at every id", "id_get_values": "a map {ID: {ATTR: hex}}",
@@ -178,7 +180,7 @@ NOT_PROFILE = {
     "fid_asks_of.ok": ("the asks of the library: what would settle a model's unknown values, the library's own table", "fidelity_asks"),
 }
 
-# ---- MACHINE: the same member's form for a PAGE (W1446 ED2, TASKS #871: the editor renders a member from it, never from its
+# ---- MACHINE: the same member's form for a PAGE (the editor renders a member from it, never from its
 # name): "t" = num {min, max} · bool · word {words} · text {len | max} · hex {bytes: N | "attr"} · class · instance · attr ·
 # mode · action · coord · list {of: form} · objs {of: [table ids]} · obj {of: [table ids]} · map {key: form, val: form} ·
 # doc {of: [table ids]} (a TEXT holding a document of those tables) · records {fields, body} (the packed hex of an upload plan) ·
@@ -255,7 +257,7 @@ MACHINE = {
     "not_read": {"t": "list", "of": _ATTR}, "not_uploaded": {"t": "json"}, "action": _ACT, "instance": _INST,
     "service": {"t": "obj", "of": ["one_class.sok"]}, "tp_attr": _ATTR, "vid_attr": _ATTR, "pcp_attr": _ATTR,
     "mask": _n(0, 65535), "len": _n(0, 65535),
-    "text": _TXT, "v": _n(0), "per_unit": _TXT, "not_known": _TXT, "inferred": _TXT,
+    "text": _TXT, "v": _n(0), "per_unit": _TXT, "not_known": _TXT, "inferred": _TXT, "typed": _TXT,
     "olt_identified": _BOOL, "olt_vendor_not": {"t": "list", "of": {"t": "text", "len": 4}}, "olt_version": _TXT,
     "olt_version_at": _n(0), "on": {"t": "obj", "of": ["identify_of.ook"]}, "set": {"t": "list", "of": _CLS},
     "create": {"t": "list", "of": _CLS}, "while": _TXT, "as": {"t": "obj", "of": ["identify_of.aok"]},
@@ -298,7 +300,7 @@ def machine(tid, name):
 
 
 
-# ---- PRESENT: how the custom-profile editor SHOWS a member (W1446 ED2 milestone 2): its label (plain words, never a member name),
+# ---- PRESENT: how the custom-profile editor SHOWS a member: its label (plain words, never a member name),
 # its help (ONE plain sentence: what stating it makes the OLT see or the module do), its section and its level — basic (listed),
 # advanced (behind "more" in a form), fixed (identifiers, fingerprints, formats, bookkeeping: never a group, one collapsed line).
 # Optional: `state` (an identity value's state: "value" — the value itself — or "note" — nothing presented, `short` its words, the
@@ -375,11 +377,8 @@ PRESENT = {
                         role="answer"),
     "ext_lengths": _p("Extended answer lengths", "The length of an answer in the extended message format, for given requests.",
                       "answers", "advanced"),
-    #@ TASKS #896: role `lines` — a text of template lines ("[? ]CLASS INSTANCE …"): the editor reads which instances the model already
-    #@ gives there (the three members holding them; none of them is offered to the owner)
     "mib_text": _p("Template text", "The model's template, as text.", "fixed", "fixed", role="lines"),
     "mib_rows_text": _p("Entity list", "The model's entities, their values and its upload, as one document.", "entities", "basic"),
-    #@ TASKS #896: role `in_force` — the editor adds the evidence level of a row it writes (and takes it out with the last such row)
     "rows_in_force": _p("Evidence in force", "Which kinds of evidence were in force when the profile was made.", "fixed", "fixed",
                         role="in_force"),
     # the entity list document
@@ -394,8 +393,6 @@ PRESENT = {
                       "entities", "advanced"),
     "not_decoded": _p("Entity classes not read from the firmware", "Entity classes whose layout could not be read from the firmware.",
                       "fixed", "fixed"),
-    #@ TASKS #896: role `shows` — the editor that adds an entity the original does not have lists its class here (ascending) beside
-    #@ the entity's row; it stays out of "Add a statement" (level fixed): one statement, the row, and its bookkeeping
     "ids_alone": _p("Entity classes shown by their instances", "Entity classes whose listed instances the OLT is shown even where "
                     "the module has none of its own, read and set with nothing behind them.", "fixed", "fixed", role="shows"),
     "values_not_decoded": _p("Values not read from the firmware", "What the firmware's values did not reveal.", "fixed", "fixed"),
@@ -440,6 +437,8 @@ PRESENT = {
                     state="note", short="not known"),
     "inferred": _p("Inferred from", "Why the value is believed right without having been measured.", "identity", "advanced",
                    says="inferred: {v}"),
+    "typed": _p("Text as typed", "The value as it was typed, a zero byte written as \\0.", "identity", "advanced",
+                state="value"),
     # an OLT type and its recognition
     "name": _p("Name", "The name it is known by.", "switches", "basic"),
     "when": _p("When", "The condition under which it holds.", "switches", "basic"),
@@ -460,8 +459,6 @@ PRESENT = {
     "creatable": _p("The OLT may create it", "Whether the OLT may create instances of this entity.", "entities", "advanced"),
     "attrs": _p("Attributes", "The entity's attributes with their sizes and access.", "entities", "advanced"),
     "get_values": _p("Values to a read", "What a read answers where it differs from the upload.", "entities", "advanced"),
-    #@ TASKS #896: role `defaults` — a class entry's default bytes per attribute ({attribute, hex}): the editor's starting value for an
-    #@ entity it adds (no entry of the class: zero bytes)
     "defaults": _p("Default values", "The values the attributes start with.", "entities", "advanced", role="defaults"),
     "zero_defaults": _p("Every default is zero", "Whether every attribute starts at zero.", "entities", "advanced"),
     "access": _p("Access", "Whether the OLT may read the attribute, write it, or both.", "entities", "basic"),
@@ -529,7 +526,7 @@ PRESENT_IN = {
 }
 
 
-# ---- WORDS the page reads values by (W1446 ED2): an OLT type's plain name, an OMCI result's, a request's; and how a statement of a
+# ---- WORDS the page reads values by: an OLT type's plain name, an OMCI result's, a request's; and how a statement of a
 # table reads as a sentence ({member} = the member's value in words: an entity "Name (number)", a place "#number", a result “word”)
 MODE_LABELS = {
     "alu": "Nokia (ALU)", "nokia_type1": "Nokia type 1", "nokia_type2": "Nokia type 2", "huawei": "Huawei", "dasan": "Dasan",
@@ -803,6 +800,8 @@ def compiled_keys(paths=None):
     if paths is None:
         paths = []
         for d in (BUILD, SYNTH):
+            if d == SYNTH and not os.path.isfile(os.path.join(d, "personas.json")):
+                continue                     # (the synthetic library is a development fixture: read where the tree has it)
             paths.append(os.path.join(d, "personas.json"))
             rd = os.path.join(d, "mib_rows")
             paths += [os.path.join(rd, f) for f in sorted(os.listdir(rd))] if os.path.isdir(rd) else []
@@ -864,8 +863,6 @@ def schema():
     facts = [{"kind": r["kind"], "sw": 1} if r["sw"] else {"kind": r["kind"]} for r in profile_fields_src.facts()]
     return {
         "format": FORMAT,
-        "src": "omci-utils-ng/src/presets/profile_schema.py: the loader's parse tables (omcid_library.c keys_ok, pf_doc.c "
-               "TOP_KEYS) and the compiler's registries (W1446 ED1)",
         "doc": [{"id": t["id"], "what": t["what"],
                  "members": [dict({"k": k, "f": form(t["what"], k), "t": machine(t["id"], k)},
                                   **({"p": present(t["id"], k)} if present(t["id"], k) else {})) for k in t["members"]]}
@@ -875,7 +872,7 @@ def schema():
         "words": {"modes": MODE_LABELS, "results": RESULT_WORDS, "actions": ACTION_WORDS},
         "sentences": SENTENCES,
         "cells": cells,
-        "cell_states": list(ident_cells.STATES) + ["inferred", "modes"],
+        "cell_states": list(ident_cells.STATES) + ["inferred", "typed", "modes"],
         "policy": pol,
         "facts": facts,
         "bounds": {"upload_records": lib_dist.UPLOAD_RECS_MAX, "record_values": mib_rows.RECORD_VALUES,
@@ -893,7 +890,7 @@ def schema():
     }
 
 
-# W1446 IDR: THE CARD-IDENTITY DERIVATION — the kinds (gpon_keys.c UCELL_KIND) and the sources (gpon_keys.c CARD_SRC) a model's
+# THE CARD-IDENTITY DERIVATION — the kinds (gpon_keys.c UCELL_KIND) and the sources (gpon_keys.c CARD_SRC) a model's
 # cp_hw_ver_sync names, READ from the C (never a second list), each with the label / help the pages show: one plain sentence, no
 # internal reference (the selftest checks both, both ways)
 GPON_KEYS_C = os.path.join(HERE, "..", "common", "gpon_keys.c")
@@ -987,7 +984,7 @@ def selftest():
         del FORMS["planted_form"]
     if not any("planted_key" in x for x in problems(tables, dict(emitted, planted_key="x"))):
         bad.append("NEGATIVE CONTROL: a key planted into a compiled document was not refused")
-    # (W1446 ED2 milestone 2) the presentation: a member without its label / help / section / level, and a help naming something
+    # the presentation: a member without its label / help / section / level, and a help naming something
     # internal — and an INVENTED member with all four renders (passes), without them fails
     held = PRESENT.pop("fixed_answers")
     try:
@@ -1016,7 +1013,7 @@ def selftest():
         bad.append("NEGATIVE CONTROL: an export that writes library data was not refused")
     if not any("planted_mode" in x for x in words_problems(tables, {"planted_mode"})):
         bad.append("NEGATIVE CONTROL: an OLT type without a plain name was not refused")
-    # (W1446 ED2) the page forms: a member without one, and a form naming a table that does not exist
+    # the page forms: a member without one, and a form naming a table that does not exist
     held = MACHINE.pop("refusals")
     try:
         if not any("refusals" in x and "no page form" in x for x in problems(tables, emitted)):

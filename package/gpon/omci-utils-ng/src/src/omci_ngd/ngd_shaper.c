@@ -1,6 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ngd_shaper.c — the upload shapers' live token-bucket state (TASKS #546 phase 2, W650): the PURE tier (contract: ngd_shaper.h).
- * No system call here: the host tests run all of it against a fake CLI. */
 #include "ngd_shaper.h"
 #include "omng_status.h"
 #include "str/str.h"
@@ -8,17 +6,16 @@
 #include <stdio.h>
 #include <errno.h>
 
-/*@ Every verb this module may send, with its ORACLE class (IMPL_QOS_HW.md §2 for the scan getters — the same table qos_hw uses;
- * gpetbssg: W648 §1.3/§4, TBST 0x550 written with a READ command (RW = 0) and TBSTR0..10 read, under the driver's tmu_lock).
- * ⛔ A getter only — never a *_set, a reset, a counter getter with a reset mask, a clear-on-read register. */
 static const struct { const char *verb; u32 bound; } sh_verbs[] = {
 	{ "gpe_tcont_get", NGD_SH_TCONTS },   /* NONE */
 	{ "gpetbscg", NGD_SH_SHAPERS },       /* IND: gpe_token_bucket_shaper_cfg_get, TBST 0x550 */
 	{ "gpetbsg", NGD_SH_SHAPERS },        /* IND: gpe_token_bucket_shaper_get, TBST 0x550 */
 	{ "gpeeqcg", NGD_SH_QUEUES },         /* IND: gpe_egress_queue_cfg_get, QMTC 0x270 / SBIT 0x410 */
 	{ "gpeeqg", NGD_SH_QUEUES },          /* IND: gpe_egress_queue_get, QMTC 0x270 */
-	{ "gpetbssg", NGD_SH_SHAPERS },       /*@ IND: gpe_token_bucket_shaper_status_get (ours: DEVIATIONS B36; 7.5.1: zeros) */
+	{ "gpetbssg", NGD_SH_SHAPERS },
 };
+
+_Static_assert(NGD_SH_QUEUES == NGD_QD_QUEUES, "the scan's directions are the queue discard rows' list");
 
 const char *const ngd_sh_words[NGD_SH_NW] = { "pass0", "pass1", "src0", "src1", "tbc0", "tbc1", "col", "qosl", "ts_tacc" };
 
@@ -31,7 +28,7 @@ int ngd_sh_cmd(char *buf, u32 cap, const char *verb, u32 arg)
 		if (str_eq(verb, sh_verbs[i].verb)) break;
 	if (i == ARRAY_LEN(sh_verbs)) return -1;        /* ⛔ the table above, and nothing else */
 	if (ngd_live_verb_forbidden(verb)) return -1;       /* ⛔ and never a verb of the live sampler's never-list */
-	if (arg >= sh_verbs[i].bound) return -1;             /* ⛔ gpetbssg: >= 256 would reach bit 16 of TBSTC */ /*@ W648 §1.3 */
+	if (arg >= sh_verbs[i].bound) return -1;             /* ⛔ gpetbssg: >= 256 would reach bit 16 of TBSTC */
 	sb_init(&sb, buf, cap);
 	sb_printf(&sb, "%s %u", verb, arg);
 	return sb_ok(&sb) ? (int)sb.len : -1;
@@ -164,6 +161,7 @@ static void scan_queues(struct ngd_sh *S)
 		for (u32 i = 0; i < NGD_SH_TCONTS && tc < 0; i++)   /* qos_hw's rule: the T-CONT whose reg or preempt port is the queue's */
 			if (S->tc_valid[i] && t[1] < NGD_SH_EPORTS && (S->tc_reg[i] == t[1] || S->tc_pre[i] == t[1])) tc = (s32)i;
 		S->q_tcont[q] = (s16)tc;
+		S->q_dir[q] = ngd_qd_dir(tc >= 0, t[1]);
 		if (t[2] < NGD_SH_SBINS && S->q_at[t[2]] < 0) S->q_at[t[2]] = (s16)q;   /* the first queue on that input */
 	}
 }
@@ -213,14 +211,15 @@ static bool scan(struct ngd_sh *S)
 {
 	for (u32 i = 0; i < NGD_SH_SBINS; i++) S->q_at[i] = -1;
 	for (u32 q = 0; q < NGD_SH_QUEUES; q++) S->q_tcont[q] = -1;
+	memset(S->q_dir, NGD_QD_NONE, sizeof S->q_dir);
 	memset(S->tc_valid, 0, sizeof S->tc_valid);
 	scan_shapers(S);
-	if (S->ncand && !S->dead) {                          /* the attribution only when a shaper is enabled */
-		scan_tconts(S);
-		scan_queues(S);
-	}
+	scan_tconts(S);                                      /* always: the queue discard rows need each queue's direction */
+	scan_queues(S);
 	if (S->dead) return false;
 	select_list(S);
+	memcpy(S->qdir, S->q_dir, sizeof S->qdir);           /* a complete scan only: a failed one keeps the last directions */
+	S->qmap = true;
 	return true;
 }
 

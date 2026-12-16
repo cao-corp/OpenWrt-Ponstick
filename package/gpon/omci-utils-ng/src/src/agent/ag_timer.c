@@ -1,84 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ag_timer.c — `omng agent timer`: the revert timer (W947 §4.1-§4.2, §4.5).
- *
- * WHERE IT RUNS: procd's instance omci_agent/timer (/etc/init.d/omci_agent), started by the write path once the experiment's
- * journal is on flash and by the boot (S12) when an announced reboot kept one; it exists only while an experiment is open (no
- * resident cost otherwise). It depends on NOTHING the experiment may break: no ubus, no network, no omcid, no omci_ngd, no
- * monitor — it reads the journal (flash), /proc, the driver's PLOAM state (one ioctl on its own handle; the monitor's document
- * only when the driver cannot be opened) and omcid's own document, once a second.
- *
- * WHAT REVERTS (the FIRST of; thresholds here, one place):
- *   deadline        the experiment's revert time (unless confirmed; --keep-if-held: a `held` / `better` verdict keeps it)
- *   omcid           omcid not running for AG_OMCID_DOWN_S while it ran at the apply, or AG_OMCID_RESTARTS new omcid processes
- *   o5              the line was in O5 at the apply, left it, and was not back within AG_O5_GRACE_S
- *   o1              (W1067; TASKS #683) the line sits in O1 — no downstream sync: no light, or the module's own optics — for
- *                   AG_O1_S without a break, once it has been synced (O2-O7) at the apply or since. The OLT cannot put a
- *                   module in O1 (its downstream reaches every ONU): O1 is the module's own end, a change that kills the line
- *                   there, or the fibre. Reverting in O1 costs no attempt (the OLT sees nothing: fixes.uc's dark rule). NOT
- *                   O2-O4: that is the OLT's pace (MEO's Nokia takes 1-3 discovery windows of ~2 min; a credential trial's
- *                   refusals are the `refused` trigger's). A trial carried across an announced reboot arms it only once the
- *                   line has synced in the new boot (the boot step's snapshot is taken before the optics start: O0/O1)
- *   reset-loop      (TASKS #712) AG_RESETS_LOOP or more OLT MIB resets within AG_RESETS_WINDOW_S AFTER THE CHANGE SETTLED, on
- *                   a line that was not in a reset loop BEFORE it. Settled = AG_SETTLE_S after the first O5 that follows the apply
- *                   and the change's own re-registration: an omcid other than the apply's, or omcid's in-process
- *                   re-registration (omcid.json reregistrations: running, or its count moved — TASKS #889 c), moves it to the
- *                   next O5: the resets inside it are the re-registration's own (Laz's Huawei OLT: 4 within 5 s of O5 — a
- *                   correct change). Before = the OLT's MIB resets omcid's recording holds in the AG_RESETS_WINDOW_S before the
- *                   apply, at least AG_RESETS_LOOP held for a loop (no recording, or fewer in one that does not reach back that
- *                   far: none known); its RATE is taken over the span the recording covers (measure_before: a ring that holds
- *                   only a loop's last few cycles is no count per AG_RESETS_WINDOW_S). A line that was looping before is never
- *                   reverted for looping on: its change is judged better / same by the rate (below), and only its deadline
- *                   reverts it. Laz's r674 E1 / E2 were reverted 15-20 s after the apply for the loop they were trying to stop
- *                   — the resets of a loop already running
- *   heartbeat       --heartbeat S: no `omng agent` call for S seconds (the agent lost the module), on the monotonic clock
- *   refused         (TASKS #679 c) a CREDENTIAL trial (the journal's `judge` holds credential — the option table's judge column,
- *                   W1280: the serial, the PLOAM password, the LOID pair): the OLT's FIRST REJECTION after the apply. The
- *                   driver's state + previous state, once the line has moved since this timer started (the state it found
- *                   then may be the old credential's), give the CANDIDATE: a fall to O2 from O3 / O4 / O5 — `close …
- *                   --trigger refused` asks THE attempt rule (fixes.uc attempt_rejections) how many CONSECUTIVE real
- *                   rejections the change has met (a Deactivate / Disable after our
- *                   Password, its LOID verdict, none accepted between them) and reverts only at REJECT_K (4: one more than the
- *                   3 windows MEO's Nokia rejected a CORRECT password for); fewer = the trial goes on (asked again
- *                   AG_REJECT_ASKS times AG_REJECT_RETRY_S apart: omci_ngd's record of the message may come a moment after the
- *                   state). O7 reverts by itself (`--trigger disabled`: no window will come). A rejected
- *                   credential repeats in every discovery window until it is taken back (W1050 §4.3). A credential trial's O5 grace
- *                   is the rule's outcome window (AG_CRED_GRACE_S): an OLT may take minutes to admit a correct one
- *   service         (TASKS #692, W1090) a ROUTER-SIDE trial (the journal's `judge` holds router: uvlan, tvlan, mgmt_vlan):
- *                   omcid's service-level check of that change (service_map.json service_check, armed at or after the apply)
- *                   reads `unanswered` — the router asked (DHCP / PPPoE) at least twice in its window and got no answer. Its
- *                   `answered` makes the verdict `better` instead of `held` (such a change never moves the line, so the PLOAM
- *                   state alone always read held); `unavailable` (W1112: omcid could not watch on this image) is neither
- *   tv              (W1264, TASKS #766 item 2) a TV DELIVERY trial (the journal's `judge` holds tv: gpon.onu.mc_vlan): TV
- *                   reached the router at the apply (the journal's before.tv.reached_router) and, in the running omcid's tv.json,
- *                   the router's LAN port's multicast frame total (services[].traffic.to_router_packets) has not grown for
- *                   AG_TV_QUIET_S across two counter reads after the apply while the router still holds a channel
- *                   (watching.channels > 0). The PLOAM state never moves for such a change: without TV evidence its verdict is
- *                   `pending` (closed `undecided`, never kept by --keep-if-held); held / better need TV frames at the router since
- * A BOUNDED TRIAL (W1440 part TU; agent.uc "THE BOUNDED TRIAL": the journal's `bounded`) has ONE reason to revert, its deadline,
- * and it reverts there ALWAYS: the triggers above are observed and logged (once) and write the verdict, but revert nothing before
- * it — its evidence is collected first — and the cool-down below never holds it (agent.uc undo_gate). bounded.collect_s before the
- * deadline this timer starts the evidence collector, `agent.uc collect E<n>`, DETACHED (a session of its own, its pid in
- * agent.collect.pid — written first as "0 E<n>", so a successor of a killed timer never starts a second one) and reaps it; it
- * never waits for it: the revert at the deadline is the same close as ever, and agent.uc's close kills a collector still running
- * (its session). A busy lock is retried every second, not every 5. Nothing here needs the network, ubus or omcid.
- * THE COOL-DOWN AT THE DEADLINE (TASKS #679 b): the deadline's close is `--trigger deadline`; while the apply's outcome is not
- * known (fixes.uc attempt_gate: neither accepted nor refused, younger than 10 min) agent.uc answers AG_NEED_ACK and the timer calls
- * again every AG_COOLDOWN_RETRY_S — a revert is an automated re-registration too. Every other trigger reverts at once.
- * The revert itself is agent.uc's `close revert timer --why <reason>` (a child; argv, no shell — the closer is WHO runs it: no
- * `omng agent` verb and no rpcd method reaches `close`, W1024), retried 3 times (10, 30, 60 s) — then left `revert-failed` for the
- * boot step. A close that finds the lock held (busy: a `run` holds it for its whole command, a join or a person's revert for theirs)
- * is retried every 5 s and is no failure. The journal states watched: trial, and a write's applying / reverting (load).
- * THE VERDICT (written every 10 s to /var/run/omci-ng/agent.verdict — RAM: never a flash write per tick):
- *   worse     a revert reason above fired (reverted at once)
- *   settling  the change's re-registration has not settled yet (or, on a looping line, the time since is too short to compare
- *             rates: the old rate would not have brought 2 resets yet, and never less than AG_SETTLE_S) — a trial closed now is
- *             "too short to judge". The old rate is the recording's resets over the span it covers, scaled to
- *             AG_RESETS_WINDOW_S (that span taken as at least AG_SETTLE_S)
- *   better    a loop before, and since the line settled it is in O5 with at most half the reset rate it had; or not in O5 at the
- *             apply, in O5 for AG_BETTER_S since, no reset after it settled; or a router-side change's requests answered
- *   same      a loop before, and since the line settled the OLT resets at more than half that rate (the change did not help)
- *   held      in O5 at the apply, in O5 now, settled, no OLT MIB reset since it settled
- *   pending / no-signal   no result yet (no O5 since the apply) / the PLOAM state cannot be read */
 #define _GNU_SOURCE
 #include "ag.h"
 #include "io/io.h"
@@ -145,21 +65,14 @@ struct tstate {
 	u64 reset_t[16];            /* the resets AFTER the line settled (the newest 16) ... */
 	u32 nreset;
 	u32 after_n;                /* ... and their count */
-	bool bounded;               /* a bounded trial — the deadline alone reverts it, the collector starts before */ /*@ W1440 part TU */
+	bool bounded;               /* a bounded trial — the deadline alone reverts it, the collector starts before */
 	u32 collect_s;
-	struct timespec beat_seen;  /*@ the heartbeat file's mtime last seen (a CHANGE marks an agent call: compared for equality) */
+	struct timespec beat_seen;
 	bool beat_have;
-	u64 beat_ms;                /*@ when that change was seen, on the monotonic clock (W1032 F14) */
+	u64 beat_ms;
 	const char *verdict;
 };
 
-/*@ THE JUDGE CLASSES (W1280, W1283 — TASKS #777 R3, W1277 note 3c): the journal's `judge` words, written by agent.uc from the
- * option table's judge column (gpon_keys.h; a U-Boot credential's from agent.uc ENV_CRED). One row per class with its own
- * trigger and its own evidence: observe() and judge() dispatch on the rows of the trial's classes, never on a class by name.
- *   o5_grace_s / o5_why  the class's O5 grace (0: AG_O5_GRACE_S) — the longest of the trial's classes applies
- *   line      right after the PLOAM state is read: the reason to revert now (*trigger set), or NULL
- *   watch     after the common triggers: the class's own evidence read, the reason to revert now, or NULL
- *   evidence  what that evidence says of the verdict (enum jev: the strongest of the trial's classes wins) */
 enum jev { JE_NONE, JE_BETTER, JE_HELD, JE_WAITING };   /* no say · better · held (not better) · not seen yet: pending */
 struct jclass {
 	const char *name;
@@ -174,10 +87,12 @@ static const char *router_watch(struct tstate *t, s64 pid);
 static enum jev router_evidence(const struct tstate *t);
 static const char *tv_observe(struct tstate *t, s64 pid);
 static enum jev tv_evidence(const struct tstate *t);
+static enum jev host_evidence(const struct tstate *t);
 static const struct jclass JCLASS[] = {
 	{ "credential", AG_CRED_GRACE_S, "the line left O5 and was not back within 10 minutes", cred_line, NULL, NULL },
 	{ "router", 0, NULL, NULL, router_watch, router_evidence },
 	{ "tv", 0, NULL, NULL, tv_observe, tv_evidence },
+	{ "host", 0, NULL, NULL, NULL, host_evidence },
 };
 #define JC_HAS(t, i) (((t)->judge >> (i)) & 1u)
 
@@ -218,9 +133,6 @@ static int ploam_now(int *prev, u32 *stamp)
 	return s >= 0 && s <= 7 ? (int)s : -1;
 }
 
-/*@ omcid's own document, only when it is the running omcid's (else -1 / false): its OLT MIB resets, and its IN-PROCESS
- * re-registrations (TASKS #889 c: omcid switches the PON line off and on and keeps its pid — `reregistrations.active` while one
- * runs, written before it switches the line off; `count` moves when it ended, written after the line is back on) */
 struct odoc { s64 resets, rr_count; bool rr_active; };
 static void omcid_doc(s64 pid, struct odoc *o)
 {
@@ -235,9 +147,6 @@ static void omcid_doc(s64 pid, struct odoc *o)
 	o->rr_active = jv_get(d, "omcid.reregistrations.active", &v) && jv_bool(v, &on) && on;
 }
 
-/*@ TASKS #692 (W1090): omcid's service-level check of a router-side change (service_map.json service_check, STATUS_SCHEMA
- * §39) while its writer runs, armed at or after `applied` (the trial's own change, not an earlier one): its state into st,
- * false = none to read */
 static bool svc_check(s64 pid, s64 applied, char *st, u32 n)
 {
 	static struct ag_fbuf b;
@@ -251,10 +160,6 @@ static bool svc_check(s64 pid, s64 applied, char *st, u32 n)
 	return jv_get_str(d, "service_check.state", st, n);
 }
 
-/*@ the open experiment, while it is one this timer watches: `trial`, and the two states a write passes through while it holds
- * the lock — `applying` (a --join adding changes) and `reverting` (a revert under way). W1032 F6: a join's `applying` read as
- * "closed" stopped the timer, and a join that then failed left the trial with no timer at all. A close the timer runs meanwhile
- * waits for the lock (busy); a revert is idempotent in either state. */
 static bool load(struct tstate *t)
 {
 	struct jv d = jv_file_grow(ag_p(AG_OPEN), &g_j);
@@ -276,7 +181,7 @@ static bool load(struct tstate *t)
 	t->omcid_was = jv_get(d, "before.omcid_running", &v) && jv_bool(v, &b) && b;
 	t->before_omcid_pid = jv_get_s64(d, "before.omcid_pid", 0);
 	/* the trial's judge classes — the journal's `judge`, written by agent.uc from the option table's judge
-	 * column (gpon_keys.h; a U-Boot credential's from agent.uc ENV_CRED): a bit per JCLASS row */ /*@ W1280 (TASKS #777 R3) */
+	 * column (gpon_keys.h; a U-Boot credential's from agent.uc ENV_CRED): a bit per JCLASS row */
 	t->judge = 0;
 	struct jit it;
 	struct jv jk, jc;
@@ -296,7 +201,7 @@ static bool load(struct tstate *t)
 }
 
 /* the running omcid's tv.json — the router's LAN port's multicast frame total (one counter for every TV
- * service: the first service that carries it), when omcid read it (mono s), and the channels the router holds. false = none */ /*@ W1264 (TASKS #766 item 2) */
+ * service: the first service that carries it), when omcid read it (mono s), and the channels the router holds. false = none */
 static bool tv_read(s64 pid, s64 *pk, s64 *rs, s64 *ch)
 {
 	static struct ag_fbuf b;
@@ -369,7 +274,7 @@ static const char *cred_line(struct tstate *t, int ploam, int prev, u32 stamp, c
 /* router: the SERVICE — a router-side change the router's own requests show working or not: omcid watched
  * them since the change (its service-level check): asked and never answered = revert at once (no OLT re-registration is
  * involved: no trigger, as the omcid / O1 ones); answered = better (the line itself never moves for such a change, so the PLOAM
- * verdict alone always read "held") */ /*@ TASKS #692, W1090 */
+ * verdict alone always read "held") */
 static const char *router_watch(struct tstate *t, s64 pid)
 {
 	char cs[16];
@@ -383,6 +288,12 @@ static const char *router_watch(struct tstate *t, s64 pid)
 static enum jev router_evidence(const struct tstate *t)
 {
 	return t->svc_answered ? JE_BETTER : JE_NONE;
+}
+
+static enum jev host_evidence(const struct tstate *t)
+{
+	(void)t;
+	return JE_WAITING;
 }
 
 /* the strongest evidence of the trial's classes (JE_NONE: none has a say) */
@@ -443,8 +354,6 @@ static int run_close(const char *action, const char *why, const char *trigger)
 	return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
-/*@ THE PID FILE GOES WITH THE PROCESS (W1001 F10: a person's revert or confirm stops the instance — procd's SIGTERM — and the file
- * kept the dead pid). The path is made once at the start, so the handler only unlinks and exits (both async-signal-safe). */
 static char g_pidfile[320];
 static void on_term(int sig)
 {
@@ -472,26 +381,12 @@ static bool settled(const struct tstate *t, u64 now)
 	return t->window_ms && now >= t->window_ms + AG_SETTLE_S * 1000u;
 }
 
-/* a reset loop before the apply: its count over AG_RESETS_WINDOW_S, as the trigger counts one after */ /*@ TASKS #712 */
+/* a reset loop before the apply: its count over AG_RESETS_WINDOW_S, as the trigger counts one after */
 static bool loop_before(const struct tstate *t)
 {
 	return t->before_n >= (s32)AG_RESETS_LOOP;
 }
 
-/*@ the line before the change, from omcid's recording: the OLT's MIB resets in the AG_RESETS_WINDOW_S before the apply, as a count
- * PER THAT WINDOW (the rate judge() compares). A recording that reaches back that far gives the count itself. One that does not
- * gives n resets over the span it covers, [its oldest record, the apply): their RATE, scaled to the window (n x window / span) —
- * never n as if it were the window's count (TASKS #889 c: omci.log is a 128 KiB ring, and each cycle of a loop — the OLT's MIB
- * reset and the set-up it sends before it deactivates the module, ~700 records — leaves it ~3 cycles, 20-30 s; a tester's E2
- * read its 3 resets in ~24 s as 3 per 600 s, `need` became 400 s, and the trial that had ended the loop ran out "settling" and
- * was reverted into it). "A loop before" still needs AG_RESETS_LOOP resets HELD; fewer in a recording that does not reach back
- * the whole window rule nothing out (not known: -1).
- * A short span can OVERSTATE the rate (a burst read as a steady loop): on a line counted as looping anyway that only shortens
- * `need` towards its AG_SETTLE_S floor and makes `better` easier, never `worse` (the reset-loop trigger is off on a looping line).
- * THE SPAN IS TAKEN AS AT LEAST AG_SETTLE_S: a span of a few seconds, or zero (every record held from one second), would make the
- * rate unbounded. At that floor AG_RESETS_LOOP resets read 30 per window, so `need` (2 x window / before_n, at least AG_SETTLE_S)
- * is at its floor already — no shorter span could shorten the wait, only move the better / same line, and the floor keeps that
- * on the side of `same` (an understated old rate calls a merely halved loop the same loop) */
 static void measure_before(struct tstate *t)
 {
 	u64 to = t->applied > 0 ? (u64)t->applied : 0, w = AG_RESETS_WINDOW_S * 1000u, from = to > w ? to - w : 0, oldest = 0;
@@ -533,9 +428,6 @@ static const char *judge(const struct tstate *t, u64 now, int ploam)
 	return ploam < 0 ? "no-signal" : "pending";
 }
 
-/*@ an omcid other than the apply's (the change restarted it), or the same omcid re-registering in-process: the change's
- * re-registration starts now — the settle point moves to the next O5, and the resets seen after the earlier one are no longer the
- * settled line's */
 static void resettle(struct tstate *t)
 {
 	t->window_ms = 0;
@@ -558,10 +450,6 @@ static const char *observe(struct tstate *t, u64 now, const char **trigger)
 			t->resets_last = od.resets;
 			if (t->before_omcid_pid > 0 && pid != t->before_omcid_pid) resettle(t);
 		}
-		/*@ TASKS #889 c: omcid re-registers IN-PROCESS (running now, or the same omcid's count moved since the last look: the
-		 * change's own — a gpon option config_onu applies so). It takes the line down, so an O5 seen before it (the old line's:
-		 * a tester's E2 saw one a second before) is no settle point; the next O5 after it is, and the resets until then are the
-		 * re-registration's. A change that causes none never gets here */
 		if (od.rr_active || (pid == t->omcid_pid && od.rr_count >= 0 && t->rr_last >= 0 && od.rr_count != t->rr_last))
 			resettle(t);
 		if (od.rr_count >= 0 || pid != t->omcid_pid) t->rr_last = od.rr_count;
@@ -597,8 +485,6 @@ static const char *observe(struct tstate *t, u64 now, const char **trigger)
 		t->o5_since_ms = 0;
 		if (t->was_o5 && !t->o5_lost_ms) { t->o5_lost_ms = now ? now : 1; t->left_o5 = true; }
 	}
-	/*@ OLT MIB resets: the increments of the running omcid's counter, once the change's re-registration settled (TASKS #712:
-	 * the resets before it are the loop the line may already have been in, and the re-registration's own) */
 	if (pid > 0) {
 		s64 r = od.resets;
 		if (r >= 0 && t->resets_last >= 0 && r > t->resets_last && settled(t, now)) {
@@ -626,9 +512,6 @@ static const char *observe(struct tstate *t, u64 now, const char **trigger)
 	if (inwin >= AG_RESETS_LOOP && !loop_before(t))
 		return "after the change settled, the operator reset the MIB 3 times within 10 minutes: a reset loop the line did not have "
 		       "before it";
-	/*@ the heartbeat on the MONOTONIC clock (W1032 F14: the wall clock against the file's mtime — the first NTP step reverted a
-	 * --heartbeat trial early): an agent call changes the file's mtime (compared for equality, as the idle switch-off does), the
-	 * time of the change is taken from ag_uptime_ms */
 	struct timespec bt;
 	if (beat_mtime(&bt) && (!t->beat_have || bt.tv_sec != t->beat_seen.tv_sec || bt.tv_nsec != t->beat_seen.tv_nsec)) {
 		t->beat_seen = bt;
@@ -648,7 +531,7 @@ static const char *observe(struct tstate *t, u64 now, const char **trigger)
 
 /* a bounded trial's evidence collector, `agent.uc collect E<n>`, DETACHED (its own session: agent.uc's close kills
  * that session, never waits for it). agent.collect.pid holds "PID E<n>" — "0 E<n>" before the start, so a successor of a killed
- * timer that finds the file for this experiment starts none. -> its pid (this process reaps it), 0 started already, -1 failed */ /*@ W1440 part TU */
+ * timer that finds the file for this experiment starts none. -> its pid (this process reaps it), 0 started already, -1 failed */
 static int start_collector(const char *id)
 {
 	char prog[320], bin[320], line[48], pf[320];
@@ -712,7 +595,7 @@ int ag_timer(int argc, char **argv)
 	u64 retry_at = 0;
 	const char *why = NULL, *trig = NULL;
 	bool held_noted = false, bounded_noted = false, coll_started = false;
-	int coll_pid = -1;                                              /*@ (W1440: the collector this timer started, to reap; -1 none) */
+	int coll_pid = -1;
 	u32 asks = 0;
 	char last_v[24] = "";
 	for (;;) {
@@ -748,7 +631,7 @@ int ag_timer(int argc, char **argv)
 			if (waitpid(coll_pid, &cst, WNOHANG) == coll_pid) coll_pid = -1;
 		}
 		if (t.bounded) {
-			/* the deadline alone reverts a bounded trial — a trigger is said once and judged in the verdict */ /*@ W1440 part TU */
+			/* the deadline alone reverts a bounded trial — a trigger is said once and judged in the verdict */
 			if (w && !bounded_noted) {
 				slog(LOG_NOTICE, "agent: bounded trial %s: %s — it reverts at its deadline, after its evidence", t.id, w);
 				bounded_noted = true;
@@ -825,8 +708,6 @@ int ag_timer(int argc, char **argv)
 				continue;
 			}
 			if (rc == AG_BUSY) {
-				/*@ another write holds the lock (a `run` holds it for its whole command): it releases it when it ends — waiting
-				 * is no failed revert (W1032 F9) */
 				retry_at = now + (t.bounded ? 1000u : 5000u);
 				mono_sleep_ms(AG_TICK_MS);
 				continue;

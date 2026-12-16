@@ -1,25 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ sfp_i2c.c — libc-free drop-in for stock2's /opt/lantiq/bin/sfp_i2c (Lantiq "sfp_i2c, version 2.3.0" + vendor
- * additions). Contract: port_scoping/omci_utils/SPEC_SFP_I2C.md §6; decisions D4, D6, D7, D8, D31; implementation notes
- * and every deliberate difference: port_scoping/omci_utils/IMPL_SFP_I2C.md.
- *
- * main() keeps stock's shape exactly (fn_401770): getopt_long over "hvae:d:i:l:s:p:0124rw:t:m:gcb:B:P:", the
- * "Only single …" and "-e" range errors return -1 (exit 255) AT PARSE TIME, then the fixed action order
- *   -h/no-args/getopt-error usage · -v · -e · -d yes · (ours) -R · -s (or ours -X) · -r · -g · (-d) A2 CC_DMI · -t · -a
- * and every stdout/stderr byte stock prints. Differences are only where SPEC §7 found stock wrong (S1 S2 S4 S7 S8 S9
- * S16 S17 S18) or D6/D7/D8/D31/IO4 decided otherwise — each marked "S<n>"/"D<n>"/"IO4" below (D31: `-d yes` puts the MA5671A
- * factory thresholds over all-zero STORED ones, once — thr_restore; IO4 (W680): `-d yes` puts the sfp_eeprom a0_* vendor fields
- * over the loaded A0 — a0v_boot — and -g's A0 serial fallback ignores them; X1: `-i<idx> -X <hex>`, a field's bytes as hex, so
- * the PLOAM password may hold a 0x00 — short-only, so stock's long options are unchanged; R1 (W876): `-R ident|image`, the stored A2
- * image (or its identity fields) into the LIVE EEPROM after a configuration restore rewrote it, nothing stored — reload_a2;
- * SFP-BR-LANE (TASKS #623): `-d yes` puts A0h byte 12 = the host lane's rate into the EEPROM ONLY — br_boot — and every A0 save
- * stores the stored byte 12, sfp_store_image; SFP-TC-SHARE (W1291): `-d yes` sets each bank from mod_sfp_i2c's census of the
- * router's own bus — free = served, taken by another device = OFF (0xFF; the G-010S-P's chip) unless that device is a blank chip
- * (served: RV3), unknown = LISTEN — bank_addr) —
- * and one the review added (W488 F1):
- * when the U-Boot env cannot be READ (see sfp_env.h: lock wait exhausted, I/O error, both CRCs bad), `-d yes`, `-g`
- * and `-s` load/print/store nothing, say so on stderr + syslog, and the process exits 1 (stock blocked on the lock,
- * and on a bad env read "absent" and loaded / stored the built-in default image). */
 #ifdef SFP_DAEMON_SBX
 #include "ngd_mod.h"
 #endif
@@ -29,8 +8,9 @@
 #include "sfp_getopt.h"
 #include "sfp_io.h"
 #include "sfp_rd.h"
-#include "sfp_chip.h"     /* the chip write's target (a0v_boot's line) */ /*@ TASKS #893 b */
+#include "sfp_chip.h"     /* the chip write's target (a0v_boot's line) */
 #include "gpon_keys.h"
+#include "../common/omng_host_lane.h"   /* the owner's choice of the router's lane (A0h byte 12 follows it) */
 #include "co_pure.h"
 #include "ucf/ucf.h"
 #include "str/str.h"
@@ -39,7 +19,7 @@
 #include "mono/mono.h"
 #include "slog/slog.h"
 #include "ucf/ucf.h"
-#include "crc32/crc32.h"         /* the snapshot's CRC */ /*@ W1455 part EE2 */
+#include "crc32/crc32.h"         /* the snapshot's CRC */
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -57,14 +37,9 @@ static const struct sfp_option long_options[] = {
 	{ "read-location", 0, 'r' }, { "show-thresholds", 1, 't' }, { "mask", 1, 'm' },
 	{ "get-gpon-sn", 0, 'g' }, { "base-addr-eeprom-0", 1, 'b' },
 	{ "base-addr-eeprom-1", 1, 'B' }, { "processing", 1, 'P' },
-	{ "chip-test", 0, OPT_CHIP_TEST },                   /* ours, long only: no short letter, so stock's letters stay as they were */ /*@ TASKS #893 b */
+	{ "chip-test", 0, OPT_CHIP_TEST },                   /* ours, long only: no short letter, so stock's letters stay as they were */
 	{ 0, 0, 0 },
 };
-/*@ -h's text (W855): ONE row per option, its letter (0: long only — ours, TASKS #893 b), its long name (NULL: short-only) and its own text. Stock's help array
- * @0x417420 had 17 entries for 20 options (the -0 entry missing, so every line from -0 on showed the NEXT option's text —
- * `-r, --read-location` read "write location" — and the last three were NULL, printed "(null)"), and -e, -p and -X were
- * not listed at all. A vendor bug not copied (IMPL_SFP_I2C.md, DEVIATIONS §G "sfp_i2c help"). Each text says what THIS program
- * does with the option. Stock's -0 / -w / -c (parse-only: they did nothing) are not accepted (W1352: no caller anywhere). */
 static const struct { char c; const char *name, *text; } help_rows[] = {
 	{ 'h', "help", "show this text" },
 	{ 'v', "version", "print the version" },
@@ -108,7 +83,6 @@ static const struct { char c; const char *name, *text; } help_rows[] = {
 
 static void getopt_err(void *ctx, const char *m, u32 n) { (void)ctx; io_write_all(2, m, n); }
 
-/*@ W488 F1: the env could not be read — never "absent". One stderr line + syslog per verb; main exits 1. */
 static bool g_env_failed;
 static void env_unreadable(const char *what)
 {
@@ -117,13 +91,8 @@ static void env_unreadable(const char *what)
 	slog(LOG_ERR, "U-Boot environment unreadable (error %d): %s", env_read_error(), what);
 }
 
-/* ------------------------------------------------------------------------------------ SFP-TC-SHARE */ /*@ W1291 */
-/*@ mod_sfp_i2c's census of the router's bus (taken in its init, before the engine existed) and its per-bank state — read from its
- * stats view, the ONE place they live (sfp_rd.h sfp_census_parse). Until W1291 this program measured a bus of its own (i2c-0,
- * GPIO 37/38 — on the G-010S-P the chip is not there, W1291 §1), kept a per-boot record of it, and judged "is it loaded?" from
- * the EEPROM bytes and a marker file; all three went with the census. */
+/* --------------------------------------------------------- each bank's answer, from the driver's census of the router's bus */
 static u32 g_loaded_here;                               /* bit m: this process loaded instance m (-d yes) — its own knowledge */
-/*@ this boot's id (the BR and D31 per-boot records carry it) */
 static void boot_id(char *out, u32 cap)
 {
 	long n = io_read_file("/proc/sys/kernel/random/boot_id", out, cap);
@@ -141,10 +110,7 @@ static bool census_get(struct sfp_census *c)
 
 /* may a host write of instance `minor` be saved? Only when its content was loaded this module lifetime — the
  * driver's own `loaded` flag (a ≥ 256-byte write from offset 0, i.e. a load — never the 96-byte checksum rewrite), or this very
- * process's load. `img` is unused: the bytes never decide it. */ /*@ D8 (W488 F3) */
-/*@ the driver's per-bank `loaded` flag from its stats view: 1 / 0, -1 when there is no view (no mod_sfp_i2c), -2 when the view
- * cannot be read or lacks the `loaded` line (mod_sfp_i2c ships with this program and always prints it, so a view without it is
- * not one this program can read — W1352: the arm for an older module went) */
+ * process's load. `img` is unused: the bytes never decide it. */
 static int driver_loaded(int minor)
 {
 	static char txt[4096];
@@ -164,9 +130,6 @@ bool sfp_region_loaded(int minor, const u8 *img)
 	return driver_loaded(minor) == 1;
 }
 
-/*@ D22 (TASKS #470): `-P enable` switches the emulation's processing on (the driver's nr 12; mod_sfp_i2c starts with it 0). The
- * boot does it once, in the same process as the load (`config_onu boot early`: `-d yes -e 1 -P enable`); with W1291 nothing
- * second-guesses that call from bytes or marker files. */
 static int processing_enable(void)
 {
 	int r = dev_processing(1);
@@ -176,28 +139,9 @@ static int processing_enable(void)
 }
 
 /* ------------------------------------------------------------------------------------ -d yes */
-/*@ SFP-TC-SHARE (W1291; DEVIATIONS §G): what each bank answers, decided on mod_sfp_i2c's census of the router's own bus —
- *   free     → SERVE its address (0x50 / 0x51)
- *   occupied → OFF (0xFF): another device answers there, ours would garble it (the G-010S-P: W1291 §1) — except at 0x50 beside
- *              a BLANK chip (RV3): every one of the 256 bytes the census read is 0xFF, so the chip only ever releases the data
- *              line and the router reads chip AND ours = ours, bit for bit (W1291 §1: r682 served there, and such a board worked);
- *              OFF there would leave the router reading 0xFF — no module identity
- *   unknown  → LISTEN (0x80 | address, sfp_i2c_tc.h): the engine never answers blind; it decides on the router's own address
- *              byte — nobody else acknowledges = served from the next transaction, a second foreign ACK = OFF
- * and the engine's collision guard stops driving the moment a 1 it releases reads back 0. */
 #define SFP_OFF 0xFFu
 #define SFP_LISTEN 0x80u
 
-/*@ W1244 (SFP-A0-SRC): sfp_eeprom.default.a0_source — auto (default; empty or absent) = the census decides (0x50 occupied = OFF,
- * but SERVED beside a blank chip — RV3; occupied beside a device without valid module data = OFF and a WARNING) · chip = the
- * emulated A0h OFF (the module's own chip serves the router) · emulated = A0h served at 0x50. A2h follows the census alone.
- * Guarded by the MEASUREMENT (W1291), never by a model name: 'chip' is refused where the census found 0x50 free (nothing else
- * answers there: the router would get no module identity); 'emulated' is refused where 0x50 is occupied by a device holding a
- * valid SFF A0h (both would answer; allowed beside a blank chip, and beside an invalid one with a warning). While the census is
- * unknown 'emulated' is obeyed, and 'chip' LISTENS (W1307 F-A1): OFF there would leave a chip-less board whose census failed
- * without its identity — the engine itself turns OFF on the chip's second ACK of the router's address byte.
- * A value THE validator refuses (gk_check) is said and read as auto. Read by `-d yes` and at once by the monitor's reload
- * (sfp_a0_source_live). */
 enum { A0S_AUTO, A0S_CHIP, A0S_EMULATED };
 #define A0S_KEY "sfp_eeprom.default.a0_source"
 
@@ -205,7 +149,7 @@ enum { A0S_AUTO, A0S_CHIP, A0S_EMULATED };
  *   CHIP_VALID   module data: an SFF-8472 identifier (byte 0 03h SFP, byte 1 04h two-wire ID) — by those two bytes ALONE. A
  *                wrong checksum does not make it another device: it is still the chip that drives the data line (a write cut
  *                short leaves one, and its repair goes through this chip), so 'emulated' beside it would make both answer
- *   CHIP_BLANK   every byte 0xFF (RV3): a blank chip — it never drives a 0, so the emulated A0h can answer through it
+ *   CHIP_BLANK   every byte 0xFF: a blank chip — it never drives a 0, so the emulated A0h can answer through it
  *   CHIP_INVALID read, neither
  *   CHIP_UNREAD  the census could not read it (or 0x50 was not occupied: nothing to read) */
 enum { CHIP_UNREAD = -1, CHIP_INVALID = 0, CHIP_VALID = 1, CHIP_BLANK = 2 };
@@ -217,10 +161,10 @@ static int chip_a0_kind(void)
 	u8 all = 0xFF;
 	for (int i = 0; i < 256; i++) all &= a0[i];
 	if (all == 0xFF) return CHIP_BLANK;
-	return a0[0] == 0x03 && a0[1] == 0x04 ? CHIP_VALID : CHIP_INVALID;   /*@ TASKS #893 b §7 A: never by the checksum */
+	return a0[0] == 0x03 && a0[1] == 0x04 ? CHIP_VALID : CHIP_INVALID;
 }
 
-bool sfp_chip_valid(void) { return chip_a0_kind() == CHIP_VALID; }   /*@ TASKS #893 b: the chip write's census verdict */
+bool sfp_chip_valid(void) { return chip_a0_kind() == CHIP_VALID; }
 
 /* the device at 0x50, read once per decision: only an OCCUPIED 0x50 has one */
 static int chip_of(const struct sfp_census *c)
@@ -247,7 +191,7 @@ static int a0_source(const struct sfp_census *c, int chip)
 		return A0S_AUTO;
 	}
 	if (s == A0S_EMULATED && c->v[0] == SFP_CENSUS_OCCUPIED) {
-		/* a device whose data could not be read is refused as a valid one is */ /*@ W1298 */
+		/* a device whose data could not be read is refused as a valid one is */
 		if (chip == CHIP_VALID || chip == CHIP_UNREAD) {
 			slog(LOG_WARNING, chip == CHIP_VALID ? A0S_KEY " 'emulated' is ignored: the module's own EEPROM chip answers the "
 						  "router at 0x50 with valid module data, and both would answer at the same address"
@@ -266,9 +210,9 @@ static int a0_source(const struct sfp_census *c, int chip)
 static u8 bank_addr(int n, int src, const struct sfp_census *c, int chip)
 {
 	u8 a = (u8)(0x50 + n);
-	if (n == 0 && src == A0S_CHIP) return c->v[0] == SFP_CENSUS_OCCUPIED ? SFP_OFF : (u8)(SFP_LISTEN | a);   /*@ W1307 F-A1 */
+	if (n == 0 && src == A0S_CHIP) return c->v[0] == SFP_CENSUS_OCCUPIED ? SFP_OFF : (u8)(SFP_LISTEN | a);
 	if (n == 0 && src == A0S_EMULATED) return a;
-	if (n == 0 && chip == CHIP_BLANK) return a;   /* RV3: auto beside a blank chip — the router reads ours through it */
+	if (n == 0 && chip == CHIP_BLANK) return a;   /* auto beside a blank chip — the router reads ours through it */
 	return c->v[n] == SFP_CENSUS_FREE ? a : c->v[n] == SFP_CENSUS_OCCUPIED ? SFP_OFF : (u8)(SFP_LISTEN | a);
 }
 
@@ -278,7 +222,7 @@ static const char *bank_says(u8 addr)
 }
 
 /* one line in the log: what the census found on the router's bus and what each bank does (the evidence a report carries).
- * RV3: A0h OFF beside a device whose data the census read and found without module data = a WARNING — the router reads that
+ * A0h OFF beside a device whose data the census read and found without module data = a WARNING — the router reads that
  * device alone and may not recognise the module — naming the owner's one switch; A0h served beside a blank chip says why both
  * answer */
 static void census_report(const struct sfp_census *c, int src, const u8 addr[2], int chip)
@@ -312,7 +256,7 @@ int sfp_env_image(int minor, u8 *buf, bool print_errors, u32 *decoded)
 	static char val[ENV_V];
 	if (decoded) *decoded = 0;
 	int g = env_get(img_key(minor), val, sizeof val);
-	if (g == ENV_UNREADABLE) return -1;                /*@ W488 F1: never "absent" */
+	if (g == ENV_UNREADABLE) return -1;
 	if (g == 0) {
 		u32 dec = 0;
 		if (sfp_decode(val, buf, &dec) == 0) {
@@ -324,26 +268,17 @@ int sfp_env_image(int minor, u8 *buf, bool print_errors, u32 *decoded)
 		}
 		if (print_errors) OUT(minor ? "sfp_a2_info decode error %d\n" : "sfp_a0_info decode error %d\n", -1);
 	}
-	return 0;                                          /* buf untouched: stock loads the default straight from .rodata */
+	return 0;                                          /* buf untouched: stock loads its built-in default */
 }
 
-/* fn_404634: load both EEPROMs from the env (or the built-in defaults); A0h is not loaded when its bank is OFF (another device
- * serves the router's A0h, SFP-TC-SHARE). A2h is ALWAYS loaded: its region is also the module's own store — omcid reads the
+/* load both EEPROMs from the env (or the built-in defaults); A0h is not loaded when its bank is OFF (another device
+ * serves the router's A0h). A2h is ALWAYS loaded: its region is also the module's own store — omcid reads the
  * vendor and equipment ids from it, the monitor the identity — so OFF means "do not answer the router", never "do not load".
- * after the A2 load, thr_restore() may put the MA5671A factory thresholds over all-zero stored ones. */ /*@ W1298; D31 */
+ * after the A2 load, thr_restore() may put the MA5671A factory thresholds over all-zero stored ones. */
 static void thr_restore(const u8 *a0id, const u8 *a2, u32 dec);
-/* SFP-BR-LANE: A0[0..63] as this run left them in the driver (the load, then a0v_boot's fields) — br_boot's base,
- * kept here so the boot derivation costs no extra EEPROM read (the sandbox differential's ioctl stream stays stock's) */ /*@ #623 */
-static u8 g_a0_now[64];
-/*@ SFP-CC (DEVIATIONS §G "the EEPROM serves correct checksums"; sfp_img.h sfp_cc_fix): a STORED image's wrong checksums are
- * corrected in the copy about to be loaded — stock2 loads an A0 image as stored and the router reads a corrupt EEPROM. NO env
- * write here (a checksum is derived, never owned: W862's rule): the corrected bytes are what the EEPROM holds, so the next
- * legitimate save (a field, a host write, the A0 vendor fields) stores them through the existing paths. A0h: one NOTICE line
- * naming each sum, the stored and the served value (no data byte). A2h is corrected QUIETLY (W1243, W1241 S5): stock's own
- * `-d yes` recomputes CC_DMI into the EEPROM after the load (fix_checksums(1)), so no byte the host reads differs from stock's,
- * and a unit whose stored copy D31's restore wrote before W1243 (a stale CC_DMI: the live unit's 2026-10-06 dump) would log the
- * line at every boot until an A2 save, which may never come. The built-in defaults carry correct sums (gen_defaults.py), so they
- * never pass here. */
+/* SFP-BR-LANE: A0[0..95] as this run left them in the driver (the load, then a0v_boot's fields) — br_boot's base (0..63) and
+ * eo_boot's (64..95), kept here so the boot derivation costs no extra EEPROM read (the ioctl stream stays stock's) */
+static u8 g_a0_now[96];
 static void cc_repair(int minor, u8 *img)
 {
 	u8 old[2];
@@ -359,7 +294,7 @@ static void cc_repair(int minor, u8 *img)
 static int load_defaults(const u8 addr[2])
 {
 	static u8 buf[SFP_IMG];
-	u8 a0id[64];                                            /* A0[0..63] as this run loaded it (buf is shared) */ /*@ D31 */
+	u8 a0id[64];                                            /* A0[0..63] as this run loaded it (buf is shared) */
 	memset(buf, 0, sizeof buf);
 	memset(a0id, 0, sizeof a0id);
 	buf[0] = 0xff;
@@ -367,7 +302,7 @@ static int load_defaults(const u8 addr[2])
 		if (m == 0 && addr[0] == SFP_OFF) { OUT("skip A0 init value\n"); continue; }
 		u32 dec = 0;
 		int from_env = sfp_env_image(m, buf, true, &dec);
-		if (from_env < 0) {                             /*@ W488 F1: load NOTHING (never the defaults) */
+		if (from_env < 0) {
 			env_unreadable("the EEPROM set-up loaded nothing: the built-in defaults are never loaded in place of an env that "
 				       "could not be read");
 			return -1;
@@ -379,11 +314,11 @@ static int load_defaults(const u8 addr[2])
 		g_loaded_here |= 1u << m;
 		if (m == 0) {
 			memcpy(a0id, from_env ? buf : sfp_default_a0, sizeof a0id);
-			memcpy(g_a0_now, a0id, sizeof g_a0_now);
+			memcpy(g_a0_now, from_env ? buf : sfp_default_a0, sizeof g_a0_now);
 		}
 		/* only a STORED A2 image (an absent one loads the built-in default: nothing stored to repair), decoded
 		 * whole (a short one keeps A0's tail in the shared buffer, S16 — never stored back as A2), and only when this
-		 * run loaded an emulated A0 (a physical A0 EEPROM is another module: a0id stays zero, never an MA5671A) */ /*@ D31 */
+		 * run loaded an emulated A0 (a physical A0 EEPROM is another module: a0id stays zero, never an MA5671A) */
 		else if (from_env) thr_restore(a0id, buf, dec);
 	}
 	return 0;
@@ -395,7 +330,7 @@ static int load_defaults(const u8 addr[2])
  * (the bank's i2c_addr) only when that request changes: the engine's own decisions (LISTEN -> served / OFF, served -> LISTEN) live
  * in the engine and survive a request set again unchanged, so a reload never re-enables a bank the engine turned OFF
  * beside a chip, and an owner's change of the switch always starts the bank from the new request. A move onto 0x50 of an A0h never
- * loaded loads it first, as the boot load would. Returns the A0h request left (0..255), or -1 when it could not be read. */ /*@ W1244 (SFP-A0-SRC); W1291; W1298 */
+ * loaded loads it first, as the boot load would. Returns the A0h request left (0..255), or -1 when it could not be read. */
 int sfp_a0_source_live(void)
 {
 	struct sfp_census c;
@@ -437,19 +372,13 @@ int sfp_a0_source_live(void)
 	return want;
 }
 
-/*@ W1298 §8 B2: the driver says A2h — loaded on every set-up, whatever A0h answers (F6) — was not loaded since the module loaded:
- * the boot's early set-up did not run, or ran and loaded nothing. The monitor then does the set-up itself (sfp_eeprom_load).
- * §9 F14: a stats view that EXISTS but cannot be read says nothing was loaded either — the fail-safe direction is to set up (a
- * set-up over a loaded EEPROM reloads the same stored content); so does a view without the `loaded` line, which our module always
- * prints. No view at all (-ENOENT) = no mod_sfp_i2c: nothing to set up and
- * nothing to switch on. */
 bool sfp_load_needed(void)
 {
 	int l = driver_loaded(1);
 	return l == 0 || l == -2;
 }
 
-/* fn_403a74: recompute the checksums of instance `minor` in the driver */
+/* recompute the checksums of instance `minor` in the driver */
 static int fix_checksums(int minor)
 {
 	u8 b[96];
@@ -459,12 +388,7 @@ static int fix_checksums(int minor)
 	return dev_set(minor, b, 96, 0);
 }
 
-/* ------------------------------------------------------------------------------------ SFP-BR-LANE */ /*@ TASKS #623 */
-/*@ A0h byte 12 follows the host lane (sfp_img.h SFP-BR-LANE; IMPL_SFP_I2C.md §BR; DEVIATIONS §G). The per-boot run record
- * (tmpfs) says whether the LIVE byte differs from the stored one because of this rule, and what the stored A0[0..63] were:
- * every save of the A0 image (sfp_store_image here, the daemon's D7 flush) stores sfp_br_store_view of the live image, so
- * the derived byte never reaches sfp_a0_low_128 — no env write per boot, and a user's own a0_* change keeps the factory
- * byte 12 in the stored copy. No record (another boot's, none written, `factory`) = stock's save, byte for byte. */
+/* ------------------------------------------------------------------------------------ SFP-BR-LANE */
 bool sfp_br_run(struct sfp_br *b)
 {
 	char t[SFP_BR_REC_MAX], id[64];
@@ -507,18 +431,77 @@ int sfp_br_config(u8 *ovr, bool to_stderr)
 	return src;
 }
 
-int sfp_br_lane_env(void)
+int sfp_br_host_link(bool to_stderr)
 {
-	static char v[ENV_V];
-	int g = env_get("sgmii_mode", v, sizeof v);
-	return g == ENV_UNREADABLE ? -1 : sfp_sgmii_mode(g == 0 ? v : 0);
+	char v[16];
+	int g = ucf_get_str(OMNG_HOST_LINK_KEY, v, sizeof v);
+	if (g == 0) co_trim(v);
+	int hl = g == 0 ? omng_host_link_parse(v) : g == -ENOBUFS ? -1 : OMNG_HL_AUTO;
+	if (hl < 0) {
+		const char *m = "gpon.onu.host_link not applied: not auto, 1g or 2g5; the EEPROM bit rate follows the automatic lane";
+		slog(LOG_WARNING, "%s", m);
+		if (to_stderr) ERR("sfp_i2c: %s\n", m);
+		hl = OMNG_HL_AUTO;
+	}
+	return hl;
+}
+
+/* ------------------------------------------------------------------------------------ SFP-EO (A0h byte 93) */
+bool sfp_eo_run(struct sfp_eo *e)
+{
+	char t[SFP_BR_REC_MAX], id[64];
+	long n = io_read_file(SFP_EO_RUN, t, sizeof t);
+	if (n <= 0) return false;
+	boot_id(id, sizeof id);
+	return sfp_eo_rec_parse(t, (u32)n, id, e);
+}
+
+void sfp_eo_run_write(const struct sfp_eo *e)
+{
+	char t[SFP_BR_REC_MAX], id[64];
+	boot_id(id, sizeof id);
+	u32 n = sfp_eo_rec_format(t, sizeof t, id, e);
+	mkdir("/var/run", 0755);
+	mkdir("/var/run/omci-ng", 0755);
+	int r = io_replace_file(SFP_EO_RUN, t, n, 0644);
+	if (r) slog(LOG_WARNING, "%s not written (error %d): a save of the EEPROM this boot may store the enhanced options byte 0x%02x "
+			 "in the U-Boot environment", SFP_EO_RUN, r, (u32)e->value);
+}
+
+bool sfp_a0_unapply(u8 *img)
+{
+	struct sfp_eo e;
+	bool ch = sfp_br_unapply(img);
+	if (sfp_eo_run(&e) && e.applied && sfp_eo_store_view(img, e.ext)) ch = true;
+	return ch;
+}
+
+int sfp_eo_config(u8 *ovr, bool to_stderr)
+{
+	char v[16];
+	int g = ucf_get_str(SFP_EO_KEY, v, sizeof v);
+	int src = g == 0 ? sfp_eo_parse(v, ovr) : g == -ENOBUFS ? SFP_EO_SRC_INVALID : SFP_EO_SRC_FACTORY;
+	if (src == SFP_EO_SRC_INVALID) {
+		const char *m = SFP_EO_KEY " not applied: not 'factory', a number 0..255 or 0x00..0xff; the router reads the module's own "
+				"enhanced options byte";
+		slog(LOG_WARNING, "%s", m);
+		if (to_stderr) ERR("sfp_i2c: %s\n", m);
+		src = SFP_EO_SRC_FACTORY;
+	}
+	return src;
+}
+
+void sfp_eo_chip_refused(bool to_stderr)
+{
+	u8 v;
+	if (sfp_eo_config(&v, false) != SFP_EO_SRC_OVERRIDE) return;
+	const char *m = SFP_EO_KEY " is not applied: this board's own EEPROM chip answers the router at A0h, and the module does not "
+			"change that byte in it";
+	slog(LOG_WARNING, "%s", m);
+	if (to_stderr) ERR("sfp_i2c: %s\n", m);
 }
 
 /* ------------------------------------------------------------------------------------ saving images */
-/*@ env_update callback: the stored value decodes to an image equal to ctx's outside the A2 live bytes (S1/D7). When it
- * does not (key i is written), W862: an A2 image is written with the stored image's volatile bytes — taken here, under the
- * write's own lock and read — so only bytes someone owns (the user, the OLT through config_onu, the host) ever change the
- * env; a stored image that is absent, undecodable or short gives the live bytes (stock's save). */
 bool sfp_same_image(u32 i, const char *stored, void *ctx, const char **value)
 {
 	static u8 st[SFP_IMG], kv[SFP_IMG];
@@ -530,7 +513,7 @@ bool sfp_same_image(u32 i, const char *stored, void *ctx, const char **value)
 	u32 dec = 0;
 	if (sfp_decode(stored, st, &dec) != 0) return false;
 	if (sfp_img_unchanged(c->minor[i], c->img[i], st)) return true;
-	if (c->minor[i] == 1 && dec >= SFP_IMG) c->ident[i] = sfp_ident_changed(st, c->img[i]);   /*@ W922 */
+	if (c->minor[i] == 1 && dec >= SFP_IMG) c->ident[i] = sfp_ident_changed(st, c->img[i]);
 	memcpy(kv, c->img[i], SFP_IMG);
 	if (dec >= SFP_IMG && sfp_img_keep_stored_volatile(c->minor[i], kv, st) &&
 	    sfp_encode(enc[i], sizeof enc[i], img_key(c->minor[i]), kv, SFP_IMG))
@@ -538,25 +521,21 @@ bool sfp_same_image(u32 i, const char *stored, void *ctx, const char **value)
 	return false;
 }
 
-/* one env_update for one image, masked compare under the write's own lock and read */ /*@ S1 */
+/* one env_update for one image, masked compare under the write's own lock and read */
 int sfp_store_image(int minor, const u8 *img, const char *why, bool *written)
 {
 	static char enc[SFP_ENC_MAX];
 	static u8 view[SFP_IMG];
 	if (minor == 0) {                                   /* SFP-BR-LANE: the stored A0 keeps its own byte 12 */
 		memcpy(view, img, SFP_IMG);
-		if (sfp_br_unapply(view)) img = view;
+		if (sfp_a0_unapply(view)) img = view;
 	}
 	if (!sfp_encode(enc, sizeof enc, img_key(minor), img, SFP_IMG)) { OUT("Base64 encoding error\n"); return -1; }
 	const char *n[1] = { img_key(minor) }, *v[1] = { enc };
 	struct sfp_same c = { { (s8)minor, -1, -1, -1 }, { img, 0, 0, 0 }, { 0, 0, 0, 0 } };
-	return env_update(n, v, 1, why, written, sfp_same_image, &c);   /* written only if it differs */ /*@ S1 */
+	return env_update(n, v, 1, why, written, sfp_same_image, &c);   /* written only if it differs */
 }
 
-/*@ fn_4046f8 + D8: read the whole image from the driver (stock's get of 640 bytes) and store it (S1: only when an owned byte
- * differs; W862: with the stored image's run-time bytes, sfp_same_image) — unless the region
- * was never loaded (sfp_region_loaded): then nothing is stored and 1 is returned, so a `-s` caller can patch the
- * stored image instead. Returns 0 stored-or-unchanged, 1 unloaded, < 0 error (ENV_EUNREADABLE: env not readable). */
 static int save_image(int minor, const char *why, u8 *img)
 {
 	memset(img, 0, SFP_IMG);
@@ -567,7 +546,7 @@ static int save_image(int minor, const char *why, u8 *img)
 
 /* the auth mode an EMPTY write of LOID field idx (9/10) leaves — a2 = the A2
  * after the field write, prev / pw_before = A2[232] / A2[191..200] before it. env nPassword is read only here (a clear is rare)
- * and only in -g's own form; the reason goes to syslog, never a value. Returns the mode, *pw as sfp_loid_write_mode. */ /*@ TASKS #586 (W751; sfp_img.h sfp_loid_write_mode) */
+ * and only in -g's own form; the reason goes to syslog, never a value. Returns the mode, *pw as sfp_loid_write_mode. */
 static u8 loid_clear_mode(u32 idx, const u8 *a2, u8 prev, const u8 *pw_before, const u8 **pw, u8 envb[10])
 {
 	static char v[ENV_V];
@@ -585,16 +564,13 @@ static u8 loid_clear_mode(u32 idx, const u8 *a2, u8 prev, const u8 *pw_before, c
 	return m;
 }
 
-/* S2/D8: `-s` before `-d yes` (stock2's S60 config_onu init runs before S62 sfp_eeprom.sh): patch the STORED
- * image — the one `-d yes` is about to load — exactly as a correctly ordered boot would have: A2 gets -d's CC_DMI,
- * then the field; an A0 field gets -s's CC_BASE/CC_EXT. The driver received the same field as stock (above). */
 static int patch_stored_image(int minor, u32 idx, const u8 *field, u32 off, u32 len)
 {
 	u8 img[SFP_IMG];
 	memset(img, 0, sizeof img);
 	img[0] = 0xff;
 	int e = sfp_env_image(minor, img, false, 0);
-	if (e < 0) {                                        /*@ W488 F1: no image is built from the built-in default */
+	if (e < 0) {
 		env_unreadable("-s before -d yes: the field is in the EEPROM but NOT stored (the stored image could not be "
 			       "read)");
 		return -1;
@@ -605,14 +581,14 @@ static int patch_stored_image(int minor, u32 idx, const u8 *field, u32 off, u32 
 	if (minor == 1) {
 		sfp_checksums(img, 1);                          /* what `-d yes` does after loading */
 		if (idx == 9 || idx == 10) img[232] = 1;
-		else if (idx == 11) {                           /* the byte follows the field (sfp_pw_write_mode) */ /*@ W1036 */
+		else if (idx == 11) {                           /* the byte follows the field (sfp_pw_write_mode) */
 			bool wr;
 			img[232] = sfp_pw_write_mode(field, prev, &wr);
 			if (!wr) return 0;
 		}
 	}
 	memcpy(img + off, field, len);
-	if (minor == 1 && (idx == 9 || idx == 10) && !sfp_loid_has_value(field, len)) {     /* the stored image's own mode */ /*@ #586 */
+	if (minor == 1 && (idx == 9 || idx == 10) && !sfp_loid_has_value(field, len)) {     /* the stored image's own mode */
 		const u8 *pw;
 		img[232] = loid_clear_mode(idx, img, prev, pwb, &pw, envb);
 		if (pw) memcpy(img + 191, pw, 10);
@@ -637,16 +613,7 @@ static void save_or_patch(int minor, u32 idx, const u8 *field, u32 off, u32 len)
 	else if (r == ENV_EUNREADABLE) env_unreadable("-s: the field is in the EEPROM but NOT stored in the env");
 }
 
-/* ------------------------------------------------------------------------------------ IO4: A0h vendor fields */
-/*@ IO4 (W680; harvest decision APPLY, HARVEST_DECISIONS_2026-10-04.md §7; IMPL_EEPROM_VENDOR_FIELDS.md): some host routers and
- * switches whitelist SFP modules by the vendor name / OUI / part number / revision / serial / date code they read from
- * A0h. An Expert user sets them in /etc/config/sfp_eeprom `default`: a0_vendor_name, a0_vendor_oui, a0_vendor_pn,
- * a0_vendor_rev, a0_vendor_sn, a0_date_code (NEW options, absent by default — the vendor's vendor_name / vendor_partno /
- * vendor_rev / vendor_oui / serial_no / datecode stay what they were in stock2: never read, its vendor_config() is
- * commented out, so their 'Lantiq' defaults never reach the EEPROM). EMPTY = the field stays as it is (a unit's stored A0
- * carries its maker's strings, DATA §1); a set value goes into the EEPROM and the STORED image (sfp_a0_low_128), written
- * only when a byte changes, CC_BASE / CC_EXT recomputed. Who applies: `-d yes` at every boot load (a0v_boot below) and the
- * monitor daemon on its reload (an sfp_eeprom commit: omci_ngd's sfp_reload — W933; sfp_daemon.c a0v_live). */
+/* ----------------------------------------------------------------------------------------- A0h vendor fields */
 u32 sfp_a0v_config(u8 want[SFP_A0V_N][SFP_A0V_MAXLEN], u32 *refused, bool to_stderr)
 {
 	u32 set = 0;
@@ -662,7 +629,7 @@ u32 sfp_a0v_config(u8 want[SFP_A0V_N][SFP_A0V_MAXLEN], u32 *refused, bool to_std
 			slog(LOG_WARNING, "sfp_eeprom.default.%s not applied: %s", sfp_a0v_fields[f].opt, sfp_a0v_error(r));
 			if (to_stderr) ERR("sfp_i2c: sfp_eeprom.default.%s not applied: %s\n", sfp_a0v_fields[f].opt, sfp_a0v_error(r));
 		}
-		explicit_bzero(v, sizeof v);                     /* the serial is personal: no copy left behind */ /*@ D12 */
+		explicit_bzero(v, sizeof v);                     /* the serial is personal: no copy left behind */
 	}
 	return set;
 }
@@ -701,7 +668,7 @@ void sfp_a0v_record(const u8 *a0_before)
  * loaded — in the driver and in the stored image (ONE env_update, only when a field's bytes differ from what was loaded;
  * so a value is written ONCE: the next boot loads it from the stored image and finds nothing to do). Nothing happens for a
  * physical A0 EEPROM (another module answers 0x50; `-d yes` skipped A0), an A0 this run did not load, or an env that
- * could not be read. One stderr + syslog line naming the fields (never a value). The exit code is unchanged. */ /*@ S8 */
+ * could not be read. One stderr + syslog line naming the fields (never a value). The exit code is unchanged. */
 static void a0v_boot(bool hw_present)
 {
 	static u8 img[SFP_IMG];
@@ -710,10 +677,8 @@ static void a0v_boot(bool hw_present)
 	u32 refused = 0, set = sfp_a0v_config(want, &refused, true);
 	if (!set) return;
 	if (hw_present) {
-		/*@ TASKS #893 b: the fields reach the router there only when the EEPROM monitor writes them into the board's chip (its
-		 * SIGHUP, sfp_chipw.c) — said once per boot unless the chip already holds them */
 		static u8 chip[257], t[256];
-		bool held = sio_read_chip_a0(chip, sizeof chip) == 256 && !sfp_chip_target(chip, want, set, t);
+		bool held = sio_read_chip_a0(chip, sizeof chip) == 256 && !sfp_chip_target(chip, want, set, -1, t);
 		explicit_bzero(chip, sizeof chip);
 		explicit_bzero(t, sizeof t);
 		explicit_bzero(want, sizeof want);
@@ -751,22 +716,18 @@ static void a0v_boot(bool hw_present)
  * is the plain one): A0h byte 12:= the host lane's value (or the override) in the EEPROM ONLY, CC_BASE recomputed; the run
  * record says so for every later save this boot. base = the A0[0..63] this run loaded (= the stored image, a0v_boot's fields
  * included). Nothing for a physical A0 EEPROM, an A0 this run did not load, or an env that could not be read (no record: a
- * save stores the live bytes, which are the stored ones). One syslog line when the byte differs from the stored one. */ /*@ TASKS #623 */
+ * save stores the live bytes, which are the stored ones). One syslog line when the byte differs from the stored one. */
 static void br_boot(bool hw_present)
 {
 	u8 img[64];
 	struct sfp_br b;
 	memset(&b, 0, sizeof b);
 	if (hw_present || !(g_loaded_here & 1) || g_env_failed) { unlink(SFP_BR_RUN); return; }
-	memcpy(img, g_a0_now, sizeof g_a0_now);
+	memcpy(img, g_a0_now, sizeof img);
 	memcpy(b.base, img, 64);
 	u8 ovr = 0;
 	b.src = sfp_br_config(&ovr, true);
-	b.lane = b.src == SFP_BR_SRC_LANE ? sfp_br_lane_env() : -1;
-	if (b.lane < 0 && b.src == SFP_BR_SRC_LANE) {     /* cannot happen after a load from the env; never guess */
-		unlink(SFP_BR_RUN);
-		return;
-	}
+	b.lane = b.src == SFP_BR_SRC_LANE ? sfp_br_host_link(true) : -1;
 	b.value = sfp_br_want(b.src, ovr, b.lane, b.base);
 	if (sfp_br_put(img, b.value, b.base)) {
 		int r = dev_set(0, img, 64, 0);
@@ -783,17 +744,43 @@ static void br_boot(bool hw_present)
 	sfp_br_run_write(&b);
 }
 
-/*@ ------------------------------------------------------------------------------------ TASKS #624: write protection */
-/*@ SFP-WP (TASKS #624, user 2026-10-15; DEVIATIONS §G "sfp_i2c -p acts"): sfp_eeprom.default.write_protect. '1' = the Lantiq SDK's
- * set (sfp_img.h sfp_wp_sdk); '0', empty or absent = none — Huawei stock (stock2's sfp_eeprom.sh has the three SDK lines
- * commented out, and its -p only parses). Anything else is logged (and on stderr when to_stderr) and read as '0'. */
+/* SFP-EO: `-d yes`, after br_boot: A0h byte 93 := a0_enh_options' value in the EEPROM ONLY, CC_EXT recomputed; the run record says
+ * so for every later save this boot. ext = A0[64..95] as this run left them (the stored image, a0v_boot's fields included).
+ * Nothing for a physical A0 EEPROM (one line when the option holds a value), an A0 this run did not load, or an env that could not
+ * be read. One syslog line when the byte differs from the stored one. */
+static void eo_boot(bool hw_present)
+{
+	u8 img[96];
+	struct sfp_eo e;
+	memset(&e, 0, sizeof e);
+	if (hw_present) { sfp_eo_chip_refused(true); unlink(SFP_EO_RUN); return; }
+	if (!(g_loaded_here & 1) || g_env_failed) { unlink(SFP_EO_RUN); return; }
+	memcpy(img, g_a0_now, sizeof img);
+	memcpy(e.ext, img + SFP_EO_EXT, sizeof e.ext);
+	u8 ovr = 0;
+	e.src = sfp_eo_config(&ovr, true);
+	e.value = e.src == SFP_EO_SRC_OVERRIDE ? ovr : img[SFP_EO_OFF];
+	if (sfp_eo_put(img, e.value, e.ext)) {
+		int r = dev_set(0, img + SFP_EO_EXT, 32, SFP_EO_EXT);
+		e.applied = r == 0;
+		if (r) {
+			slog(LOG_ERR, "EEPROM enhanced options NOT set to 0x%02x: writing the EEPROM failed (error %d)", (u32)e.value, r);
+			e.value = e.ext[SFP_EO_OFF - SFP_EO_EXT];
+		} else {
+			slog(LOG_NOTICE, "EEPROM enhanced options 0x%02x -> 0x%02x as set in sfp_eeprom a0_enh_options (the router reads it "
+				  "at its next EEPROM read)", (u32)e.ext[SFP_EO_OFF - SFP_EO_EXT], (u32)e.value);
+		}
+	}
+	sfp_eo_run_write(&e);
+}
+
 int sfp_wp_config(bool to_stderr)
 {
 	char v[16];
 	int g = ucf_get_str("sfp_eeprom.default.write_protect", v, sizeof v);
 	const char *t = g == 0 ? v : NULL;
 	/* the truth is gk_flag's (the option table's one flag rule); a value it reads as off that is no default form ('0' or
-	 * absent) is said, as before */ /*@ W1280 */
+	 * absent) is said, as before */
 	bool on = gk_flag("sfp_eeprom.default.write_protect", t);
 	if (!on && !gk_def_has(gk_row("sfp_eeprom.default.write_protect"), t)) {
 		slog(LOG_WARNING, "sfp_eeprom.default.write_protect is neither '1' nor '0': write protection left off");
@@ -832,10 +819,6 @@ static void wp_boot(void)
 		  "A2h 0-127 or A2h 110 bits 7/2/1/0");
 }
 
-/*@ `-p` (stock's grammar; stock2 only parses it, SPEC §1.2 — ours acts, as the Lantiq tool that ships with an active SDK
- * script does, Nokia G-010S-A @0x40154c): -p 1|en sets, -p 0|dis clears, -p 2|mask -m M writes M into wp[] — on minor
- * index >> 8 from index & 0xFF, count = -l (1 when absent or < 1). Nothing without -i (the acting tool's own rule). The driver
- * bounds start + count to 256 and answers -3 past it. Returns 0, or 1 after one stderr line (the exit code: ours, like -X). */
 static int wp_cli(int mode, int index, int length, s64 mask)
 {
 	int minor;
@@ -869,22 +852,6 @@ static int wp_cli(int mode, int index, int length, s64 mask)
 	return 0;
 }
 
-/*@ ------------------------------------------------------------------------------------ D31: factory thresholds */
-/*@ D31 (user, 2026-10-01; DECISIONS.md): a unit whose STORED A2 alarm/warning thresholds are all zero — an S2 victim
- * (stock2's `-s` before `-d yes` stored zeros+field, SPEC §5.1) — makes the host read every high alarm and warning as
- * asserted. At the boot load (`-d yes`: the boot's early stage at S11, again in its chain at S21 — sfp_eeprom_early / sfp_eeprom.sh boot until TASKS #657 B), when
- *   (a) the A2 region is LOADED (D8's F3 predicate, sfp_region_loaded: this run has just loaded it),
- *   (b) the stored image's A2[0..39] are all zero, and
- *   (c) the A0 this run loaded is the MA5671A's (sfp_a0_is_ma5671a),
- * the factory table (sfp_ma5671a_thresholds) goes into the driver and into the stored image — A2[0..39] ONLY, every
- * other byte of the stored image as it was read (A2[95], the CC_DMI, too: `-d yes` recomputes it in the driver at
- * every load) — through env_update: ONE env write, under the env lock, re-checked on that locked read (the stored
- * value must still be byte-identical to the image this run loaded, else nothing is written). One syslog + stderr line.
- * The next boot's stored thresholds are no longer zero, so the whole cost there is the 40-byte test in (b), on bytes
- * already decoded. An env write that fails leaves the table in the driver for this boot and is retried at the NEXT
- * boot: one attempt per boot — the per-boot marker below (boot_id-stamped, tmpfs) also stops S26's second `-d yes`
- * from writing again; the daemon publishes it as `thresholds_restored`. The `-d yes` exit code is unchanged (0 when
- * the load worked; S8: env write failures go to syslog, not to the exit code). */
 #define THR_MARKER "/var/run/omci-ng/sfp_i2c.thr_restored"
 static bool thr_marker(u32 *at_s, bool *stored)
 {
@@ -919,7 +886,7 @@ static bool thr_same(u32 i, const char *stored, void *ctx, const char **value)
 	(void)value;                                    /* the stored image itself, A2[0..39] replaced: nothing to keep */
 	memset(st, 0, sizeof st);
 	/* SFP-CC: orig is the image as the load SERVED it (cc_repair corrected its CC_DMI), so compare the stored one the same way —
-	 * else a stored stale CC_DMI reads as another writer and the restore is never stored */ /*@ W1243 */
+	 * else a stored stale CC_DMI reads as another writer and the restore is never stored */
 	if (sfp_decode(stored, st, &dec) == 0 && dec >= SFP_IMG && (sfp_cc_fix(st, 1, 0), !memcmp(st, c->orig, SFP_IMG)))
 		return false;
 	c->raced = true;
@@ -955,7 +922,7 @@ static void thr_restore(const u8 *a0id, const u8 *a2, u32 dec)
 	memcpy(orig, a2, SFP_IMG);
 	memcpy(img, a2, SFP_IMG);
 	memcpy(img, sfp_ma5671a_thresholds, sizeof sfp_ma5671a_thresholds);     /* A2[0..39], and so CC_DMI: */
-	sfp_checksums(img, 1);              /* SFP-CC: the stored image's CC_DMI over the thresholds it stores, as -d's */ /*@ W1243 */
+	sfp_checksums(img, 1);              /* SFP-CC: the stored image's CC_DMI over the thresholds it stores, as -d's */
 	bool written = false;
 	struct thr_same c = { orig, false };
 	if (!sfp_encode(enc, sizeof enc, img_key(1), img, SFP_IMG)) r = -1;
@@ -988,7 +955,7 @@ static int set_field(u32 idx, const u8 *buf)
 {
 	/* an EMPTY LOID / LOID password (nothing -g would mirror) no longer forces LOID mode — the field first, then
 	 * the mode loid_clear_mode decides from the EEPROM's own bytes (read before and after); a device read that fails keeps
-	 * stock's order and its mode 1 */ /*@ #586 (W751) */
+	 * stock's order and its mode 1 */
 	u8 a2[227], prev = 1;
 	bool clr = idx - 9 < 2 && !sfp_loid_has_value(buf, sfp_fields[idx].len) && !dev_get8(1, 232, &prev) &&
 		   !dev_get(1, a2, sizeof a2, 0);
@@ -996,7 +963,7 @@ static int set_field(u32 idx, const u8 *buf)
 	else if (idx == 11) {
 		/* the byte follows the field (sfp_img.h sfp_pw_write_mode) — a cleared password is the factory
 		 * mode, never 2; a clear in LOID mode writes nothing. A value is stock's 2 with stock's ioctls (the mode before is
-		 * read only for a clear); the mode before unreadable: 0 */ /*@ W1036 (W1044 O1) */
+		 * read only for a clear); the mode before unreadable: 0 */
 		u8 pp = 0;
 		bool wr = true, val = sfp_pw_has_value(buf);
 		u8 m = val ? 2 : !dev_get8(1, 232, &pp) ? sfp_pw_write_mode(buf, pp, &wr) : 0;
@@ -1029,7 +996,7 @@ static int set_field(u32 idx, const u8 *buf)
 
 static int set_string(u32 idx, const char *str)
 {
-	if (idx == 8) {                                  /* fn_4047f8: the GPON SN parser */
+	if (idx == 8) {                                  /* the GPON SN parser */
 		u8 sn[8];
 		sfp_sn_bytes(sn, str);                      /* S7 */
 		int r = dev_set(1, sn, 8, 233);
@@ -1067,7 +1034,7 @@ static int read_location(int width, int len, u32 pos)
 {
 	while (len >= 1) {
 		OUT("%08x: ", pos);
-		u32 cur = pos;                                 /* F19: u32 — `-i 2147483647` wrapped a signed int (UB) */
+		u32 cur = pos;                                 /* u32 — `-i 2147483647` wrapped a signed int (UB) */
 		int rem = len - width, err = 0;
 		for (;;) {
 			int minor = (int)(cur / 640), off = (int)(cur % 640);
@@ -1098,8 +1065,6 @@ static int read_location(int width, int len, u32 pos)
 	return 0;
 }
 
-/*@ -t / Realtime Values: sfp_print_values, sfp_read_thresholds are in sfp_dev.c (W933: the verbs and the EEPROM monitor, now a
- * module of omci_ngd, both use them) */
 
 /* ------------------------------------------------------------------------------------ -g */
 static bool ascii_run(const u8 *img, u32 from, u32 to)
@@ -1111,16 +1076,6 @@ static bool ascii_run(const u8 *img, u32 from, u32 to)
 	return true;
 }
 
-/*@ -g PRINTS the GPON serial of the stored image (stock's fn_403f98 text "nSerial=<serial>"): the A2 serial A2[233..240] when it
- * is not the default image's and its first four bytes are characters (S18: a control byte is no serial), else the A0 vendor
- * serial up to its first space (IO4: the one A0 held before the first a0_vendor_sn change). The env, the LOID / password
- * fields and the auth mode are read for nothing else.
- * #CLONE-DELTA(one identity store) W922 (TASKS #657 D2 step 2, DEVIATIONS §G "one store per identity value"): stock's -g
- * also MIRRORED the stored image into the U-Boot env — nSerial, and by the auth mode A2[232] nPassword (mode 2) or the LOID
- * pair (mode 1), deleting the others (S4, S19 kept nPassword). Ours writes nothing: the four env anchors have ONE writer,
- * config_onu's persist step, from /etc/config/gpon (src/config_onu/config_onu.c "the env ANCHORS"). A credential the
- * configuration names is no longer replaced in the env by whatever the stored image holds (a failed EEPROM write, a host
- * write, a LOID beside a PLOAM password: the mode-2 delete of the LOID pair at every boot). */
 static void get_gpon_sn(void)
 {
 	static char val[ENV_V], sn[24];
@@ -1130,7 +1085,7 @@ static void get_gpon_sn(void)
 	memset(sn, 0, sizeof sn);
 	memset(img, 0, sizeof img);
 	int g = env_get("sfp_a2_info", val, sizeof val);
-	if (g == ENV_UNREADABLE) { env_unreadable("-g printed nothing"); return; }      /*@ W488 F1 */
+	if (g == ENV_UNREADABLE) { env_unreadable("-g printed nothing"); return; }
 	if (g == 0) {
 		if (sfp_decode(val, img, 0)) { ERR("sfp_a2_info decode error %d\n", -1); return; }
 		/* stock's ASCII checks of the LOID pair in LOID mode (A2[232] == 1): their stderr lines are kept, nothing is mirrored */
@@ -1138,7 +1093,7 @@ static void get_gpon_sn(void)
 			(void)ascii_run(img, 191, 215);
 			(void)ascii_run(img, 215, 227);
 		}
-		int r = sfp_a2_serial(img, sn, &bad, &ctrl);        /* the ONE rule (sfp_img.h), config_onu's too */ /*@ W922 */
+		int r = sfp_a2_serial(img, sn, &bad, &ctrl);        /* the ONE rule (sfp_img.h), config_onu's too */
 		if (r < 0) { ERR("[%d] 0x%x is not an ascii character.\n", bad, img[233 + bad]); return; }
 		if (r > 0) { OUT("nSerial=%s\n", sn); return; }
 		if (ctrl) slog(LOG_WARNING, "A2 serial number holds a control character: using the A0 vendor serial");
@@ -1148,9 +1103,9 @@ static void get_gpon_sn(void)
 	if (g == ENV_UNREADABLE) { env_unreadable("-g printed nothing"); return; }
 	if (g != 0) return;
 	if (sfp_decode(val, img, 0)) { ERR("sfp_a0_info decode error %d\n", -1); return; }
-	/* IO4: the A0 vendor serial is ALSO a host-facing field an Expert user may set (sfp_eeprom a0_vendor_sn). That
+	/* the A0 vendor serial is ALSO a host-facing field an Expert user may set (sfp_eeprom a0_vendor_sn). That
 	 * must never move the GPON serial: this fallback reads the serial the A0 held BEFORE the first such change (the record
-	 * sfp_a0v_record keeps), and, without a record while a0_vendor_sn is configured, none at all */ /*@ W680 */
+	 * sfp_a0v_record keeps), and, without a record while a0_vendor_sn is configured, none at all */
 	u8 orig[96];
 	char cfg[80];
 	int cg;
@@ -1165,17 +1120,6 @@ static void get_gpon_sn(void)
 	OUT("nSerial=%s\n", sn);
 }
 
-/*@ ------------------------------------------------------------------------------------ R1: -R ident|image (ours, W876) */
-/*@ A configuration restore (omng unit_env, TASKS #639) rewrites the STORED A2 image (env sfp_a2_info) while the engine still
- * holds what the boot loaded — and every later save of the engine's A2 (config_onu init at the shutdown's K15 and at the next
- * start, through -s; the monitor daemon's host-write flush) stores the LIVE image: the identity the restore replaced came back
- * (the r660 spare, 2026-10-22, W876 §8). `-R ident` puts the stored image's identity bytes (sfp_img.c sfp_a2_identity_copy —
- * the same list the restore writes) into the live A2h; `-R image` every byte but the ones the unit itself rewrites
- * (sfp_a2_volatile), for a restore that installed a whole image. Only the bytes that differ go to the driver; NOTHING to the env
- * (the stored image already holds them — W862's rule, an unchanged owned byte never writes, holds), and the run-time bytes stay
- * the engine's. An A2h never loaded (the driver zeroed it at insmod, no -d yes yet) is left alone: the boot's -d yes loads the
- * stored image. rc 0 done or nothing to do · 1 the env unreadable, no whole stored image, a driver read / write failure.
- * ONE syslog line with the byte count when bytes were written, never a value. */
 static int reload_a2(bool whole)
 {
 	static u8 st[SFP_IMG], live[SFP_IMG], want[SFP_IMG];
@@ -1234,16 +1178,12 @@ out:
 	return rc;
 }
 
-/*@ `-d yes`: each bank's address from the census, the stored images loaded, the configured A0 fields, A0h byte 12 and the write
- * protection over them. True when something was loaded (F1: then, and only then, CC_DMI is recomputed and processing may go on).
- * ONE set-up, two callers: the boot's early step (`config_onu boot early`: `sfp_i2c -d yes -e 1 -P enable`) and the monitor at its
- * start when the driver says A2h was never loaded (sfp_eeprom_load, W1298 §8 B2) — the early step is only the earlier of the two */
 static bool eeprom_setup(void)
 {
 	struct sfp_census c;
 	census_get(&c);
-	int chip = chip_of(&c);                     /* RV3: the device at 0x50, read once */
-	int src = a0_source(&c, chip);              /* auto / chip / emulated, guarded by the census */ /*@ W1244 (SFP-A0-SRC) */
+	int chip = chip_of(&c);                     /* the device at 0x50, read once */
+	int src = a0_source(&c, chip);              /* auto / chip / emulated, guarded by the census */
 	u8 addr[2] = { bank_addr(0, src, &c, chip), bank_addr(1, A0S_AUTO, &c, CHIP_UNREAD) };
 	for (int m = 0; m < 2; m++) {
 		int r = dev_addr_set(m, addr[m]);
@@ -1251,14 +1191,14 @@ static bool eeprom_setup(void)
 	}
 	census_report(&c, src, addr, chip);
 	int lr = load_defaults(addr);
-	bool loaded = !g_env_failed && !lr;         /* F1: nothing was loaded -> no CC_DMI over the zero region */
-	a0v_boot(addr[0] == SFP_OFF);               /* IO4: the configured A0 vendor fields over the loaded A0 */
-	br_boot(addr[0] == SFP_OFF);                /* SFP-BR-LANE: A0h byte 12, the EEPROM only */ /*@ #623 */
-	wp_boot();                                  /* SFP-WP: write_protect '1' -> the SDK set, before -P enable */ /*@ #624 */
+	bool loaded = !g_env_failed && !lr;         /* nothing was loaded -> no CC_DMI over the zero region */
+	a0v_boot(addr[0] == SFP_OFF);               /* the configured A0 vendor fields over the loaded A0 */
+	br_boot(addr[0] == SFP_OFF);                /* SFP-BR-LANE: A0h byte 12, the EEPROM only */
+	eo_boot(addr[0] == SFP_OFF);                /* SFP-EO: A0h byte 93, the EEPROM only */
+	wp_boot();                                  /* SFP-WP: write_protect '1' -> the SDK set, before -P enable */
 	return loaded;
 }
 
-/*@ the monitor's set-up (W1298 §8 B2): eeprom_setup and its CC_DMI, as `-d yes` alone does them. 0 = loaded */
 int sfp_eeprom_load(void)
 {
 	if (!eeprom_setup()) return -1;
@@ -1266,23 +1206,6 @@ int sfp_eeprom_load(void)
 	return 0;
 }
 
-/*@ ------------------------------------------------------------------------------------ W1455 part EE2: the early EEPROM */
-/*@ DEVIATIONS §B B70 "sfp_i2c early serve": env sfp_snapshot = what the module serves NOW (sfp_img.h), for mod_sfp_i2c's init to
- * answer the router before the next boot's load. addr = what each bank answers now (the engine's, as the monitor last read it from
- * the stats view: served = exactly 0x50 / 0x51, never LISTEN or OFF — and the driver serves early only where the snapshot says
- * served AND its own census finds the address free); A0h counts only when its content was loaded since the module started;
- * neither served -> the variable deleted. The two reads have a shape of their own (A0h 256 bytes, A2h 128, from 0: sbx_diff's
- * SNAP_READ declares them). ONE env write through the shared
- * guarded writer (sfp_env.c env_set -> omng_env.h omng_uenv_write, config_onu's), and only when the value differs from the stored
- * one — which the monitor took from its start-up read of the env (sfp_snapshot_note_stored: no env load of its own) and keeps
- * after each write: an unchanged snapshot costs no env access at all, and uenv itself writes only on a change too.
- * W1455 part EE2b — ONE WRITE PER SETTLED CHANGE (the spare's first boot wrote twice: the start's store, then the served image
- * moved again): the monitor calls this only SFP_SNAP_SETTLE_MS after the LAST event that can change what is served (its start, a
- * reload, a published identity field that moved — each event restarts the wait), or at its stop when one is waiting: a run of
- * changes (a boot's set-up and reload, several Save & Apply) is one look and at most one write, of the last value, and two writes
- * are at least SFP_SNAP_SETTLE_MS apart (sfp_daemon.c snap_at).
- * Returns 1 written, 0 nothing to do (the stored value is served), -1 not done (an EEPROM read, the env read or the write failed;
- * logged). */
 static char g_snap_stored[SFP_SNAP_B64 + 1];           /* the stored value ("" = absent) … */
 static bool g_snap_known;                               /* … when known */
 
@@ -1300,7 +1223,7 @@ int sfp_snapshot_sync(const u8 addr[2])
 	static u8 a0[256], a2[128], bin[SFP_SNAP_BIN];
 	static char val[SFP_SNAP_B64 + 1];
 	static bool loaded[2];                             /* the driver's `loaded` is set once per module lifetime and never cleared:
-							    * once seen, the stats view is not read for it again (EE2b) */
+							    * once seen, the stats view is not read for it again */
 	u8 banks = 0;
 	if (!loaded[1]) loaded[1] = sfp_region_loaded(1, NULL);
 	if (!loaded[1]) return 0;                          /* nothing loaded since the module started: nothing to snapshot */
@@ -1346,9 +1269,9 @@ int main(int argc, char **argv, char **envp)
 	(void)envp;
 	int help = -1, version = -1, eeprom = -1, dflt = -1, index = -1, length = -1, readloc = -1, getsn = -1;
 	int daemon = -1, maskset = -1, width = 1, addr0 = 0, addr1 = 0, proc_enable = 0, pmode = -1;
-	int reload = 0;                                  /*@ R1 (ours, W876): -R ident = 1, image = 2 */
-	bool chiptest = false;                           /* --chip-test (ours) */ /*@ TASKS #893 b */
-	s64 maskval = -1;                                /* SFP-WP: -m's value, for -p 2 */ /*@ #624 */
+	int reload = 0;
+	bool chiptest = false;                           /* --chip-test (ours) */
+	s64 maskval = -1;                                /* SFP-WP: -m's value, for -p 2 */
 	u32 tmask = 0;
 	char *str = 0, *xhex = 0;
 	struct sfp_getopt g;
@@ -1361,8 +1284,6 @@ int main(int argc, char **argv, char **envp)
 		/* X1 / R1: -X and -R are ours and short-only (not in long_options), so -h and every long-option match stay stock's */
 		int c = sfp_getopt_long(&g, argc, argv, "hvae:d:i:l:s:p:124rt:m:gb:B:P:X:R:", long_options);
 		if (c == -1) {
-			/*@ no option at all: the usage (stock's help). W855: a stray word (`sfp_i2c foo`) is a usage error that
-			 * names it — stock printed the help and exited 0 */
 			if (g.optind == 1 && argc > 1 && help != 2) {
 				ERR("sfp_i2c: unexpected argument '%s' (every option starts with -)\n", argv[1]);
 				help = 2;
@@ -1375,7 +1296,7 @@ int main(int argc, char **argv, char **envp)
 		int e;
 		switch (c) {
 		case 'h': if (help != 2) help = 1; break;
-		case '?': help = 2; break;                  /* a usage error, not a help request */ /*@ W855 */
+		case '?': help = 2; break;                  /* a usage error, not a help request */
 		case 'v': version = 1; break;
 		case 'a': daemon = 1; break;
 		case 'g': getsn = 1; break;
@@ -1431,7 +1352,6 @@ int main(int argc, char **argv, char **envp)
 			break;
 		}
 		case 'p': case 'P': {
-			/*@ parse-only: stock validates and complains, then never acts (SPEC §1.2) */
 			u32 v = sfp_strtoul(oa, &e, 0);
 			s32 val = (s32)v;
 			if (oa[e]) {
@@ -1442,8 +1362,8 @@ int main(int argc, char **argv, char **envp)
 			}
 			if ((u32)val >= (c == 'p' ? 3u : 2u)) val = -1;
 			if (val == -1) ERR("Error: invalid argument!\n");
-			if (c == 'P' && val == 1) proc_enable = 1;  /* acted on after the load (below) */ /*@ D22 */
-			if (c == 'p') pmode = val;                  /* SFP-WP: acted on after -s/-X (below); the last -p wins */ /*@ #624 */
+			if (c == 'P' && val == 1) proc_enable = 1;  /* acted on after the load (below) */
+			if (c == 'p') pmode = val;                  /* SFP-WP: acted on after -s/-X (below); the last -p wins */
 			break;
 		}
 		default:
@@ -1453,7 +1373,7 @@ int main(int argc, char **argv, char **envp)
 parsed:
 	if (help == 1 || help == 2) {
 		/* an unknown or malformed option (getopt said so on stderr, naming it) is a usage error: the usage on
-		 * stderr, exit 2. Stock printed the usage on stdout and exited 0, so a script's typo read as success. */ /*@ W855 */
+		 * stderr, exit 2. Stock printed the usage on stdout and exited 0, so a script's typo read as success. */
 		int ufd = help == 2 ? 2 : 1;
 		dprintf(ufd, "usage: sfp_i2c [options]\n");
 		for (u32 i = 0; i < ARRAY_LEN(help_rows); i++) {
@@ -1469,11 +1389,11 @@ parsed:
 	if (version == 1) { OUT("%s\n", VERSION); return 0; }
 	if (eeprom != -1 && dev_current_set(eeprom)) ERR("Error setting current EEPROM\n");
 	bool did_defaults = dflt == 1 && eeprom_setup();
-	/* the board's own chip: a write that did not finish (a power cut) is completed, or reported, at every boot load */ /*@ TASKS #893 b */
+	/* the board's own chip: a write that did not finish (a power cut) is completed, or reported, at every boot load */
 	if (dflt == 1) sfp_chip_start(true);
 	int rr = reload ? reload_a2(reload == 2) : 0;   /* R1: after a load (if both are asked), before any -s save */
 	if (str && index != -1 && set_string((u32)index, str)) ERR("Error setting string, invalid index?\n");
-	bool xfail = false;                             /* X1: a refused -X is exit 1 (stock's -s failure stays exit 0) */
+	bool xfail = false;                             /* a refused -X is exit 1 (stock's -s failure stays exit 0) */
 	int xr = (xhex && index != -1) ? set_hex((u32)index, xhex) : 0;
 	if (xr == SET_HEX_BAD)
 		ERR("Error: -X needs an index 0..11 other than 8 and an even number of hex digits, at most two per byte of the field\n");
@@ -1484,13 +1404,13 @@ parsed:
 		ERR("Error: -X needs an index (-i)\n");
 		xfail = true;
 	}
-	bool wpfail = pmode >= 0 && index != -1 && wp_cli(pmode, index, length, maskval) != 0;   /*@ SFP-WP (#624) */
+	bool wpfail = pmode >= 0 && index != -1 && wp_cli(pmode, index, length, maskval) != 0;
 	if (readloc != -1 && read_location(width, length < 1 ? 1280 : length, index < 0 ? 0u : (u32)index))
 		ERR("Error reading location\n");
 	if (getsn != -1) get_gpon_sn();
 	if (did_defaults) fix_checksums(1);
 	/* after the load and its checksum, never before — and never in a run whose own load failed (this process KNOWS it loaded
-	 * nothing: an env it could not read, a driver write refused): processing on would serve an empty EEPROM */ /*@ D22 */
+	 * nothing: an env it could not read, a driver write refused): processing on would serve an empty EEPROM */
 	int proc_rc = 0;
 	if (proc_enable && dflt == 1 && !did_defaults) {
 		ERR("sfp_i2c: processing NOT enabled: this run's -d yes loaded nothing\n");
@@ -1506,15 +1426,13 @@ parsed:
 		if (tmask & 4) sfp_print_values("High Warning", raw, thr[2]);
 		if (tmask & 8) sfp_print_values("Low Warning", raw, thr[3]);
 	}
-	int chip_rc = chiptest ? sfp_chip_test() : 0;   /* after everything else this run was asked */ /*@ TASKS #893 b */
+	int chip_rc = chiptest ? sfp_chip_test() : 0;   /* after everything else this run was asked */
 	if (daemon == 1) {
 #ifdef SFP_DAEMON_SBX
-		/* TEST BUILD ONLY (sfp_i2c.sbx): the EEPROM monitor on the supervisor's module host (ngd_mod.c — its thread, its control
-		 * pipe, its stop), the process holding just this module: the sandbox differential against stock2's daemon runs it so */
 		static struct ngd_mod m = { .name = "sfp_i2c", .run = sfp_daemon, .stoppable = true };
 		return ngd_mod_host_main(&m);
 #else
-		/* the monitor is a module of omci_ngd — one way to run it, never a second copy */ /*@ W933 (TASKS #657 C6) */
+		/* the monitor is a module of omci_ngd — one way to run it, never a second copy */
 		ERR("sfp_i2c: -a is not a separate program any more: the EEPROM monitor runs inside omci_ngd "
 		    "(/etc/init.d/omci_ngd; its debug output: /etc/init.d/omci_ngd sfp_debug | sfp_peek)\n");
 		return 1;
@@ -1522,5 +1440,5 @@ parsed:
 	}
 	dev_close_all();
 	if (proc_rc || xfail || wpfail || rr || chip_rc) return 1;
-	return g_env_failed ? 1 : 0;                                /*@ W488 F1 */
+	return g_env_failed ? 1 : 0;
 }

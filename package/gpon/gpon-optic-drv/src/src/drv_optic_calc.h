@@ -40,11 +40,6 @@ enum optic_dcdc_type
 int optic_in_range(void* ptr, ulong_t start, ulong_t end);
 int32_t optic_int_div_rounded ( int32_t divident, int32_t divisor );
 
-/*@ 7.5.1 CHECKED-ARITHMETIC LAYER (#193, patch 910). Every one takes a THIRD argument, an
-   out-parameter for the error code — that is the whole point of the layer and it is why the
-   4.5.0 two-argument spellings above cannot be the same functions.
-   ⚠ The SHIFT amount is `int8_t`, not int: both stubs sign-extend it from a byte with
-   `seb $5,$5` in the branch delay slot (@0x4050, @0x4034). */
 uint32_t optic_div_round_u32 ( const uint32_t a, const uint32_t b,
                                enum optic_errorcode *err );
 int32_t  optic_div_round_i32 ( const int32_t a, const int32_t b,
@@ -123,9 +118,6 @@ enum optic_errorcode optic_check_predriver ( uint8_t dd_loadn,
 					     uint8_t bd_loadp,
 					     uint8_t bd_cm_load );
 #endif
-/*@ #FAITHFUL-FIX(rx alarm on a measured power) — DEVIATIONS §C: true once the 1490 nm POWER word (calibrate.meas_power_1490_rssi)
-   holds a value optic_mm_power_get COMPUTED since it was last zeroed by optic_mm_init / optic_ctrl_reset. The two RX threshold
-   arms of optic_check_rx_alarm wait for it; nothing else reads it. */
 extern bool optic_rx_power_measured;
 void optic_check_rx_alarm ( struct optic_control *p_ctrl );
 void optic_check_tx_alarm ( struct optic_control *p_ctrl );
@@ -137,16 +129,6 @@ enum optic_errorcode optic_calc_gain_correct ( struct optic_control *p_ctrl,
 					       const int16_t dac_coarse,
 					       const int16_t dac_fine,
 					       uint16_t *gain_correct );
-/*@ 991 (#193) — the 7.5.1 converters HARDCODE their engineering maximum instead of taking
-   it as a parameter, so these two constants replace the retired `bias_max`/`mod_max` arguments.
-   Measured directly in the oracle: `addiu $5,$zero,0x4e` (78) @0x5e5c in optic_calc_bias2reg and
-   `addiu $5,$zero,0x5f` (95) @0x6060 in optic_calc_mod2reg. Neither function reads ANY memory —
-   the relocation census over both spans is 8 and 9 `R_MIPS_26` and nothing else, zero
-   HI16/LO16/GOT — so there is no file-static and no config lookup behind them.
-   ⭐ ONE SOURCE OF TRUTH, AND NOW THE ONLY ONE (#FAITHFUL-999zzzzzzzzzzi1, W380 C6b): every consumer passes these
-   macros -- goi_ext_status_get, goi_ranges_get, optic_mpd_bias_get/mod_get and optic_mpd_init's
-   threshold guard.  optic_mpd_biasmod_max_set and the monitor.bias_max/mod_max copies it filled are
-   gone: the oracle stores 78/95 nowhere. */
 #define OPTIC_CALC_BIASMAX 78
 #define OPTIC_CALC_MODMAX  95
 
@@ -207,14 +189,7 @@ enum optic_errorcode optic_calc_current_1490 ( const enum optic_rssi_1490_mode
 					       rssi_1490_shunt_res,
 					       const uint16_t current_offset,
 					       struct optic_fuses *fuses,
-                                               uint16_t *current_1490 );	/*@ #FAITHFUL-PORT(446): 7 args, as oracle @0x671c */
-/*@ #183, patch 870 — 7.5.1 SPLITS the power calculation in two, and neither half looks like the
-   4.5.0 generic-over-factor_index function this replaced.
-     optic_calc_power            oracle @0x6824,  80 B, THREE args, no table access at all
-     optic_calc_power_rssi1490   oracle @0x6874, 476 B, the parabolic 1490 path
-   Derivation with every divisor and branch anchored to an instruction:
-   port_scoping/TEMP_CORR_ROW_ORACLE_SPEC_2026-08-10.md and
-   port_scoping/POWER_PATH_ORACLE_DUMP_2026-08-10.txt */
+                                               uint16_t *current_1490 );
 enum optic_errorcode optic_calc_power ( const uint16_t a,
 					const uint16_t b,
 					uint32_t *power );
@@ -245,8 +220,6 @@ enum optic_errorcode optic_calc_thresh_voltage_1490 ( const enum
 						      struct optic_fuses *fuses,
 						      const bool force,
 						      uint16_t *thresh_voltage );
-/*@ #FAITHFUL-PORT(473 calc offset) — 999zzzzzzzzzzl7: 7.5.1 optic_calc_offset @0x6c88 (was
-   optic_calc_offset_and_thresh, which also computed two threshold voltages 7.5.1 never computes). */
 enum optic_errorcode optic_calc_offset ( struct optic_control *p_ctrl );
 
 enum optic_errorcode optic_calc_lol_thresh(  const uint32_t base,
@@ -257,9 +230,6 @@ enum optic_errorcode optic_calc_lol_thresh(  const uint32_t base,
 uint32_t optic_ld_arithmentic ( uint32_t value );
 uint32_t optic_ln_arithmentic ( uint32_t value );
 int32_t optic_ln_lookuptable ( uint32_t value );
-/*@* #FAITHFUL-PORT 7.5.1 optic_calc_target @0x56d8 (396 B).  Scales a target level by the
-    modulation-crosstalk correction and the gain scale, and range-checks the result.
-    Returns 0, -1 (result outside +-5355), or a checked-arithmetic error. */
 enum optic_errorcode optic_calc_target ( struct optic_control *p_ctrl,
 					 const int16_t base,
 					 const uint32_t apply_mod_corr,

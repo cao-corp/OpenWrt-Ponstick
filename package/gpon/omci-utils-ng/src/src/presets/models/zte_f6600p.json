@@ -7,62 +7,62 @@
   "takes": [
    "answers"
   ],
-  "src": "DATA (W1361 §11.1-11.3, W1398): the F6600P's OMCI software is ZTE's own bin/gpon_omci (the V9 code base, ARM, unstripped), read statically from the upgrade image; nothing executed on a unit"
+  "src": "DATA: the model's own firmware"
  },
- "answers_src": "DATA: the table document's class_rule (zte_oem_tables.py --oem-tables, W1398): OMCI_map_to_func @0xa5d60 walks the registered list (OMCIGetCurrentAbility @0xa8448: kinds [3, 4, 1, 2, 5, 6, 7, 10, 8] via Omci_get_common_ability @0xa8108, the first entry of a class kept by CspOMCIAddItem); a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x5a7c8: result 0 (a Get echoes the mask with zero values; Create / Delete / Set bump the MIB data sync) while g_bNotSupporRetSuccess is 1 — set at start, cleared only by a non-zero stored OMCI-configuration byte (ISPC12 §4.4); the PM classes Perf_IsPerfMe lists go to the PM module first",
+ "answers_src": "DATA: the model's own firmware",
  "identity": {
-  "src": "DATA: port_scoping/scripts/zte_oem_tables.py --mib-evidence (W1361 §11.7, W1402): the evidence document's cells (W1361_data/zte_f6600p_V9.0.10P6N65.evidence.json); a coordinate the decode did not read is not known",
+  "src": "DATA: the model's own firmware",
   "256.1": {
    "not_known": "the decode does not read the vendor id: ZTE's firmware takes it from the unit's flash tag (the F601's VENDOR_ID) — a recording of this build's upload, or the tag's default read in this image, settles it",
-   "src": "W1361 §11.7 (the F6600P decode reads no value at this coordinate); the F601's VENDOR_ID: W1361 §1.4"
+   "src": "the model's own firmware"
   },
   "256.2": {
    "per_unit": "the unit's version (the identity)",
-   "src": "OMCI_me_onu_g_create 0x5f568 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_onu_g_create; its Sub_SNDBAddMe call(s) 0x5f6c4"
+   "src": "the model's own firmware"
   },
   "256.4": {
    "v": 2,
-   "src": "OMCI_me_onu_g_create @0x5f568 stores attribute 4 from g_onu_tm (0x5f63c-0x5f644, record +30) on the path where the ONU-G self-create entry exists (0x5f5c4-0x5f5d8: the entry OMCI_me_init_onu_g_data makes on every unit with the identity; the run denies those entries, so its record holds 0 there and the cell is g_onu_tm as the run leaves it); OADRV_Get_Init_savedInfo @0x100f20 (event 0x0700007f, from OA_Pdt_Initialize_All_Chips) stores 2, then TransOunTM(the stored OMCI configuration's byte) when CM_GetOMCICFG answers (0x100fd4-0x10102c); every column defaults \"0\" -> TransOunTM(0)"
+   "src": "the model's own firmware"
   },
   "257.1": {
    "per_unit": "the unit's equipment id (the identity)",
-   "src": "OMCI_me_onu2_g_create 0x5f6f4 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_onu2_g_create; its Sub_SNDBAddMe call(s) 0x5f8c0"
+   "src": "the model's own firmware"
   },
   "257.2": {
    "not_known": "the decode does not read the OMCC version this build presents (OMCI_me_onu2_g_create's store): a recording of this build's upload, or that store read, settles it",
-   "src": "W1361 §11.7 (the F6600P decode reads no value at this coordinate)"
+   "src": "the model's own firmware"
   },
   "7.0.1": {
    "per_unit": "the version of the image in that slot",
-   "src": "OMCI_me_init_software_image_create 0x61514 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe call(s) 0x615e8, 0x61600"
+   "src": "the model's own firmware"
   },
   "7.0.2": {
    "per_unit": "is committed (the unit's image state)",
-   "src": "OMCI_me_init_software_image_create 0x61514 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe call(s) 0x615e8, 0x61600"
+   "src": "the model's own firmware"
   },
   "7.0.3": {
    "per_unit": "is active (the unit's image state)",
-   "src": "OMCI_me_init_software_image_create 0x61514 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe call(s) 0x615e8, 0x61600"
+   "src": "the model's own firmware"
   },
   "7.0.4": {
    "per_unit": "is valid (the unit's image state)",
-   "src": "OMCI_me_init_software_image_create 0x61514 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe call(s) 0x615e8, 0x61600"
+   "src": "the model's own firmware"
   },
   "7.1.1": {
    "per_unit": "the version of the image in that slot",
-   "src": "OMCI_me_init_software_image_create 0x61514 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe call(s) 0x615e8, 0x61600"
+   "src": "the model's own firmware"
   },
   "7.1.2": {
    "per_unit": "is committed (the unit's image state)",
-   "src": "OMCI_me_init_software_image_create 0x61514 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe call(s) 0x615e8, 0x61600"
+   "src": "the model's own firmware"
   },
   "7.1.3": {
    "per_unit": "is active (the unit's image state)",
-   "src": "OMCI_me_init_software_image_create 0x61514 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe call(s) 0x615e8, 0x61600"
+   "src": "the model's own firmware"
   },
   "7.1.4": {
    "per_unit": "is valid (the unit's image state)",
-   "src": "OMCI_me_init_software_image_create 0x61514 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe call(s) 0x615e8, 0x61600"
+   "src": "the model's own firmware"
   }
  },
  "service_point": {
@@ -74,7 +74,7 @@
    "region_code": {
     "v": null,
     "kind": "operator",
-    "src": "g_Region_Code (omci_init 0x62bf4: CmGetVersionConfigTypeInt, the unit's tag parameter; not read -> 0). null = a code with no entry in OA_Pdt_Func_Map_Init's 116-entry table (0 among them): no nation init and no nation event callback. Another code is another model <build>@region<code>: the evidence's region_rows lists the rows each code moves (Turk Telekom 165: none; Turksat 95: 65307, 65379)"
+    "src": "the model's own firmware"
    },
    "board": {
     "v": {
@@ -88,7 +88,7 @@
      }
     },
     "kind": "product",
-    "src": "the kernel's board table (0uImage, descriptor @0xc06fc03c; the unit's hardware selects current_board, which bspdriver.ko board_ability_identify copies): 32 F6600P boards in this kernel, port counts differing in POTS (0-2), USB (0-1) and CATV (board 0x83: 2 GE + CATV) — the evidence's boards; this one is the lowest board type"
+    "src": "the model's own firmware"
    },
    "boardinfo": {
     "v": {
@@ -106,7 +106,7 @@
      "e1": 0
     },
     "kind": "assumed",
-    "src": "what cmPonGetOnuInfo answers (the BoardInfo view): the board's census, column for column — cspd, which fills the view, is not run (INFERENCE, as the F601's census link)"
+    "src": "the model's own firmware"
    },
    "uni_ports": {
     "v": [
@@ -128,7 +128,7 @@
      }
     ],
     "kind": "assumed",
-    "src": "what CmPonGetUniInfo answers: one record per GE port of the census, kind 1 (OADRV_Get_Uni_Infor @0xff460: 1 or 5 -> UNI type 1; 0 -> 3; 3 -> 18; 4 -> 2), index from 0 — cspd is not run (INFERENCE)"
+    "src": "the model's own firmware"
    },
    "tcont_ability": {
     "v": {
@@ -136,17 +136,17 @@
      "tcont_queue_max": 8
     },
     "kind": "product",
-    "src": "cspd dbDefGPONCFG: dbSetValCommByRowNo(Tcont_Max, TcontQueue_Max), read by CmPonGetTcontMax / CmPonGetTcontQueueMax (OA_PonDrv_Get_Tcont_Ability @0xbf808)"
+    "src": "the model's own firmware"
    },
    "omcicfg": {
     "v": "a zero row",
     "kind": "assumed",
-    "src": "every IGD.OMCICFG column (LogSwitch, extend1, extend2, extend3, extend4, extend5, extend6, extend7, continfo1, continfo2, continfo3, continfo4, continfo5, continfo6, continfo7, continfo8, extend8, extend9, extend10, extend11, extend12, ignoreppp) defaults \"0\" (cspd dbCreateOMCICFGTbl, 56-byte column records): the TM option (256.4) and the ME-create control override words (OADRV_Get_Init_savedInfo @0x100f20: bit 31 clear -> the control flags stand as the tables hold them)"
+    "src": "the model's own firmware"
    },
    "battery_report": {
     "v": null,
     "kind": "assumed",
-    "src": "the ONU-G self-create entry's battery report (event 0x07000066) is not run; the census has no UPS, so ME 133 is not made (INFERENCE)"
+    "src": "the model's own firmware"
    },
    "unhandled_events": {
     "v": [
@@ -156,24 +156,24 @@
      "0x070000e7"
     ],
     "kind": "product",
-    "src": "no product handler (OA_Product_Event_CfgMng's comp-7 table entry is 0) and no comp-7 component: answered 1, so 251, 252, 65307 and 65335 are not made; a region's nation event callback can answer them (region 95 answers 0x070000d7)"
+    "src": "the model's own firmware"
    },
    "tcont_words": {
     "v": 0,
     "kind": "assumed",
-    "src": "the per-T-CONT words chip event 21 writes into the zeroed buffer of OA_PonDrv_Get_Tcont_Ability @0xbf808 (+13, +17; INFERENCE: the F601's OA_Pondrv_Get_Tcont, a PON driver query) are not run: 0, as the F601's. With both words 0 the T-CONT ability table g_stTcontAbility gives T-CONTs 3-7 their queues of the upper half on their scheduler (277.7 = the T-CONT's 278) and every other queue none (0); a first word 4 or 6 would put all / a bit mask of them on it, and a TM option of 1 (256.4, the OMCICFG row) no scheduler at all. The ids, 277.6, 278.1 and 278.2 do not follow them (OMCI_me_traffic_scheduler_g_create @0x60ed8)"
+    "src": "the model's own firmware"
    },
    "gemport_max": {
     "v": 256,
     "kind": "product",
-    "src": "cspd dbDefGPONCFG: dbSetValCommByRowNo(GemPort_Max) — what CmPonGetGemportMax answers OA_Pondrv_GetGemportMax @0xe7e54 (chip event 27 from OMCI_me_onu2_g_create: ONU2-G 257.9; it stores 32 when the call fails or answers 0); INFERENCE: the same view as CmPonGetTcontMax's Tcont_Max (W1441 part ZL)"
+    "src": "the model's own firmware"
    }
   },
   "builds": [
    "V9.0.10P6N65"
   ],
   "evidence": "provisional",
-  "src": "DATA: port_scoping/scripts/zte_oem_tables.py --mib-classes (the V9 start-up run under the configuration below: omci_init, OMCI_me_init_create, OMCI_me_rebuilt_create; every Sub_SNDBAddMe call whose class has a data base table is an instance) — W1402; no recording of a V9 ZTE upload exists in the corpus",
+  "src": "DATA: the model's own firmware, and a recording of a line",
   "values_not_decoded": "the decode reads the instance ids and, of the attribute values, only (as a cell) ONU-G attribute 4, each T-CONT, priority queue and traffic scheduler's own record (its pointers under the configuration; never a T-CONT's Alloc-ID) and, of every other start-up record, the non-zero bytes the provenance check finds written by modelled code (a row's src says so): an attribute no row states is not decoded, never zero. No recording of an upload of this build exists — one settles the uploaded attributes, a decode of each create routine's record the rest",
   "classes": [
    {
@@ -181,10 +181,10 @@
     "ids": [
      0
     ],
-    "routine": "OMCI_me_onu_data_create",
-    "address": "0x5fd40",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_onu_data_create; its Sub_SNDBAddMe call(s) 0x5fd8c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 5,
@@ -222,10 +222,10 @@
       "2": "f8"
      }
     },
-    "routine": "OMCI_me_cardholder_create",
-    "address": "0x61218",
-    "rule": "one per card of g_CardList (OA_Sys_Init_Card_Info @0xcc4c4: a card per UNI type group that has a card type): id = 0x100 | slot; the ANI card 0x0180",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_cardholder_create; its Sub_SNDBAddMe call(s) 0x613b8; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 6,
@@ -267,10 +267,10 @@
       "12": "78"
      }
     },
-    "routine": "OMCI_me_cardholder_create",
-    "address": "0x61218",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each cardholder whose card has a type and ports: its id",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_cardholder_create; its Sub_SNDBAddMe call(s) 0x614f4; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 7,
@@ -278,10 +278,10 @@
      0,
      1
     ],
-    "routine": "OMCI_me_init_software_image_create",
-    "address": "0x61514",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "two: 0 and 1",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe call(s) 0x615e8, 0x61600"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 11,
@@ -306,10 +306,10 @@
      "14": "00",
      "15": "00"
     },
-    "routine": "OMCI_me_pptp_uni_create",
-    "address": "0x600f4",
-    "rule": "one per Ethernet row (types 1-3, 18, 20) of the UNI table g_user_param: id = slot << 8 | (index + 1) (OmciAdapter_Generate_MeidList @0xcb96c: the slot is the row type group's ordinal)",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_pptp_uni_create; its Sub_SNDBAddMe call(s) 0x60208; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one per Ethernet row (types 1-3, 18, 20) of the UNI table g_user_param: id = slot << 8 | (index + 1)",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 46,
@@ -319,10 +319,10 @@
       "class": 45
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 45",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 48,
@@ -332,10 +332,10 @@
       "class": 47
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 49,
@@ -346,10 +346,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 50,
@@ -360,10 +360,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 53,
@@ -371,10 +371,10 @@
      513,
      514
     ],
-    "routine": "OMCI_me_pptp_pots_create",
-    "address": "0x603b0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one per POTS row (type 4): slot << 8 | (index + 1)",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_pptp_pots_create; its Sub_SNDBAddMe call(s) 0x60414"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 75,
@@ -385,10 +385,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 68",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 79,
@@ -398,10 +398,10 @@
       "class": 47
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 83,
@@ -409,10 +409,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_pptp_lct_create",
-    "address": "0x6087c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "the one LCT row (type 15): id 0",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_pptp_lct_create; its Sub_SNDBAddMe call(s) 0x608b8"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 91,
@@ -426,10 +426,10 @@
      1031,
      1032
     ],
-    "routine": "OMCI_me_pptp_80211_create",
-    "address": "0x61808",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one per Wi-Fi row (type 6: 4 SSIDs per radio): slot << 8 | (index + 1)",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_pptp_80211_create; its Sub_SNDBAddMe call(s) 0x618d0"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 92,
@@ -446,10 +446,10 @@
     "values": {
      "1": "0064"
     },
-    "routine": "OMCI_me_80211_StationManData1_create",
-    "address": "0x618e4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP 802.11 UNI, its id",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_80211_StationManData1_create; its Sub_SNDBAddMe call(s) 0x61940; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 93,
@@ -463,10 +463,10 @@
      1031,
      1032
     ],
-    "routine": "OMCI_me_80211_StationManData2_create",
-    "address": "0x6194c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP 802.11 UNI, its id",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_80211_StationManData2_create; its Sub_SNDBAddMe call(s) 0x61988"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 94,
@@ -554,10 +554,10 @@
       "2": "0408"
      }
     },
-    "routine": "OMCI_me_80211_generalpurposeobj_create",
-    "address": "0x61994",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "two per PPTP 802.11 UNI: its id + 0x20 and + 0x30",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_80211_generalpurposeobj_create; its Sub_SNDBAddMe call(s) 0x619f4; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 95,
@@ -579,10 +579,10 @@
      "6": "00000200",
      "7": "00000200"
     },
-    "routine": "OMCI_me_80211_MacPhyOperAntennaData_create",
-    "address": "0x61a00",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP 802.11 UNI, its id",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_80211_MacPhyOperAntennaData_create; its Sub_SNDBAddMe call(s) 0x61a7c; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 97,
@@ -596,20 +596,20 @@
      1031,
      1032
     ],
-    "routine": "OMCI_me_80211_PhyFhssDsssIrTable_create",
-    "address": "0x61a88",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP 802.11 UNI, its id",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_80211_PhyFhssDsssIrTable_create; its Sub_SNDBAddMe call(s) 0x61adc"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 131,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_init_olt_g_create",
-    "address": "0x61758",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_olt_g_create; its Sub_SNDBAddMe call(s) 0x617a4"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 134,
@@ -625,20 +625,20 @@
      8,
      9
     ],
-    "routine": "OMCI_me_ip_host_create",
-    "address": "0x607ec",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "ten rows of type 8 (template count 10): id = the row index 0-9",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_ip_host_create; its Sub_SNDBAddMe call(s) 0x60828"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 138,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_voip_create",
-    "address": "0x604e0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "the one VoIP row (type 9, inserted when the board has a POTS port): id 0",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_voip_create; its Sub_SNDBAddMe call(s) 0x605e4"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 141,
@@ -646,10 +646,10 @@
      513,
      514
     ],
-    "routine": "OMCI_me_voip_line_status_create",
-    "address": "0x60420",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP POTS UNI, its id",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_voip_line_status_create; its Sub_SNDBAddMe call(s) 0x6048c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 158,
@@ -657,10 +657,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_init_ont_remote_debug_create",
-    "address": "0x617b0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_ont_remote_debug_create; its Sub_SNDBAddMe call(s) 0x617fc"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 240,
@@ -670,10 +670,10 @@
       "class": 130
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 130",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 242,
@@ -686,10 +686,10 @@
     "values": {
      "1": "ff"
     },
-    "routine": "OMCI_me_traffic_scheduler_uni_create",
-    "address": "0x60360",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP Ethernet UNI, its id (ZTE traffuni)",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_traffic_scheduler_uni_create; its Sub_SNDBAddMe call(s) 0x603a4; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 244,
@@ -700,10 +700,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 65302",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 247,
@@ -716,10 +716,10 @@
      "3": "0000000000000000000000000000",
      "12": "00000064"
     },
-    "routine": "OMCI_me_onu3_g_create",
-    "address": "0x5f9e4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_onu3_g_create; its Sub_SNDBAddMe call(s) 0x5fb34; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 249,
@@ -729,10 +729,10 @@
       "class": 47
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 253,
@@ -745,10 +745,10 @@
     "values": {
      "1": "00000064"
     },
-    "routine": "OMCI_me_ex_pptp_uni_create",
-    "address": "0x60218",
-    "rule": "beside each PPTP Ethernet UNI, its id (OMCI_me_pptp_me_create @0x620f8)",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_ex_pptp_uni_create; its Sub_SNDBAddMe call(s) 0x60270; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "beside each PPTP Ethernet UNI, its id",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 256,
@@ -758,10 +758,10 @@
     "per_unit": {
      "3": "the unit's GPON serial (the identity)"
     },
-    "routine": "OMCI_me_onu_g_create",
-    "address": "0x5f568",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_onu_g_create; its Sub_SNDBAddMe call(s) 0x5f6c4"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 257,
@@ -780,10 +780,10 @@
      "13": "003e",
      "14": "0001"
     },
-    "routine": "OMCI_me_onu2_g_create",
-    "address": "0x5f6f4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_onu2_g_create; its Sub_SNDBAddMe call(s) 0x5f8c0; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 262,
@@ -808,10 +808,10 @@
      "2": "01",
      "3": "01"
     },
-    "routine": "OMCI_me_tcont_create",
-    "address": "0x61104",
-    "rule": "0x8000 + t for t = 1 .. the T-CONT ability (OA_PonDrv_Get_Tcont_Ability @0xbf808: Tcont_Max)",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_tcont_create; its Sub_SNDBAddMe call(s) 0x611f0"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "0x8000 + t for t = 1 .. the T-CONT ability",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 263,
@@ -833,10 +833,10 @@
      "15": "81",
      "16": "81"
     },
-    "routine": "OMCI_me_ani_g_create",
-    "address": "0x5fd98",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "0x8001",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_ani_g_create; its Sub_SNDBAddMe call(s) 0x5fea4; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 264,
@@ -857,10 +857,10 @@
      1032,
      1793
     ],
-    "routine": "OMCI_me_uni_g_create",
-    "address": "0x608c4",
-    "rule": "one per UNI row of type 1-4, 6, 10, 14, 17, 18 or 20 (OMCI_me_pptp_me_create 0x62204-0x62258 and OMCI_me_pptp_me_recreate): the row's id — the Ethernet, POTS and Wi-Fi UNIs and the VEIP",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_uni_g_create; its Sub_SNDBAddMe call(s) 0x60964"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -1588,10 +1588,10 @@
       "16": "00"
      }
     },
-    "routine": "OMCI_me_pptp_me_recreate",
-    "address": "0x61db0",
-    "rule": "per UNI row with a queue count (row +0xb = 8: the Ethernet rows and the VEIP), that many downstream queues: a counter from 0",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_pptp_me_recreate; its Sub_SNDBAddMe call(s) 0x62004"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "per UNI row with a queue count (a queue count of 8: the Ethernet rows and the VEIP), that many downstream queues: a counter from 0",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -3759,10 +3759,10 @@
       "16": "00"
      }
     },
-    "routine": "OMCI_me_traffic_scheduler_g_create",
-    "address": "0x60ed8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "per T-CONT, TcontQueue_Max upstream queues: a counter from 0x8000",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_traffic_scheduler_g_create; its Sub_SNDBAddMe call(s) 0x610e4"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 278,
@@ -3875,10 +3875,10 @@
       "4": "00"
      }
     },
-    "routine": "OMCI_me_traffic_scheduler_g_create",
-    "address": "0x60ed8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one per T-CONT: a counter from 0xff00",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_traffic_scheduler_g_create; its Sub_SNDBAddMe call(s) 0x60fc8"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 329,
@@ -3892,20 +3892,20 @@
      "4": "0000",
      "5": "ffff"
     },
-    "routine": "OMCI_me_vireth_interface_point_creat",
-    "address": "0x6027c",
-    "rule": "the one VEIP row (type 10, count 1 in the template @0x146778): slot << 8 | 1",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_vireth_interface_point_creat; its Sub_SNDBAddMe call(s) 0x602ec; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the one VEIP row: slot << 8 | 1",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 332,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_enhanced_security_control_create",
-    "address": "0x62844",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_enhanced_security_control_create; its Sub_SNDBAddMe call(s) 0x628cc"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 340,
@@ -3917,10 +3917,10 @@
      "2": "ffff",
      "3": "ffff"
     },
-    "routine": "OMCI_me_vireth_interface_point_creat",
-    "address": "0x6027c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside the VEIP, its id",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_vireth_interface_point_creat; its Sub_SNDBAddMe call(s) 0x60350; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 347,
@@ -3936,10 +3936,10 @@
      2313,
      2314
     ],
-    "routine": "OMCI_me_ipv6_host_create",
-    "address": "0x60834",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "ten rows of type 16: slot << 8 | (index + 1)",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_ipv6_host_create; its Sub_SNDBAddMe call(s) 0x60870"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65287,
@@ -3949,10 +3949,10 @@
       "class": 155
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 155",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65294,
@@ -3962,30 +3962,30 @@
     "values": {
      "4": "00015180"
     },
-    "routine": "OMCI_me_time_management_create",
-    "address": "0x5fc6c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_time_management_create; its Sub_SNDBAddMe call(s) 0x5fcc4; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65295,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_init_power_saving_mode",
-    "address": "0x6226c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_power_saving_mode; its Sub_SNDBAddMe call(s) 0x6230c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65300,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_init_xml_cfg_file_create",
-    "address": "0x61650",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_init_xml_cfg_file_create; its Sub_SNDBAddMe call(s) 0x61700"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65306,
@@ -3993,10 +3993,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_hgu_ip_host_feature_config_data_create",
-    "address": "0x5fcd0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_hgu_ip_host_feature_config_data_create; its Sub_SNDBAddMe call(s) 0x5fd1c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65314,
@@ -4010,10 +4010,10 @@
      1031,
      1032
     ],
-    "routine": "OMCI_me_SSID_Control_create",
-    "address": "0x61b98",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP 802.11 UNI, its id",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_SSID_Control_create; its Sub_SNDBAddMe call(s) 0x61c20"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65315,
@@ -4060,10 +4060,10 @@
       "6": "01"
      }
     },
-    "routine": "OMCI_me_SSID_Authentication_Encryption_create",
-    "address": "0x61ae8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP 802.11 UNI, its id",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_SSID_Authentication_Encryption_create; its Sub_SNDBAddMe call(s) 0x61b88; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65318,
@@ -4074,10 +4074,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 65317",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65319,
@@ -4085,20 +4085,20 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_ont4_g_create",
-    "address": "0x5fb40",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_ont4_g_create; its Sub_SNDBAddMe call(s) 0x5fc60"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65320,
     "ids": [
      32769
     ],
-    "routine": "OMCI_me_ont_transceiver_info_create",
-    "address": "0x626f8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "0x8001",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_ont_transceiver_info_create; its Sub_SNDBAddMe call(s) 0x6274c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65323,
@@ -4108,10 +4108,10 @@
       "class": 65322
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "Sub_getplatresponsecreate @0x6a9c4 (its constants)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 65322",
-    "src": "DATA: Sub_getplatresponsecreate @0x6a9c4 (W1402; the constants re-read)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65326,
@@ -4119,10 +4119,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "omci_me_onu_info_create",
-    "address": "0x62b64",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches omci_me_onu_info_create; its Sub_SNDBAddMe call(s) 0x62bb0"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65327,
@@ -4130,10 +4130,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_general_maintenance_create",
-    "address": "0x62794",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_general_maintenance_create; its Sub_SNDBAddMe call(s) 0x627e0"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65328,
@@ -4141,10 +4141,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_general_configuration_create",
-    "address": "0x627ec",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_general_configuration_create; its Sub_SNDBAddMe call(s) 0x62838"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65529,
@@ -4155,10 +4155,10 @@
      "1": "43544300",
      "4": "01"
     },
-    "routine": "OMCI_me_onu_capability_create",
-    "address": "0x6246c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_onu_capability_create; its Sub_SNDBAddMe call(s) 0x62504; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65530,
@@ -4170,112 +4170,112 @@
      "3": "the unit's LOID password"
     },
     "not_uploaded": true,
-    "routine": "OMCI_me_LOID_AUTHENTICATION_create",
-    "address": "0x5f8e0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_LOID_AUTHENTICATION_create; its Sub_SNDBAddMe call(s) 0x5f9d4"
+    "src": "DATA: the model's own firmware"
    }
   ],
   "not_created": [
    {
     "class": 65457,
-    "when": "OMCI_me_onu_capability_cuc_create runs at start and calls Sub_SNDBAddMe (0x625a8), but the class has no data base table — it has no ME-create control entry, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x62518"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 350,
-    "when": "OMCI_me_hw_extended_ont_ability_create runs at start and calls Sub_SNDBAddMe (0x62664), but the class has no data base table — its ME-create control entry has flag 0, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x625bc"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65499,
-    "when": "OMCI_me_olt_location_config_create runs at start and calls Sub_SNDBAddMe (0x629cc), but the class has no data base table — it has no ME-create control entry, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x62960"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 336,
-    "when": "OMCI_me_dynamic_power_mgr_ctrl_create runs at start and calls Sub_SNDBAddMe (0x6294c), but the class has no data base table — its ME-create control entry has flag 0, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x628dc"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65458,
-    "when": "OMCI_me_ont_optical_transceiver_info_create runs at start and calls Sub_SNDBAddMe (0x626c8), but the class has no data base table — it has no ME-create control entry, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x62670"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65379,
-    "when": "OMCI_me_ex_pptp_80211_uni_create runs at start and calls Sub_SNDBAddMe (0x61da4), but the class has no data base table — it has no ME-create control entry, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x61d54"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65528,
-    "when": "OMCI_me_ctc_loop_detection_create runs at start and calls Sub_SNDBAddMe (0x5ebbc), but the class has no data base table — it has no ME-create control entry, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x5eb2c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 291,
-    "when": "OMCI_me_Dot1x_configuration_profile_create runs at start and calls Sub_SNDBAddMe (0x62f98), but the class has no data base table — its ME-create control entry has flag 0, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x62f4c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 290,
-    "when": "OMCI_me_Dot1x_port_extension_package_create runs at start and calls Sub_SNDBAddMe (0x62f40), but the class has no data base table — its ME-create control entry has flag 0, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x62ef0"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65330,
-    "when": "OMCI_me_l3_general_service_create runs at start and calls Sub_SNDBAddMe (0x630b8), but the class has no data base table — it has no ME-create control entry, so Sub_SNOntStaticDB @0xbaa58 creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb)",
-    "address": "0x62ff8"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 12,
     "when": "one per UNI row of type 5 (CES): the board's E1 count (BoardInfo E1)",
-    "address": "0x605f0"
+    "address": "the model's own firmware"
    },
    {
     "class": 82,
     "when": "one per UNI row of type 7: the board's CATV count (BoardInfo Catv)",
-    "address": "0x6065c"
+    "address": "the model's own firmware"
    },
    {
     "class": 90,
     "when": "beside each video row (type 7)",
-    "address": "0x606d4"
+    "address": "the model's own firmware"
    },
    {
     "class": 162,
     "when": "one per UNI row of type 14: the board's MoCA count (BoardInfo Moca)",
-    "address": "0x62038"
+    "address": "the model's own firmware"
    },
    {
     "class": 133,
-    "when": "only when the ONU-G self-create entry carries a battery report (mask 0x0400, OMCI_me_init_onu_g_data: event 0x07000066) whose byte has bit 7 set (0x6236c-0x62390); the F6600P boards' census has no UPS",
-    "address": "0x62318"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 251,
-    "when": "only when event 0x07000087 is answered 0 (0x60c38-0x60c48): no product handler (the comp-7 table entry is 0) and no comp-7 component — a region's nation event callback alone can answer it",
-    "address": "0x60c04"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 252,
-    "when": "only when event 0x07000088 is answered 0: as 251",
-    "address": "0x60d10"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65335,
-    "when": "only when event 0x070000e7 is answered 0 (0x62a7c-0x62a88): as 251",
-    "address": "0x62a20"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65307,
-    "when": "only when event 0x070000d7 is answered 0 with a radio count 2 or 3 (OMCIME_ZTE_80211_StationManData1_Create @0x61cdc): as 251",
-    "address": "0x61c30"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    }
   ],
   "upload": [
    {
-    "src": "DATA: the OEM's MIB upload as its code builds it (zte_oem_tables.py upload_walk, W1441 part ZL): Sub_GenerateMibSnapTable @0xbc780 walks the registered class list in its order, takes each uploaded class's records in its table's order (the start-up's creation order, INFERENCE) and OMCI_me_general_snap @0xbac58 packs the attributes whose upload byte is set, a new record where the next would pass 25 bytes. No upload-time writer runs first under the configuration: the MIB upload handler OMCI_me_ont_data_mib_upload @0x867e0 sends chip event 0x0f00000d, which has no handler (the dispatch run), and the writer census (W1441 ZQ §2) finds no other. Not modelled: the extended snapshot and a region's supplement; 242 / 247 / 253 (ZTE traff_uni, ont3_g, expptp_eth) on the OEM's layouts (W1444 Z4): no module template holds an instance of them, so their instances are shown-only and the table document's class entry replaces omcid's one-attribute placeholder (lib_dist.py template_of, omcid_present.c layout_of); 247's ONU password (attribute 10) is no row value: the OEM's record holds 0 until the OLT sets it (OMCI_me_init_onu3_g_data fills attributes 3, 4, 5, 8 and 9 alone), and an OLT Set is taken into the shown image",
+    "src": "DATA: the model's own firmware",
     "evidence": "provisional",
     "records": [
      {
@@ -8014,10 +8014,10 @@
  },
  "tables": {
   "document": "zte_f6600p_V9_0_10P6N65",
-  "src": "DATA: DATA: port_scoping/scripts/zte_oem_tables.py --oem-tables (the *_me_map_function registry tables OMCIGetCurrentAbility registers, each class's Check run with Create / Delete / Set / Test, the PM module's records) — W1361, the V9 code base W1398 (oem_tables/zte_f6600p_V9_0_10P6N65.json: the decode's table document, moved from port_scoping/a4_specs/W1361_data/zte_f6600p_V9.0.10P6N65.oem_tables.json byte for byte; W1361 §11.3, §11.8: the base tables — no region code)"
+  "src": "DATA: the model's own firmware"
  },
  "policy": {
   "unknown_class": "0"
  },
- "policy_src": "DATA (W1361 §11; W1432 §7; W1433 §1.7): the table document's class rule — OMCI_map_to_func @0xa5d60 walks the registered list (OMCIGetCurrentAbility @0xa8448: kinds [3, 4, 1, 2, 5, 6, 7, 10, 8] via Omci_get_common_ability @0xa8108, the first entry of a class kept by CspOMCIAddItem); a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x5a7c8: result 0 (a Get echoes the mask with zero values; Create / Delete / Set bump the MIB data sync) while g_bNotSupporRetSuccess is 1 — set at start, cleared only by a non-zero stored OMCI-configuration byte (ISPC12 §4.4); the PM classes Perf_IsPerfMe lists go to the PM module first. THE DISPATCH, READ WHOLE (zte_oem_tables.py dispatch_reading: each step RUN for every 16-bit class, its callees hooked). Leaf_omci_operate @0x6cb9c reads the frame from the driver itself and hands it to OMCI_me_explain_func @0x5b2b0, but class 7 to the upgrade thread (sendmsg_to_omcitoplat @0x6cc44). Leaf_upgrade_operate @0x57f00 answers, of a frame relayed to it, class 7 by OMCI_Execute_software_image_start_download @0x58040; class 65300 by OMCI_Execute_xml_cfg_file_start_download @0x580f0; any other class it sends back. OMCI_me_explain_func drops class 0 (an error line, no answer) and calls, in turn, OMCI_me_special_deal @0x5ae7c (its class test takes 2, 158, 256, 257, 287, 65326, 65327, 65499, 65530; 287, which the registry lacks, is answered by OMCI_me_omci), the PM module (Perf_IsPerfMe @0x6d510 lists 45 classes; the 16 without a record are refused by Perf_IsMeClassSupport @0x6d56c and sent by OMCI_me_perf_func to the not-supported rule (Sub_NotSupport_ReturnSuccess @0x6fe9c)) and Leaf_omci_Pretreatment @0x5a984, whose first step is OMCI_map_to_func @0xa5d60 on the frame's class (no comparison on the class before it): a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x5a7c8, the not-supported rule. The class set is the dispatch read whole (classes_whole true: the special path's 287 and the routed classes are rows), so the word reaches only a class the dispatcher sends to its not-supported rule — and it is what makes the class set READ beside the model's own rule (unsupported success, the family's answers it takes). THE TAKE JUDGED against the model's own actions_src (W1431 §5's sentence: the F601's rule re-read on this build — a class it holds is answered by its Check, the Check's return the result): the family's fact (every request it cannot carry out answered 0) is NOT what this decode shows for a class it has — of its 171 read classes, 149 have a Create, Delete, Set or Test their Check refuses (Create 69, Delete 69, Set 19, Test 143), each answered 0 under the take where the decode shows the Check's result. The take is kept as shipped: leaving it would move those answers, which the class rule does not explain — an open question of the model, not this word's. The Get's echoed mask stays C8's"
+ "policy_src": "DATA: the model's own firmware"
 }

@@ -24,20 +24,7 @@ int sio_ioctl(int fd, u32 req, void *arg)
 	do r = ioctl(fd, req, arg); while (r < 0 && errno == EINTR);
 	return r < 0 ? -errno : r;
 }
-/*@ TASKS #673: the module's children are started SPAWN-STYLE and never by fork() — this code runs on a thread of omci_ngd (the
- * EEPROM monitor module, ngd_mod.h), and a fork() of that process copies it page by page on the next writes (the class the live
- * PON drops were traced to, ISSUE_LIVE_PON_DROPS_R660 steps 14-19). Until #673 the detached start forked an intermediate
- * that took its own session and spawned the program, and the reboot forked twice and ran omng_reboot_run in the copy.
- * Now: proc_spawn (musl's posix_spawn, CLONE_VM|CLONE_VFORK; the child starts with no signal blocked and every signal at its
- * default — the module thread blocks every signal, proc.h) and, DETACHED, its own session (proc_opt.setsid). A detached child is still ours:
- * kids[] remembers it and sio_reap(), called on every pass of the module loop (at least once a second), collects it with
- * waitpid(pid, WNOHANG) — the thread never waits for it, and an exited child is a zombie for at most one pass. The host never
- * reaps a module's children while the module RUNS (omci_ngd.c reap(): by pid, its guardian only), and kids[] outlives a module
- * restart (it is this file's, not the module's state). Only ONE thread touches kids[] at a time, so it takes no lock: the module's
- * (sio_handover / sio_reboot / sio_reap from its loop) while it runs, the host's (ngd_mod_reap_idle -> sio_reap, W1038) while it
- * does not — between an end and its restart, and after it is given up for the boot, when a child it left would otherwise stay a
- * zombie until the process exits. A child left at the process's exit is init's. */
-#ifndef SIO_PROGRAM_PATH                               /* TEST BUILDS ONLY override it (test/sio_spawn_test.c's fake program) */
+#ifndef SIO_PROGRAM_PATH
 #define SIO_PROGRAM_PATH OMNG_PROGRAM_PATH
 #endif
 #define SIO_KIDS 4u                                   /* a host write is saved at most every 30 s, plus one reboot */
@@ -82,7 +69,7 @@ int sio_reboot(const char *why)
 
 /* `omng config_onu host_identity <fields>` (stdio on /dev/null, the minimal environment, every signal unblocked and at
  * its default). Waited for (wait_ms > 0): up to wait_ms (TERM, grace, KILL after it). Detached (0): its own session, reaped by
- * sio_reap. */ /*@ W922 */
+ * sio_reap. */
 int sio_handover(const char *fields, int wait_ms)
 {
 	char f[128];
@@ -100,9 +87,9 @@ int sio_handover(const char *fields, int wait_ms)
 }
 int sio_poll(struct pollfd *fds, u32 n, int timeout_ms) { int r = poll(fds, n, timeout_ms); return r < 0 ? -errno : r; }
 long sio_read_vpe1_stats(char *buf, u32 cap) { return io_read_file(SFP_VPE1_STATS_PATH, buf, cap); }
-long sio_read_chip_a0(u8 *buf, u32 cap) { return io_read_file(SFP_CHIP_A0_PATH, (char *)buf, cap); }   /*@ W1291 */
+long sio_read_chip_a0(u8 *buf, u32 cap) { return io_read_file(SFP_CHIP_A0_PATH, (char *)buf, cap); }
 /* the driver takes the whole image in ONE call and returns only when the write is over; a partial or repeated write is never
- * made here (a second call would be a second write) */ /*@ TASKS #893 b */
+ * made here (a second call would be a second write) */
 long sio_write_chip_a0(const u8 *img, u32 len)
 {
 	int fd = open(SFP_CHIP_A0_PATH, O_WRONLY | O_CLOEXEC);

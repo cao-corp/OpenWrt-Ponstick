@@ -36,10 +36,6 @@
 #define CLI_WARNING_TABLE_ENTRY_NOT_FOUND (-3)
 
 #if defined(LINUX) && defined(__KERNEL__)
-/*@ #OPTIC-STATIC(999zzzzzzzzzzb4): functions marked `static` here had no prototype
-   anywhere (GCC 15 -Wmissing-prototypes) and are referenced from exactly ONE
-   translation unit -- every apparent cross-file reference was a COMMENT. The oracle
-   binds them LOCAL or has no symbol at all, so static moves us toward 7.5.1. */
 static long optic_strtol ( const char *cp, char **endp, unsigned int base)
 {
 	if (cp && cp[0] != 0 && cp[1] != 0 && cp[0] == '0' && cp[1] == 'x')
@@ -48,12 +44,6 @@ static long optic_strtol ( const char *cp, char **endp, unsigned int base)
 	return simple_strtol(cp, endp, base);
 }
 
-/*@ #OPTIC-STATIC(999zzzzzzzzzzb4), CLOSED by 999zzzzzzzzzzf3.  The comment here used to say
-   __maybe_unused was carrying the evidence of a MISSING CALL SITE: 7.5.1's optic_strtoul is
-   LOCAL, 48 B @0x23bbc, with exactly 2 callers.  Both of those callers are inside the
-   `goidea` handler @0x23934 and @0x239d8, which this patch ports as cli_goi_dbg_event_add
-   below -- so the count is now 2 on both sides and the marker is retired rather than
-   restated.  Kept static: the oracle binds it LOCAL and its only callers are in this file. */
 static unsigned long optic_strtoul ( const char *cp, char ** endp, unsigned int base )
 {
 	if (cp && cp[0] != 0 && cp[1] != 0 && cp[0] == '0' && cp[1] == 'x')
@@ -241,24 +231,6 @@ STATIC uint32_t optic_cli_tree_print ( struct optic_device *p_dev,
 				p_dev->help_out += ret;
 			}
 		} else {
-			/*@ #FAITHFUL-999zzzzzzzzzzd0 oracle @0x23fcc-0x23fdc — ONE
-			   sprintf with a WIDTH SPECIFIER, not a hand-rolled pad loop:
-			     23fcc  lw    $7,0xc($16)        a3 = node->key
-			     23fd0  addiu $6,$20,%lo($LC0)   a2 = "n/a"
-			     23fd4  movn  $6,$5,$8           a2 = help when strcmp != 0
-			     23fd8  jal   sprintf
-			     23fdc    move $5,$21            DELAY SLOT: a1 = '%-12s %s\n'
-			   ⇒ TWO output differences, both visible in `optic help':
-			     · the column is 12, not our 10;
-			     · `%-12s ' always emits at least ONE separating space, where our
-			       pad loop emitted NONE once the help text reached 10 characters,
-			       so a long help ran straight into its key.
-			   ⚠ NOT REPRODUCED, and stated rather than silently dropped: the oracle
-			   ALSO sprintf's the help text on its own immediately before this, at
-			   @0x23f7c ("n/a") or @0x23f90 ("%s"), into the SAME `help_out' pointer
-			   without advancing it — so that write is overwritten by this one and has
-			   no observable. Reproducing a dead store would add a wasted write and
-			   change nothing. */
 			ret = sprintf(p_dev->help_out, "%-12s %s" OPTIC_CRLF,
 				      strcmp(node->rec.help, CLI_EMPTY_CMD) != 0
 					      ? node->rec.help
@@ -280,14 +252,6 @@ STATIC uint32_t optic_cli_tree_print ( struct optic_device *p_dev,
    \param[in] pcmds     Input commands
    \param[in] p_out     Output FD
 */
-/*@ #FAITHFUL-999zzzzzzzzzzf5 (W270, task #362): NOT static any more.  7.5.1 registers `help' from
-   optic_cli_misc_register @0x23a2c, and the handler argument of that call is a NAMED
-   relocation -- `lui $6, R_MIPS_HI16 optic_cli_help' @0x23a34 with its LO16 in the delay
-   slot @0x23a4c -- while the seven other handlers that function registers are `.text'
-   plus an addend.  A named relocation means the symbol was undefined in that translation
-   unit at assembly time, i.e. cross-TU; a section-relative one means same-TU.  So in
-   7.5.1 this handler is visible outside drv_optic_cli_core.c and the registration lives
-   in the misc list, which is what this patch restores. */
 int optic_cli_help ( struct optic_device *p_dev,
 			    const char *p_cmds,
 			    const uint32_t bufsize_max,
@@ -321,10 +285,6 @@ int optic_cli_help ( struct optic_device *p_dev,
 		if (strcmp(p_cmds, "detailed") == 0) {
 			mask |= CLI_MASK_DETAILED;
 		} else {
-			/*@ #FAITHFUL-999zzzzzzzzzzc9 oracle optic_cli_help @0x24ff4:
-			   `sprintf($18, $LC25)' as a TAIL CALL (`j sprintf' @0x24ffc),
-			   and $LC25 is the WHOLE reply -- 'unknown sub command' plus a
-			   newline, with NO errorcode prefix. Ours invented one. */
 			return sprintf ( p_out,
 			   "unknown sub command" OPTIC_CRLF );
 		}
@@ -340,8 +300,6 @@ int optic_cli_help ( struct optic_device *p_dev,
 }
 
 
-/*@ #FAITHFUL-999zzzzzzzzzzf5: cross-TU for the same measured reason as optic_cli_help above --
-   `R_MIPS_HI16 optic_cli_version_info_get' @0x23a58 inside optic_cli_misc_register. */
 int optic_cli_version_info_get ( struct optic_device *p_dev,
 	                                const char *p_cmd,
 	                                const uint32_t bufsize_max,
@@ -356,40 +314,6 @@ int optic_cli_version_info_get ( struct optic_device *p_dev,
 	               (int)OPTIC_STATUS_OK, OPTIC_VER_STR, GPON_OPTIC_TYPE);
 }
 
-/*@* #FAITHFUL-999zzzzzzzzzzf3 -- 7.5.1 CLI verb `goidea`, oracle handler @0x23880 (428 B),
-   registered LAST by optic_cli_misc_register @0x23b30 as ("goidea", "goi_dbg_event_add").
-   There is NO `goi_dbg_event_add` function on either side: the handler injects a synthetic
-   record straight into the optic event FIFO via optic_fifo_write @0x23990, with the same
-   (&p_ctrl->event_worker, &p_ctrl->fifo_worker) pair optic_alarm uses (`addiu $4,$18,0x18`
-   and `addiu $5,$18,0x68` @0x13334, and identically @0x23988/@0x23984 here).
-
-   THE PARSE, read off the emission rather than assumed:
-     - The command line is copied into p_out first (byte loop @0x238e4-0x238fc, bounded by
-       bufsize_max) because strsep TOKENISES IN PLACE and p_cmd is const.  When bufsize_max
-       is 0 the copy is skipped entirely (`beqz $20` @0x238d4) and the parse runs over
-       whatever p_out already held -- reproduced, not corrected.
-     - id  = optic_strtoul(tok, NULL, 10)  -- base TEN (`addiu $6,$zero,0xa` @0x239dc).
-     - data[i] = optic_strtoul(tok, NULL, 16) -- base SIXTEEN (`addiu $6,$zero,0x10` @0x23974),
-       bounded by `sltiu $3,$16,0x8` @0x239f0, i.e. AT MOST 8 BYTES.
-     - An absent or empty first token prints usage (`optic_cli_check_help("-h", ...)` @0x239c4).
-     - id, the count and all 8 data bytes are pre-zeroed (four `sw $zero` @0x238c8-0x238d8).
-   ⚠ THE REPLY HAS NO TRAILING SPACE, unlike every other verb in this driver: the oracle's
-   literal is `errorcode=%d\n` (one occurrence in the whole .ko), not `errorcode=%d \n`.
-   Do not "normalise" it against its siblings.
-   ⚠ optic_strsep is a bare `j <strsep>` thunk in 7.5.1 (coverage_ledger_optic.txt:154,
-   NO-BEHAVIOUR), so this calls the kernel's strsep directly.
-
-   \param[in] p_dev     OPTIC device pointer
-   \param[in] p_cmd     Input commands
-   \param[in] bufsize_max Output buffer size
-   \param[out] p_out    Output FD
-*/
-/*@ #FAITHFUL-999zzzzzzzzzzf5: `goidea' is registration NINE of optic_cli_misc_register in 7.5.1 -- the
-   TAIL call `j optic_cli_command_add' @0x23b30, short name $LC32 = "goidea", long name
-   $LC33 = "goi_dbg_event_add".  The oracle reaches its handler as `.text'+0x23880, i.e.
-   same-TU with misc_register; we keep the body here and export it instead of moving it,
-   because the move would drag the file-static optic_strtoul (its only user) along and
-   that is a separate, larger change.  See W270 section 4 residual 2. */
 int cli_goi_dbg_event_add(
 	struct optic_device *p_dev,
 	const char *p_cmd,
@@ -480,15 +404,6 @@ int optic_cli_init ( void )
 	/* count necessary number of nodes */
 	optic_cli_nodes_number = 0;
 	optic_cli_register_mode = CLI_COUNT;
-	/*@ #FAITHFUL-999zzzzzzzzzzf5 (W270, task #362): THE ORACLE'S optic_cli_init @0x24074 (304 B) MAKES NO
-	   optic_cli_command_add CALL AT ALL.  Its whole callee multiset is optic_debug_print
-	   x5, optic_cli_misc_register x2, optic_cli_autogen_register x2, IFXOS_MemAlloc x1,
-	   memset x1 -- two passes, misc before autogen in each, exactly the shape below.
-	   Ours additionally called optic_cli_command_add six times (help/vig/goidea, once per
-	   pass); all three verbs are registrations 1, 2 and 9 of optic_cli_misc_register in
-	   7.5.1, so they move there and this function's callee set now equals the oracle's.
-	   Behaviour is unchanged: misc_register is itself called in BOTH passes, so each verb
-	   is still counted once and allocated once, and the node budget stays 151 x 2. */
 	optic_cli_misc_register();
 	optic_cli_autogen_register();
 
@@ -510,7 +425,6 @@ int optic_cli_init ( void )
 		 optic_cli_nodes_number * sizeof(struct cli_node) );
 
 	optic_cli_register_mode = CLI_ALLOCATE;
-	/*@ #FAITHFUL-999zzzzzzzzzzf5: same removal in the ALLOCATE pass -- oracle @0x24158 / @0x24160. */
 	optic_cli_misc_register();
 	optic_cli_autogen_register();
 	optic_cli_register_mode = CLI_ACTIVE;
@@ -523,23 +437,6 @@ int optic_cli_init ( void )
 /**
    Detect spaces.
 */
-/*@ ✅ 999zzzzz7 — BEHAVIOURALLY IDENTICAL TO 7.5.1, AND `ret_set --diff --strong' WILL KEEP
-   FLAGGING IT ANYWAY. Recorded here so nobody "fixes" a difference that does not exist.
-   The oracle's optic_cli_isspace @0x241a4 (56 B) accepts exactly the same four characters:
-       241a8  addiu $2,$zero,0x20   / 241ac beq -> return 1      ' '
-       241b4  addiu $2,$zero,0x9    / 241b8 beq -> return 1      '\t'
-       241c0  addiu $2,$zero,0xa    / 241c4 beq -> return 1      '\n'
-       241c8  xori  $4,$4,0xd                                    '\r' -- in the beq's DELAY SLOT
-       241d0  sltiu $2,$4,0x1       (in the `jr $ra' delay slot) => 1 iff c was 0xd, else 0
-   ⇒ the accepted set is {0x20, 0x09, 0x0a, 0x0d} on BOTH sides, and `seb $4,$4' @0x241a4 matches
-   our `char' parameter. There is no '\v'/'\f' on either side, so this is NOT C isspace().
-   ⚠ WHY THE DIFF ROW EXISTS AND IS NOT A DEFECT: the oracle computes the LAST comparison
-   BRANCHLESSLY, so its return set resolves to `bool:0/1' plus the `const:1' early-out, while GCC
-   gives us an explicit `return 0' and therefore a `const:0'. That is a CODE-SHAPE difference in
-   how the same two values are produced — `ret_set' compares the SET of value-kinds, so it reports
-   `ours-only const:0' forever. ⛔ Rewriting this as `return (c == 0xd) ? 1 : 0' to chase the
-   emission would be METHOD 12's exact mistake (assert the PROPERTY, never the emission) and would
-   make the function harder to read for no behavioural gain. */
 STATIC int32_t optic_cli_isspace ( char c )
 {
 	if ((c == ' ') || (c == '\t') || (c == '\n') || (c == '\r'))
@@ -674,20 +571,6 @@ int optic_cli_command_execute ( struct optic_device *p_dev,
 		arg++;
 	}
 
-	/*@ #FAITHFUL-999zzzzzzzzzzc9 -- the ORACLE'S TWO REPLIES, and neither said
-	   "errorcode=-1". Decoded from optic_cli_command_execute @0x24374 (300 B):
-	     24414  jal   optic_cli_key_find
-	     2441c  bnez  $2,0x24468          non-zero -> the UNKNOWN-COMMAND arm
-	     24428  beqz  $2,0x24448          func ptr NULL -> the FUNCTION-PTR arm
-	     24448  $LC14 'errorcode=%d, but function ptr=%d' + newline
-	     24454    move $6,$zero           a2 = 0
-	     2445c    move $7,$zero           DELAY SLOT: a3 = 0  -- BOTH LITERALLY 0
-	     24468  $LC15 'errorcode=%d (unknown command)' + newline
-	     24474    move $6,$2              DELAY SLOT: a2 = key_find's RETURN
-	   ⚠ The function-pointer arm prints two ZEROES, not -1 and not the pointer;
-	     that is the oracle's own choice and it is reproduced, not tidied.
-	   ⚠ The unknown-command arm publishes key_find's return, so the reply is
-	     data-dependent where ours was a constant. */
 	kf = optic_cli_key_find ( cmd, &rec );
 
 	switch (kf) {
@@ -871,8 +754,6 @@ int32_t optic_cli_sscanf ( const char *buf, char const *fmt, ... )
 			break;
 		}
 
-		/*@ #FAITHFUL-999zzzzzzzzzzj2 (W389 §5): base 0 for d/i/u (`move $fp,$zero' @0x247d8/0x247f0) — a leading 0
-		   is octal and 0x/0X is hex, as stock parses them. */
 		switch (*p) {
 		case 'd':
 		case 'i':
@@ -897,8 +778,6 @@ int32_t optic_cli_sscanf ( const char *buf, char const *fmt, ... )
 			if (*a == 0)
 				break;
 
-			/*@ #FAITHFUL-999zzzzzzzzzzj2: a SIGNED char (`seb' @0x2482c); plain char is unsigned under
-			   6.12's -funsigned-char. */
 			array = (signed char) optic_strtol(a, NULL, 10);
 			if (array > 256)
 				array = 0;

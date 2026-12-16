@@ -1,11 +1,5 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
-# unit_env — W841 (TASKS #639): at every boot, refresh /etc/omci-ng/unit_env.snapshot, the copy of the U-Boot environment a
-# configuration backup carries (omci-utils-ng src/common/omng_unitsnap.h), with the flash part's salted fingerprint. The env
-# writers inside /usr/sbin/omng keep it current themselves (the write-through); this run catches what the writers outside it
-# changed — platform.sh's max_kernel_size at an upgrade, omcid and the monitor through the fw_setenv binary, goi_store_uboot.sh,
-# a hand edit at the U-Boot prompt. Written only when its text changed: a boot that changed nothing writes nothing to the overlay.
-# START=98: after the boot-time env writers (the bring-up's chain, /etc/init.d/gpon at S21); nothing waits for it.
 
 START=98
 

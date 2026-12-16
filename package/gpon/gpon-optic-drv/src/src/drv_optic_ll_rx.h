@@ -29,20 +29,6 @@ EXTERN_C_BEGIN
 */
 
 #define OPTIC_RX_READ_CYCLES_LOL  8
-/*@ 🔴 0xF0ECB3, NOT 0xF1197C. This constant has TWO consumers and 7.5.1 uses the SAME value in
-   both, so there is one right answer and ours was wrong in both places:
-     · optic_ll_rx_cdr_init writes it into gpon_rx_slice_pdi_cdr3dsm's DSM_CTRL_OFFS field.
-       ORACLE writes #0x7e1d966 to pma+0xa0; ours wrote #0x9e232f8 (reg_effect --diff, and by
-       hand: (3<<25) | (0xF0ECB3<<1) == 0x07E1D966 exactly).
-     · optic_calc_lol_thresh takes it as `base` and derives the LOL alarm thresholds from
-       `base - (1<<24)`. The ORACLE has that function's base CONSTANT-FOLDED as -987981
-       (`lui 0xfff0` + `ori 0xecb3` at 0x6d40/0x6d48 = 0xFFF0ECB3), and
-       2^24 - 987981 == 0xF0ECB3. Ours gave -977028: a 1.1% error on both LOL thresholds.
-   ⚠ CHECKED FOR A SPLIT BEFORE CHANGING THE SHARED VALUE, because a constant with two meanings
-   has broken this bench before (r123): the oracle's register field and its folded LOL base are
-   the SAME 0xF0ECB3, so this is one constant, not two that happen to collide.
-   ⚠ Our 0xF1197C appears ZERO times in all of mod_optic.ko, as does the 0xf0e850 in the
-   commented-out alternative next to the register write. Positive control: `ori 0xecb3` IS found. */
 #define OPTIC_RX_DSM_CTRL_OFFS  0xF0ECB3
 #define OPTIC_RX_ASYN_CNT 20 /* check GTC status in 20*50ms = 1000ms raster */
 
@@ -91,12 +77,6 @@ enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 enum optic_errorcode optic_ll_rx_dsm_reset (uint8_t lol_set, uint8_t lol_clear);
 enum optic_errorcode optic_ll_rx_dsm_switch (const enum optic_activation mode);
 
-/*@ #FAITHFUL-DEVIATION(rx event counters) — W954, DEVIATIONS §B B52. Counters of the receive-path events 7.5.1 performs
-   SILENTLY (W953 §6), so a PON drop on fibre can be checked against them: shown read-only as
-   /proc/driver/optic/rx_events (drv_optic_linux.c optic_proc_rx_events_get). 7.5.1 keeps none of this.
-   Every kind has ONE writer context — the measure kthread (dsm_reset, itemp_range, apd_off, apd_on,
-   lol_recheck) or the PMA RX hard IRQ (intrx_lol) — so its seqcount needs no lock: the reader retries.
-   A record is memory only (no register access) and sits after the site's last MMIO access. */
 #if defined(LINUX) && defined(__KERNEL__)
 #include <linux/seqlock.h>
 #include <linux/timekeeping.h>

@@ -1,24 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ngd_guard.c — `omng ngd_guard`: omci_ngd's stall guardian (W490 X1), a tiny STATIC program the daemon execs (W892, TASKS #657
- * C4; W885 §7.3). Until W892 the guardian was a fork() of omci_ngd — a dynamic process whose copy-on-write pages cost
- * ~160-336 kB of anonymous memory for a loop that needs a stack and one shared page. The daemon now starts this applet with
- * posix_spawn (omci_ngd.c guard_start); what the guardian does, and every constant it uses (ngd.h NGD_EV_*), are unchanged.
- *
- *   omng ngd_guard --parent PID --page FD [--onu FD] [--optic FD]
- *
- * The descriptors are inherited from omci_ngd (its FD_CLOEXEC cleared for this child only): --page the guardian page (struct
- * ngd_guard in ngd.h: a memfd the daemon mapped, MAP_SHARED), --onu / --optic the daemon's own event handles on /dev/onu0 /
- * /dev/optic0 (the same open files: ngd_drv_suspend on them stops the drivers cloning into the daemon's FIFOs). What it covers
- * is what the fork covered — it is a separate process: the daemon stopped (SIGSTOP), blocked in a system call, or looping in a
- * bug cannot beat, and the guardian suspends the handles after NGD_EV_STALL_MS without a heartbeat, or NGD_EV_GRACE_MS after
- * ONU data became pending with no ONU drain finished since (the page's `drained`, W1144). It dies with the daemon
- * (PR_SET_PDEATHSIG, set here: the exec keeps it but this program cannot know who set it) and exits when its parent changes. It prints nothing once running (the daemon logs the
- * suspension when it is back); before that, a usage error (rc 2), a page it cannot map (rc 1) or a page of another layout
- * (rc 3) — an exit before `ready` is set is what the daemon reads as "the guardian could not start" (it gives the handles up).
- *
- * Build: the omng applet (src/omng/tool.mk, ngd_drv.c the shared real-device copy); TEST ONLY build/mips/ngd_guard.sbx
- * (-DNGD_SANDBOX: ngd_drv.c's fake-driver protocol, "SUSP" on the shared socket; src/omci_ngd/tool.mk), which the sandboxes put
- * at <tree>/usr/sbin/omng — the path the sandbox daemon execs, relative to its root. */
 #include "ngd.h"
 #include "ngd_drv.h"
 #include "str/str.h"
@@ -63,9 +43,6 @@ static void guard_suspend(u32 now)
 }
 
 #ifdef NGD_SANDBOX
-/* TEST BUILD ONLY:./guard.delay (ms, read once at start) makes the guardian that late between seeing ONU data and
- * starting its grace — events_sbx.py ev_guard_race: the daemon drains the data first, the case the drain count read before
- * the poll covers */ /*@ W1144 */
 static u32 sbx_guard_delay;
 
 static u32 sbx_guard_delay_ms(void)
@@ -83,10 +60,6 @@ static u32 sbx_guard_delay_ms(void)
 static _Noreturn void guard_loop(int parent)
 {
 	for (;;) {
-		/* the heartbeat FIRST, then the clock: read the other way round, a beat written between the two reads is "in the
-		 * future", now - beat wraps to ~2^32 and the guardian suspends a daemon that is busy beating (r626: one spurious
-		 * "suspended for 0 ms (did not read for 3500 ms)" in lv_latency under load — more beats per wake-up made it likelier).
-		 * ngd_guard_age also clamps a beat ahead of the clock to age 0 */
 		u32 beat = __atomic_load_n(&guard->beat_ms, __ATOMIC_RELAXED), now = (u32)mono_ms(), age = ngd_guard_age(now, beat);
 		if (getppid() != parent) _exit(0);
 		if (__atomic_load_n(&guard->suspended, __ATOMIC_ACQUIRE)) {   /* wait for the daemon to re-enable */
@@ -101,11 +74,6 @@ static _Noreturn void guard_loop(int parent)
 			mono_sleep_ms(NGD_EV_STALL_MS - age + 10u);
 			continue;
 		}
-		/*@ the daemon's ONU drain count BEFORE waiting for data (W1144, TASKS #724). Taken after the poll — as the heartbeat
-		 * was until W1144 — it could already include the drain of the very data the poll reported: the daemon wakes on the
-		 * same clone and, on the other CPU or first in the scheduler's order, drains it before this process runs again; an
-		 * element arriving just before the check then read as "data pending, no progress" and a daemon that had read
-		 * everything within milliseconds was suspended (its element deleted with the FIFO). */
 		u32 d0 = __atomic_load_n(&guard->drained, __ATOMIC_ACQUIRE);
 		/* wait for ONU data, at most until the daemon could first be declared stalled */
 		struct pollfd p = { dev_fd[NGD_DEV_ONU], POLLIN, 0 };

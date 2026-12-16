@@ -1082,8 +1082,8 @@ bool omcid_dyn_pwr_later(void);
  * omcid_me_equip.c), else cls itself; omcid_class_variant_at: the group's class of layout n, NULL where it has none */
 const struct me_class *omcid_class_variant(const struct me_class *cls);
 const struct me_class *omcid_class_variant_at(const struct me_class *cls, u8 n);
-extern const u16 omcid_stock2_class_order[];                  /* stock2 me_def_class_array order (157 twice) */
-extern const u32 omcid_stock2_class_order_n;
+extern const u16 omcid_vendor_class_order[];                  /* stock2 me_def_class_array order (157 twice) */
+extern const u32 omcid_vendor_class_order_n;
 const struct omcid_model_class *omcid_model_find(u16 class_id);           /* NULL if not a model class */
 /*@ W1299 F3: the model row that describes THIS class — none for a class the persona lays out itself (its own layout: a
  * `replaces` class is another class under omcid's number, the G-010G-R's 250 / 65282), else omcid_model_find of its number.

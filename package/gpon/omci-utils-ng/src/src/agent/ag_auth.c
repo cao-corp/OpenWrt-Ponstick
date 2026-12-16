@@ -1,47 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ag_auth.c — the HTTP door's own logins (TASKS #669, W1007; the user's decision 2026-10-30; the monitoring key TASKS #739 item 7,
- * W1162) and the agent switch's idle timer.
- *
- * WHY. Over HTTP an agent logged in as root with the module's root password: the owner pasted the password of the whole module
- * into a third-party AI. Now switching the API ON creates a SINGLE-PURPOSE rpcd login whose ACL grants only the omci.agent
- * object; its password is a random token the LuCI page's copy-paste prompt carries (rpcd omci.agent `page`). Switching OFF
- * removes it and ends every live session of that user. ssh stays as it is (the owner's own login, optional).
- * THE MONITORING KEY (the user, 2026-11-07: "a very good way of getting telemetry out"): a SECOND login, for Home Assistant /
- * Prometheus, made the same way and independent of the agent switch (omci_agent.main.monitor, off by default): user
- * omci-monitor, ACL group omci-monitor-token = READ of the object omci.monitor (its one method, telemetry) and nothing else —
- * no write section at all, no other object, no uci, no file. Not taken (the user): an unauthenticated endpoint.
- *
- *   omng agent auth [--json]   (system: /etc/init.d/omci_agent at start and at every reload, and the idle timer) make BOTH logins
- *                              match their switches:
- *     ON   the login's token file (0600: the token, then its crypt hash) exists, else a new token is made (16 bytes of the
- *          kernel CRNG, 32 hex digits = 128 bits); /etc/config/rpcd holds the login's named section (`config login 'omci_agent'`
- *          / 'omci_monitor') with its username, password = the hash, its ACL lists (the agent: list read / list write
- *          omci-agent-token; the monitor: list read omci-monitor-token, no write list); any other login section naming the user
- *          is deleted (rpcd tries every section of a username and an EMPTY password accepts any password — session.c
- *          rpc_login_test_password); a new token ends the old one's sessions.
- *     OFF  the section(s) deleted, the token file deleted, the user's sessions destroyed (`ubus call session destroy`).
- *   omng agent monitor on|off|rotate (ag_monitor.c, the OWNER's verb: never through the HTTP door) sets the monitor's switch and
- *                              runs the same sync; rotate = a new token (the old one's sessions end).
- *   omng agent idle            (system: procd instance omci_agent/idle while the API is on and main.idle_off > 0) switches
- *                              the API off after main.idle_off seconds (default AG_IDLE_OFF_DEF) with no agent call — the
- *                              heartbeat file every verb but help / status / telemetry touches (agent.beat): it needs no ubus,
- *                              network, omcid or LuCI. Counted on the monotonic clock from the latest of: its start (a boot, a
- *                              switch-on, a reload), an agent call. Off = omci_agent.main.enabled 0 committed, `auth` (the login
- *                              revoked), then /etc/init.d/omci_agent reload (it reverts the API's open trial, as a person's switch-off).
- *                              The monitoring key is not touched by it (a monitoring tool polls for months).
- *
- * HOW RPCD STORES IT (rpcd 2026.10.04 session.c rpc_login_test_password, read 2026-10-30): a login's `password` is "$p$<user>"
- * (that SYSTEM account's shadow entry: it would need a shell account), else a crypt(3) hash compared with crypt(password, hash),
- * and an empty one accepts any password. We store a SHA-512 crypt hash ("$6$" + 16 salt characters): no system account, no
- * clear text in /etc/config/rpcd (which backups carry); the hash is lib/sha512crypt's (musl's own routine, imported). rpcd has
- * NO failed-login delay or counter (rpc_handle_login answers PERMISSION_DENIED at once): the token's 128 bits are what makes
- * guessing hopeless; the root login has no such bound.
- *
- * WHERE A TOKEN LIVES — never where a report, a log or a status document reads: AG_TOKEN / AG_MON_TOKEN are outside
- * /var/run/omci-ng (every document the logger collects), outside /etc/omci-ng (kept by sysupgrade and in every configuration
- * backup: keep.d omci-ng), never logged (this file names the users and the sections, never a token or a hash), never in a reply
- * but `page`'s (the LuCI page: the prompt, the monitor's key) and `monitor on|rotate|token` (the owner's own shell).
- * A sysupgrade or a restored backup lacks the file: the next `auth` makes a new token (the old hash no longer matches). */
 #define _GNU_SOURCE
 #include "ag.h"
 #include "io/io.h"
@@ -354,7 +311,6 @@ int ag_auth(int argc, char **argv)
 		slog(LOG_NOTICE, "agent: HTTP login of user %s %s%s", AG_LOGIN_USER,
 		     r.on ? (r.rotated ? "set up with a new token" : "set up") : "removed",
 		     r.sessions > 0 ? "; its open sessions were ended" : "");
-	/*@ the monitoring key follows its own switch (omci_agent.main.monitor), whatever the agent's */
 	int mrc = ag_mon_sync(ag_monitor_enabled(), false, &m);
 	if (mrc) {
 		slog(LOG_ERR, "agent: the monitoring login of user %s could not be %s: %s", AG_MON_USER, m.on ? "set up" : "removed", m.error);

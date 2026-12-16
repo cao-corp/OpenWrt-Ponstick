@@ -1,22 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ag_inspect.c — `omng agent inspect [--timeout S] [--json] -- PROGRAM ARGS…`: one read-only program of the reference's
- * inspect topic, as a READ (W1024; W1022 13: the guide's own reads — omci_assist --json, vlan_hw, logread — were reachable over
- * HTTP only through `run`, a write verb recorded as an experiment and door-scanned).
- *
- * THE TABLE is AG_READS (ag_verbs.h, generated from ref/agent_ref.in's @read records — the same records print the inspect
- * topic): a program runs only with the words one of its records accepts — a flag it lists, an option with a value of its type (a
- * number, a word, one of a set, an absolute path), its positionals in order (/dev/mtdN, one of a set, an absolute path), and every
- * flag the record REQUIRES (W1264, TASKS #768 item 3: `flash_map copy plan`, `unit_env reset --plan`, `profile import FILE --plan`
- * are reads only with their plan word — the same program's write forms are other words). A program may have several records
- * (one per read-only form); `--help` alone is accepted for every program of the table (each prints its usage). Anything else is
- * rc 2 naming the word: a program's write forms (omci_assist apply, omci_trace --pcap, omci_mib --build, flash_map copy run) are
- * simply not in the table, so they go through `run`, recorded. Nothing is journalled; argv only (no shell); PATH is lib/proc's.
- * The answer: {program, argv, exit, duration_ms, truncated, stdout (≤ 192 KiB), stdout_json, stderr_tail (≤ 2 KiB)} — rc 0
- * even when the program failed (read exit), as `run`. stdout_json (W1067: Wacke's agent wrote two helpers to unwrap omci_assist's
- * and vlan_hw's JSON from the stdout string): the output itself as a JSON value when it is whole (not truncated, not stopped at
- * --timeout) and exactly ONE JSON object or array (jv_strict: RFC 8259, nested at most AG_RD_JSON_DEPTH deep — the reply adds a
- * level and rpcd's json-c parses at most 32), else null. stdout stays as it was: callers read it, and a program's JSON is a few
- * KiB (omci_assist's document 3.4 KiB, Wacke's r674 report). */
 #define _GNU_SOURCE
 #include "ag.h"
 #include "ag_verbs.h"
@@ -147,7 +129,6 @@ static const char *words_ok(const struct ag_read *r, int n, char **w, const char
 
 int ag_inspect(int argc, char **argv)
 {
-	/*@ the words after `--` are the program's: the agent's own options (--timeout, --json) come before it */
 	int dd = -1;
 	for (int i = 1; i < argc; i++)
 		if (str_eq(argv[i], "--")) { dd = i; break; }
@@ -173,7 +154,6 @@ int ag_inspect(int argc, char **argv)
 	const char *bad = NULL;
 	int pn = argc - dd - 2;
 	const char *why = NULL;
-	/*@ --help alone: every program prints its usage (W1264: the syntax of a write form, read before it is run) */
 	if (!(pn == 1 && str_eq(argv[dd + 2], "--help"))) {
 		/* the first record of this program that accepts every word; the refusal is the first record's */
 		const char *bad1 = NULL, *why1 = NULL;

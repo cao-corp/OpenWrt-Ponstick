@@ -1,16 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ stick_id.c — `omng stick_id [--json]`: which FALC ON SFP stick is this (TASKS #640, W847; the verdicts: sid.h; the document:
- * STATUS_SCHEMA.md §33). Without --json a short summary that carries DIAGNOSTIC values only (the logger stores it as printed).
- *
- * READ-ONLY by construction: every input is opened O_RDONLY — the U-Boot partition (the mtd /proc/mtd names "uboot", else
- * /dev/mtd0; read whole, as `omng uboot_inspect` does), /proc/cmdline, /proc/mtd, mod_sfp_i2c's /proc/driver/sfp_i2c/stats
- * and chip_a0 (its census of the router's I2C bus, W1291) — and the U-Boot environment through omci-utils-ng's env layer (both copies
- * read, U-Boot's selection; the only file opened for writing is fw_printenv's own lock file, /var/lock/fw_printenv.lock, taken
- * for the read as fw_printenv takes it). No ioctl but the env layer's MEMGETINFO on the env mtd; nothing probes the I2C bus.
- * Test options (never used on the unit): --root DIR prefixes every path above (the U-Boot partition too: <DIR>/dev/mtdN);
- * --env-config / --env-lock (the env layer on a file image). A capture's fw_printenv text is read by the HOST core
- * (test/sid_host.c --env-text), never by the unit's applet (W1352).
- * rc: 0 a document / summary was printed (it may carry errors) · 1 it could not be rendered · 2 usage. */
 #include "sid.h"
 #include "sid_read.h"
 #include "omng_status.h"
@@ -59,15 +47,16 @@ int main(int argc, char **argv, char **envp)
 		else if (str_eq(a, "--root") && i + 1 < argc) g_root = argv[++i];
 		else if (str_eq(a, "--env-config") && i + 1 < argc) envcfg = argv[++i];
 		else if (str_eq(a, "--env-lock") && i + 1 < argc) envlock = argv[++i];
-		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }   /*@ W855 */
-		else {                                                                        /*@ W855: named */
+		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }
+		else {
 			dprintf(2, "stick_id: %s '%s'\n", a[0] == '-' ? "unknown option (or it needs a value)" : "unexpected argument",
 				a);
 			usage();
 			return 2;
 		}
 	}
-	u8 *m = mmap(NULL, SID_UBOOT_CAP + SID_JSON_CAP, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	/* the U-Boot partition, the document, the factory record */
+	u8 *m = mmap(NULL, SID_UBOOT_CAP + SID_JSON_CAP + SID_FREC_CAP, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	if (m == MAP_FAILED) {
 		io_write_str(2, "stick_id: out of memory\n");
 		return 1;
@@ -79,7 +68,8 @@ int main(int argc, char **argv, char **envp)
 	sid_read_uboot(&in, m, g_dev, g_release, sizeof g_release);
 	/* S2 */
 	sid_read_cmdline(&in, g_root, g_cmdline, sizeof g_cmdline);
-	/*@ S3: mod_sfp_i2c's census of the router's bus and the chip's A0h it read (W1291; never the bus itself) */
+	/* a board's factory record (only its MAC's prefix is used, and only when its own CRC holds) */
+	sid_read_frec(&in, g_root, m + SID_UBOOT_CAP + SID_JSON_CAP, SID_FREC_CAP);
 	long n = rd("/proc/driver/sfp_i2c/stats", g_sfp, sizeof g_sfp);
 	if (n > 0) { in.sfp_stats = g_sfp; in.sfp_stats_len = (u32)n; }
 	n = rd("/proc/driver/sfp_i2c/chip_a0", (char *)g_chip, sizeof g_chip);
@@ -90,7 +80,7 @@ int main(int argc, char **argv, char **envp)
 	sid_eval(&in, &o);
 
 	/* the ONE writer of the system's model — OpenWrt's /tmp/sysinfo/model (02_sysinfo put the device tree's family name
-	 * there at preinit). Only a detected model replaces it; the boot runs this once (config_onu boot early, step M). */ /*@ W1291 */
+	 * there at preinit). Only a detected model replaces it; the boot runs this once (config_onu boot early, step M). */
 	if (write_model) {
 		omng_uenv_release(&x);
 		if (!o.model) return 0;

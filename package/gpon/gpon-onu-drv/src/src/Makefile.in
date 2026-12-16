@@ -46,8 +46,7 @@ am__aclocal_m4_deps = $(top_srcdir)/configure.in
 am__configure_deps = $(am__aclocal_m4_deps) $(CONFIGURE_DEPENDENCIES) \
 	$(ACLOCAL_M4)
 mkinstalldirs = $(install_sh) -d
-CONFIG_HEADER = drv_onu_config.h \
-	$(top_builddir)/tools/onu/onu_control_config.h
+CONFIG_HEADER = drv_onu_config.h
 CONFIG_CLEAN_FILES =
 am__vpath_adj_setup = srcdirstrip=`echo "$(srcdir)" | sed 's|.|.|g'`;
 am__vpath_adj = case $$p in \
@@ -117,7 +116,7 @@ am__mod_onu_ko_SOURCES_DIST = ../ChangeLog
 am_mod_onu_ko_OBJECTS =
 mod_onu_ko_OBJECTS = $(am_mod_onu_ko_OBJECTS)
 mod_onu_ko_LDADD = $(LDADD)
-DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)/tools/onu
+DEFAULT_INCLUDES = -I.@am__isrc@
 depcomp = $(SHELL) $(top_srcdir)/build-aux/depcomp
 am__depfiles_maybe = depfiles
 COMPILE = $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) \

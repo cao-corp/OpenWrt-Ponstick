@@ -1,25 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ goi_decode.c — `omng goi_decode [--env | --file PATH | --rootfs] [--root DIR] [--env-config PATH] [--no-live]`
- * (TASKS #539, port_scoping/a4_specs/W630_goi_config_decode.md): this unit's optical calibration (the U-Boot variable
- * goi_config) decoded the way stock `optic config_apply` consumes it, as ONE JSON document (schema goi_decode/1) on stdout.
- *
- * Sources: --env (default) THIS unit's own calibration where its board keeps it (W1434 ZA, src/common/omng_board.h cal_*):
- * the U-Boot environment through uenv (read-only: no work buffer, no write flag; it takes fw_printenv's lock like
- * fw_printenv) — when the env holds no goi_config the rootfs copy is used (source "rootfs") —, or, on a board whose row names
- * a calibration RECORD (T&W's SECTION_EGIS), that record, read-only, through the bring-up's own reader (co_goirec.h: what
- * config_onu boot's step R extracts; source "record"; a record that yields nothing is an error naming why, never the rootfs
- * copy, which then is not this unit's calibration);
- * --file PATH a file holding the value (the bare value or fw_printenv's "goi_config=…" line); --rootfs the files
- * recover_goi.sh extracted (<root>/etc/config/goi_config, <root>/etc/optic/…). Always read from <root> (default /):
- * etc/config/goi_defaults, the two tables the archive does not carry (rssi1490_corr, text_corr), and — unless --no-live —
- * proc/driver/optic/temptable (the driver's per-Kelvin table). With --root / and not --no-live it also asks the driver for
- * its receiver configuration (FIO_BOSA_RX_CFG_GET 0x4016cf01, a GETTER: oracle bosa_rx_cfg_get @0xece8 only loads).
- * READ-ONLY by construction: no env write, no setter, no file written; stdout only. When the rootfs's bring-up runs
- * `goi_normalise --bind` (TASKS #544, W645: <root>/etc/init.d/gpon — config_onu boot's step O — or an older image's optic.sh that
- * carries the call) the document models its goi_defaults copy ("normaliser" block).
- * ⛔ The document is NEVER written under /var/run/omci-ng (it carries this unit's calibration): the rpcd method hands it to
- * LuCI on demand only (D12: shown on the unit, never exported without consent).
- * rc: 0 a document was printed (it may carry errors) · 1 it could not be rendered · 2 usage. */
 #include "gd.h"
 #include "omng_board.h"
 #include "co_goirec.h"
@@ -55,7 +34,6 @@ static struct co_goirec g_gr;
 static struct co_goi g_rec_goi;                              /* the record's five files, as the archive gd_render reads */
 static char g_rec_why[256];
 
-/*@ W1434 ZA: this unit's calibration record (board b names one) -> in->archive, or in->record_why */
 static void read_record(const struct omng_board_row *b, struct gd_in *in)
 {
 	char dev[32];
@@ -132,8 +110,8 @@ int main(int argc, char **argv, char **envp)
 		else if (str_eq(a, "--env-lock") && i + 1 < argc) envlock = argv[++i];      /* tests: not fw_printenv's lock */
 		else if (str_eq(a, "--no-live")) live = false;
 		else if (str_eq(a, "--json")) {}                       /* the only output there is */
-		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }        /*@ W855 */
-		else {                                                                             /*@ W855: named */
+		else if (str_eq(a, "--help") || str_eq(a, "-h")) { usage_fd(1); return 0; }
+		else {
 			dprintf(2, "goi_decode: %s '%s'\n", a[0] == '-' ? "unknown option (or it needs a value)" :
 				"unexpected argument", a);
 			usage();
@@ -146,7 +124,7 @@ int main(int argc, char **argv, char **envp)
 	if (src == S_FILE) {
 		long n = io_read_file(file, g_val, sizeof g_val);
 		if (n < 0) {
-			dprintf(2, "goi_decode: cannot read %s: %s\n", file, strerror((int)-n));   /*@ W855: no raw code */
+			dprintf(2, "goi_decode: cannot read %s: %s\n", file, strerror((int)-n));
 			return 2;
 		}
 		trim_value(g_val);
@@ -157,7 +135,7 @@ int main(int argc, char **argv, char **envp)
 	if (src == S_ENV && board && board->cal_part) {
 		read_record(board, &in);
 	} else if (src == S_ENV) {
-		struct omng_uenv x = { .mem = NULL };                    /*@ r626 D4: the shared open (mapped images, /var/lock) */
+		struct omng_uenv x = { .mem = NULL };
 		int r = omng_uenv_open(&x, envcfg, envlock, 0, false, OMNG_UENV_RT_LOCK, NULL);
 		if (r == 0) {
 			const char *v = uenv_getvar(&x.e, "goi_config");
@@ -171,7 +149,7 @@ int main(int argc, char **argv, char **envp)
 			}
 		}
 		omng_uenv_release(&x);
-		if (!in.value) in.source = "rootfs";                      /* nothing in the env: what recover_goi.sh left */
+		if (!in.value) in.source = "rootfs";                      /* nothing in the env: what the boot's calibration step left */
 	}
 	if (!in.value && !str_eq(in.source, "record")) {
 		long n = rd(root, "etc/config/goi_config", g_cfg, sizeof g_cfg);
@@ -190,25 +168,16 @@ int main(int argc, char **argv, char **envp)
 	}
 	long n = rd(root, "etc/config/goi_defaults", g_def, sizeof g_def);
 	if (n >= 0) { in.def_text = g_def; in.def_len = (u32)n; in.def_path = "/etc/config/goi_defaults"; }
-	/* on THIS unit (root /), what config_apply reads on its board: goi_defaults + the board's own values, and the
-	 * board's legacy-rewrite switch (src/common/omng_board.h); another rootfs (--root, a tester's report) has no board here */ /*@ W1178 */
 	if (board) {
 		const struct omng_board_row *b = board;
 		in.no_legacy_tref = !b->goi_legacy_tref;
-		in.dcdc_old_place = b->goi_dcdc_old_place;   /*@ W1435 Z45 */
+		in.dcdc_old_place = b->goi_dcdc_old_place;
 		u32 bl = n >= 0 ? omng_board_goi_text(b, g_def, (u32)n, g_def_board, sizeof g_def_board) : 0;
 		if (bl) { in.def_text = g_def_board; in.def_len = bl; }
 	}
-	/*@ TASKS #544 (W645): does this rootfs hand config_apply the normaliser's goi_defaults copy? Then the document shows what the
-	 * driver gets with it (the plan is a pure function of goi_config + goi_defaults). TASKS #657 step B (W888 §6 item 8): since the
-	 * native bring-up, /etc/init.d/gpon's chain (`config_onu boot chain`, step O) ALWAYS applies it (in process since W908, F-B;
-	 * a bind mount around config_apply until then) — the script exists = the normaliser runs; the rootfs of an older image (a
-	 * tester's report) still says so in the TEXT of its optic.sh. */
 	{
 		static char sh[16 * 1024];
-		long g = rd(root, "etc/init.d/gpon", sh, sizeof sh);
-		long m = g >= 0 ? -1 : rd(root, "etc/init.d/optic.sh", sh, sizeof sh);
-		in.normaliser = g >= 0 || (m > 0 && strstr(sh, "goi_normalise --bind") != NULL);
+		in.normaliser = rd(root, "etc/init.d/gpon", sh, sizeof sh) >= 0;
 	}
 	if (live) {
 		n = rd(root, "proc/driver/optic/temptable", g_proc, sizeof g_proc);

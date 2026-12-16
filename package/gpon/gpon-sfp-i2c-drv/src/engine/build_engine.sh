@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
 # build_engine.sh CC OBJCOPY OUTDIR — sfp_i2c_tc.bin from sfp_i2c_tc.c + start.S (called by the package's Build/Compile; also
 # usable by hand with the OpenWrt toolchain). Freestanding, absolute (linked at SFP_TC_LINK), no PIC, no DSP, no FPU.
 set -e

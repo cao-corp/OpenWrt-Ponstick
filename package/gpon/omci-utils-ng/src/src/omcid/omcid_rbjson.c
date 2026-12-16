@@ -4,6 +4,8 @@
 #include "omng_status.h"
 #include <string.h>
 
+char omcid_doc_scratch[OMCID_DOC_SCRATCH_MAX];
+
 static void sep(struct omcid_rbjson *j, const char *name)
 {
 	if (!j->first[j->depth])

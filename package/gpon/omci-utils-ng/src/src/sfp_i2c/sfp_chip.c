@@ -5,10 +5,80 @@
 #include <errno.h>
 #include <string.h>
 
-u32 sfp_chip_target(const u8 copy[256], u8 want[SFP_A0V_N][SFP_A0V_MAXLEN], u32 set, u8 target[256])
+u32 sfp_chip_target(const u8 copy[256], u8 want[SFP_A0V_N][SFP_A0V_MAXLEN], u32 set, int br, u8 target[256])
 {
 	memcpy(target, copy, 256);
-	return sfp_a0v_apply(target, want, set);         /* the registry's own placement; both checksums when a byte moved */
+	u32 ch = sfp_a0v_apply(target, want, set);       /* the registry's own placement; both checksums when a byte moved */
+	if (br >= 0 && br <= 255 && target[SFP_BR_OFF] != (u8)br) {
+		target[SFP_BR_OFF] = (u8)br;
+		u8 b[96];
+		memcpy(b, target, 96);
+		sfp_checksums(b, 0);                     /* both sums, the one computation every writer uses */
+		target[63] = b[63];
+		target[95] = b[95];
+		ch |= SFP_CHIP_BR_BIT;
+	}
+	return ch;
+}
+
+bool sfp_chip_field_byte(u32 i)
+{
+	return i == 12 || (i >= 20 && i <= 35) || (i >= 37 && i <= 59) || i == 63 || (i >= 68 && i <= 91) || i == 95;
+}
+
+/* ------------------------------------------------------------------------------------ SFP-CHIP-ENV: the boot loader's copy */
+static int hexv(char c)
+{
+	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+int sfp_enva0_parse(const char *v1, const char *v2, u8 out[128])
+{
+	const char *v[2] = { v1, v2 };
+	for (int k = 0; k < 2; k++) if (!v[k] || !v[k][0]) return SFP_ENVA0_ABSENT;
+	for (int k = 0; k < 2; k++) {
+		if (strlen(v[k]) != SFP_ENVA0_HEX) return SFP_ENVA0_SHAPE;
+		for (u32 i = 0; i < 64; i++) {
+			int h = hexv(v[k][2 * i]), l = hexv(v[k][2 * i + 1]);
+			if (h < 0 || l < 0) return SFP_ENVA0_SHAPE;
+			out[64 * k + i] = (u8)(h << 4 | l);
+		}
+	}
+	return 0;
+}
+
+u32 sfp_enva0_edit(const char *const cur[2], const char *const orig[2], const u8 target[128], char out[2][SFP_ENVA0_HEX + 1])
+{
+	static const char LO[] = "0123456789abcdef", UP[] = "0123456789ABCDEF";
+	u8 have[128], was[128];
+	bool og = orig && sfp_enva0_parse(orig[0], orig[1], was) == 0;
+	u32 n = 0;
+	if (sfp_enva0_parse(cur[0], cur[1], have)) return 0;
+	for (int k = 0; k < 2; k++) {
+		memcpy(out[k], cur[k], SFP_ENVA0_HEX);
+		out[k][SFP_ENVA0_HEX] = 0;
+	}
+	for (u32 i = 0; i < 128; i++) {
+		if (have[i] == target[i]) continue;
+		char *d = out[i / 64] + 2 * (i % 64);
+		if (og && was[i] == target[i]) {
+			const char *o = orig[i / 64] + 2 * (i % 64);
+			d[0] = o[0];
+			d[1] = o[1];
+		} else {
+			const char *A = (d[0] >= 'A' && d[0] <= 'F') || (d[1] >= 'A' && d[1] <= 'F') ? UP : LO;
+			d[0] = A[target[i] >> 4];
+			d[1] = A[target[i] & 15];
+		}
+		n++;
+	}
+	return n;
+}
+
+int sfp_enva0_differs(const u8 img[128], const u8 copy[256])
+{
+	for (u32 i = 0; i < 128; i++) if (img[i] != copy[i] && !sfp_chip_field_byte(i)) return (int)i;
+	return -1;
 }
 
 /* ------------------------------------------------------------------------------------ the journal */
@@ -148,8 +218,7 @@ void sfp_chip_stats_lines(const char *txt, char *out, u32 cap)
 /* THE ONE TABLE of what a user reads for each reason (log lines, --chip-test). Plain words: what happened, and when it matters,
  * what to do. Never a value from the chip. */
 static const struct { const char *word, *say; } SAY[] = {
-	/*@ the driver's words (its stats line, CONTRACT §3) */
-	{ "target",          "the module refused the new content: only the six vendor fields and the two checksums may change" },
+	{ "target",          "the module refused the new content: only the six vendor fields, the bit rate and the two checksums may change" },
 	{ "no_chip",         "no EEPROM chip with valid module data was found at A0h when the module started" },
 	{ "second_device",   "the module's chip also answers at the second address (A2h), so it is not written" },
 	{ "engine",          "the module itself answers the router at A0h, so there is no chip to write" },
@@ -168,6 +237,12 @@ static const struct { const char *word, *say; } SAY[] = {
 	{ "unreadable",      "the chip's content could not be read" },
 	{ "journal",         "the record kept before a write could not be saved, so nothing was written" },
 	{ "pending",         "an earlier write that did not finish has to be completed first" },
+	{ "env_read",        "the U-Boot environment could not be read, so nothing was written" },
+	{ "env_absent",      "this board's boot loader copies the chip from the U-Boot environment at every start, and that copy (eeproma0_1, eeproma0_2) is missing, so nothing was written" },
+	{ "env_shape",       "this board's boot loader copies the chip from the U-Boot environment at every start, and that copy (eeproma0_1, eeproma0_2) is not two values of 128 hex digits, so nothing was written" },
+	{ "env_differs",     "the boot loader's copy of the chip in the U-Boot environment differs from the chip in a byte the module may not change, so nothing was written" },
+	{ "env_write",       "the boot loader's copy of the chip in the U-Boot environment could not be written, so the chip was not written either" },
+	{ "env_verify",      "the U-Boot environment did not read back as written, so the chip was not written" },
 	{ "busy",            "the module was busy; try again later" },
 	{ "io",              "the write failed" },
 	{ "error",           "the write could not be made" },

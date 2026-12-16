@@ -1,17 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ gh_seal.c — W1446 part RP (TASKS #871, interface I6): THE SEALED BLOCK. What the module cannot scrub (a file from the original
- * ONT it cannot read) leaves it only encrypted to the PROJECT'S PUBLIC KEY, so a public issue carries a block only the project
- * can open (omci-utils-ng/tools/unseal.py, with the private key the owner keeps — never in a repository).
- *
- * THE FORMAT (gh_issue.h GH_SEAL_*; unseal.py reads exactly this):
- *   text   line 1 "MA5671A-SEALED-1", then the base64 of BLOB in lines of 76 characters, a final LF
- *   BLOB   0x01 · E (65: the EPHEMERAL public key, an uncompressed P-256 point) · N (12: the GCM nonce) · C · T (16: the tag)
- *   Z      ECDH(e, R): the x-coordinate (32 bytes, big-endian) — e the ephemeral private key, made for this block alone and
- *          forgotten, R the project's public key
- *   K      HKDF-SHA256(salt = E || R (the two uncompressed points), IKM = Z, info = GH_SEAL_INFO, 32 bytes)
- *   C, T   AES-256-GCM(K, N, AAD = "MA5671A-SEALED-1" || E, P), P = the input compressed by zlib (deflate, zlib framing)
- * Randomness: getrandom(2) (the kernel's CSPRNG) for e and N. Every buffer that held e, Z or K is wiped.
- * The crypto is the image's own mbedTLS (libmbedcrypto, which libustream-mbedtls already ships): no crypto source of ours. */
 #define _GNU_SOURCE
 #include "gh_issue.h"
 #include <mbedtls/base64.h>
@@ -28,7 +15,6 @@
 #include <string.h>
 #include <sys/random.h>
 
-/*@ THE PROJECT'S PUBLIC KEY (the brief of W1446, R695.md I6) — the only recipient a sealed block of the module's has */
 static const char PROJECT_KEY_PEM[] =
 	"-----BEGIN PUBLIC KEY-----\n"
 	"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkbgS4HZ6lqXlek9VAO3FD9b3CqW7\n"

@@ -1,7 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ sfp_thr.c — the SFF-8472 A2[0..39] alarm/warning threshold table as the status document's `thresholds` members (TASKS #545,
- * W646). PURE (host-testable). Its own file, not sfp_img.c: the dBm needs log10 and "%.2f" (sfp_flt.h, TASKS #617), and
- * sfp_img.c is also linked by config_onu, omng's shared set and the MTD-guard / envguard tests, none of which need libm. */
 #include "sfp_img.h"
 #include <math.h>      /* log10 (sfp_flt.h) */
 #include <stdio.h>     /* snprintf "%.2f" */
@@ -30,11 +27,6 @@ static void tput_u(struct thr_out *w, u32 v)
 	tput(w, r);
 }
 
-/*@ dBm of a power word (0.1 µW units), stock's `-t` float path (float raw / 10000 = mW, extended, log10, x10, truncated to
- * float, "%.2f") — `sfp_i2c -t` prints a threshold's and a reading's "(…dBm)" through THIS function, so the document and the
- * CLI agree digit for digit. SFP-MUSL-FLOAT: musl log10 + "%.2f", where stock has fdlibm log10 + uClibc's 17-digit half-up
- * "%.2f" — the same text on all 65 536 power words (2026-10-15); a word whose text ever differs is a ROW of
- * test/fp_display_ledger.txt (fp_diff.py `dbm`; DEVIATIONS §G). */
 void sfp_fmt_dbm(char *out, u32 cap, u16 raw)
 {
 	double mw = (double)((float)(u32)raw / 10000.0f);           /* __floatunsisf, __divsf3, __extendsfdf2 */

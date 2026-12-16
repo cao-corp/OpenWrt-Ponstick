@@ -1,24 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ otop_config.c — the FORMATTED `otop -b -g c` configuration group (TASKS #589, W761 §12.5), OUR musl re-derivation of
- * the vendor otop's config fetch (table_get @0x4013ec) + formatter (entry_get @0x401480). NO live caller reads it (only
- * the `-b` dump-all path). Byte-identity (ioctl stream + stdout, the %f fields — there are none here — N/A) is proven by
- * omci-utils-ng/tools/vendor_exec_diff (otop config controls). No %f fields (all integer / %d.%0Nd fixed-point / enum
- * strings) — stdout is compared EXACT.
- *
- * DATA (MIPS16e via port_scoping/scripts/mips16_dis.py on unpacked/stock2/rootfs/opt/lantiq/bin/otop; config is rows[0]
- * of the 11-row table @0x40530c, entry_get @0x401480, table_get @0x4013ec):
- *   table_get issues SEVEN optic _IOR ioctls into the result struct (the CONFIG_IOCS below); fields span [0,287).
- *   entry_get formats 32 body lines (index -1..30): temperature/alarm settings, polarity enums, MM calibration (fxp at
- *   shift 11/14 scale 100, shift 11 scale 1000), OMU/BOSA thresholds (fxp shift 17 scale 10000), signed P0/P1 levels and
- *   DCDC r_diff. The fxp helper (otop_common) matches optic @0x401320 exactly.
- * ⭐ §G NOTE for the orchestrator (D12 / PLOAM password): the brief asked to check whether otop's `c configuration`
- *   prints the PLOAM password. It does NOT — every field decoded here is optic calibration/threshold config (the PLOAM
- *   password is an ONU-side credential, mod_onu/gtop, absent from the optic status struct otop reads). So there is NO
- *   D12 data in otop config and NO mask is needed. (gtop's Configuration group, when ported, still needs this check.)
- * Faithful residuals (not divergences): the MM:tscal_ref dark-corr enum (be32@58) and the vref enums (be32@66/@70) use
- *   bounded string selects; an out-of-range enum index makes the vendor read UNINITIALISED stack (its strcpy is skipped)
- *   — we emit "" / "n/a" there (valid data is 0..2 / 1..3), a bounded residual like status(1)'s.
- */
 #include "base/base.h"
 #include <string.h>
 #include "top.h"
@@ -27,7 +7,6 @@
 
 #define CF_BUF 512u
 
-/*@ the fetch ioctl map (DATA: table_get @0x4013ec — 7 reads; sizes match the req-id size fields, verified) */
 static const struct otop_ioc CONFIG_IOCS[] = {
 	{ 0x4032c902u,   0, 50 },   /* temp monitor / thresholds / alarms / polarity / FIFO / rogue */
 	{ 0x4036cb01u,  50, 54 },   /* MM calibration block */

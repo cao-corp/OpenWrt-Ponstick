@@ -1,30 +1,5 @@
 #!/bin/sh
-# gpon-builtin.sh compile|image TOPDIR LINUX_DIR KERNEL_BUILD_DIR DL_DIR — the GPON drivers' sources for the kernel build.
-#
-# WHY (the owner, 2026-12-06, TASKS #876; W1455 part BI2): the six GPON driver modules — drv_ifxos, mod_sfp_i2c, mod_optic,
-# mod_onu, mod_onu_led_trigger, mod_onu_netdev — are linked INTO the kernel (CONFIG_FALCON_GPON_BUILTIN, kernel patch 931:
-# drivers/gpon/). Their source stays ONE copy, where it is: package/gpon/gpon-{onu,optic,sfp-i2c}-drv/src (ours, in git) and
-# ltq-ifxos's tarball + package/kernel/lantiq/ltq-ifxos/patches (as OpenWrt prepares that package). The same packages still
-# build the .ko files beside (not installed) for the oracle gates.
-#
-# HOW: target/linux/lantiq/Makefile runs this before EVERY kernel make (Kernel/CompileModules and Kernel/CompileImage), so a
-# `make clean`, a fresh kernel prepare or a driver edit needs nothing by hand. Kernel patch 931 holds the Kbuild files, laid
-# out as the packages are (drivers/gpon/onu/{src,led-trigger,netdev}, optic/src, sfp_i2c, ifxos); this script fills them:
-#   · package sources: a farm of SYMLINKS (one per .c / .h) beside each Kbuild — kbuild compiles through them, its objects
-#     stay in the kernel tree, and an edit in package/ is seen by kbuild's own dependency files (make stats the link's
-#     target). The Makefile adds the package source directories to KERNEL_MAKE_DEPENDS_*, so the tree's "anything newer
-#     than the last kernel make?" test (include/kernel-defaults.mk, Kernel/Make) sees such an edit too.
-#   · generated files, each written only when its content changes (so its mtime moves only then): pp_driver_rev.h from the
-#     package Makefile's PP_DRIVER_REV (as each package's Build/Prepare writes it) and objs.mk: the object list (the
-#     package's own Makefile.am / Kbuild list) and GPON_PKG_CFLAGS (the package Makefile's CFLAGS_MODULE, "-O2 -mno-dsp …":
-#     the one place those flags are written).
-#   · ifxos: the tarball unpacked and its patches applied (OpenWrt's Build/Prepare order), again only when one of them changed.
-#   · the EEPROM engine sfp_i2c_tc.bin, built by the package's own src/engine/build_engine.sh, for CONFIG_EXTRA_FIRMWARE
-#     (mod_sfp_i2c's init requests it before the root is mounted).
-# image: also asserts that what the kernel compiled matches what the .ko packages compiled (built by then): the configure-made
-#   config headers (drivers/gpon/{onu,optic}/src/drv_*_config.h are their copies, kernel patch 931) and every module's object
-#   list. A difference stops the build: the oracle gates judge the .ko, the image ships vmlinux.
-# Environment: TARGET_CC_NOCACHE, TARGET_CROSS (the engine's compiler, as the package's Build/Compile passes them).
+# SPDX-License-Identifier: GPL-2.0-only
 set -e
 MODE=$1; TOPDIR=$2; L=$3; KB=$4; DL=$5
 [ -n "$DL" ] && [ -d "$L" ] || { echo "usage: gpon-builtin.sh compile|image TOPDIR LINUX_DIR KERNEL_BUILD_DIR DL_DIR" >&2; exit 2; }
@@ -110,6 +85,16 @@ X=$TOPDIR/package/kernel/lantiq/ltq-ifxos
 ver=$(sed -n 's/^UGW_VERSION=//p' "$X/Makefile")
 [ -n "$ver" ] || die "no UGW_VERSION in $X/Makefile"
 tb=$DL/ifxos-ugw_$ver.tar.bz2
+# A build from an empty download directory reaches the kernel before any package step has fetched this archive (the package
+# itself comes later in the build), so it is fetched here, by OpenWrt's own downloader, with the address and the checksum the
+# package's Makefile states — the same file the package's own download step would write.
+if [ ! -f "$tb" ]; then
+	url=$(sed -n 's/^PKG_SOURCE_URL:=//p' "$X/Makefile" | sed -e 's/\$(PKG_NAME)/ifxos/g' -e "s/\$(UGW_VERSION)/$ver/g")
+	hash=$(sed -n 's/^PKG_HASH:=//p' "$X/Makefile")
+	case "$url$hash" in *'$('*|'') die "$X/Makefile: the archive's address or checksum could not be read";; esac
+	"$TOPDIR/scripts/download.pl" "$DL" "ifxos-ugw_$ver.tar.bz2" "$hash" "" "$url" >&2 \
+		|| die "$tb could not be downloaded — run: make package/ltq-ifxos/download"
+fi
 [ -f "$tb" ] || die "$tb missing — run: make package/ltq-ifxos/download"
 key=$( { md5sum < "$tb"; for p in "$X"/patches/*.patch; do md5sum < "$p"; done; } | md5sum | cut -d' ' -f1)
 if [ "$(cat "$G/ifxos/tree/.gpon-builtin-key" 2>/dev/null)" != "$key" ]; then

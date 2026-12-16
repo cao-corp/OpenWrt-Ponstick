@@ -1,23 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ag_wait.c — `omng agent wait --until COND[,COND…] [--timeout S] [--json]` (TASKS #739 item 3, W1162): returns as soon as every
- * condition holds, or at the timeout (rc 9, code timeout) with the last reading.
- *
- *   O5            the PLOAM state is O5 — the reading `state` gives (pon.ploam: the monitor's 1-s tick, else omci_ngd's timeline)
- *   provisioned   the OLT has set up at least one internet service: the RUNNING omcid's Service Map (service_map.json whose pid
- *                 is omcid's) lists a service that is not multicast, not a downstream-only broadcast port and not on a UNI the
- *                 module lacks — the Connection assistant's rule for "a service is set up" (diagnose.uc internet_services; its
- *                 svc.none is the opposite)
- *   delivered     one of those services reaches the router (delivered "yes": the set-up's verdict, not the frames')
- *   delivered:S   the service S does: S = a service id of the map (bp:0x0101, …) or a purpose (internet tv voice management) —
- *                 any service of that purpose; a TV service's frames are traffic.state, outside this condition
- * --timeout 0 = read once and answer (agent.uc's trial report reads the line this way: ONE definition of these words).
- *
- * EVENT-DRIVEN where the module has events: a `ubus -S subscribe` child per daemon object (omci_ngd: ploam.state, alarm, link,
- * optic.state; omcid: mib.reset, mib.change, mib.upload, …) wakes the wait at once; the documents are then read again every
- * 200 ms for 2 s (a daemon writes its document beside the event, the monitor on its 1-s tick). The FALLBACK is a poll of the
- * documents — every second without a subscription, every 2 s with one (an omcid restart ends its subscription: re-made at most
- * every 5 s). The reply says which: source events|poll, wakeups{events,polls}.
- * Over the HTTP door (rpcd stops a call at 30 s) --timeout is at most 25: a longer one is refused there, never cut silently. */
 #define _GNU_SOURCE
 #include "ag.h"
 #include "io/io.h"

@@ -1,30 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ag_issue.c — `omng agent issue`: a GitHub bug report / feature request from what the module knows (TASKS #669, W1007; the
- * user's decision 2026-10-30). TASKS #777 R2 (W1281): gh_issue OWNS composing and posting — the issue's title, body and labels,
- * the secret gist, the report rule (only the logger's no-consent pack, its size and SHA-256 from one read), the post and the
- * by-hand URL, the repository (PETERPON_REPO_URL), the owner's consent sentence and the one-send-at-a-time job.
- *
- *   omng agent issue --symptom TEXT [--kind bug|feature] [--last N] [--wait S] [--country T] [--isp T] [--ont T]
- *                    [--olt-maker T] [--submit --accept-one-way=github] [--json]
- *
- * THIS APPLET writes only THE AGENT'S SECTION (markdown; the gist's agent_draft.md): the module (`omng stick_id --json`: the board
- * family, the models it fits, the EEPROM and the factory marks — W1135) and what the firmware was built for (/tmp/sysinfo: the
- * device tree's model, which one DTB shares between the MA5671A, the G-010S-P and the FS stick), the line (the monitor's PLOAM
- * state, omcid's MIB resets and re-registrations), the OLT as omcid read it (vendor / equipment / version — the three the user's
- * decision names; no other identity value), the Connection assistant's verdict (`omci_assist --json`: each stage's state and
- * code, each finding's code / severity / stage — never its text), omcid's Service Map in counts and the services not delivered
- * with their reason, every agent experiment of this boot plus the last N before it, and what is still wrong.
- * THE DRAFT (the default) = `gh_issue submit --dry-run` with that section: exactly what a post sends (the issue, the gist's files,
- * the report the logger packed last) and the by-hand route (fallback.new_issue_url: the prefilled new-issue form). It packs
- * nothing. --submit = `gh_issue submit` itself (gh_issue asks the logger for a fresh pack, waiting up to --wait s): a ONE-WAY
- * DOOR, refused (rc 3 needs-ack) without --accept-one-way=github — the owner's explicit go for THIS issue, every time, asked with
- * the sentence `gh_issue consent` gives (the one home of that sentence; agent.uc's github door reads it too). gh_issue holds the
- * token (this applet never reads it) and the job: a send already running (LuCI's form) answers busy.
- *
- * WHAT NEVER GOES IN THE SECTION (fail closed): the GPON serial, the PLOAM password, the LOID pair, MAC / IP addresses,
- * goi_config, a note or a `run` command's words (both free text, classed personal in agent.json), a U-Boot env value, and the
- * old / new value of any option whose name or value looks like an identity (value_ok below). A credential's value is
- * "(hidden)" in the history already (agent.uc CRED). */
 #define _GNU_SOURCE
 #include "ag.h"
 #include "io/io.h"
@@ -129,11 +103,6 @@ static void wrong(const char *fmt, ...)
 	va_end(ap);
 }
 
-/*@ W1135 (TASKS #726 C): the module as `omng stick_id` identifies it — the board family it found (U-Boot + the flash map), the
- * models of that board its EEPROM verdict fits, the EEPROM verdict and the factory marks' maker. Until W1135 this line was the
- * device tree's model ("Huawei MA5671A" on every unit: the MA5671A, Nokia G-010S-P and FS images share ONE DTB —
- * port_scoping/STICK_IDENTIFICATION.md §1.2), which said what is not true on a G-010S-P; that model now says only what the
- * firmware was built for. Only the tool's DIAGNOSTIC values (never its user_set codes: no serial vendor, no EEPROM text). */
 static char g_sid[16 * 1024];
 static void part_module(strbuf *sb, const char *model, const char *board)
 {
@@ -155,7 +124,7 @@ static void part_module(strbuf *sb, const char *model, const char *board)
 		jv_get_str(d, "stick_id.board.model_basis", basis, sizeof basis);
 		if (name[0] && smodel[0]) {
 			/* the ONE model stick_id names — the fit whose maker the factory marks name, or the only
-			 * fit — leads the line; the board and how sure stay beside it */ /*@ W1169 (TASKS #749) */
+			 * fit — leads the line; the board and how sure stay beside it */
 			md_text(sb, smodel, 60);
 			sb_printf(sb, " (%s; board ", !strcmp(basis, "maker") ? "the maker's marks" : "the only model its EEPROM fits");
 			md_text(sb, name, 80);
@@ -269,7 +238,7 @@ static void part_services(strbuf *sb)
 			if (!strcmp(del, "yes")) {
 				char ts[16] = "";
 				yes++;
-				/* "delivered" is the set-up's; a TV service whose frames were not seen reaching the router says so */ /*@ TASKS #727 (W1136) */
+				/* "delivered" is the set-up's; a TV service whose frames were not seen reaching the router says so */
 				if (jv_get_str(el, "traffic.state", ts, sizeof ts) && !strcmp(ts, "not_seen") && listed++ < 12) {
 					id[0] = 0;
 					jv_get_str(el, "id", id, sizeof id);
@@ -422,7 +391,6 @@ static void part_experiments(strbuf *sb, u32 last)
 	if (!shown) sb_puts(sb, "- none recorded\n");
 }
 
-/*@ ------------------------------------------------------------------------------------------- gh_issue (TASKS #777 R2) */
 static char g_ghout[96 * 1024];
 
 /* gh_issue VERB [--dry-run] [--input FILE]: its one JSON answer in *d, its exit status in *st; false = no answer (*why says so) */
@@ -504,7 +472,6 @@ int ag_issue(int argc, char **argv)
 	}
 	g_nwrong = 0;
 
-	/*@ THE AGENT'S SECTION (the gist's agent_draft.md) */
 	static char sec[48 * 1024];
 	strbuf sb;
 	sb_init(&sb, sec, sizeof sec);
@@ -561,8 +528,6 @@ int ag_issue(int argc, char **argv)
 	}
 	if (sb.overflow) return ag_fail(AG_REFUSED, json, "internal", "the agent's section did not fit in its buffer");
 
-	/* gh_issue's input: the owner's words, the line details (the gist only), the section; consent = the door's flag (the owner's
-	 * go for THIS post); the report: a bug's, packed fresh by gh_issue on a post (--wait), the last pack in the draft */
 	static char in[128 * 1024];
 	strbuf ib;
 	sb_init(&ib, in, sizeof in);
@@ -640,8 +605,12 @@ int ag_issue(int argc, char **argv)
 		if (rpath[0]) sb_printf(&o, "Report: %s (no personal data; SHA-256 %s)\n", rpath, sha);
 		else sb_printf(&o, "Report: none (%s)\n", note[0] ? note : "left out");
 		sb_puts(&o, "Post it: the same command with --submit --accept-one-way=github, after the owner agrees.\n");
-		/* RV1b: "attach the report" only when gh_issue kept one (judged by its bytes): never an invitation to attach a left-out one */
+		/* "attach the report" only when gh_issue kept one (judged by its bytes): never an invitation to attach a left-out one */
 		if (url[0]) sb_printf(&o, "By hand (no internet): open %s%s.\n", url, rpath[0] ? " and attach the report" : "");
+		/* the part the address could not hold: pasted where the issue says */
+		static char paste[8400];
+		if (url[0] && jv_get_str(d, "fallback.paste", paste, sizeof paste) && paste[0])
+			sb_printf(&o, "Paste this where the issue says:\n%s\n", paste);
 	}
 	return ag_out(&o);
 }

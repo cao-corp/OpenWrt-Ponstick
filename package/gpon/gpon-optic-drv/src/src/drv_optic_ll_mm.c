@@ -79,26 +79,6 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 
 		if (gain_selector >= 5)
 			reg |= PMA_M_SET_IREFVAL;                    /* 20 uA */
-		/*@ #FAITHFUL-NO-MCAL (W44): the chip test and the two FCSI transactions that used to
-		   follow are DELETED. 7.5.1's whole types 0-5 arm is FIVE instructions with ZERO
-		   calls -- `movz $3,$4,$6' @0x161a4 selecting 0x80c when gain >= 5 and 0x804
-		   otherwise, where 0x8 IS PMA_M_SET_IREFVAL, i.e. exactly the conditional kept
-		   above. The 296-byte function has ONE `jal' in total and it is on the error path.
-		   ⛔ THE ORACLE DOES THE CBIAS/MCAL WORK **NOWHERE**, and that was established
-		   POSITIVELY rather than by not finding it: all 47 optic_ll_fcsi_read/write
-		   relocations live in .rel.text (none in any table, and the table-pusher's address
-		   is never taken); only TWO internal sites pass FCSI address 0x15, both inside
-		   optic_ll_fcsi_fuses_set, whose clear mask 0x0F77 = UICT|BGPT|BGPV PRESERVES bit 7;
-		   and all three optic_ll_fcsi_init tables write CBIAS_CTRL1 = 0x0000. The only other
-		   writer is optic_register_write, whose sole oracle caller is the userland verb
-		   optic_register_set. ⇒ MCAL (cb_prog_300u, 300 uA) is ZERO for the entire life of a
-		   stock system, so "the oracle does it elsewhere or at a different time" is EXCLUDED,
-		   not merely unobserved.
-		   ⚠ This IS a measurement-accuracy change -- the recurring optic_mm_control_run
-		   GS0-2 samples feed reported RX power -- but it is NOT on the laser servo: MCAL is
-		   the measurement module's bias prog, not TXBOSA/TXOMU/mpd. The direction is the safe
-		   one: we stop writing, leaving the value stock always holds. Both FCSI return codes
-		   were DISCARDED, so this cannot hand userland a code stock would not. */
 		break;
 	case OPTIC_MEASURE_OFFSET_GS0:
 	case OPTIC_MEASURE_OFFSET_GS1:
@@ -127,16 +107,6 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 			    PMA_M_SET_VREF_VAL_MASK);
 		break;
 	case OPTIC_MEASURE_VOLTAGE_PN:
-		/*@ 7.5.1 arm @0x161c0: `mode' selects the internal-Vref/IREF variant.
-		 * DATA: the oracle emits `addiu $3,$zero,0x4014' / `addiu $4,$zero,0x112'
-		 * and then `movz $3,$4,$6' IN THE DELAY SLOT of its `j', i.e.
-		 *     reg |= (mode == 0) ? 0x112 : 0x4014
-		 * Both words are reproduced EXACTLY by the macros below (verified:
-		 * TSTRN|TSPN|VREF == 0x112, (1<<VREF_VAL_OFFSET)|TSPN|IREF == 0x4014).
-		 * `mode' for this type is `config.measurement.t_src == 1' -- the oracle's
-		 * caller does `lw $6,0x688($4)' then xori/sltiu, and ctrl+0x688 is t_src
-		 * (independently established in this tree by the two-constraint alignment
-		 * argument recorded at drv_optic_mm.c, mm_laser_temperature_set's comment). */
 		if (mode)
 			reg |= ((1<<PMA_M_SET_VREF_VAL_OFFSET) &
 				    PMA_M_SET_VREF_VAL_MASK) |
@@ -148,37 +118,10 @@ enum optic_errorcode optic_ll_mm_prepare ( const enum optic_measure_type type,
 			       PMA_M_SET_VREF;
 		break;
 	case OPTIC_MEASURE_VOLTAGE_DDMI:
-		/*@ #FAITHFUL-W57 §4 -- jump-table arm 16. The table lives at
-		 * .rodata+0x5940 (20 entries, R_MIPS_32 against .text, addend
-		 * in place because MIPS ET_REL is REL not RELA); entry 16 is
-		 * .text 0x161d0:
-		 *     161d0: j     0x1622c            ; the common tail
-		 *     161d4: addiu $3,$zero,0x4080    ; DELAY SLOT = the value
-		 * ⭐ It is the ONLY tail arm with neither a `movz' gain-select
-		 * conditional (15, 19) nor an arg-derived shift (17, 18): the
-		 * value is UNCONDITIONAL. 0x4080 decomposes exactly as
-		 * (1 << PMA_M_SET_VREF_VAL_OFFSET) | PMA_M_SET_TSTRP, i.e. a
-		 * vref field of 1 plus the TSTRP channel select -- and that 1
-		 * is INDEPENDENTLY corroborated from the other side: the
-		 * producer's type-16 arm passes the literal vref 1
-		 * (0x9438: addiu $5,$zero,0x1). Two unrelated reads, same 1.
-		 * ⛔ Emitted as the oracle's constant, NOT from the runtime
-		 * `vref' argument -- the oracle does not read one here, and
-		 * routing it through vref would silently track a value the
-		 * hardware arm never sees. */
 		reg |= ((uint32_t)1 << PMA_M_SET_VREF_VAL_OFFSET) |
 			PMA_M_SET_TSTRP;
 		break;
 	case OPTIC_MEASURE_POWER_RSSI_1490:
-		/*@ #FAITHFUL (W43 §7.2 / W31 §1.8a(ii)): oracle arm @0x161d8 is `movz $3,$4,$6' --
-		   TOTAL on mode, with NO reject: mode ? 0xc00 : 0x1400. The inner switch and its
-		   `default: return OPTIC_STATUS_POOR' were an input reject 7.5.1 does not have, and
-		   they were USERLAND-OBSERVABLE: mm_cfg_set stores rssi_1490_mode with no range
-		   check at all, so a FIO_MM_CFG_SET carrying 2 made every subsequent 1490 prepare
-		   return -4001 on our side while stock silently measured DIFFERENTIAL.
-		   ⚠ This is the half of W31 ITEM 1's callee edit that patch 999zzzt missed: the
-		   signature changed and the VOLTAGE_PN arm got its `if (mode)', but this arm's
-		   switch was left behind. The caller now passes the boolean to match. */
 		if (mode)			/* OPTIC_RSSI_1490_SINGLE_ENDED */
 			reg |= PMA_M_SET_ROP1490N |
 			       PMA_M_SET_ROP1490P;

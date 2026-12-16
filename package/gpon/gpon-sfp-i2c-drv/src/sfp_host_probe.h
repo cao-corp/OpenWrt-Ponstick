@@ -1,61 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0 */
-/*@
- * sfp_host_probe.h — W1291 (#FAITHFUL-DEVIATION(sfp_i2c host census), DEVIATIONS §G "SFP-TC-SHARE"): does any OTHER device
- * answer 0x50 (A0h) or 0x51 (A2h) on the HOST's I2C bus (GPIO 39/40, the SFP edge's SDA/SCL)? Asked once, in mod_sfp_i2c's
- * init, BEFORE the EEPROM engine exists — so nothing of ours can answer — and, where 0x50 answers, that device's A0h bytes 0-255
- * read (what the router gets from it). Per address the verdict is
- *   free      HP_NEED_NAK clean NAKs, each on an idle bus, and no ACK ever: nobody else is there (clear evidence: a wrong
- *             "free" puts our answer on top of a chip, so one NAK is never enough)
- *   occupied  HP_NEED_ACK ACKs (repeated evidence: a single ACK may be a glitch, and a wrong "occupied" on a chip-less board leaves
- *             the router without the module's identity)
- *   unknown   neither, within HP_TRIES tries — the bus never idle (no router powering the pull-ups, or a busy one), arbitration
- *             lost, a held clock, or mixed answers. userland then sets the bank to LISTEN (sfp_i2c_tc.h): it decides on the
- *             router's own address byte, never blind.
- * The G-010S-P's chip is on these wires and NOT on the module's i2c-0 (GPIO 37/38): a programmer's A0h read of a G-010S-P under
- * r682 is the wired-AND of that chip and our built-in default A0h, all 128 bytes (W1291 §1).
- *
- * READ-ONLY by construction and multi-master polite (I2C-bus specification UM10204 §3.1.4, §3.1.8):
- *   · starts only after both lines have been high for HP_IDLE_US without a break (a host mid-transfer never leaves SCL and
- *     SDA high that long: its high phases are microseconds);
- *   · every bit this master sends as 1 (SDA released) is read back while SCL is high: low = another master owns the bus
- *     (arbitration lost) — both lines are released at once, no further clock, and the try is not counted;
- *   · the census: address+R, one byte, NACK, STOP (no write phase at all);
- *   · the A0h read: eight random reads of 32 bytes (address+W, the offset, repeated START, address+R, 32 bytes, NACK) — the
- *     offset write only sets the chip's address pointer: a 24Cxx programs nothing unless a DATA byte follows and a STOP ends it;
- *   · SCL released and not high within HP_STRETCH_US = a device holding the clock: the census stops, every verdict left unknown.
- * Nothing else: no data byte is ever written.
- * W1307 F-C1 — THE POSITIVE CONTROL: "nobody answered" is evidence only if our own drive reached the wires. A refused direction
- * call or a pad that is not the GPIO's would make every question read as a NAK — "free / free", the chip-less record, on a board
- * whose chip then gets our answer on top of it. So every transaction proves its own drive: our START is read back AT THE PAD —
- * SDA low with SCL high, then SCL low (nothing but us can pull a line high, so a line read high while we drive it low is a drive
- * that did not arrive, whatever the cause: a refused call, a pad that is not ours; a line read low is no proof — another device
- * may hold it — and a device holding SCL is the stretch check's). A failed control stops
- * the census with every verdict unknown and `nodrive` set: not measured.
- *
- * The algorithm is shared, byte for byte, by the module (drv_sfp_i2c.c SECTION 5d, GPIO ops) and its host test
- * (test/host_probe_test.c: a simulated wired-AND bus with a 24C02, a 24C16, a foreign master, a busy host, a held clock, a chip
- * in its write cycle and a glitch). The includer defines, before including this file:
- *   HP_SDA(c, rel)  HP_SCL(c, rel)   release (rel 1) or drive low (rel 0) the line
- *   HP_GET_SDA(c)   HP_GET_SCL(c)    the line AT THE PAD (nonzero = high), also while we drive it (F-C1: the module reads
- *                                    GPIO1's IN register, as the engine does — gpiolib answers an output's latch)
- *   HP_DELAY(c, us) HP_NOW(c)        wait (≥ 1000 us may sleep); a microsecond clock (unsigned long, wraps)
- *   HP_IRQ_OFF(c)   HP_IRQ_ON(c)     interrupts off / back on: from the idle wait's confirmation to our START's SCL low (W1298
- *                                    C2, §8 S1: one piece — nothing may come between the bus seen idle and our START)
- * W1298 C1: a bit is judged the moment SCL reads high (our released 1 read low = another master), and SCL falling before our high
- * time ends is another master's clock: both lose arbitration at once, as UM10204 §3.1.8 has it.
- * W1298 C3: while the bus is not idle (a busy router, or no pull-ups at all) the idle wait looks once a millisecond and sleeps in
- * between; only an idle bus is followed look by look.
- * W1298 §8 S1: EVERY transaction (each census question, each of the eight 32-byte reads) begins with its own idle wait (hp_begin):
- * both lines high for HP_IDLE_US with interrupts on (asleep while the bus is busy), then HP_CONFIRM_US more looked at with
- * interrupts OFF, and our START at once from there — interrupts back on only once SCL is low. A transfer that began during the
- * interrupts-on part shows a low within the confirmation (any clock of 20 kHz or more); one slower than that is not seen (INFERENCE:
- * no SFP host clocks that slowly).
- * C4 / C5 (INFERENCE, DEVIATIONS SFP-TC-SHARE): an occupied 0x50 is read in eight 32-byte random reads, ~40 ms; on a host whose
- * cages share SCL the census clocks that shared wire and cannot see the other cages' SDA — the idle wait is its only protection
- * there.
- * TASKS #893 piece 2: "read-only by construction" is the CENSUS half (hp_probe and what it calls). The write half at the end of
- * this file (hp_chip_write, compiled only where the includer defines HP_WP) is the one code here that writes a data byte.
- */
+/* SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause */
 #ifndef SFP_HOST_PROBE_H
 #define SFP_HOST_PROBE_H
 
@@ -80,7 +23,7 @@ struct hp_result {
 	unsigned char lost;		/* tries that lost arbitration */
 	unsigned char busy;		/* tries that found no idle bus */
 	unsigned char stuck;		/* a device held SCL: the census stopped */
-	unsigned char nodrive;		/*@ W1307 F-C1: our own drive did not reach the wires — not measured */
+	unsigned char nodrive;
 	unsigned char a0_read;		/* 1: a0[] holds the device at 0x50's bytes 0-255 */
 	unsigned char a0[256];
 };
@@ -153,7 +96,7 @@ static int hp_wait_idle(void *c)
 			}
 			if (t - t0 > HP_IDLE_MAX_US)
 				return HP_E_BUSY;
-			HP_DELAY(c, 1000);	/* C3: not idle: look again in a millisecond, asleep meanwhile */
+			HP_DELAY(c, 1000);	/* not idle: look again in a millisecond, asleep meanwhile */
 			fresh = 1;
 			continue;
 		}
@@ -162,7 +105,7 @@ static int hp_wait_idle(void *c)
 			fresh = 0;
 		}
 		if (!off && t - since >= HP_IDLE_US) {
-			HP_IRQ_OFF(c);		/* S1: the confirmation and the START are one piece */
+			HP_IRQ_OFF(c);		/* the confirmation and the START are one piece */
 			off = 1;
 			off_at = HP_NOW(c);
 			continue;
@@ -194,8 +137,8 @@ static int hp_rstart(void *c)
 	return HP_OK;
 }
 
-/* a transaction's beginning: its own idle wait, then the START from inside the wait's interrupts-off confirmation (C2, S1);
- * interrupts back on once SCL is low. F-C1: the START read back at the pad — SDA low under a high SCL, then SCL low */
+/* a transaction's beginning: its own idle wait, then the START from inside the wait's interrupts-off confirmation;
+ * interrupts back on once SCL is low. Then the START is read back at the pad — SDA low under a high SCL, then SCL low */
 static __attribute__((__noinline__)) int hp_begin(void *c)	/* never inlined: its interrupt mask keeps its own name */
 {
 	int r = hp_wait_idle(c);
@@ -220,7 +163,7 @@ static int hp_tx_bit(void *c, int bit)
 
 	HP_SDA(c, bit);
 	HP_DELAY(c, HP_HALF_US);
-	r = hp_clock(c, bit, NULL);	/* C1: judged as SCL rises, and through our high time */
+	r = hp_clock(c, bit, NULL);	/* judged as SCL rises, and through our high time */
 	if (r)
 		return r;
 	HP_SCL(c, 0);
@@ -356,7 +299,7 @@ static void hp_probe(void *c, struct hp_result *res)
 			for (n = 0; n < 2 && !r; n++) {
 				if (res->verdict[n] != HP_UNKNOWN)
 					continue;
-				r = hp_addr(c, 0x50 + n, &ack[n]);	/* each question after its own idle wait */ /*@ S1 */
+				r = hp_addr(c, 0x50 + n, &ack[n]);	/* each question after its own idle wait */
 				asked[n] = !r;
 			}
 			hp_release(c);
@@ -364,7 +307,7 @@ static void hp_probe(void *c, struct hp_result *res)
 				res->stuck = 1;
 				return;
 			}
-			if (r == HP_E_NODRIVE) {	/* F-C1: not measured — every verdict unknown, the answers counted dropped */
+			if (r == HP_E_NODRIVE) {	/* not measured — every verdict unknown, the answers counted dropped */
 				res->nodrive = 1;
 				res->verdict[0] = res->verdict[1] = HP_UNKNOWN;
 				return;
@@ -395,7 +338,7 @@ static void hp_probe(void *c, struct hp_result *res)
 
 		HP_DELAY(c, HP_GAP_US);
 		for (off = 0; off < 256 && !r && ok; off += 32)
-			r = hp_read32(c, off, &res->a0[off], &ok);	/* each read after its own idle wait */ /*@ S1 */
+			r = hp_read32(c, off, &res->a0[off], &ok);	/* each read after its own idle wait */
 		hp_release(c);
 		if (r == HP_E_STUCK) {
 			res->stuck = 1;
@@ -409,76 +352,10 @@ static void hp_probe(void *c, struct hp_result *res)
 	}
 }
 
-/* =============================================================================================================================
- * THE WRITE HALF: the module writes the board's own SFP memory chip (a 24C02-class EEPROM at 0x50 on the router's wires).
- *
- * hp_chip_write(c, old, target, allow, res) makes the chip hold `target`, where `old` is what the caller last read from it and
- * `allow` (32 bytes, one bit per chip byte, bit (i & 7) of allow[i / 8]) the bytes the caller lets change. The caller pauses
- * everything else of ours that drives these wires; the router may use them at any moment.
- *
- * REFUSED BEFORE ANY BIT (no transaction at all): a byte outside `allow` differs; more than HP_W_PAGES_MAX pages differ. A target
- * equal to `old` is done at once, also without a transaction.
- *
- * THE WRITE: each aligned 8-byte page that differs, in ascending order, in its own transaction (START, 0x50+W, the page's first
- * offset, its 8 bytes, STOP: never a write that crosses a page), each transaction after the census's own idle wait (hp_begin).
- * After the STOP the chip stores the page and does not answer its address meanwhile: it is asked again (a START, 0x50+R, one byte
- * and NACK when it answers, STOP — each after its own idle wait, so at least HP_IDLE_US + HP_CONFIRM_US apart) until it answers,
- * for at most HP_W_READY_US. The poll READS so that it never leaves the chip in a write (hp_w_open).
- *
- * ANOTHER MASTER (the router) ON THE WIRES: arbitration is judged as the census judges it (a released 1 read back low, the clock
- * falling before our high time ends), and one more case counts as lost: THIS THREAD AWAY. While our clock is high and SDA
- * released, the router can start its own transfer; if we are interrupted or descheduled right then, our next bits and our STOP
- * would land in the router's transfer and could make the chip store bytes at the router's offset. So every look at the lines is
- * time-stamped, and a gap of more than HP_AWAY_US between two looks of one clock-high phase, or between the last look and the edge
- * that ends that phase (the STOP's SDA release included), is a loss too. Interrupts stay on throughout (they are masked only
- * inside hp_begin / hp_wait_idle); res->away counts these losses so a board can show how often it happens.
- * A STOP counts only when both lines then read high at every look for HP_HALF_US (hp_w_stop), and a NAK where the chip had to
- * acknowledge counts as a loss the first time on a page (bits of another master mixed into ours make the chip NAK too).
- * On ANY loss: write protection on FIRST (HP_WP(c, 1)), then both lines released at once, no STOP and no further edge. Protection
- * comes first because a release can itself be a STOP: with our SDA held low under a high clock, letting it go stops the transfer,
- * and if another master clocked bits into the chip while we were away the chip would store them; protected, it stores nothing.
- * Then the bus is watched until it has been idle HP_IDLE_US (the other transfer is over, so no STOP of its own can make the chip
- * store what it clocked in; a chip left holding SDA under a clock nobody moves is clocked free, hp_w_quiet), protection comes off,
- * and the same page is written again from its START (a page write repeats harmlessly). A loss while the chip is polled redoes the
- * page too. At most HP_W_TRIES attempts per page.
- * WHAT TIME STAMPS ALONE CANNOT CLOSE, and the one mask that closes it: were this thread stopped between its last look and the
- * STOP's SDA release, a master that does not check the bus is free could clock bytes in (we hold SDA, so its bits are zeros) and
- * leave the clock high: our late release would be the STOP that stores them. So that last look and the release run with
- * interrupts off (hp_stop_masked: one pad read, one time stamp, one release) — the only mask outside hp_begin / hp_wait_idle.
- *
- * THE JUDGE: once any transaction ran, write protection goes back on (exactly once per call, on every path) and all 256 bytes are
- * read back with the census's own reader; res->chip holds them (res->read_ok) whatever the outcome, and the result is HP_W_OK only
- * when they equal `target`.
- *
- * The includer defines, besides the census's accessors:
- *   HP_WP(c, protect)   the chip's write-protect input: protect 1 = writes refused, 0 = allowed; returns 0 once the pin is seen
- *                       to follow, nonzero otherwise. The routine lowers it right before each page attempt and raises it on every
- *                       loss and once on return; the caller leaves it raised between calls.
- * Plain C, no allocation, no floating point; sleeps only through HP_DELAY (>= 1000 us), as the census does.
- */
-/*@ TASKS #893 piece 2 (EW2), the accepted design port_scoping/sfp_chip_write/DESIGN.md PART B (B1 contract, B2 refusals, B3 the
- * bus, B6 tests); the coder's report EW2.md beside it. #FAITHFUL-DEVIATION(sfp_i2c chip write): 7.5.1 never writes the chip itself
- * (the engine only moves GPIO 34 at a router's password); the row is DEVIATIONS §G SFP-CHIP-WRITE. Arbitration and START/STOP: UM10204 §3.1.4, §3.1.8. The 8-byte page, the wrap inside it, the address NAK
- * during the internal write cycle and its 5 ms maximum are the 24LC02B's (Microchip datasheet, as recalled — no copy is held in the
- * repo: INFERENCE until a tester's board confirms them, B6). Write-protect high = the bytes ACKed and nothing stored: a
- * contributor's measurement on a G-010S-P (TASKS #893 (a)). HP_AWAY_US = 15 us is the design's number (B3-b); how often it bites
- * is for the spare to measure (res->away); it must stay under nine clocks of the fastest router (22.5 us at 400 kHz) or a whole
- * byte fits in an unseen gap. Where this code differs from the design / the brief, each found by the host test (EW2.md, with the
- * mutant that shows it): (1) on a loss WP is raised BEFORE the release, not after (B3-a's order: sweep C stores bytes the router
- * clocked in); (2) the readiness poll reads (0x50+R, one byte, NACK) instead of the brief's 0x50+W (sweep D: a W poll lets that
- * race store at any offset — page 0 in the trace); (3) the STOP is proven by both lines high through HP_HALF_US, not the census's
- * single SDA read (sweep A: a router took SDA under our STOP, no STOP happened, its own STOP stored a 9th byte); (4) the bus clear
- * in hp_w_quiet (sweeps A-C: with no other master active, a chip left ACKing under a released clock hangs the bus for good);
- * (5) the first NAK of a page is a loss — all five accepted by the orchestrator, 2026-12-08. THE STOP-SITE MASK (hp_stop_masked)
- * is the design's OPEN alternative (B3-b), chosen by the orchestrator over the time-stamp-only residual (8 wrong stores in the
- * HP_FULL sweep without it, 0 with it; EW2.md "the STOP-site mask"): gate 6w (`cp0-only-in-engine`, sfp_i2c_fidelity_check.py
- * CENSUS_ALLOW "IRQ") admits the site name hp_stop_masked beside hp_begin / hp_wait_idle, and DEVIATIONS SFP-TC-SHARE /
- * SFP-CHIP-WRITE name it with its bound (the host test asserts <= WANT_STOP_MASK_US of model time). hp_begin is noinline so its
- * mask cannot be inlined into the write half's new caller hp_w_open. */
 #ifdef HP_WP
 
 #define HP_W_PAGE	8u	/* the chip's write page: 8 bytes, aligned */
-#define HP_W_PAGES_MAX	10	/* pages per call at most (the six vendor fields and both checksums need 10) */
+#define HP_W_PAGES_MAX	11	/* pages per call at most (the six vendor fields, byte 12 and both checksums need 11) */
 #define HP_W_TRIES	8	/* attempts per page, the first included */
 #define HP_W_READY_US	20000u	/* the chip's write cycle at most: asked this long after a page before giving up */
 #define HP_AWAY_US	15u	/* a gap between two looks of one clock-high phase longer than this: this thread was away */
@@ -563,8 +440,6 @@ static int hp_w_tick(struct hp_w *w)
 	return away;
 }
 
-/* our clock's high phase (SCL low on entry, still high on return): SCL released and seen high, then held HP_HALF_US, every look
- * time-stamped from the release on. judge: our SDA is released, so SDA low = another master. *sda = SDA as first seen high */
 static int hp_w_high(struct hp_w *w, int judge, int *sda)
 {
 	void *c = w->c;

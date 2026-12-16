@@ -1,43 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ubus_glue.c — libubus for OUR omcid, driven from omcid's OWN event loop (TASKS #375, 2026-10-14; DECISIONS D32(b):
- * "omcid links OpenWrt's libubus … its fd driven from omcid's own event loop"). A plain musl translation unit (libubus /
- * libubox headers, never rt.h); omcid_sys_ubus.c is its rt-side caller. Two jobs:
- *
- * 1. THE "network.interface" LISTENER (stock2, DATA: ubus_connect(NULL) + ubus_register_event_handler(ctx, ev,
- *    "network.interface") @0x446cd8; its callback @0x446bf0 = blobmsg_parse over {interface: STRING, action: STRING},
- *    policy @0x490cd0). Ours: the same registration and the same blobmsg_parse; the parsed strings go to omcid_ifevent
- *    through the rt side (omcid_ifevent.c keeps stock2's 16-byte name cut and the "ifup" test, host-tested).
- *
- * 2. THE OLT'S IP-HOST ADDRESSING AS NETIFD DYNAMIC INTERFACES (TASKS #675, OMCID-FIX(ip host via netifd) in omcid_me_uni.c;
- *    port_scoping/a4_specs/W1019_iphost_netifd.md). One request = ONE ubus call: `network add_dynamic {"name": <if>, <options>}`
- *    (netifd ubus.c netifd_add_dynamic: a dynamic interface, its config replaced by the next one of that name) or
- *    `network.interface.<if> remove` (netifd_iface_remove). Each is ASYNCHRONOUS (ubus_invoke_async +
- *    ubus_complete_request_async; the answer arrives through ubus_handle_event on the loop) with a 30-s bound
- *    (ubus_abort_request), so omcid never waits for netifd. A request queued for an interface that already has one waiting
- *    replaces it (the newest addressing is the one that counts). An add for an interface netifd runs is sent only when it
- *    differs from the one in force, and then after a remove that netifd has carried out (r684 part IH4, below: netifd drops
- *    a dynamic interface whose config changes). (Until #675: stock2's `ifup` — `network reload` + down / up —
- *    after a UCI write; the file issued /sbin/ifup's four steps.)
- *    The LOOKUPS (network, network.interface.<if>) are libubus's synchronous ubus_lookup_id: they are answered by ubusd itself
- *    from its object table (ubusd_proto.c ubusd_handle_lookup), never by netifd, so a slow or wedged netifd cannot hold
- *    omcid's loop (a wedged ubusd would — and every ubus client of the system with it).
- *
- * WHAT LIBUBUS NEEDS FROM ULOOP, AND WHAT THIS FILE DOES INSTEAD (DATA: ubus-2026.09.25 libubus*.c, libubox-2026.07.21
- * uloop.c; the run is the proof — test/cli_xdiff.py's ubus scripts drive this file with no uloop_run anywhere):
- *   - libubus.h's own comment on ubus_handle_event: "call this for read events on ctx->sock.fd when not using uloop" —
- *     the socket is ours to poll; ubus_add_uloop is never called, so ctx->sock.registered stays false.
- *   - __ubus_ctx_init calls uloop_init(): an epoll fd + a waker pipe (both CLOEXEC, never polled) and the signal handlers
- *     (omcid_glue.h: only where still SIG_DFL; SIGCHLD switched off here with uloop_handle_sigchld = false).
- *   - an INVOKE / NOTIFY / UNSUBSCRIBE that arrives while libubus is inside a synchronous request (stack_depth > 0: our
- *     lookups, the registration) is QUEUED on ctx->pending and drained by ctx->pending_timer — a uloop timeout that is only
- *     armed when the socket is registered with uloop (libubus.c ubus_queue_msg). Without uloop nothing would ever drain it:
- *     an interface event landing during a lookup would be lost. drain_pending() runs that timer's callback itself after
- *     every synchronous call and every ubus_handle_event (the field and its callback are public in struct ubus_context).
- *   - the default connection_lost handler calls uloop_end(); ours replaces it and only marks the connection down.
- *   - libubus's reconnect helper (ubus_auto_connect) runs on uloop timers; ours is the rt side's 5-s retry instead.
- *   - uloop_cancelling() (checked in ubus_handle_data) is false outside uloop_run: the read loop is never cut short.
- *   - a send blocks in poll(POLLOUT) only while ubusd's socket buffer is full (libubus-io.c writev_retry / wait_data);
- *     ubusd drains each client every time it runs. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,7 +9,7 @@
 #include <libubox/uloop.h>
 #include <libubus.h>
 #include "omcid_glue.h"
-#include "../../common/omci_cli.h"   /* the `cli` method's contract (OMCI_CLI_LINE_MAX) */ /*@ W914 */
+#include "../../common/omci_cli.h"   /* the `cli` method's contract (OMCI_CLI_LINE_MAX) */
 
 #define STEP_MS   30000u          /* the `ubus` CLI's default -t 30 per call (ubus cli.c) */
 #define IFQ_MAX   4u
@@ -92,38 +53,12 @@ static void ev_cb(struct ubus_context *ctx, struct ubus_event_handler *ev, const
 	if (!msg || blobmsg_parse(g_ev_policy, __EV_MAX, tb, blob_data(msg), blob_len(msg)) != 0)
 		return;
 	if (!tb[EV_IFACE] || !tb[EV_ACTION])
-		return;                                          /*@ stock2 @0x446c38: nothing queued */
+		return;
 	if (g_fn)
 		g_fn(g_user, type, blobmsg_get_string(tb[EV_IFACE]), blobmsg_get_string(tb[EV_ACTION]));
 }
 
 /* ------------------------------------------------------------------------------- the dynamic-interface requests */
-/* r684 part IH4: netifd (interface.c __interface_set_down) turns the RELOAD of a dynamic interface that is up into its
- * REMOVAL: one add_dynamic that changes omci_host / omci_host6 while netifd runs it left NO interface, and the next equal
- * request brought it up — the OLT's addressing was in force or not by the parity of its Sets. So an add for an interface netifd
- * has is decided here, the only place that sees netifd's state:
- *   - equal to the message last sent for that name -> nothing is sent (a DHCP client holding a lease is not restarted);
- *   - different (or never sent by this process) -> `remove`, then wait until netifd has REALLY dropped it — the object
- *     network.interface.<name> leaves ubusd (netifd's remove only arms a 100-ms timer before the teardown, and an add arriving
- *     before interface_do_remove meets the same reload-into-removal): ubusd's `ubus.object.remove` event names it (ubusd_event.c
- *     ubusd_send_obj_event), a lookup confirms — then `add_dynamic`. Bounded by STEP_MS: at the bound one warning line, and the
- *     add is sent anyway;
- *   - netifd does not have it (never added, or removed with its link) -> `add_dynamic`.
- * A remove for a name netifd does not have, or that our own remove is already dropping, sends nothing.
- * A REQUEST LEAVES THE GLUE ONLY WHEN NETIFD HAS CARRIED IT OUT, OR A NEWER ONE FOR ITS INTERFACE REPLACES IT (r684 RV2, the
- * review's LATER-1): once taken from the queue the request lives in the current slot, and a lost connection to ubusd (a ubusd
- * restart: EOF on the socket, a lookup answering CONNECTION_FAILED) used to drop it there — after the remove of a changed add,
- * the OLT's IP host was left with NO interface until the OLT set it again. Now the current request goes back to the head of the
- * queue (requeue: unless superseded) when the connection goes while it is in flight or waited for (abort_inflight), and when a
- * lookup or a send could not reach ubusd; after the reconnect it starts again from a fresh lookup, so netifd's state decides the
- * steps as for any request (what netifd did meanwhile is not known: an add it had accepted is re-sent, which restarts that
- * interface once). netifd itself reconnects to a restarted ubusd on its own timer (its ubus.c: at once, then every 2 s), so the
- * glue may be back first: an add for a netifd that has no `network` object yet WAITS for it (wait_netifd) — ubusd's
- * `ubus.object.add` naming "network" wakes it, a new request or STEP_MS asks again — where it was dropped ("netifd is not
- * running"), relying on host's next `ifup`, which a ubusd restart does not bring. A remove needs no netifd (none has no interface).
- * NOT COVERED (W1334_parts/RV2.md): a lookup made while netifd is still re-adding its objects to a restarted ubusd can miss an
- * interface netifd has (or one its own remove still holds), so the add meets netifd's reload-into-removal; closing it needs a
- * sync point with netifd after a reconnect, a design decision left open. */
 struct net_if {               /* per interface name: what this process last asked netifd for */
 	char name[24];
 	bool removing;             /* our remove sent, the object not yet gone */
@@ -429,8 +364,6 @@ static void advance(uint64_t now)
 	}
 }
 
-/* one option, its name and blobmsg type from omcid_net_ops.h's table (the type netifd's policy reads: a string where it reads an
- * array is dropped by netifd without a word — r684 part IH3); a key outside the table is not sent */
 static void put_opt(struct blob_buf *b, const struct omcid_net_opt *o)
 {
 	if (o->key >= OMCID_NK_N)
@@ -476,7 +409,7 @@ static int net_queue(const char *name, bool remove, const struct omcid_net_opt *
  * bounded by timeout_ms, on the loop's connection when it is up (a reload) or on one of its own (the start reads its
  * configuration before the loop connects). The lookup is ubusd's own answer (no such object -> at once); only a netifd that
  * has the object and is slow costs the bound. 0 = the device in out; -1 = none (no ubusd, no netifd, no such interface, no
- * "device", no answer in time) */ /*@ W1035 */
+ * "device", no answer in time) */
 static void dev_cb(struct ubus_request *req, int type, struct blob_attr *msg)
 {
 	static const struct blobmsg_policy pol[1] = { { .name = "device", .type = BLOBMSG_TYPE_STRING } };
@@ -537,11 +470,7 @@ uint64_t omcid_glue_ubus_next_due(void)
 	return F.wait_netifd ? F.netifd_due : 1;              /* 1 = now: a queued request waits for its send */
 }
 
-/*@ ------------------------------------------------------------------------------------- the ubus object "omcid"
- * TASKS #620 (omcid_glue.h). The handlers run inside ubus_handle_event (our loop's service call); they only parse, check and
- * DEFER — the work (a reload re-reads UCI and may rebuild the MIB for seconds) runs from omcid's loop, which answers
- * through omcid_glue_ubus_reply. OMCID-FIX(ubus reload) is the rt side's marker (omcid_main.c). */
-#define REQ_MAX 8u          /*@ TASKS #632 N1.0: 4 -> 8, the reload / reregister requests and the API's deferred ones */
+#define REQ_MAX 8u
 static struct {
 	bool used, taken, api;
 	uint32_t seq;
@@ -593,15 +522,6 @@ static int queue(struct ubus_context *ctx, struct ubus_request_data *req, const 
 	    "reload" : "reregister", "8");
 	return UBUS_STATUS_UNKNOWN_ERROR;
 }
-/*@ ------------------------------------------------------------- TASKS #632 N1.0: the API methods and the events
- * (port_scoping/omcid_build/DESIGN_N1_UBUS_API.md §2.1-§2.4, §2.7, §7.1 R1). The handlers below only parse and check the
- * arguments (blobmsg) into a struct omcid_api_req (sysglue/omcid_rb.h); the methods that read no getter and drive nothing
- * (status, mib.state, services) are answered at once through the rt side's inline callback; the others are DEFERRED and
- * queued with the reload / reregister requests (REQ_MAX), and omcid's loop runs one per iteration (omcid_glue_api_take /
- * omcid_glue_api_send). The reply and each event are built through struct omcid_rb_ops over a blob_buf (one for replies,
- * one for events). R1: a notification goes out only to an object with subscribers, and only when the ubusd socket has the
- * send headroom for it (SIOCOUTQ against SO_SNDBUF) — else it is dropped and counted (status "events"): a wedged ubusd
- * must never block omcid's OMCI loop in libubus's poll(-1) (libubus-io.c writev_retry). */
 struct bb {
 	struct blob_buf b;
 	void *ck[32];
@@ -619,7 +539,7 @@ static void bb_table_open(void *u, const char *n)
 static void bb_table_close(void *u)
 {
 	struct bb *x = u;
-	if (x->depth > 0 && --x->depth < 32)   /*@ (W1436: an unbalanced close never indexes ck[-1]) */
+	if (x->depth > 0 && --x->depth < 32)
 		blobmsg_close_table(&x->b, x->ck[x->depth]);
 }
 static void bb_array_open(void *u, const char *n)
@@ -632,7 +552,7 @@ static void bb_array_open(void *u, const char *n)
 static void bb_array_close(void *u)
 {
 	struct bb *x = u;
-	if (x->depth > 0 && --x->depth < 32)   /*@ (W1436: an unbalanced close never indexes ck[-1]) */
+	if (x->depth > 0 && --x->depth < 32)
 		blobmsg_close_array(&x->b, x->ck[x->depth]);
 }
 static void bb_u32(void *u, const char *n, uint32_t v)
@@ -692,7 +612,6 @@ static void bb_init(struct bb *x)
 	x->depth = 0;
 }
 
-/*@ after a send: a buffer that grew past 64 KiB is given back (DESIGN_N1 §3.1: omcid does not keep its peak) */
 static void bb_done(struct bb *x)
 {
 	if (x->b.buflen > 65536)
@@ -701,8 +620,6 @@ static void bb_done(struct bb *x)
 
 static omcid_glue_api_inline_fn g_inline;
 
-/*@ ---- the argument parsing (DESIGN_N1 §2.1: a shape error is UBUS_STATUS_INVALID_ARGUMENT; a value the rt side refuses
- * is {"ok": false}) ---- */
 static bool num_of(struct blob_attr *a, uint32_t *out)
 {
 	int64_t v;
@@ -736,7 +653,7 @@ static bool bool_of(struct blob_attr *a, bool dflt, bool *ok)
 
 
 
-enum { A_CLASS, A_INST, A_ATTRS, A_INTERVAL, A_CURSOR, A_MAXB, A_CLASSES, A_VALUES, A_META, A_LINE, A_MORE, A_SET, __A_MAX };
+enum { A_CLASS, A_INST, A_ATTRS, A_INTERVAL, A_CURSOR, A_MAXB, A_CLASSES, A_VALUES, A_META, A_SHOWN, A_LINE, A_MORE, A_SET, __A_MAX };
 static const struct blobmsg_policy g_api_policy[__A_MAX] = {
 	[A_CLASS] = { .name = "class", .type = BLOBMSG_TYPE_UNSPEC },
 	[A_INST] = { .name = "inst", .type = BLOBMSG_TYPE_UNSPEC },
@@ -747,19 +664,21 @@ static const struct blobmsg_policy g_api_policy[__A_MAX] = {
 	[A_CLASSES] = { .name = "classes", .type = BLOBMSG_TYPE_ARRAY },
 	[A_VALUES] = { .name = "values", .type = BLOBMSG_TYPE_UNSPEC },
 	[A_META] = { .name = "meta", .type = BLOBMSG_TYPE_UNSPEC },
-	[A_LINE] = { .name = "line", .type = BLOBMSG_TYPE_STRING },      /* cli, the command line */ /*@ W914 */
-	[A_MORE] = { .name = "more", .type = BLOBMSG_TYPE_UNSPEC },      /* cli, the next page of a long reply */ /*@ W914 */
-	[A_SET] = { .name = "set", .type = BLOBMSG_TYPE_UNSPEC },        /* profile_resolve, the draft (a table) */ /*@ W1230 */
+	[A_SHOWN] = { .name = "shown", .type = BLOBMSG_TYPE_UNSPEC },     /* mib.dump / me.get: the shown entities too */
+	[A_LINE] = { .name = "line", .type = BLOBMSG_TYPE_STRING },      /* cli, the command line */
+	[A_MORE] = { .name = "more", .type = BLOBMSG_TYPE_UNSPEC },      /* cli, the next page of a long reply */
+	[A_SET] = { .name = "set", .type = BLOBMSG_TYPE_UNSPEC },        /* profile_resolve, the draft (a table) */
 };
 /* the policies `ubus -v list omcid` shows per method (the same parser reads every one) */
 static const struct blobmsg_policy p_dump[] = {
 	{ .name = "cursor", .type = BLOBMSG_TYPE_STRING }, { .name = "max_bytes", .type = BLOBMSG_TYPE_INT32 },
 	{ .name = "classes", .type = BLOBMSG_TYPE_ARRAY }, { .name = "values", .type = BLOBMSG_TYPE_BOOL },
-	{ .name = "meta", .type = BLOBMSG_TYPE_BOOL },
+	{ .name = "meta", .type = BLOBMSG_TYPE_BOOL }, { .name = "shown", .type = BLOBMSG_TYPE_BOOL },
 };
 static const struct blobmsg_policy p_get[] = {
 	{ .name = "class", .type = BLOBMSG_TYPE_INT32 }, { .name = "inst", .type = BLOBMSG_TYPE_INT32 },
 	{ .name = "attrs", .type = BLOBMSG_TYPE_ARRAY }, { .name = "interval", .type = BLOBMSG_TYPE_INT32 },
+	{ .name = "shown", .type = BLOBMSG_TYPE_BOOL },
 };
 static const struct blobmsg_policy p_cli[] = {
 	{ .name = "line", .type = BLOBMSG_TYPE_STRING }, { .name = "more", .type = BLOBMSG_TYPE_INT32 },
@@ -786,15 +705,15 @@ static int api_kind(const char *method)
 static bool api_inline(int kind)
 {
 	return kind == OMCID_API_STATUS || kind == OMCID_API_MIB_STATE ||
-	       kind == OMCID_API_SERVICES ||  /* the Service Map is in memory — read, never computed, by the call */ /*@ TASKS #672 */
-	       kind == OMCID_API_TV ||        /* the TV document is rendered from memory (no driver call) */ /*@ W1150 */
-	       kind == OMCID_API_OLT_ASKED || /* the ledger is omcid's memory (no driver call) */ /*@ W1158 */
-	       kind == OMCID_API_PROFILE_EXPORT;   /* the applied profile is omcid's memory (no driver call) */ /*@ W1189 */
+	       kind == OMCID_API_SERVICES ||  /* the Service Map is in memory — read, never computed, by the call */
+	       kind == OMCID_API_TV ||        /* the TV document is rendered from memory (no driver call) */
+	       kind == OMCID_API_OLT_ASKED || /* the ledger is omcid's memory (no driver call) */
+	       kind == OMCID_API_PROFILE_EXPORT;   /* the applied profile is omcid's memory (no driver call) */
 }
 
 /* profile_resolve's draft table as JSON text — strings and arrays of strings as they are, any other value as null (the
  * rt side's reader then names it: src/common/omng_draft.h). NULL = longer than OMCID_API_SET_MAX bytes, or no memory. (The
- * glue's own writer: omcid links no libblobmsg_json) */ /*@ W1230 */
+ * glue's own writer: omcid links no libblobmsg_json) */
 struct jsb { char *p; size_t n; bool over; };
 static void jsb_put(struct jsb *b, const char *s, size_t l)
 {
@@ -932,7 +851,8 @@ static int api_parse(int kind, struct blob_attr *msg, struct omcid_api_req *r)
 	}
 	r->values = bool_of(tb[A_VALUES], true, &ok);
 	r->meta = bool_of(tb[A_META], true, &ok);
-	/* cli {line} | cli {more} — exactly one of the two; the line deferred with the request (queue_api copies ptext) */ /*@ W914 */
+	r->shown = bool_of(tb[A_SHOWN], false, &ok);
+	/* cli {line} | cli {more} — exactly one of the two; the line deferred with the request (queue_api copies ptext) */
 	if (kind == OMCID_API_CLI) {
 		if (!tb[A_LINE] == !tb[A_MORE])
 			return UBUS_STATUS_INVALID_ARGUMENT;
@@ -953,7 +873,7 @@ static int api_parse(int kind, struct blob_attr *msg, struct omcid_api_req *r)
 		}
 	}
 	/* profile_resolve {set} — the draft table as JSON text for the rt side's ONE reader (src/common/omng_draft.h);
-	 * ptext is set_json's buffer (freed by m_api once the queue holds its own copy) */ /*@ W1230 */
+	 * ptext is set_json's buffer (freed by m_api once the queue holds its own copy) */
 	if (kind == OMCID_API_PROFILE_RESOLVE) {
 		char *j;
 		if (!tb[A_SET] || blobmsg_type(tb[A_SET]) != BLOBMSG_TYPE_TABLE)
@@ -1011,7 +931,7 @@ static int m_api(struct ubus_context *ctx, struct ubus_object *obj, struct ubus_
 	}
 	rc = queue_api(ctx, req, &r);
 	if (kind == OMCID_API_PROFILE_RESOLVE && r.ptext)
-		free((char *)r.ptext);                /*@ (W1230: the queue keeps its own copy) */
+		free((char *)r.ptext);
 	return rc;
 }
 
@@ -1040,7 +960,6 @@ static int queue_api(struct ubus_context *ctx, struct ubus_request_data *req, co
 			ubus_defer_request(ctx, req, &g_q[i].req);
 			return UBUS_STATUS_OK;
 		}
-	/*@ DESIGN_N1 §2.1: a full queue is {"ok": false, "error": "busy"} (status OK: ucode keeps no body otherwise) */
 	bb_init(&g_rb);
 	omcid_api_busy(&g_rb_ops);
 	ubus_send_reply(ctx, req, g_rb.b.head);
@@ -1089,34 +1008,24 @@ static int m_reregister(struct ubus_context *ctx, struct ubus_object *obj, struc
 static const struct ubus_method g_methods[] = {
 	UBUS_METHOD("reload", m_reload, g_rl_policy),
 	UBUS_METHOD("reregister", m_reregister, g_rr_policy),
-	/*@ TASKS #632 N1.0 (DESIGN_N1_UBUS_API §2.2) */
 	UBUS_METHOD_NOARG("status", m_api),
 	UBUS_METHOD_NOARG("mib.state", m_api),
 	UBUS_METHOD("mib.dump", m_api, p_dump),
 	UBUS_METHOD("me.get", m_api, p_get),
-	/*@ (TASKS #672, W975: policy.list / policy.test / policy.load / recipe.run / recipe.request went with the rules engine and
-	 *  the recipe executor) */
-	/* stock2's command line — the lib_cli FIFO pipe /tmp/pipe/omci_0_* is gone; the same
-	 * parser and reply text answer here (src/common/omci_cli.h). Deferred: its commands read getters, drive the driver, run
-	 * frames (rmr) */ /*@ W914 (TASKS #658 D3: ONE transport) */
 	UBUS_METHOD("cli", m_api, p_cli),
-	/* the Service Map document — what OMCID_SVC_DOC holds (omcid_svc.h) */ /*@ TASKS #672 (W970 §2.1 / §2.2) */
+	/* the Service Map document — what OMCID_SVC_DOC holds (omcid_svc.h) */
 	UBUS_METHOD_NOARG("services", m_api),
-	/* the TV / multicast overview — what OMCID_TV_DOC holds (omcid_tv.h); a call marks a reader (counters every 10 s) */ /*@ W1150 */
+	/* the TV / multicast overview — what OMCID_TV_DOC holds (omcid_tv.h); a call marks a reader (counters every 10 s) */
 	UBUS_METHOD_NOARG("tv", m_api),
-	/* what the OLT asked and how the module answered — the section of OMCID_ASKED_DOC (omcid_asked.h) */ /*@ W1158 (TASKS #738) */
+	/* what the OLT asked and how the module answered — the section of OMCID_ASKED_DOC (omcid_asked.h) */
 	UBUS_METHOD_NOARG("olt_asked", m_api),
 	/* the profile of the APPLIED configuration as an export — device, model, based_on, changes
-	 * (omcid_profile.h); the unit's exporter (`omng profile export`) reads it here */ /*@ W1189 (TASKS #734, §1.8) */
+	 * (omcid_profile.h); the unit's exporter (`omng profile export`) reads it here */
 	UBUS_METHOD_NOARG("profile_export", m_api),
 	/* what the OLT would see with a DRAFT of the owner's identity options laid over the saved configuration — omcid's own
-	 * resolver, nothing written (omcid_profile.h omcid_profile_draft_render); deferred: it reads /etc/config/gpon */ /*@ W1230 */
+	 * resolver, nothing written (omcid_profile.h omcid_profile_draft_render); deferred: it reads /etc/config/gpon */
 	UBUS_METHOD("profile_resolve", m_api, p_resolve),
-	/*@ W1446 ED3 (TASKS #871): the cards that can take a unit value — the custom-profile editor's identity group (omcid_present.h); queued:
-	 * a module card's bytes are read through the getters */
 	UBUS_METHOD_NOARG("unit_cells", m_api),
-	/*@ (W906, TASKS #658 D3: me.set / me.create / me.delete / simulate — a person writes with the command line — and the W893
-	 * document methods — the files are the one way — went with no caller) */
 };
 static struct ubus_object_type g_obj_type = UBUS_OBJECT_TYPE("omcid", g_methods);
 static struct ubus_object g_obj = {
@@ -1125,8 +1034,6 @@ static struct ubus_object g_obj = {
 	.methods = g_methods,
 	.n_methods = ARRAY_SIZE(g_methods),
 };
-/*@ TASKS #632 N1.0 (DESIGN_N1 §2.4): the decoded OMCI stream on an object of its own — subscriptions are per object, so the
- * firehose is encoded only for a subscriber of "omcid.omci" */
 static struct ubus_object_type g_omci_type = { .name = "omcid.omci", .id = 0, .methods = NULL, .n_methods = 0 };
 static struct ubus_object g_omci = { .name = "omcid.omci", .type = &g_omci_type, .methods = NULL, .n_methods = 0 };
 static bool g_omci_added;
@@ -1203,7 +1110,6 @@ int omcid_glue_ubus_object(void)
 	return g_up && g_obj_added && g_obj.id != 0;
 }
 
-/*@ ---- TASKS #632 N1.0: the API's side of the loop ---- */
 void omcid_glue_api_setup(omcid_glue_api_inline_fn fn)
 {
 	g_inline = fn;
@@ -1278,10 +1184,6 @@ const struct omcid_rb_ops *omcid_glue_ev_begin(int obj)
 	return &g_eb_ops;
 }
 
-/*@ R1 (DESIGN_N1 §7.1): the bytes the socket still takes before a send blocks — SO_SNDBUF minus SIOCOUTQ (for an AF_UNIX
- * stream: the queued skbs' memory, the measure the kernel blocks on). A notify needs twice its size plus 4 KiB of it (the
- * skb overhead and the framing); short = dropped and counted. A socket that cannot be asked (an ioctl error) is counted
- * and sent (the old behaviour). */
 static int headroom_ok(int obj, uint32_t need)
 {
 	int outq = 0, sndbuf = 0;
@@ -1362,20 +1264,16 @@ int omcid_glue_ubus_connect(void)
 		return -2;
 	}
 	drain_pending();
-	/* r684 IH4: ubusd's object removals — the end of a remove the glue waits for before a changed add (a failed registration
-	 * leaves each such wait to its 30-s bound, said once) */
 	if (ubus_register_event_handler(&g_ctx, &g_rmev, "ubus.object.remove") != 0)
 		say(4, "[omcid] ubus: no object-removal events%s%s; a changed IP host setting may take 30 s to apply", "", "");
 	drain_pending();
-	/* r684 RV2: ubusd's object additions — netifd's "network" back, the end of an add's wait for netifd (a failed registration
-	 * leaves that wait to its 30-s bound, said once) */
 	if (ubus_register_event_handler(&g_ctx, &g_addev, "ubus.object.add") != 0)
 		say(4, "[omcid] ubus: no object-addition events%s%s; an IP host setting made while netifd is not running may take "
 		    "30 s to apply once it runs", "", "");
 	drain_pending();
 	abort_inflight();                                     /* a request in flight or waited for: back in the queue (requeue) */
 	F.wait_netifd = false;                                /* the new connection asks netifd again */
-	/* the object, once (ubus_reconnect's ubus_refresh_state re-adds an object it already knows) */ /*@ TASKS #620 */
+	/* the object, once (ubus_reconnect's ubus_refresh_state re-adds an object it already knows) */
 	if (!g_obj_added) {
 		if (ubus_add_object(&g_ctx, &g_obj) == 0)
 			g_obj_added = true;
@@ -1383,7 +1281,6 @@ int omcid_glue_ubus_connect(void)
 			say(4, "[omcid] ubus: the object omcid could not be added%s%s: reload by SIGHUP only", "", "");
 		drain_pending();
 	}
-	/*@ TASKS #632 N1.0: the OMCI stream's object, the same way */
 	if (!g_omci_added) {
 		if (ubus_add_object(&g_ctx, &g_omci) == 0)
 			g_omci_added = true;

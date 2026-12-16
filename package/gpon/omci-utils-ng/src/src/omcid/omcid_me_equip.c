@@ -1289,18 +1289,18 @@ int omcid_equip_test_result(struct omci_ctx *ctx, u16 class_id, u16 instance, u1
 
 /* =============================================================================== 287 table contents (not registered) */
 /*@ stock2 class table 0x44f670, in order (100 pointers -> class ids; 157 appears twice): the generated, binary-verified
- * omcid_stock2_class_order[] (omcid_model.c, gen_model.py --binary) — framework merge 2026-10-13 (was a copy here) */
+ * omcid_vendor_class_order[] (omcid_model.c, gen_model.py --binary) — framework merge 2026-10-13 (was a copy here) */
 
 u32 omcid_selfdesc_me_type_table(struct mib *mib, u8 *buf, u32 cap)
 {
 	u32 n = omcid_persona_me_types(buf, cap);   /* the persona's OEM list (omcid_persona.h), else ours */ /*@ TASKS #687 */
 	if (n)
 		return n;
-	for (u32 i = 0; i < omcid_stock2_class_order_n; i++) {
-		u16 id = omcid_stock2_class_order[i];
+	for (u32 i = 0; i < omcid_vendor_class_order_n; i++) {
+		u16 id = omcid_vendor_class_order[i];
 		bool dup = false;
 		for (u32 j = 0; j < i; j++)
-			if (omcid_stock2_class_order[j] == id)
+			if (omcid_vendor_class_order[j] == id)
 				dup = true;   /*@ OMCID-FIX(me type table dup): stock2 lists 157 twice */
 		if (dup || !mib_class_lookup(mib, id) || n + 2 > cap)
 			continue;
@@ -1309,8 +1309,8 @@ u32 omcid_selfdesc_me_type_table(struct mib *mib, u8 *buf, u32 cap)
 	}
 	for (u32 c = 0; c < mib->nclass; c++) {   /* classes stock2 does not have, in class-id order */
 		bool known = false;
-		for (u32 i = 0; i < omcid_stock2_class_order_n; i++)
-			if (omcid_stock2_class_order[i] == mib->classes[c].class_id)
+		for (u32 i = 0; i < omcid_vendor_class_order_n; i++)
+			if (omcid_vendor_class_order[i] == mib->classes[c].class_id)
 				known = true;
 		if (!known && n + 2 <= cap) {
 			set_be16(buf + n, mib->classes[c].class_id);

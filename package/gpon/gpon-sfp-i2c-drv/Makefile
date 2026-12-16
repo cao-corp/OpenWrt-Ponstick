@@ -31,7 +31,7 @@ PKG_RELEASE:=7
 # pp_driver_rev.h at prepare time, printed after the 7.5.1 banner and as modinfo `peterpon=` (#FAITHFUL-DEVIATION(driver build
 # tag), DEVIATIONS §B). port_scoping/scripts/driver_rev.py (gate 2jr) fails a build whose driver source changed while this did
 # not — bump it to the new image's label with `driver_rev.py --record <label>`, never by hand.
-PP_DRIVER_REV:=r703
+PP_DRIVER_REV:=r704
 
 PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=GPL-2.0

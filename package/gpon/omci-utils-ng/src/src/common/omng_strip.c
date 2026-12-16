@@ -1,55 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omng_strip.c — the omci-ng/1 personal-data stripper in C (D12; TASKS #466 item 1, W529, 2026-09-26).
- *
- *   omng_strip [--keep-personal] <status_schema_v1.json> <tool> <doc.json>
- *
- * The SAME contract as strip_personal.uc (W509), which it replaced on the unit because the ucode script took 1.7-3.6 s per
- * document there (TASKS #466, r569). The logger (pon_watch) links it as libomng_strip.a (-DOMNG_STRIP_LIB, W891) and strips
- * every /var/run/omci-ng/<name>.json it collects in process: without the user's consent as is, with it keeping the personal
- * fields. The program form (main below) is a TEST build only since W908 (#658, one way: the omng applet and /usr/bin/omng_strip
- * left the image — the logger's report is the one way a document is stripped on the unit). ⛔ A `secret` field (a credential a
- * document keeps for LuCI, TASKS #521) goes in BOTH modes.
- * The schema is READ AT RUN TIME from the file given (the one the package installs at /usr/share/omci-ng/), never embedded,
- * so there is one copy of the schema and nothing to keep in step.
- *
- * THE RULE is status_check.py's strip_personal() (the reference): keep ONLY what the schema classes `diagnostic` (with
- * --keep-personal also `personal`), drop every `secret` field in every mode, every personal one without consent, AND every
- * key the schema does not class (fail closed), keep the document's key order. Envelope keys are
- * stripped by the envelope schema, the `<tool>` section by the tool's schema, any other top-level key is dropped. "$name" is
- * defs[name] (resolved once per level, as _resolve does); an object spec may be met by null (kept: it carries nothing);
- * ["list", item, n] is a list of item. A leaf ("<type>|<class>") keeps its value only when the class is diagnostic AND the
- * value has the leaf's type (int = a number token without '.', 'e', 'E'; num = any number incl. NaN/±Infinity; str; bool;
- * null only for "<type>?"); a list of scalars is kept whole only when every element has the type, a list of objects keeps
- * each item stripped. A repeated key takes its FIRST position and its LAST value (Python's dict).
- * TASKS #523 (W746, 2026-10-09), for mib.json: ["map", spec] is an object whose keys the producer chooses — a
- * key that DECODES to 1-64 characters of [A-Za-z0-9_.-] keeps its member (printed decoded, as the .uc prints it; a repeated
- * key: first position, last value), any other key drops it; a leaf classed `own` takes its OBJECT's class: kept only when that
- * object's "class" member is a string the mode keeps (diagnostic; with --keep-personal also personal) and its "secret" member
- * is absent or false; type `scalar` = any string, number or bool; "__optional__" in an object spec is a marker (skipped like
- * "__nullable__"); an object spec holding an own leaf must class "class" as "str|diagnostic" (else the schema is refused); a
- * tool named in the schema's top-level "bare" list has no envelope: the document is stripped as its section.
- * strip_uc_test.py --strip-c proves this binary equal to the reference on every case (as ordered typed structures) AND
- * byte-identical to strip_personal.uc's output, host (ASan/UBSan) and MIPS (qemu); its C mutants must each be caught.
- *
- * OUTPUT: the stripped document as one line of JSON + "\n" on stdout, rc 0. Every kept string and number is the producer's
- * ORIGINAL TOKEN (never re-printed), keys are the schema's own key text. ANY error — wrong arguments, an unreadable or
- * invalid schema, an unknown tool, an unreadable document, a document that is not strict JSON (RFC 8259 as Python's
- * json.loads reads it: NaN/Infinity/-Infinity accepted; no trailing commas, single quotes, leading zeros, raw control
- * characters, BOM or trailing data) or not an object — prints NOTHING on stdout and exits 2, with one line on stderr that
- * never quotes the document. The output is built in memory and written only once it is complete.
- *
- * LIMITS: a document or schema over 1 MiB is refused (STRIP_MAX_FILE; the largest producer document is mib.json, 130-180 KB
- * for the measured MIBs — TASKS #523 —, the others are <= ~35 KB) — Python would accept it. A ["map"] member costs a pass over
- * the map's earlier members (repeated keys), so a map is quadratic in its size (the producers' maps hold <= ~100 members). Inputs Python refuses only for implementation reasons (nesting past its
- * recursion limit, integers of more than 4300 digits) are accepted here, as by the .uc. A byte >= 0x80 is kept as the producer
- * wrote it (Python, reading latin-1, re-escapes it; the text is the same). The schema is read by the same strict parser;
- * beyond status_check's own checks (every leaf "<type>|<class>" with a known type and class; "<type>??" refused, as by the
- * .uc) it must have every object key in printable ASCII (all of v1's are) and at most SPEC_MAX_DEPTH levels (a $reference
- * cycle is refused, where Python would recurse without end).
- *
- * Memory: no heap — one anonymous mapping sized from the two inputs (omng_strip_need), used as a bump arena. PURE tier
- * (host-testable: build/host/omng_strip is this file + lib/'s PURE sources under ASan/UBSan, -DHOST_TEST, libc I/O).
- */
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -310,8 +259,7 @@ struct spec;
 struct skey { const char *name, *tok; u32 nlen, toklen; struct spec *sp; };
 struct spec {
 	u8 kind, base, nullable, diag, state;   /* diag: a leaf KEPT in this run's mode; state: 0 new, 1 compiling, 2 done */
-	u8 cls;                                 /*@ a leaf's class (C_*); C_OWN: its object's own class decides; C_AUTH (W1334
-	                                           part G1b): a model document's text, its object's verdict decides (auth_ok) */
+	u8 cls;
 	const char *inst;                       /* SP_OBJ: its "__installed__" member path (NULL: none), inst_len bytes */
 	u32 inst_len;
 	struct spec *item;                      /* SP_LIST, SP_MAP */
@@ -323,7 +271,7 @@ struct ctx {
 	struct arena a;
 	struct jdoc sch, doc;
 	struct spec **memo;                     /* per schema node */
-	struct arena *ka;                       /* where the compiled specs and keys go: &a here, the library's own */ /*@ W891 */
+	struct arena *ka;                       /* where the compiled specs and keys go: &a here, the library's own */
 	struct spec *leaves[64];                /* the library's shared leaves (leaf_keep) */
 	u32 nleaf;
 	u32 defs;                               /* the schema's defs object (0 = none) */
@@ -377,7 +325,7 @@ static struct spec *compile_node(struct ctx *c, u32 x, int depth);
 
 /* a compiled leaf where the compiled schema keeps it: in this program it already is (one arena); in the library the
    leaves are SHARED — one spec per distinct (type, nullable, class, kept) of the ~2,900 leaf strings in v1, which hold a few
-   dozen — so the kept mapping holds the schema's shape, not one copy of a leaf per field */ /*@ W891 */
+   dozen — so the kept mapping holds the schema's shape, not one copy of a leaf per field */
 static struct spec *leaf_keep(struct ctx *c, struct spec *sp)
 {
 	if (c->ka == &c->a) return sp;
@@ -393,7 +341,7 @@ static struct spec *leaf_keep(struct ctx *c, struct spec *sp)
 }
 
 /* a key the compiled schema keeps, re-homed in c->ka when that is not the schema's own arena (the library, which unmaps
-   the schema's text and tree once it is compiled): the token copied, the name pointing into the copy or copied decoded */ /*@ W891 */
+   the schema's text and tree once it is compiled): the token copied, the name pointing into the copy or copied decoded */
 static bool key_keep(struct ctx *c, struct skey *k)
 {
 	if (c->ka == &c->a) return true;
@@ -432,7 +380,7 @@ static struct spec *compile_node(struct ctx *c, u32 x, int depth)
 		return NULL;
 	}
 	const struct jn *n = &d->nd[x];
-	sp = arena_zalloc(n->kind == J_STR ? &c->a : c->ka, sizeof *sp, 8);     /* a leaf: kept by leaf_keep */ /*@ W891 */
+	sp = arena_zalloc(n->kind == J_STR ? &c->a : c->ka, sizeof *sp, 8);     /* a leaf: kept by leaf_keep */
 	if (!sp) { fail(c, "out of memory"); return NULL; }
 	c->memo[x] = sp;
 	sp->state = 1;
@@ -463,7 +411,7 @@ static struct spec *compile_node(struct ctx *c, u32 x, int depth)
 			if (!k.name) { fail(c, "schema: an object key outside printable ASCII"); return NULL; }
 			if (obj_get(d, x, k.name, k.nlen) != m) continue;        /* a repeated key: its last value only */
 			if (bytes_eq(k.name, k.nlen, "__nullable__", 12) || bytes_eq(k.name, k.nlen, "__optional__", 12)) continue;
-			if (bytes_eq(k.name, k.nlen, "__installed__", 13)) {   /* the member path that says it */ /*@ W1334 part G1b */
+			if (bytes_eq(k.name, k.nlen, "__installed__", 13)) {   /* the member path that says it */
 				const struct jn *iv = &d->nd[m];
 				if (iv->kind != J_STR) { fail(c, "schema: \"__installed__\" is not a member path"); return NULL; }
 				const char *ip = decode_printable(&c->a, d->s + iv->off, iv->len, iv->esc, &sp->inst_len);
@@ -664,7 +612,7 @@ static int emit_obj(struct ctx *c, const struct skey *keys, u32 nk, u32 obj, con
 		}
 	}
 	bool own = own_ok(c, obj);                            /* for this object's own leaves */
-	bool was = c->inst;                                   /* an installed model document from here down */ /*@ W1334 part G1b */
+	bool was = c->inst;                                   /* an installed model document from here down */
 	if (ip && installed(c, obj, ip, ipl)) c->inst = true;
 	bool auth = auth_ok(c, obj);
 	sb_putc(c->out, '{');
@@ -696,12 +644,6 @@ static u32 omng_strip_need(u32 slen, u32 dlen)
 	return need > 0xffff0000u ? 0 : (u32)need;
 }
 
-/*@ The run in three phases (W891: the logger compiles the schema ONCE per start and strips every document with it — the library
-   below; this program runs the three phases in one arena, in the order and with the verdicts it always had):
-     schema_parse    the schema text -> its tree; the envelope and the tools object found (c->defs too)
-     schema_compile  the "bare" list validated (*bare: it names `tool`), every tool and envelope entry compiled
-     strip_doc       the document parsed and stripped for the tool's section `ts` (`ne`: the envelope's entry count)
-   Each returns 0, or -1 with *err set (never quoting the document). */
 static int schema_parse(struct ctx *c, const char *schema, u32 slen, u32 *env, u32 *tools, const char **err)
 {
 	c->sch.s = schema;
@@ -823,6 +765,9 @@ static int strip_body(struct ctx *c, const struct skey *top, u32 nt, const struc
 	c->inst = false;
 	int er = bare ? emit_obj(c, tsp->keys, tsp->nk, c->doc.root, tsp->inst, tsp->inst_len) : emit_obj(c, top, nt, c->doc.root, NULL, 0);
 	if (er) { *err = c->err ? c->err : "strip failed"; return -1; }
+	/* an allocation that failed on the way (map_key's decoded key, the program's envelope key) dropped a member instead of
+	   refusing: the arena's latch makes every exhausted arena a refusal */
+	if (c->a.failed) { *err = "out of memory"; return -1; }
 	sb_putc(&out, '\n');
 	if (!sb_ok(&out)) { *err = "the output does not fit"; return -1; }
 	*out_s = ob;
@@ -852,20 +797,6 @@ static int omng_strip_run(const char *schema, u32 slen, const char *tool, const 
 #endif
 
 #ifdef OMNG_STRIP_LIB
-/* ------------------------------------------------------------------------------------------------ the library
- * libomng_strip.a: this file built with -DOMNG_STRIP_LIB (no main), lib/arena + lib/str linked in and every symbol but the
- * omng_strip_* API made local — what the logger (gpon-pon-watch) links to strip in process (omng_strip.h). The schema is read
- * and COMPILED ONCE: schema_parse + schema_compile (the program's two schema phases, the "bare" list checked against no tool)
- * in a scratch mapping, the compiled specs and keys (their tokens copied: key_keep) in a second mapping, with the two tables a
- * document needs — the tools (last occurrence of each name: its key token, spec, whether it is an object, whether "bare" names
- * it) and the envelope entries (last occurrence, in that order, each compiled) — so the scratch mapping (the schema's text, its
- * tree, the memo) is unmapped and the kept one trimmed and made READ-ONLY (a write while stripping would fault instead of
- * changing a later document's verdict). Each document is stripped (strip_body, the program's own) in a fresh mapping of
- * omng_strip_need(schema, document) bytes — what the program's single arena has for the same two inputs — unmapped before the
- * call returns. Files are read by slurp()'s rule (a regular file of at most 1 MiB, a file that grew while read refused). Every
- * verdict is the program's for the same inputs (a -1 here = exit 2 there); only the error TEXT may differ where the schema is
- * bad AND the tool unknown (here the schema's error is found first). strip_lib_test.c + strip_uc_test.py --c-lib prove it on the
- * corpus: every case, and one process stripping them all in a shuffled order, byte for byte against the program. */ /*@ W891 */
 #include <errno.h>
 #include <stdlib.h>
 #include "omng_strip.h"
@@ -876,7 +807,6 @@ struct omng_strip_schema {
 	struct lib_tool *tools;               /* in the kept mapping */
 	struct skey *env;
 	u32 ntools, nenv;
-	u32 slen;                             /* the schema text's length (omng_strip_need's first input) */
 	void *map;                            /* the kept mapping: specs, keys, their tokens, the two tables */
 	size_t map_len;
 };
@@ -965,7 +895,6 @@ struct omng_strip_schema *omng_strip_schema_load(const char *path, int keep_pers
 	s->map = need ? lib_map(need) : NULL;
 	if (!s->map) { munmap(text, tlen); free(s); *err = "out of memory"; return NULL; }
 	s->map_len = need;
-	s->slen = slen;
 	s->keep_personal = keep_personal != 0;
 	struct ctx c;
 	struct arena keep;
@@ -996,6 +925,32 @@ void omng_strip_schema_free(struct omng_strip_schema *s)
 
 size_t omng_strip_schema_bytes(const struct omng_strip_schema *s) { return s ? s->map_len : 0; }
 
+/* The work memory omng_strip_doc's arena needs for a document of dlen bytes with the compiled schema s: what it allocates, each
+   term at its worst case (dn = value_bound(dlen), the document tree's node count bound; every alignment pad counted at its most):
+     top      the top-level keys: (nenv + 1) skeys                                                   [kept]
+     tree     the document's nodes: dn jn                                                            [kept]
+     then the larger of
+       stack  the parse stack: dn frames (rewound before the output is allocated)
+       out    the output: 7 * dlen + 64 bytes, and under it the emit chain's scratch, which emit_obj / emit_map rewind on return:
+              - the top-level object: 3 u32 arrays of nt + 1 (nt <= nenv + 1) and a 3-byte pad;
+              - every other level is one compiled spec, and no spec appears twice on a chain (compile_node refuses a cycle):
+                an object level takes 12 * (nk + 1) + 3 bytes, at most the spec + its keys array (both in the kept mapping,
+                the static assertion below); a map level takes (n + 1) pointer + 2 * u32 entries and a 7-byte pad — its "+ 1"
+                and the pad at most the spec — plus, for its n members, n * (pointer + 8) bytes and each member's decoded key
+                (klen + 1 bytes): the members of the levels of one chain are distinct nodes (<= dn) and their key tokens
+                distinct spans of the text (<= dlen bytes). So: map_len + dn * (pointer + 8) + dlen + dn.
+   An arena that still runs out refuses the document (strip_body: "out of memory"). */
+_Static_assert(sizeof(struct skey) >= 12 && sizeof(struct spec) >= sizeof(char *) + 15,
+	       "a spec in the kept mapping must cover its emit level's scratch (lib_doc_need)");
+static u32 lib_doc_need(const struct omng_strip_schema *s, u32 dlen)
+{
+	u64 dn = value_bound(dlen), nt = (u64)s->nenv + 1;
+	u64 top = nt * sizeof(struct skey) + 7, tree = dn * sizeof(struct jn) + 7, stack = dn * sizeof(struct frame) + 7;
+	u64 out = (u64)dlen * 7 + 64 + 12 * (nt + 1) + 3 + s->map_len + dn * (sizeof(char *) + 8) + dlen + dn;
+	u64 need = top + tree + (stack > out ? stack : out);
+	return need > 0xffff0000u ? 0 : (u32)need;
+}
+
 int omng_strip_doc(const struct omng_strip_schema *s, const char *tool, const char *doc, size_t dlen, char **out, size_t *out_len,
                    const char **err)
 {
@@ -1008,7 +963,7 @@ int omng_strip_doc(const struct omng_strip_schema *s, const char *tool, const ch
 	for (u32 i = 0; i < s->ntools && !t; i++)
 		if (bytes_eq(s->tools[i].k.name, s->tools[i].k.nlen, tool, tl)) t = &s->tools[i];
 	if (!t || !t->obj) { *err = "unknown tool (not in the schema's tools)"; return -1; }
-	u32 need = omng_strip_need(s->slen, (u32)dlen);
+	u32 need = lib_doc_need(s, (u32)dlen);
 	void *work = need ? lib_map(need) : NULL;
 	if (!work) { *err = "out of memory"; return -1; }
 	struct ctx c;
@@ -1129,7 +1084,7 @@ int main(int argc, char **argv, char **envp)
 #define STRIP_USAGE "usage: omng_strip [--keep-personal] <status_schema_v1.json> <tool> <doc.json>\n" \
 	"  the status document <doc.json> of <tool> with its personal values removed (as the logger's report keeps it),\n" \
 	"  on stdout; --keep-personal keeps them\n"
-	/* --help on stdout, rc 0; an unknown option is named (it read as a wrong argument count) */ /*@ W855 */
+	/* --help on stdout, rc 0; an unknown option is named (it read as a wrong argument count) */
 	if (argc == 2 && (str_eq(argv[1], "--help") || str_eq(argv[1], "-h"))) {
 		dprintf(1, "%s", STRIP_USAGE);
 		return 0;

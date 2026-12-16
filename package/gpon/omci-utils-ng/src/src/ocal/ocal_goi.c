@@ -1,26 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ocal_goi.c — the vendor ocal's OWN goi_config reader (W845): the key table, the line parser, the defaults + config +
- * laser-age loader, and the ungated STDERR printer they report through. Not libuci: the vendor reads goi_defaults /
- * goi_config with its own sscanf patterns (the same engine the vendor `optic` CLI carries — src/goi_decode/gd_core.c
- * models that copy for config_apply), and cfg_get / cfg_next_get / the table verbs go through it.
- *
- * DATA (W845 decode, mips16_dis over unpacked/stock2/rootfs/opt/lantiq/bin/ocal):
- *  - the printer: the function pointer .data @0x42a710, initialised to @0x40acb8 = vfprintf(stderr, fmt, ap); its only
- *    setter (@0x40f424, called from @0x40a7a8, a function nothing references) never runs, so every line below goes to
- *    STDERR ungated (no "OCAL ERR:" prefix, no debug level);
- *  - the key table: 67 buckets of {key, value, next} (+ a word at +268 that makes the free a no-op; always 0 here), the
- *    bucket = a hash @0x40ac90 (FNV-1 basis/prime, but the FIRST character is never mixed in: h *= prime; h ^= next char,
- *    once per character) % 67; insert @0x40af98 (an existing key gets the new value in place, else the entry is pushed at
- *    the bucket's HEAD; the ORDERED mode puts every key in bucket 0, so a walk from the head runs the file BACKWARDS);
- *    lookup @0x40af08; free @0x40b144;
- *  - the file parser @0x40b028: fopen "r" (failure: -1); fgets 512 per line, a line counter per fgets; " # %1s" is a
- *    comment; a line that is exactly "\n" is skipped; the five `config goi` patterns set the section (an %63 field);
- *    the five `option` patterns (%63 name, %63 value) insert "<section>.<name>"; any other line prints
- *    "<path>: ignoring line <n> '<line incl. its newline>'"; an insert failure closes the file and returns -1;
- *  - the loader @0x40b2a4 (flag 1: goi_defaults first — its failure prints "Can't read default GOI config from '%s'" and
- *    returns -1; then goi_config — its failure prints "Can't read GOI config from '%s'" and goes on for flag 1, returns
- *    -1 for flag 0; flag 1 then reads /etc/optic/goi_age (fscanf "%[^\n]31s") — empty or absent prints "Can't read
- *    laser age, assuming 0" and uses "0" — into the key "LaserAge"). */
 #include "ocal.h"
 #include "omng_board.h"
 #include "io/io.h"
@@ -50,7 +28,6 @@ static u32 og_hash(const char *s)
 	return h % OG_NB;
 }
 
-/*@ @0x40af98: 0 / -1 (no memory) */
 static int og_put(struct og_tab *t, const char *key, const char *val, bool ordered)
 {
 	struct og_ent **head = &t->b[ordered ? 0 : og_hash(key)];
@@ -96,10 +73,10 @@ void og_free(struct og_tab *t)
 	}
 }
 
-static const char *const OG_CFG[] = {          /*@ @0x4174fc..0x41750c, tried in this order */
+static const char *const OG_CFG[] = {
 	"config \"goi\" \"%63[^\"]", "config 'goi' '%63[^']", "config goi \"%63[^\"]", "config goi '%63[^']", "config goi %63s",
 };
-static const char *const OG_OPT[] = {          /*@ @0x4174e8..0x4174f8 */
+static const char *const OG_OPT[] = {
 	" option \"%63[^\"]\" \"%63[^\"]", " option %63s \"%63[^\"]", " option '%63[^']' '%63[^']", " option %63s '%63[^']",
 	" option %63s %63s",
 };
@@ -132,7 +109,7 @@ int og_parse(const char *path, struct og_tab *t, bool ordered)
 
 /* the board's own goi_defaults values (src/common/omng_board.h) over the file's, before goi_config: config_apply's
  * rule (optic_cal.c cal_load_inputs) for ocal's loader too — and its sanitizer's legacy V0K_Tref rewrite only where the board's
- * optic CLI has it */ /*@ W1178 */
+ * optic CLI has it */
 static int og_board_defaults(struct og_tab *t)
 {
 	const struct omng_board_row *b = omng_board_get(NULL, NULL);
@@ -165,11 +142,7 @@ int og_load(struct og_tab *t, int flag)
 		fclose(f);
 	}
 	if (!age[0]) {
-#ifdef OCAL_MUT_ERRTEXT
-		og_err("Can't read laser age, assuming zero\n");     /* the stderr-text mutant */ /*@ W845 */
-#else
 		og_err("Can't read laser age, assuming 0\n");
-#endif
 		strcpy(age, "0");
 	}
 	return og_put(t, "LaserAge", age, false) != 0;
@@ -190,8 +163,7 @@ char *og_load_get(const char *key)
 	return d;
 }
 
-/* ======================================================================= the engine's first phase ===== */ /*@ W845 */
-/*@ the stdout printer the engine also uses (@0x40acd4 = vfprintf(stdout)) — ungated, no prefix */
+/* ======================================================================= the engine's first phase ===== */
 void og_out(const char *fmt, ...)
 {
 	va_list ap;
@@ -200,7 +172,6 @@ void og_out(const char *fmt, ...)
 	va_end(ap);
 }
 
-/*@ @0x40b120: the key's value through strtod; false when the key is absent */
 static bool og_getd(const struct og_tab *t, const char *key, double *d)
 {
 	const char *v = og_get(t, key);
@@ -209,7 +180,6 @@ static bool og_getd(const struct og_tab *t, const char *key, double *d)
 	return true;
 }
 
-/*@ @0x40b250: the key removed (nothing when absent) */
 static void og_del(struct og_tab *t, const char *key)
 {
 	struct og_ent **pp = &t->b[og_hash(key)];
@@ -222,8 +192,6 @@ static void og_del(struct og_tab *t, const char *key)
 	}
 }
 
-/*@ @0x40af34: the OCAL version of global.CalibrationTimestamp ("; OCAL V%u.%u.%u", else "OCAL%u.%u.%u"): sscanf's count,
- * -1 when the key is absent or empty, or neither text is in it */
 static int og_version(const struct og_tab *t, u32 v[3])
 {
 	const char *s = og_get(t, "global.CalibrationTimestamp");
@@ -235,7 +203,7 @@ static int og_version(const struct og_tab *t, u32 v[3])
 	return -1;
 }
 
-static const char *const OG_SECTIONS[] = {             /*@ @0x4174b8: the sections goi_config is written with */
+static const char *const OG_SECTIONS[] = {
 	"global", "ranges", "temperature_tables", "dcdc_apd", "transmitter", "transmit_power", "monitor", "measurement",
 	"omu", "bosa", "fcsi",
 };
@@ -250,10 +218,6 @@ static int og_commit(const char *path, FILE *mf, char **mb, size_t *ml)
 	return r == 0 ? 0 : -1;
 }
 
-/*@ @0x40b180: goi_config rewritten from the table — every listed section, its keys in the table's bucket order — and
- * "<file> setting updated" on stdout. 0 / -1 (the file cannot be written). Keys of other sections are not written.
- * #CLONE-DELTA(ocal goi atomic save) (§G): the vendor truncates goi_config and writes it in place, so a reset or a full
- * overlay in the middle leaves the unit's only calibration file cut short; ours replaces it whole (og_commit) or not at all. */
 static int og_save(const struct og_tab *t)
 {
 	char *mb = 0;
@@ -275,14 +239,6 @@ static int og_save(const struct og_tab *t)
 	return 0;
 }
 
-/*@ @0x40b398 for the one VAPD_BD row of the legacy rebuild: goi_table_vapd_bd.csv renamed to temp_…, its head copied
- * (fgets 256: comments, and the VAPD_BD type line, up to the first data line), then the row "T;%.3f". A missing old file
- * is "config table <temp path> not found" (the new file is left EMPTY), a line of 127+ characters "read line too long",
- * another type "table type: %s expect: %s" — the last two still write the row. 0 / -1.
- * #CLONE-DELTA(ocal goi atomic save) (§G): the vendor renames the table away first and REMOVES it when the new file cannot be
- * created (a full overlay: the table is gone), and writes the new one in place; ours reads the table where it is and
- * replaces it whole (og_commit) — a failure leaves it as it was, with the vendor's "not found" line for the new file. The
- * temp_… name survives only in the missing-table line, which is the vendor's text. */
 static int og_vapd_write(u16 T, float v)
 {
 	static const char name[] = "goi_table_vapd_bd.csv";
@@ -328,7 +284,6 @@ static int og_vapd_write(u16 T, float v)
 	return r;
 }
 
-/* __fixdfsi as stock2's libgcc_s: truncation, saturating, a NaN by its sign */
 static s32 og_fixd(double x)
 {
 	if (x != x) return signbit(x) ? (s32)0x80000000u : 0x7fffffff;
@@ -337,25 +292,6 @@ static s32 og_fixd(double x)
 	return (s32)x;
 }
 
-/*@ the engine @0x40d738 up to its second load (@0x40d738..0x40dc52), in the vendor's order:
- *  goi_config ALONE is loaded (a missing one: the sanitizer is skipped);
- *  calibrated = any of the twelve Dcalref/Dref keys is in it; without one "<file> is not yet calibrated", else the
- *    version defaults — TiaGain_PL0/1/2 0/1/2, bosa.LoopMode 1, fcsi.GVS 0xFEA5 — are set where absent for an OCAL
- *    version that is not newer than 7.0.5 component by component (or unreadable): "<key> updated to <value>" each,
- *    "<file> calibration setting updated" after;
- *  the legacy APD breakdown: temperature_tables.Tref + VAPD_bd_ref (0 <= Tref <= 1000) rewrite goi_table_vapd_bd.csv
- *    ("<csv> set up"; then VAPD_scal_ref copied into _low / _high) or "<csv> could not be written";
- *  ten keys may not be 0 ("<key>=0 is not allowed .." + "removed from <file>"); V0K_Tref absent: 1255, and a
- *    Tscal_ref other than 0 becomes 321/(321/T+55) ("%.12lf"); the Dcalref/Dref keys must be exact int16 ("<key> = <n> is
- *    out of range (0xFFFF) .."), the three over-current thresholds at most 78 / 95 / 173 mA ("… is out of range (> n)
- *    .."), each removed ("removed from <file>");
- *  any change: goi_config rewritten ("<file> setting updated", or "Can't save GOI config to '<file>'");
- *  then the reload with goi_defaults (+ the laser age; a failure: "goi_config_load error %d", -2), five dcdc_apd keys
- *    moved from temperature_tables ("<old> moved to <new>"), dcdc_apd.VAPD_enable set to 1 where absent ("… set to 1");
- *    a change writes the MERGED table (goi_defaults' keys too) back into goi_config.
- * ⚠ #FAITHFUL-FIX(ocal goi range line): the vendor's over-current line prints the KEY of the int16 list at the same index
- * (monitor.Dcalref0_PL0 for Overcurrent_Ibias_Thr) and the two halves of the double as "%d"s (78.5 -> "1079222272 … (>
- * 0)"); ours names the key, its value as written and the limit (§G). The key removed is the right one on both. */
 int og_sanitize(bool *calibrated, int *ver_n, u32 ver[3])
 {
 	static const char *const CAL[] = {
@@ -428,7 +364,7 @@ int og_sanitize(bool *calibrated, int *ver_n, u32 ver[3])
 			og_out("removed from %s\n", OG_CONFIG);
 			n++;
 		}
-		if (omng_board_get(NULL, NULL)->goi_legacy_tref && !og_getd(&t, "measurement.V0K_Tref", &d)) {   /*@ W1178 */
+		if (omng_board_get(NULL, NULL)->goi_legacy_tref && !og_getd(&t, "measurement.V0K_Tref", &d)) {
 			og_put(&t, "measurement.V0K_Tref", "1255", false);
 			if (og_getd(&t, "measurement.Tscal_ref", &d) && d != 0.0) {
 				char nv[64];
@@ -437,7 +373,7 @@ int og_sanitize(bool *calibrated, int *ver_n, u32 ver[3])
 			}
 			n++;
 		}
-		for (u32 i = 0; i < sizeof CAL / sizeof CAL[0]; i++) {     /*@ the int16 list (@0x417418, scale 1) = CAL[] */
+		for (u32 i = 0; i < sizeof CAL / sizeof CAL[0]; i++) {
 			if (!og_getd(&t, CAL[i], &d)) continue;
 			s16 q = (s16)og_fixd(1.0 * d);
 			if ((double)q == d) continue;
@@ -463,9 +399,6 @@ int og_sanitize(bool *calibrated, int *ver_n, u32 ver[3])
 		return -2;
 	}
 	u32 n = 0;
-	/*@ W1435 Z45: on a board whose firmware runs the calibration's old-place DC/DC values (omng_board.h goi_dcdc_old_place; the
-	 * same rule as gd_core.c's migration), a value goi_config holds at the old place also replaces a DEFAULT at the new one —
-	 * never a new-place value goi_config itself holds */
 	struct og_tab cfg;
 	bool old_wins = omng_board_get(NULL, NULL)->goi_dcdc_old_place && og_load(&cfg, 0) == 0;
 	for (u32 i = 0; i < sizeof MOVED / sizeof MOVED[0]; i++) {

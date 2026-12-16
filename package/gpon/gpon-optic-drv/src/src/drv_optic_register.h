@@ -37,18 +37,6 @@ EXTERN_C_BEGIN
    \param reg  register address
    \return register contents
 */
-/*@ #FAITHFUL-PORT(optic inline mmio) -- W455 §4 / W462 (TASKS #443 item 4, user decision 2026-09-25).
-   7.5.1 emits every in-module 32-bit register access as a bare lw/sw through the ioremap'd block pointer, with no
-   KSEG1 OR and no barrier: e.g. optic_ll_pll_read_dsm @0x150ac/0x150b8 `lw $4,%lo(pma)` + `lw $6,0xa4($4)`; the
-   module has 0 `sync` and exactly two `lui 0xa000`, both inside optic_register_read/_write (@0x1a3c8, @0x1a3e4).
-   Those two out-of-line bodies have ONE caller each, the FIO register verbs optic_register_get (jal) and
-   optic_register_set (tail j) -- which keep calling them here too (drv_optic_common.c).  Ours routed ~474 in-module
-   accesses through the out-of-line pair.  Dropping the `| KSEG1` of their form-32 arm is a no-op for every in-module
-   base: each is an optic_probe() ioremap of a phys below 512 MB, which 6.12 returns as CKSEG1ADDR(phys)
-   (arch/mips/mm/ioremap.c, IS_LOW512 && _CACHE_UNCACHED), or a KSEG1 constant (status, gtc).  Same register, value
-   and order per access (the access stays volatile); OPTIC_CHECK_ADDRESSES is INACTIVE (drv_optic_common.h), so the
-   out-of-line form range-checked nothing either.  reg_r16/r8/w16/w8 keep the function: form 16 is the FCSI path, and
-   no in-module caller uses them. */
 #define reg_r32(reg) (*(vuint32_t *)(reg))
 #define reg_r16(reg) optic_register_read(16, reg)
 #define reg_r8(reg) optic_register_read(8, reg)
@@ -58,7 +46,7 @@ EXTERN_C_BEGIN
    \param val  register value
    \param reg  register address
 */
-#define reg_w32(val, reg) do { *(vuint32_t *)(reg) = (val); } while (0)	/*@ #FAITHFUL-PORT(optic inline mmio), see reg_r32 */
+#define reg_w32(val, reg) do { *(vuint32_t *)(reg) = (val); } while (0)
 #define reg_w16(val, reg) optic_register_write(16, reg, val)
 #define reg_w8(val, reg) optic_register_write(8, reg, val)
 

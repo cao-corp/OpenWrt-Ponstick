@@ -32,7 +32,6 @@
 #include "drv_optic_reg_fcsic.h"
 
 #if defined(LINUX) && defined(__KERNEL__)
-/*@ #FAITHFUL-DEVIATION(rx event counters) — W954: the store behind /proc/driver/optic/rx_events (drv_optic_ll_rx.h) */
 struct optic_rx_event optic_rx_events[OPTIC_RXEV_N];
 #endif
 
@@ -202,20 +201,6 @@ enum optic_errorcode optic_ll_rx_cdr_init ( const bool bosa,
 	      PMA_CDR3_BPD_EN;
 	pma_w32( reg, gpon_rx_slice_pdi_cdr3);
 
-	/*@ configure cdr data loop filter: PI=0, level=0
-	   🔴 CDR3 IS THE ODD ONE OUT: level 0, where CDR1 and CDR2 use 4. We used 4 on all three.
-	   Decoded from the assembled words rather than from the field names, which is the only way
-	   this was visible (reg_effect --diff, oracle optic_ll_rx_cdr_init):
-	     pma+0x90 cdr1lf  oracle #0x20140 then #0x20040   ours MATCHES
-	     pma+0x94 cdr2lf  oracle #0x20140 then #0x20040   ours MATCHES
-	     pma+0x98 cdr3lf  oracle #0x140   then #0x40      ours was #0x20140 / #0x20040
-	   and the decomposition is exact: EID_EN = 0x40, MI_ZERO = 0x100,
-	   SEL_ID_LEV = 4 << 15 = 0x20000. So 0x20140 = level4|MI_ZERO|EID_EN and
-	   0x140 = MI_ZERO|EID_EN with level 0. EID_EN is set on ALL THREE in the oracle, so only
-	   the level differs.
-	   ⚠ THE WRITE ORDER IS NOT A DIVERGENCE, though reg_effect's listing made it look like one:
-	   both sides write MI_ZERO-set first and cleared second, on all three filters. Checking that
-	   before "fixing" it is what stopped a second, invented change here. */
 	reg = ((0 << PMA_CDR3LF_K_PI_OFFSET) &  PMA_CDR3LF_K_PI_MASK) |
 	      ((0 << PMA_CDR3LF_SEL_ID_LEV_OFFSET) &
 	             PMA_CDR3LF_SEL_ID_LEV_MASK) |
@@ -240,14 +225,6 @@ enum optic_errorcode optic_ll_rx_cdr_init ( const bool bosa,
 	pma_w32( reg, gpon_rx_slice_pdi_monitorlf);
 
 	/** CDR3 */
-	/*@ configure  data sync in cdr data loop filter:
-	   DSM const=3, DSM offs=0xF0ECB3 -- BOTH corrected against the oracle 2026-08-22.
-	   The whole 32-bit word is checkable, which is what makes this unambiguous:
-	     ORACLE  optic_ll_rx_cdr_init  write pma+0xa0 = #0x7e1d966   (.text+0x1530c)
-	     OURS    before this patch     write pma+0xa0 = #0x9e232f8
-	   and 0x07E1D966 decomposes as (K_DSM_MASK) >> 25 == 3 and (CTRL_OFFS_MASK) >> 1 == 0xF0ECB3.
-	   K_DSM was 4 on our side -- a separate error from the offset, in the same word, and only
-	   visible because reg_effect compares the ASSEMBLED value rather than the two fields. */
 	reg = ((3 << PMA_CDR3DSM_K_DSM_OFFSET) & PMA_CDR3DSM_K_DSM_MASK) |
 	      ((OPTIC_RX_DSM_CTRL_OFFS << PMA_CDR3DSM_DSM_CTRL_OFFS_OFFSET) &
 			    PMA_CDR3DSM_DSM_CTRL_OFFS_MASK);
@@ -490,21 +467,6 @@ enum optic_errorcode optic_ll_rx_flipinvert_set ( const enum optic_rx_type type,
 		else
 			reg &= ~PMA_DFECTRL_XTALK_INVERSE;
 
-		/*@ #FAITHFUL-999zzzzzzzzzzi2 (W381 item 5): THE ORACLE CLEARS 0x18 HERE, NOT 0x19 -- BIT 0 IS PRESERVED.
-		   999zzzzc3 added a `reg &= ~0x1u' after reading the mask below as NOT 0x19. The raw word says
-		   otherwise, and the disassembler's -0x19 is a SIGNED immediate, not a complement:
-		     15508  8c 44 00 c0   lw    $4, 0xc0($2)
-		     1550c  24 03 ff e7   addiu $3, $zero, -0x19   imm 0xffe7 -> 0xFFFFFFE7 = NOT 0x18
-		     15510  00 83 18 24   and   $3, $4, $3
-		     15514  ac 43 00 c0   sw    $3, 0xc0($2)       pure AND, unconditional, no OR
-		   (NOT 0x19 would be 0xFFFFFFE6, printed -0x1a.) The same function's other arm is the control:
-		   `24 03 ff fd' @0x154b8 is -0x3 = NOT 0x2, followed by `ori 0x1' -- FLIP set, INVERSE cleared,
-		   which is exactly what our five (type, true, invert) calls do. So the oracle clears
-		   PMA_DFECTRL_XTALK_FLIP (0x8) and PMA_DFECTRL_XTALK_INVERSE (0x10) and nothing else; the LSB of
-		   PMA_DFECTRL_DFE_DATA_SEL_MASK keeps whatever it held. Our sole XTALK caller passes
-		   (OPTIC_RX_XTALK, false, false), and the flag arms above already clear 0x8 and 0x10, which
-		   is now the whole effect -- register-for-register the oracle's @0x15508-0x15514.
-		   ⚠ NOT bench-observable: the PON receive slice, no fibre here. The oracle is the instrument. */
 
 		pma_w32 ( reg, gpon_rx_slice_pdi_dfectrl);
 		break;
@@ -952,10 +914,6 @@ enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 		if ((rx_compdata_old != -1) &&
 		    (((rx_compdata > RX_LIMIT) && (rx_compdata_old <= RX_LIMIT)) ||
 		     ((rx_compdata <= RX_LIMIT) && (rx_compdata_old > RX_LIMIT)))) {
-			/*@ #FAITHFUL (checked-arith CONVERT-SAFE): oracle calls optic_div_round_i32
-			   directly and propagates. ⚠ SIGNED helper: `gain' can be negative here,
-			   which is why the oracle uses _i32 and not _u32 -- do not "tidy" it to the
-			   unsigned form. Oracle sequence: div_round_i32. */
 			gain = optic_div_round_i32 ( gain, 2, &ret );
 			if (ret != OPTIC_STATUS_OK)
 				return ret;
@@ -971,21 +929,11 @@ enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 		}
 
 		/* saturation check */
-		/*@ #FAITHFUL-999zzzzzzzzzzh1 (W329 O1-§11): ORACLE @0x15aec `slti $4,$4,0x100` -- the servo saturates iff
-		   |level_new| >= 0x100 (W230 row 4), so coarse DAC code 255 is a LEGAL, programmable step.
-		   Ours tested `> 0xFE`, refusing 255: an offset needing full scale converged one LSB short
-		   and, once |gain| fell to 1 with the level parked at 254, ten retries returned -4401 where
-		   stock converges. */
 		if (abs(level_new) > 0xFF) {
 			cnt_sat --;
 			level_new = level_old;
 
 			if (cnt_sat == 0) {
-				/*@ #FAITHFUL-999zzzzzzzzzzc7 oracle @0x15b04-0x15b1c: LEVEL 1
-				   ($LC1), a2 = .rodata+0x5918 = __func__, a3 = the level and
-				   NOTHING else.  Ours reported three values under a hand-
-				   written label; gain and rx_compdata are not on the wire in
-				   7.5.1 and are dropped rather than reformatted. */
 				OPTIC_DEBUG_WRN("%s: lvl = %d, SATURATION", __func__,
 						level_old);
 
@@ -1053,13 +1001,6 @@ enum optic_errorcode optic_ll_rx_offset_cancel ( const enum optic_rx_type type,
 	if (ret != OPTIC_STATUS_OK)
 		return ret;
 
-	/*@ #FAITHFUL-999zzzzzzzzzzh4 (W332 §3.8/§4.3, TASKS #411): ORACLE @0x15cac `sw $20,0x0($5)` stores the LEVEL
-	   itself ($20 = $21 >> 8 @0x15be4, the 256-block comb average, |level| <= 255 by the 0x100
-	   saturation gate). Ours stored level << 8 "to stay compatible with an earlier implementation",
-	   which made the stored word -- read back as the int16 `rx_offset` of goi_ext_status_get, by
-	   FIO_CAL_RX_OFFSET_GET, and consumed by optic_rx_init's re-apply -- 256x the oracle's: the
-	   tester's O5 log read -4096 (= -16 << 8) where stock reads -7, the bench read 256 (= 1 << 8).
-	   The oracle writes it on the success path only (no error path stores), as here. */
 	if (rx_offset != NULL)
 		*rx_offset = level;
 
@@ -1087,11 +1028,6 @@ enum optic_errorcode optic_ll_rx_dsm_reset (const uint8_t lol_set, const uint8_t
 	int32_t temp, low_tresh, high_tresh;
 	enum optic_activation mode;
 
-	/*@ #FAITHFUL-PORT(473 dsm reset order) — 999zzzzzzzzzzl95, W609 §0x15d20. 7.5.1's order:
-	   bert analyzer (rc NOT tested, @0x15d3c) → RX_DATA_EN gate (pma+0xe8 bit 17, @0x15d58) →
-	   optic_calc_lol_thresh (@0x15d74) → THEN the DSM read-back pma+0xa4 (@0x15d80). Ours read
-	   pma+0xa4 and computed the window before the gate, i.e. an extra MMIO read and calc on every
-	   measure tick with RX disabled, and returned the getter's rc (-1 only for a NULL pointer). */
 
 	/* if in BERT mode, do nothing */
 	(void) optic_ll_bert_analyzer_get ( &mode );
@@ -1127,20 +1063,9 @@ enum optic_errorcode optic_ll_rx_dsm_reset (const uint8_t lol_set, const uint8_t
 			pma_w32_mask(0x0, PMA_CDR3DSM_DSM_CTRL_EN,
 				     gpon_rx_slice_pdi_cdr3dsm);
 		}
-		/*@ #FAITHFUL-DEVIATION(rx event counters) — W954: count this check, the reading's range and, when the pulse
-		   above fired, the event (reading + window). After the pulse: the read -> compare -> clear/set
-		   sequence is 7.5.1's (@0x15d80-0x15dd0), unchanged. */
 		optic_rx_event_dsm ( temp, low_tresh, high_tresh,
 				     temp < low_tresh || temp > high_tresh );
 
-		/*@ 7.5.1 has no GTC-asynchronous re-pulse here. The 4.5.0 block that
-		 * stood at this point read the ONU driver's GTC dsstat_1 once per
-		 * second and, whenever the GTC state was not 3 (synchronous), pulsed
-		 * DSM_CTRL_EN a SECOND time. The oracle's optic_ll_rx_dsm_reset makes
-		 * exactly 6 register accesses -- read pma+0xe8, read pma+0xa4, and ONE
-		 * clear/set pair on pma+0xa0 -- and the oracle's whole mod_optic never
-		 * reads gtc+0x0 (0xBDC00000) anywhere. 4.5.0's own comment called the
-		 * cross-module reach a \todo. Removed; see #246 / A2-F5. */
 	}
 
 	return OPTIC_STATUS_OK;

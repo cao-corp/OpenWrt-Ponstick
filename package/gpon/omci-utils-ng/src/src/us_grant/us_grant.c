@@ -1,21 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ us_grant.c — `omng us_grant`: how much upstream the OLT GRANTS this ONU, measured over a short window — one JSON document
- * on stdout (TASKS #593; evidence and design: port_scoping/a4_specs/W769_593_bwmap_upstream_grant.md; document:
- * port_scoping/omci_utils/STATUS_SCHEMA.md §21).
- *
- *   us_grant [--window MS] [--no-split]
- *
- * It reads /proc/driver/onu/octrlg every UG_INTERVAL_MS for MS milliseconds (default 10000, 3000-20000), /proc/driver/onu/status
- * (the PLOAM state) and /proc/driver/onu/gtc_alarm (the allocations the module refused, W1437 part SO) before and after, and
- * /proc/driver/onu/tcont_grant once afterwards for the per-Alloc-ID split (skipped with --no-split). READ-ONLY: four files opened
- * O_RDONLY (gtc_alarm has no read effect: DEVIATIONS B39), no ioctl, no driver handle, nothing armed — so there is nothing to
- * undo on a signal or a timeout: SIGINT / SIGTERM / SIGHUP end the window early and the document says "interrupted".
- * ⚠ The BW-map trace (gtcbcs / gtcbn) is deliberately NOT used (W769 §2: it may stop upstream and parks the PLOAM state machine
- * in O0 on a reset while armed).
- * Exit: 0 printed · 2 a usage error (W855: it was 1) or the OCTRLG view is missing / not active (the document says why) · 3 output not written.
- * UG_SANDBOX build (tests only): the views are ./sbx/octrlg.<n> (sample n; its "t_us=" line is the clock, a "signal=N" line
- * raises signal N after the read), ./sbx/status.0 / .1, ./sbx/gtc_alarm.0 / .1 and ./sbx/tcont_grant; sleeping is a no-op.
- */
 #include "ug.h"
 #include "omng_status.h"
 #include "str/str.h"
@@ -115,7 +98,6 @@ static void nap_ms(u32 ms)
 }
 #endif
 
-/*@ W855: --help on stdout (rc 0); a usage error names what was wrong, the usage on stderr, rc 2 (it was 1, unnamed) */
 static void usage_to(int fd)
 {
 	dprintf(fd, "usage: us_grant [--window MS] [--no-split]\n"
@@ -145,7 +127,6 @@ static int state_now(u32 n, struct ug_run *r)
 	return s;
 }
 
-/*@ W1437 SO: the refused-allocation count now (gtc_alarm's allocations_lost); false = not readable */
 static bool lost_now(u32 n, u64 *v)
 {
 	long r = read_alarm(n);
@@ -209,7 +190,7 @@ int main(int argc, char **argv, char **envp)
 		run.errors |= e;
 		run.state1 = -1;
 		rc = 2;
-		/* a failure is said on stderr too (the document's errors carry the reason) */ /*@ W855 */
+		/* a failure is said on stderr too (the document's errors carry the reason) */
 		dprintf(2, "us_grant: the upstream grant counters cannot be read (not ranged, or no GPON driver); the document "
 			   "says why\n");
 	} else {

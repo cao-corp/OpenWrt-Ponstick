@@ -34,6 +34,7 @@ libonu_sources= \
    drv_onu_notifier.c \
    drv_onu_ploam.c \
    drv_onu_pon_load.c \
+   drv_onu_us_pause.c \
    drv_onu_abi751_stubs.c \
    drv_onu_abi751_tables.c \
    drv_onu_psm.c \
@@ -94,6 +95,8 @@ libonu_extra_headers= \
    drv_onu_notifier.h \
    drv_onu_ploam_api.h \
    drv_onu_pon_load.h \
+   drv_onu_fsqm_pause.h \
+   drv_onu_us_pause.h \
    drv_onu_reg_base.h \
    drv_onu_reg_coplink_cop.h \
    drv_onu_reg_disp.h \
@@ -170,27 +173,24 @@ if EVENT_LOGGER_DEBUG
 AM_CFLAGS += @EVENT_LOGGER_INCL_PATH@
 endif
 
-# #FAITHFUL-999zzzzgi -- TOOLING, NOT CODE. The kernel config sets
+# Debug information only, not code. The kernel config sets
 # CONFIG_DEBUG_INFO_REDUCED=y, which puts -femit-struct-debug-baseonly into every
 # module's CFLAGS. That flag emits member lists ONLY for structs defined in a .c
 # file, so every header-defined struct reaches the DWARF as a member-less
-# declaration. Measured on mod_onu: 1041 DW_TAG_structure_type entries, of which
-# only 158 carry DW_AT_byte_size -- and those are exactly drv_onu_cli.c's own
-# cli_*_in/cli_*_out plus bwm_entry. onu_control, lan_port_cfg and onu_pdu_info
+# declaration. In mod_onu, 158 of its 1041 DW_TAG_structure_type entries carry
+# DW_AT_byte_size -- exactly drv_onu_cli.c's own cli_*_in/cli_*_out plus
+# bwm_entry. onu_control, lan_port_cfg and onu_pdu_info
 # all resolve to nothing.
 #
-# CONSEQUENCE, and it is why this is worth a build flag: struct_offset.py exists
-# precisely so that OUR field offsets are DATA rather than header arithmetic --
-# CLAUDE.md records three defects that came from computing them by hand -- and it
-# returned "BROKEN PROBE: no complete DWARF definition" for EVERY struct in
-# mod_onu. It refuses correctly rather than answering wrongly, but the module
-# holding onu_control, the one METHOD 17's divergent-offset rule is all about,
-# was unreachable to it. mod_optic happened to keep optic_control complete, which
-# is why the blind spot went unnoticed.
+# CONSEQUENCE, and it is why this is worth a build flag: a DWARF reader (gdb,
+# pahole, an offset tool) cannot give the field offsets of any header-defined
+# struct of mod_onu, onu_control included, and offsets computed by hand from the
+# headers are how layout defects get in. (mod_optic's optic_control keeps its
+# members either way.)
 #
 # -femit-struct-debug-detailed=any restores full member lists. It affects DEBUG
-# INFO ONLY: no codegen change, and the .text section must come out
-# byte-identical (md5 e511998e4b9ad8c66e920e03cfb9b980 before this flag). The
+# INFO ONLY: no codegen change, and the .text section comes out
+# byte-identical with and without it. The
 # installed module is stripped, so the rootfs is unaffected.
 AM_CFLAGS += -femit-struct-debug-detailed=any
 

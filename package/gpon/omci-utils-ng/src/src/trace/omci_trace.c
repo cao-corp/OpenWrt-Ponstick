@@ -1,33 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omci_trace.c — the OMCI recording's reader (TASKS #486 P1, DESIGN_COMPAT_ASSISTANT.md §2.3; TASKS #632 N2.6).
- *
- *   omci_trace [--json | --assist | --pcap FILE | --raw] [--mask | --no-mask] [--since SEQ] [--last N] [--follow] [--file PATH]
- *
- * Reads /var/run/omci-ng/omci.log (OUR omcid's own log, src/common/omci_log.h: format 3) READ-ONLY and prints the records it
- * holds, oldest first: text (default), one JSON document (--json), a libpcap file (--pcap FILE, "-" = stdout) or one hex line
- * per record (--raw). --assist (W714 P1, r626): the Connection Assistant's reading of the records — diagnose.uc trace_norm's
- * result, selected and normalised here (trace_dec.h "--assist"), so the engine parses ~10 % of the --json text and runs no
- * per-record ucode. --since SEQ keeps records whose seq is greater than SEQ (pass the last seq you saw); --last N the newest N.
- * --file reads another file of omcid's log format (W1352: the version-2 ring of an image before N2.6 is no longer read).
- * TASKS #737 (W1157): --file also reads the logs omcid KEEPS for the whole boot (src/common/omci_keep.h: omci_first.log,
- * omci_latest.log, omci_refused.log — format 3, never wrapped); their first line (and --json's "kept") says which one, how a
- * pin ended and what did not fit. --hex (text) puts each message's bytes on a "      [hex: …]" line under it: the refused log's
- * reader (the logger) takes them so — a byte the decoder does not show (a Test request's test select) is in the report.
- * Credentials (TASKS #521; DECISIONS D38): the recording keeps them; text / JSON / raw / pcap print them (text / JSON / raw
- * MARKED, trace_dec.h "THE MARKERS"), so the user sees everything on the unit. --mask blanks every byte of the CREDENTIAL tier
- * (the export: the logger's report, a download "for sharing").
- * Until W815 --pcap masked by default (--no-mask kept them): a mask inside the unit, gone with D38 — --no-mask is still
- * accepted and changes nothing.
- * --follow (W1451 SM; text, --raw, --pcap): after what is held, keep reading the same recording every FOLLOW_MS and print each
- * new record as it comes, written out at once (`omci_trace --pcap - --follow | wireshark -k -i -` over ssh). It goes on from
- * the last record number it read; when the recording is made anew (omcid's log removed or replaced: another file at the path,
- * numbered from 1 again) it reads the new one from its first record — never a record twice, never out of order. It ends, rc 0,
- * on SIGINT / SIGTERM, or when the reader of its output has gone (a closed pipe: seen while waiting, or EPIPE on a write).
- * Exit: 0 printed (also when the recording holds nothing, or recording is off: the header says so) · 2 a usage error (W855: it
- * was 1; --help is rc 0 on stdout) or no recording / not one this reader knows (never an empty success; callers read 2 as "no
- * recording": they never pass a bad argument) · 3 the output could not be written (said on stderr, W855).
- * Never writes the recording; never maps it writable. Memory: one copy of the recording's data (a consistent snapshot) and one
- * record. Notes: port_scoping/isp_compat/IMPL_P1_RECORDER.md. */
 #include "trace_dec.h"
 #include "omci_keep.h"
 #include "str/str.h"
@@ -72,7 +43,6 @@ static char obuf[65536];      /* (a format-3 record of a 2 KB message renders to
 	"                (every distinct OLT request omcid refused or did not answer, with its answer)\n" \
 	"  exit 0 ok, 2 a usage error or no recording to read, 3 the output could not be written\n"
 
-/*@ W855: --help on stdout (rc 0); a usage error names what was wrong and exits 2 (it reprinted the usage, rc 1) */
 static int usage(void)
 {
 	io_write_str(2, USAGE_TEXT);
@@ -85,7 +55,6 @@ static int usage_bad(const char *what, const char *arg)
 	return usage();
 }
 
-/* every failed write says so (r659: `--pcap /proc/version` exited 3 with no message) — once */ /*@ W855 */
 static const char *g_out_name = "the output";
 static bool g_follow, g_gone;   /* --follow; its output's reader has gone (EPIPE): the end, rc 0, said nowhere */
 static int out_failed(void)
@@ -294,7 +263,7 @@ int main(int argc, char **argv, char **envp)
 	if (mask && no_mask) return usage_bad("give --mask or --no-mask, not both", NULL);
 	if (hex && (json || raw || assist || pcap)) return usage_bad("--hex is for the text output (--json and --raw carry the bytes)", NULL);
 	if (g_follow && (json || assist)) return usage_bad("--follow is for the text, --raw and --pcap outputs (a JSON document ends)", NULL);
-	(void)no_mask;                                       /* a pcap is no longer masked by default */ /*@ D38 (W815) */
+	(void)no_mask;                                       /* a pcap is no longer masked by default */
 
 	if ((r = ring_open(path, &g, &src, &inf, false))) return r;
 	trc_select(&src, since_set, since, last);
@@ -360,7 +329,7 @@ int main(int argc, char **argv, char **envp)
 		sb_printf(&sb, "{\"version\":2,\"tool\":\"%s\",\"ring\":{\"written\":%u,\"slots\":%u,\"created_s\":%u,"
 			     "\"enabled\":%s", TRC_VERSION, inf.head, inf.slots, inf.created_s, inf.enabled ? "true" : "false");
 		sb_printf(&sb, ",\"bytes\":%u", inf.bytes);    /* (slots = the records the log holds) */
-		if (inf.kind) {                /* a kept log (omci_keep.h) */ /*@ TASKS #737 */
+		if (inf.kind) {                /* a kept log (omci_keep.h) */
 			const char *k = olog_kind_name(inf.kind), *e = olog_end_name(inf.state);
 			sb_puts(&sb, ",\"kept\":{\"kind\":");
 			if (k) omng_json_str(&sb, k);

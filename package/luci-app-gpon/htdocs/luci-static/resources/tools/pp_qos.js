@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require baseclass';
 'require rpc';
@@ -6,50 +7,10 @@
 'require tools.pp_metrics as ppm';
 'require tools.pp_theme as ppt';
 
-/*
- * Peter-Pon — QoS & provisioning, and traffic per service (TASKS #498 phase 5 UI; DESIGN_LIVE_PAGES_498.md §3.6, §17.2-§17.4).
- * "What the OLT asked" = omcid's Service Map (`luci.gpon services`, TASKS #672, STATUS_SCHEMA §39): per service its GEM ports, each with
- * its T-CONT (Alloc-ID), the 802.1p p-bits its mapper sends to it, its upstream priority queue (ME 277) and the OLT's rate limits
- * (ME 280: BYTES per second, G.988's unit); `tconts[]` = the Alloc-ID'd T-CONTs no service uses. "What the chip does" =
- * `luci.gpon qos_hw_get` (`omng qos_hw`, IMPL_QOS_HW.md: the GPE's T-CONTs, GEM ports, enabled queues, schedulers, shapers, meters —
- * config getters only). Used by Status → Under the hood (QoS, Traffic), GPON → Realtime and GPON → Connection.
- *
- *   pp_qos.panel()           -> { node, update(map, hw, o?) }   the flow diagram, "what the chip does" matched to it, and the same data
- *                               as plain tables; o = { onuId, peaks }. map: the services answer (null = not read yet, { error }); hw:
- *                               the qos_hw_get answer, null = not read yet, { error } = could not be read. Below 560 px of its own width
- *                               (a phone) the diagram gives way to one card per GEM port (service · GEM port · chip state · p-bits →
- *                               queue → T-CONT · both limits)
- *   pp_qos.callHw()          -> Promise<qos_hw_get answer>   (the plugin caches a good answer 10 s; the walk costs ~0.45 s on the unit);
- *                               a good answer carries `prov` = qos_prov_get's section (#531, W764, STATUS_SCHEMA §20: which provider limit
- *                               programmed which meter / shaper — the plugin joins mib.json with the cached walk, no second walk)
- *   pp_qos.flowSpec(map, hw, o) -> gpon_svg stage spec | null   PURE: services → GEM ports → priority queues → T-CONTs; the service →
- *                               GEM arrow carries the p-bits, the GEM → queue (or T-CONT) arrow the OLT's upstream limit, the GEM box its
- *                               downstream one; a GEM port or T-CONT the chip does not hold is marked (amber dot + "not in the chip")
- *   pp_qos.match(map, hw, o?) -> { tconts: [row], gems: [row], diffs }   PURE: the two sides joined by Alloc-ID and by GEM port ID;
- *                               o.onuId: a chip-only T-CONT with Alloc-ID = ONU-ID is the OMCI channel's default one (state 'omcc',
- *                               not a difference — no OMCI message ever creates it; Daniil's r604 page counted it, #531)
- *   pp_qos.gemMap(map, hw, inUse) -> [ { idx, portId, label, omci, service } ]   PURE: the sampler's GEM INDEX (gem.<i>.*_kbps, i < ppm.GEM_IDX_N)
- *                               → the GEM port ID (qos_hw gem_ports: idx ↔ id) → the service's name (the Connection page's lane
- *                               title); an index in use that qos_hw does not list reads "GEM index i"
- *   pp_qos.prov(map)        -> { gems: [ { id, g, svcs } ], tconts: { inst: { inst, alloc_id, used } }, names }   PURE: the map's
- *                               GEM ports by id (g = the service's gem_ports entry, null on a T-CONT outside every service) and T-CONTs
- *   pp_qos.serviceBars({ live, rows: gemMap(…) }) -> { node, update(), destroy() }   live ↓/↑ bars per service (gem.<i>.rx_kbps = down,
- *                               from the fibre; .tx_kbps = up), widths relative to the largest
- *   pp_qos.rate(bytesPerSecond) -> '100 Mbit/s' · pp_qos.tdShort(td) · pp_qos.tdWords(td)   (td = a { cir, pir } pair)
- * The upstream path is drawn in the order a frame from the router takes it: its 802.1p priority picks the GEM port, the GEM port's queue
- * waits for the T-CONT's grant. Downstream-only GEM ports (multicast) end at the GEM column.
- * ⚠ LIMITATIONS: T-CONTs are matched by Alloc-ID and GEM ports by GEM port ID; since W631 (#531) a GEM port's chip-side T-CONT comes
- *   from the US GEM port table (queue → egress port → T-CONT index) and is compared with the one OMCI names (ME 268 → ME 262), while
- *   the queues themselves are compared as counts on the T-CONT's egress port (a queue's T-CONT is qos_hw's INFERENCE: the first valid
- *   T-CONT on its egress port); the chip's shapers and meters are listed, not tied to a traffic descriptor beyond qos_prov's join;
- *   the hardware direction codes are our driver's `enum gpe_direction` (1 up, 2 down, 3 both — drv_onu_types.h); a GEM port on a
- *   T-CONT outside every service carries only its id (the map describes services); the OLT's actual DBA grants are in no MIB and no
- *   getter (the sampler's pon.us_grant_kbps peak shows them).
- */
 
 const callHwOnly = rpc.declare({ object: 'luci.gpon', method: 'qos_hw_get' });
 const callProv = rpc.declare({ object: 'luci.gpon', method: 'qos_prov_get' });
-/* #531 (W764): the chip's answer and, on a good one, which provider limit set which meter / shaper (prov; an error leaves it out) */
+/* the chip's answer and, on a good one, which provider limit set which meter / shaper (prov; an error leaves it out) */
 function callHw() {
 	return callHwOnly().then(function(h) {
 		if (!h || h.error)
@@ -101,7 +62,7 @@ function injectStyle() {
 		'.ppq-words dt { font-weight:650; margin:0 } .ppq-words dd { margin:0; min-width:0 }',
 		'@media (max-width: 480px) { .ppq-words { grid-template-columns:minmax(0, 1fr) } .ppq-words dd { margin:0 0 .4em } }',
 		'.ppq-scroll { overflow-x:auto; max-width:100% }',
-		/* #531: footstrap's sticky table heading inside a scrolling box slid over the first row — it sticks to the box's top here */
+		/* footstrap's sticky table heading inside a scrolling box slid over the first row — it sticks to the box's top here */
 		'.ppq-scroll :is(.th, th) { top:0 !important }',
 		/* a phone scrolls the tables sideways instead of breaking every word (min-width) */
 		'.ppq-t { display:table; width:100%; min-width:600px; border-collapse:collapse; font-size:13px } .ppq-t th, .ppq-t td { text-align:left; padding:.42em .7em .42em 0; ' +
@@ -181,6 +142,13 @@ function tdWords(td) {
 	if (p > 0) return _('at most %s').format(rate(p));
 	if (c > 0) return _('guaranteed %s').format(rate(c));
 	return _('no rate set');
+}
+
+/* a Service Map rate (rate_up / rate_down: the OLT's numbers, read in the map's td_unit) as the { cir, pir } pair in bytes per
+ * second the two above read: gpon.rateKbit's kbit/s (the app's one conversion; pir = omcid's pir_kbps) × 125 */
+function tdOf(map, r) {
+	const k = gpon.rateKbit(map, r);
+	return k ? { cir: k.cir == null ? null : k.cir * 125, pir: k.pir == null ? null : k.pir * 125 } : null;
 }
 
 function dirWord(d) {
@@ -276,7 +244,7 @@ function match(map, hw, o) {
 			}
 		});
 	const seenG = {};
-	/* #531 (W631): the chip's upstream path of a GEM port (US GEM port table: queue → egress port → T-CONT index) — the T-CONT it
+	/* the chip's upstream path of a GEM port (US GEM port table: queue → egress port → T-CONT index) — the T-CONT it
 	   really sends through, compared by Alloc-ID with the one OMCI names (ME 268 → ME 262) */
 	const tByIdx = {};
 	if (ok) hw.tconts.forEach(function(t) { if (t && typeof t.idx === 'number') tByIdx[t.idx] = t; });
@@ -329,16 +297,16 @@ function gemMap(map, hw, inUse) {
 	return out.sort(function(a, b) { return (a.omci - b.omci) || (a.idx - b.idx); });
 }
 
-/* #531 (user, 2026-10-03): the three words a reader meets first, in plain language — the tips of every GEM port / T-CONT box */
-const WORD_GEM = _('A GEM port is a numbered channel inside the fibre: each service travels in its own.');
-const WORD_TCONT = _('A T-CONT is an upstream send queue: the module may send only in the time slots the OLT grants it.');
-const WORD_ALLOC = _('The Alloc-ID is the T-CONT\'s number in the operator\'s timetable of upstream time slots.');
+/* the three words a reader meets first, in plain language — the tips of every GEM port / T-CONT box */
+const WORD_GEM = _('A GEM port is a numbered channel that carries service traffic over the fibre.');
+const WORD_TCONT = _('A T-CONT groups upstream traffic. The module transmits only in the time slots granted by the OLT.');
+const WORD_ALLOC = _('The Alloc-ID identifies the T-CONT in the OLT\'s schedule of upstream time slots.');
 const WORD_CHIP = _('"In the chip": what the OLT provisioned over OMCI is configured in the packet engine, the hardware that forwards the traffic. "Not in the chip": it was provisioned but is not configured.');
 const WORD_GRANT = _('Everything the module sends in the upstream time the OLT grants it: user data, the bandwidth reports and the idle fill. Its peak is what the OLT allows.');
-const WORD_PEAK = _('Peak: the highest rate this GEM port carried since the module started, over one second. A speed test shows the subscription\'s rate.');
-const WORD_CAP = _('A limit the OLT set on the module itself. The subscription speeds are enforced in the OLT and never sent to the module: the highest rate measured shows them.');
+const WORD_PEAK = _('Peak: the highest one-second rate on this GEM port since boot. After a speed test it approximates the subscription\'s rate.');
+const WORD_CAP = _('The OLT sets this limit on the module. It enforces subscription speeds separately without sending them to the module. The highest measured rate indicates those speeds.');
 
-/* #531 (W629): a GEM port's highest rates since boot, from the sampler's peaks (per GEM INDEX: the chip's index of that port id) ->
+/* a GEM port's highest rates since boot, from the sampler's peaks (per GEM INDEX: the chip's index of that port id) ->
  * { up, dn } in kbit/s, null when unknown */
 function peakOf(hw, peaks, portId) {
 	if (!hwOk(hw) || !peaks)
@@ -400,7 +368,7 @@ function flowSpec(map, hw, o) {
 	pv.gems.forEach(function(e) {
 		const g = e.g || {};
 		const lines = [];
-		const dn = tdShort(g.rate_down);
+		const dn = tdShort(tdOf(map, g.rate_down));
 		if (dn) lines.push('↓ ' + dn);
 		else if (g.direction === 'down') lines.push(dirWord('down'));
 		else if (!e.g) lines.push(_('no service'));
@@ -410,18 +378,18 @@ function flowSpec(map, hw, o) {
 		if (pk && pk.up !== null) lines.push(_('peak ↑ %s').format(kbps(pk.up)));
 		else if (pk && pk.dn !== null && g.direction === 'down') lines.push(_('peak ↓ %s').format(kbps(pk.dn)));
 		add(G, { id: 'g:' + e.id, title: _('GEM port %d').format(e.id), lines: lines, status: hl && hl.status === 'warn' ? 'warn' : null,
-			tip: [ WORD_GEM, g.rate_up ? _('Up: %s').format(tdWords(g.rate_up)) : null, g.rate_down ? _('Down: %s').format(tdWords(g.rate_down)) : null,
+			tip: [ WORD_GEM, g.rate_up ? _('Up: %s').format(tdWords(tdOf(map, g.rate_up))) : null, g.rate_down ? _('Down: %s').format(tdWords(tdOf(map, g.rate_down))) : null,
 				pk ? WORD_PEAK : null, hl ? WORD_CHIP : null ].filter(function(x) { return x; }).join('\n') });
-		const up = tdShort(g.rate_up);
+		const up = tdShort(tdOf(map, g.rate_up));
 		const tI = g.tcont ? g.tcont.inst : e.tcont;
 		if (g.queue && g.direction !== 'down') {
 			add(Q, { id: 'q:' + g.queue.inst, prio: g.queue.priority, title: _('Queue P%d').format(g.queue.priority), subtitle: policyWord(g.queue.policy, g.queue.weight) || null });
-			link({ from: 'g:' + e.id, to: 'q:' + g.queue.inst, arrow: 'end', labelAt: 'start', label: up ? '↑ ' + up : null, tip: capTip(g.rate_up) });
+			link({ from: 'g:' + e.id, to: 'q:' + g.queue.inst, arrow: 'end', labelAt: 'start', label: up ? '↑ ' + up : null, tip: capTip(tdOf(map, g.rate_up)) });
 			if (tI != null)
 				link({ from: 'q:' + g.queue.inst, to: 't:' + tI, arrow: 'end' });
 		}
 		else if (tI != null && g.direction !== 'down')
-			link({ from: 'g:' + e.id, to: 't:' + tI, arrow: 'end', labelAt: 'start', label: up ? '↑ ' + up : null, tip: capTip(g.rate_up) });
+			link({ from: 'g:' + e.id, to: 't:' + tI, arrow: 'end', labelAt: 'start', label: up ? '↑ ' + up : null, tip: capTip(tdOf(map, g.rate_up)) });
 	});
 	Object.keys(pv.tconts).map(function(k) { return pv.tconts[k]; }).sort(function(a, b) { return (a.alloc_id || 0) - (b.alloc_id || 0); }).forEach(function(t) {
 		if (!t.used && t.alloc_id == null)
@@ -442,7 +410,8 @@ function flowSpec(map, hw, o) {
 	const gaps = all.slice(0, -1).map(function(x) { return x[1]; });
 	const descr = G.map(function(n) { return n.title + (n.tip ? ' (' + n.tip + ')' : ''); }).join('; ');
 	return { title: _('What the OLT provisioned: services, GEM ports, queues and T-CONTs'), desc: descr, stages: stages, links: drawn,
-		minBox: 118, gaps: gaps };
+		/* the services' column is half as wide again: their names are the longest texts of the drawing */
+		minBox: 118, gaps: gaps, weights: all.map(function(x) { return x[0] === S ? 1.5 : 1; }) };
 }
 
 /* ---------------------------------------------------------------- the panel */
@@ -475,11 +444,11 @@ function panel() {
 	injectStyle();
 	const lead = E('div', {}, [ E('p', { 'class': 'ppq-lead' }, [ _('Reading the OLT configuration…') ]) ]);
 	const flow = E('div', { 'class': 'ppq-flow', 'hidden': 'hidden' });
-	const legend = E('p', { 'class': 'ppq-note', 'hidden': 'hidden' }, [ _('The arrows follow the upstream traffic: the priority bits pick the GEM port, it waits in a queue, and its T-CONT transmits when the OLT grants it time. The labels are the limits the OLT set on the module (↑ up, ↓ down); the subscription speeds are enforced in the OLT.') ]);
+	const legend = E('p', { 'class': 'ppq-note', 'hidden': 'hidden' }, [ _('The arrows show upstream traffic. Priority bits select the GEM port. Traffic waits in a queue until the OLT grants its T-CONT time to transmit. Labels show limits the OLT sets on the module (↑ up, ↓ down). The OLT enforces subscription speeds.') ]);
 	const cards = E('div', { 'class': 'ppq-cards', 'hidden': 'hidden' });
 	const hwBox = E('div');
 	const tables = E('div');
-	/* #531: the words of the diagram for a reader on a phone too (the boxes' tips need a mouse) */
+	/* the words of the diagram for a reader on a phone too (the boxes' tips need a mouse) */
 	const words = gpon.details(_('What these words mean'), [ E('dl', { 'class': 'ppq-words' }, [
 		E('dt', {}, [ _('GEM port') ]), E('dd', {}, [ WORD_GEM ]),
 		E('dt', {}, [ 'T-CONT' ]), E('dd', {}, [ WORD_TCONT ]),
@@ -514,11 +483,12 @@ function panel() {
 				E('div', { 'class': 'ppq-card-h' }, [ E('b', {}, [ svc || _('GEM port %d').format(e.id) ]),
 					svc ? E('span', { 'class': 'ppq-sub' }, [ _('GEM port %d').format(e.id) ]) : '', st[e.id] ? stateTag(st[e.id]) : '' ]),
 				path.length ? E('div', { 'class': 'ppq-path' }, [ path.join(' → ') ]) : '',
-				e.g ? E('div', { 'class': 'ppq-lim' }, [ E('span', {}, [ '↑ ', g.rate_up ? tdWords(g.rate_up) : (g.direction === 'down' ? _('downstream only') : _('no limit set')) ]),
-					E('span', {}, [ '↓ ', g.rate_down ? tdWords(g.rate_down) : _('no limit set') ]) ]) : '',
-				pk ? E('div', { 'class': 'ppq-lim' }, [ _('Highest since start:'), pk.up !== null ? E('span', {}, [ '↑ ', kbps(pk.up) ]) : '',
+				e.g ? E('div', { 'class': 'ppq-lim' }, [ E('span', {}, [ '↑ ', g.rate_up ? tdWords(tdOf(map, g.rate_up)) : (g.direction === 'down' ? _('downstream only') : _('no limit set')) ]),
+					E('span', {}, [ '↓ ', g.rate_down ? tdWords(tdOf(map, g.rate_down)) : _('no limit set') ]) ]) : '',
+				pk ? E('div', { 'class': 'ppq-lim' }, [ _('Peak since boot:'), pk.up !== null ? E('span', {}, [ '↑ ', kbps(pk.up) ]) : '',
 					pk.dn !== null ? E('span', {}, [ '↓ ', kbps(pk.dn) ]) : '' ]) : '',
-				e.g ? E('div', { 'class': 'ppq-sub' }, [ gpon.mibLink(268, g.ctp), t ? [ ' · ', gpon.mibLink(262, t.inst, _('its T-CONT in the MIB')) ] : '' ]) : '' ]);
+				e.g ? E('div', { 'class': 'ppq-sub' }, [ gpon.mibLink(268, g.ctp) ].concat(
+					t ? [ ' · ', gpon.mibLink(262, t.inst, _('its T-CONT in the MIB')) ] : [])) : '' ]);
 		});
 	}
 
@@ -541,7 +511,7 @@ function panel() {
 		if (!mt.tconts.length && !mt.gems.length)
 			return kids;
 		if (mt.tconts.length)
-			kids.push(table([ 'Alloc-ID', _('The operator asked'), _('The chip has'), '' ], mt.tconts.map(function(r) {
+			kids.push(table([ 'Alloc-ID', _('The operator requested'), _('The chip has'), '' ], mt.tconts.map(function(r) {
 				const h = r.hw;
 				const ws = r.queues.map(function(x) { return x.weight; });
 				return E('tr', { 'class': [ 'ok', 'unknown', 'omcc' ].indexOf(r.state) >= 0 ? '' : 'warn' }, [
@@ -552,17 +522,17 @@ function panel() {
 					E('td', {}, [ stateTag(r.state) ]) ]);
 			})));
 		if (mt.gems.length)
-			kids.push(table([ _('GEM port'), _('Service', 'ISP service'), _('The operator asked'), _('The chip has'), '' ], mt.gems.map(function(r) {
+			kids.push(table([ _('GEM port'), _('Service', 'ISP service'), _('The operator requested'), _('The chip has'), '' ], mt.gems.map(function(r) {
 				const o = r.omci, h = r.hw;
 				const flags = h ? [ HW_DIR[h.direction] ? dirWord(HW_DIR[h.direction]) : null, h.is_mc ? _('multicast') : null, h.encryption ? _('encrypted') : null ]
 					.filter(function(x) { return x; }).join(' · ') : null;
-				/* #531 (W631): where the chip sends it — its upstream queue and the T-CONT (by Alloc-ID) */
+				/* where the chip sends it — its upstream queue and the T-CONT (by Alloc-ID) */
 				const via = (h && h.us && typeof h.us.queue === 'number') ? (r.chipAlloc != null ? _('queue %d → T-CONT, Alloc-ID %d').format(h.us.queue, r.chipAlloc)
 					: _('queue %d').format(h.us.queue)) : null;
 				const pl = provLines(hw.prov, r.port);
 				return E('tr', { 'class': [ 'ok', 'unknown', 'mgmt', 'omcc' ].indexOf(r.state) >= 0 && !pl.warn ? '' : 'warn' }, [
 					cell(String(r.port), null, 'n'), cell(r.service),
-					o ? cell(dirWord(o.direction), [ o.rate_up ? '↑ ' + tdWords(o.rate_up) : null, o.rate_down ? '↓ ' + tdWords(o.rate_down) : null ].filter(function(x) { return x; }).join(' · ') || null) : cell(null),
+					o ? cell(dirWord(o.direction), [ o.rate_up ? '↑ ' + tdWords(tdOf(map, o.rate_up)) : null, o.rate_down ? '↓ ' + tdWords(tdOf(map, o.rate_down)) : null ].filter(function(x) { return x; }).join(' · ') || null) : cell(null),
 					h ? cell(_('index %d').format(h.idx), [ via, flags, pl.text ].filter(function(x) { return x; }).join(' · ') || null) : cell(null),
 					E('td', {}, [ stateTag(r.state) ]) ]);
 			})));
@@ -570,7 +540,7 @@ function panel() {
 			kids.push(E('div', {}, [ E('p', { 'class': 'ppq-note' }, [ _('Peak rates the chip\'s shapers are set to:') ]), E('div', { 'class': 'ppq-chips' }, uniq.map(function(x) { return E('span', {}, [ x ]); })) ]));
 		const pv = hw.prov;
 		kids.push(E('p', { 'class': 'ppq-note' }, [ _('Matched by Alloc-ID and GEM port number; each GEM port\'s T-CONT is the one the chip really sends it through.') + ' ' +
-			(!pv ? _('Which limit set which meter could not be worked out.')
+			(!pv ? _('Could not determine which limit programmed each meter.')
 			 : pv.td_target === 'meter' ? _('The operator\'s limits are applied as meters (policers) on the GEM ports, each checked against the meter the chip holds; the shapers are the chip\'s own settings.')
 			 : pv.td_target === 'shaper' ? _('The operator\'s limits are applied as the shapers of the priority queues, each checked against the shaper the chip holds.')
 			 : _('The MIB tells the module to apply no rate limits.')) ]));
@@ -584,13 +554,11 @@ function panel() {
 			const g = e.g, x = g.queue, t = g.tcont;
 			const pk = peakOf(hw, peaks, e.id);
 			return E('tr', {}, [ cell(svcLabel(pv, e.svcs)), cell(gpon.mibLink(268, g.ctp, String(e.id)), null, 'n'),
-				cell(Array.isArray(g.pbits) ? g.pbits.join(',') : null), cell(g.rate_up ? tdWords(g.rate_up) : null), cell(g.rate_down ? tdWords(g.rate_down) : null),
+				cell(Array.isArray(g.pbits) ? g.pbits.join(',') : null), cell(g.rate_up ? tdWords(tdOf(map, g.rate_up)) : null), cell(g.rate_down ? tdWords(tdOf(map, g.rate_down)) : null),
 				cell(pk ? [ pk.up !== null ? '↑ ' + kbps(pk.up) : null, pk.dn !== null ? '↓ ' + kbps(pk.dn) : null ].filter(function(x) { return x; }).join(' · ') : null),
 				cell(x ? _('priority %d').format(x.priority) : null, x ? policyWord(x.policy, x.weight) : null),
 				cell(t ? gpon.mibLink(262, t.inst, t.alloc_id != null ? String(t.alloc_id) : _('no Alloc-ID')) : null, null, 'n') ]);
 		});
-		/* the upstream queues, each with the GEM ports it serves and what left it (#546, W638 §4: a queue's upload = its GEM ports'
-		 * upload — every upstream frame of a port goes through the queue its row names) */
 		const qs = {}, order = [];
 		pv.gems.forEach(function(e) {
 			const g = e.g;
@@ -611,10 +579,10 @@ function panel() {
 		});
 		const kids = [];
 		if (rows.length)
-			kids.push(table([ _('Service', 'ISP service'), _('GEM port'), _('802.1p'), _('Up (limit)'), _('Down (limit)'), _('Highest since start'), _('Queue'), 'Alloc-ID' ], rows));
+			kids.push(table([ _('Service', 'ISP service'), _('GEM port'), _('802.1p'), _('Upstream limit'), _('Downstream limit'), _('Peak since boot'), _('Queue'), 'Alloc-ID' ], rows));
 		if (qrows.length)
-			kids.push(E('h4', {}, [ _('Upstream queues') ]), table([ 'Alloc-ID', _('Priority'), _('Scheduling'), _('GEM ports'), _('Highest since start') ], qrows));
-		return kids.length ? gpon.details(_('The same, as tables'), kids, { 'class': 'ppq-tables' }) : '';
+			kids.push(E('h4', {}, [ _('Upstream queues') ]), table([ 'Alloc-ID', _('Priority'), _('Scheduling'), _('GEM ports'), _('Peak since boot') ], qrows));
+		return kids.length ? gpon.details(_('QoS tables'), kids, { 'class': 'ppq-tables' }) : '';
 	}
 
 	function update(map, hw, o) {
@@ -654,12 +622,12 @@ function panel() {
 			lead.appendChild(E('div', { 'class': 'ppq-chips ppq-count' }, [
 				E('span', {}, [ _('GEM ports: %d').format(pv.gems.length) ]), E('span', {}, [ _('T-CONTs with an Alloc-ID: %d').format(asg.length) ]),
 				E('span', { 'title': WORD_CAP }, [ _('GEM ports with a bandwidth limit: %d').format(lims) ]) ]));
-			/* #546 (W638 §6): the most upstream the operator has GRANTED since the module started — the ceiling of the subscription
+			/* the most upstream the operator has GRANTED since the module started — the ceiling of the subscription
 			   once a speed test ran (the limits above are only the caps set on the module) */
 			const gp = o && o.peaks && o.peaks['pon.us_grant_kbps'];
 			if (gp && typeof gp.v === 'number' && gp.v > 0)
-				lead.appendChild(E('p', { 'class': 'ppq-lead', 'title': WORD_GRANT }, [ _('Most upstream the operator has granted since the module started: %s.').format(kbps(gp.v)), ' ',
-					E('span', { 'class': 'ppq-sub' }, [ _('A speed test shows the subscription\'s upload this way.') ]) ]));
+				lead.appendChild(E('p', { 'class': 'ppq-lead', 'title': WORD_GRANT }, [ _('The highest upstream rate granted by the OLT since boot is %s.').format(kbps(gp.v)), ' ',
+					E('span', { 'class': 'ppq-sub' }, [ _('After a speed test, this figure approximates the subscription\'s upload rate.') ]) ]));
 			if (narrow) {
 				cards.hidden = false;
 				cardsView(map, hw).forEach(function(c) { cards.appendChild(c); });
@@ -713,14 +681,16 @@ function serviceBars(o) {
 	}
 	const ids = [];
 	rows.forEach(function(r) { ids.push(r.ds.id, r.us.id); });
-	const off = o.live.subscribe(ids, function(P, ev) { if (ev.type === 'data') update(); });
-	const stop = ppt.watch(update);
+	const later = ppt.shown(node, update);
+	const off = o.live.subscribe(ids, function(P, ev) { if (ev.type === 'data') later(); });
+	const stop = ppt.watch(later);
 	update();
 	return { node: node, update: update, destroy: function() { if (typeof off === 'function') off(); if (typeof stop === 'function') stop(); } };
 }
 
 return baseclass.extend({
 	callHw: callHw,
+	callHwOnly: callHwOnly,
 	panel: panel,
 	gemMap: gemMap,
 	prov: provOf,

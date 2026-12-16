@@ -1,66 +1,17 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omcid_profile.c — THE PROFILE IN FORCE (TASKS #734; the build spec W1189 §1.4 the rules R0-R7, §1.5 the document, §1.7
- * the export; omcid_profile.h; STATUS_SCHEMA.md §24). PURE tier.
- *
- * FOUR PARTS, one resolved struct (struct omcid_profile, inside struct omcid_cfg):
- *   THE RESOLVER   omcid_profile_resolve (R1, R2, the owner's rows, R5, R6) and omcid_profile_finish (R4's shape-bound facts,
- *                  the keys) — called by omcid_cfg_resolve (omcid_config.c), which resolves the scalars (R3) and the shape
- *                  (R4) between the two. The answer rules read the result through omcid_persona.c's accessors.
- *   THE KEYS       persona.key / model_key / base.key (below).
- *   THE DOCUMENT   omcid_profile_render: persona.json `persona`, version 2 — computed from the resolved profile, never from
- *                  the options again; omcid_profile_owner_render: owner.json `owner`; and omcid_profile_library_render:
- *                  /var/run/omci-ng/library.json, the picker's list.
- *   THE EXPORT     omcid_profile_export: the profile as ONE device entry of the library's schema, every owner's change
- *                  folded in (W1189 §1.7).
- *
- * WHAT THE DOCUMENT'S WORDS MEAN (persona.cells[]: one row per single-valued setting — the carrier of what the OLT reads, the
- * shape, the answer rule and the Dying Gasp rule; W1334 §5.6, part O9 removed r683's shape, accept and dying_gasp beside it,
- * part O9c its presented[]. Every hex of a label row is the bytes as laid for the OLT — the padding in force filling its field
- * (part O9b: the engine's one laying, omcid_config.c omcid_cfg_label_lay); the padding itself is persona.base.ident_pad, a model
- * member, diagnostic — of the label rows only the vendor id's is, and its coordinate has no space form: W1334_parts/O9.md O9c)
- *   in_force.from   unit · profile   the owner's value: an option of the unit, or an item of the custom profile in use (a
- *                                    command-line -o / -i counts as the unit's)
- *                   model   the model gives it (its cell of the row's coordinate — THE CELL LOOP, omcid_config.c —, its
- *                           card identity, IOP mask, policy, template)
- *                   family  the family in force gives it (its OMCC version, cell 257.2)
- *                   module  none of them: the module's own. Where only the RUNNING module knows that value — the EEPROM's
- *                           vendor id, equipment id and version, the boot loader's software versions, the template's traffic
- *                           management option — `value` is null: the configuration does not hold it
- *   model           what the layers under the owner give (`source`: model · family · module)
- *   the export's change `from` (pv_row.base) the model's own value of the field whatever is in force, else the module's where
- *          the configuration knows it; the OMCC version's: THE CELL LOOP's `under` (the layers in force, the owner's switches
- *          counted), else 160
- *   a change's state   applied (it is what the OLT gets) · same (THE CELL LOOP's `same`: equal to what the layers under the
- *          owner give in force — W1334 §5.8 W1419 P3 (a) —: not counted) · refused (not a value the field takes: named, the next
- *          layer applies) · unused (valid, and not read under the profile in force: why says so)
- * THE KEYS: the first 16 hex digits of a SHA-256 over a canonical byte stream — every item a tag byte, a 32-bit big-endian
- * length and its bytes, numbers big-endian, so the host and the unit give one key.
- *   key        what the OLT sees, RESOLVED: every value row (its id, then its bytes or text; "the module's own" where the
- *              value is not the configuration's), the shape (a device's own template by its TEXT's digest, any /etc/mibs
- *              template by its name; the transforms), the answer rule, the Dying Gasp rule and the EFFECTIVE answer facts — the quirks
- *              in force, the class set as omcid_prof_known answers it, every class fact as omcid_prof_class_fact gives it, the
- *              fixed answers in the order they answer, the refusal rows, the extended lengths, the shape facts in force.
- *              Never a name, a `from`, an evidence grade or WHO states a fact (the owner's row, the base, the stack): two
- *              profiles that present the same values and answer by the same facts have one key — so an export, which folds
- *              the owner's changes into its device entry, resolves to the key it was made from (W1189 §5 T1)
- *   model_key  the same without the label rows (equal for two units of one profile)
- *   base.key   the device entry's own content (its samples, template, scalars and every fact it carries, applied or not)
- * A command-line -o / -i (a tinkerer's start; the init script gives none) is outside the configuration: its value is not in
- * the keys (the row reads "the module's own" there), and it is shown by the document, which gets the parsed options.
- */
 #include "omcid.h"
 #include "omcid_profile.h"
 #include "omcid_config.h"
 #include "omcid_persona.h"
-#include "omcid_present.h"           /*@ W1440 S3: persona.presented[] */
+#include "omcid_present.h"
 #include "omcid_library.h"
 #include "omcid_asked.h"            /* omcid_asked_action_name: the ONE action vocabulary */
-#include "omcid_reload.h"           /* the draft's plan is the reload's own (omcid_rl_plan) */ /*@ W1230 */
-#include "../common/omng_draft.h"   /* the profile draft */ /*@ W1230 */
+#include "omcid_reload.h"           /* the draft's plan is the reload's own (omcid_rl_plan) */
+#include "../common/omng_draft.h"   /* the profile draft */
 #include "omcid_equip.h"            /* OMCID_OMCC_DEFAULT */
 #include "omcid_rbjson.h"           /* the export as JSON text */
-#include "omcid_pm.h"               /* a PM class's source words (the export) */ /*@ W1297 */
-#include "omcid_olt.h"              /* persona.mode */ /*@ W1344 */
+#include "omcid_pm.h"               /* a PM class's source words (the export) */
+#include "omcid_olt.h"              /* persona.mode */
 #include "../common/profile_fields.h"
 #include "../common/omng_ident.h"
 #include "../common/omng_line.h"    /* OMNG_LINE_DYING_GASP_NO_PERSONA */
@@ -68,7 +19,7 @@
 #include "sha256/sha256.h"
 #include "str/str.h"
 #include "parse/parse.h"
-#include <stdlib.h>   /* malloc: the rows text an export carries */ /*@ W1334 part O6b */
+#include <stdlib.h>   /* malloc: the rows text an export carries */
 #include <stddef.h>
 #include <string.h>
 #include <stdio.h>
@@ -141,7 +92,7 @@ static const char *const ST_W[] = { "applied", "same", "refused", "unused" };
 static const char *ev_word(u8 e) { return e == OMCID_PEV_MODEL ? "model" : e == OMCID_PEV_MAKER ? "maker" : "provisional"; }
 
 /* what a device's evidence was confirmed from — [firmware, recording] in that order, the words it states; null for no
- * device, a local profile (made on this module) or an entry that states none */ /*@ W1208 */
+ * device, a local profile (made on this module) or an entry that states none */
 static void evfrom_render(const struct omcid_rb_ops *rb, const char *key, const struct omcid_persona *d)
 {
 	const char *w;
@@ -159,7 +110,7 @@ static void evfrom_render(const struct omcid_rb_ops *rb, const char *key, const 
 
 /* THE CUSTOM PROFILE's lists, by enum omng_prow_kind — the field (PROFILE_FIELDS' id) an item of
  * each changes (the lists' options: OMCID_PROF_LIST, omcid_config.c — their reader); a `list policy` item's field is its row's
- * (policy_field) */ /*@ W1334 §5.6 (step 6, part O3) */
+ * (policy_field) */
 static const char *const LIST_FIELD[OMNG_PROW__N] = { "class_set", "class_facts", "fixed_answers", "policy", "fact_switches" };
 
 /* the field an item of `list policy` of PROFILE_POLICY row r changes: a setting its own row (card_identity, iop_mask,
@@ -182,9 +133,6 @@ static const struct omcid_cell *row_cell(const struct omcid_persona *q, int row)
 	return x && x->state == OMCID_CELL_VALUE ? x : NULL;
 }
 
-/*@ (A) FOR A CELL (W1334 §5.5, §5.5.2 F5): layer l's statement of value row `row` — its cell, in any state — in force: not set
- * aside by the owner's switch naming the row (-LAYER.ROW), and not held (its evidence provisional, the layer not the model the
- * layer an automatic model or a family, and no +LAYER.ROW). THE CELL LOOP's one test (omcid_config.c) */
 const struct omcid_cell *omcid_prof_cell_in(const struct omcid_profile *p, u32 l, int row)
 {
 	const struct profile_field *f = row >= 0 ? omcid_prof_row_field((u32)row) : NULL;
@@ -198,7 +146,7 @@ const struct omcid_cell *omcid_prof_cell_in(const struct omcid_profile *p, u32 l
 	sw = p->cell_sw[l][row];
 	if (sw == 2)
 		return NULL;
-	if (x->ev == OMCID_PEV_PROVISIONAL && !p->layer[l].consent && sw != 1)   /* profile-mutant:omcc_family */
+	if (x->ev == OMCID_PEV_PROVISIONAL && !p->layer[l].consent && sw != 1)
 		return NULL;
 	return x;
 }
@@ -232,7 +180,7 @@ static const char *base_of(const char *p)
 
 /* the `classes` fact is a set of CLASSES. A class may hold several entries (one per mode or
  * release the OEM's table differs in — how the generator splits them is the library's representation, not a fact of the ONT),
- * so the fact counts and lists a class ONCE: entry i of q (of evidence ev; ev < 0 = any) is the class's FIRST of that evidence */ /*@ W1372 (W1334 §5.4.1 THE FIX) */
+ * so the fact counts and lists a class ONCE: entry i of q (of evidence ev; ev < 0 = any) is the class's FIRST of that evidence */
 static bool class_first(const struct omcid_persona *q, u32 i, int ev)
 {
 	if (ev >= 0 && q->classes[i].evidence != ev)
@@ -276,7 +224,7 @@ static u32 fact_n(const struct omcid_persona *q, u8 kind, int ev)
 	case OMCID_PF_SWIMG:    return omcid_persona_picture(q) ? 2u : 0u;
 	case OMCID_PF_READINGS: return q->nreadings;
 	case OMCID_PF_ME_TYPES: return q->nme_types;
-	case OMCID_PF_INSTANCES:   /*@ (W1334 §5.3 EVIDENCE: a row is a statement under its own evidence) */
+	case OMCID_PF_INSTANCES:
 		for (u32 i = 0; q->inst && i < q->inst->nrows; i++)
 			n += ev < 0 || q->inst->rows[i].evidence == ev;
 		return n;
@@ -284,19 +232,6 @@ static u32 fact_n(const struct omcid_persona *q, u8 kind, int ev)
 	}
 }
 
-/*@ (B) THE UNITS and (C) AN OWN RULE (W1334 §5.5, §5.5.2 F4) — ONE table, one row per fact kind (OMCID_PF_*), read by the
- * resolver's one loop (unit_resolve) and by the document's renderer (facts_render: a ROW kind is listed per evidence grade):
- *   unit    WHOLE  the first layer, top down, whose statement is in force gives it whole (a slot it leaves unstated is the
- *                  module's, never the next layer's); a later layer states its own in vain
- *           SET    the class set: the layers' known / absent sets give it whole together; a kind with `beside` counts only
- *                  beside that kind of its own layer in force (success_classes beside known_classes)
- *           ROW    merged by the row's key over the layers (the accessors: the owner's row, then the model's, then the family's)
- *           PLAIN  a model's plain field: never a family's (the loader refuses one in a family)
- *   own     what an own rule (the resolved unsupported is refuse / success) shuts out: nothing · the FAMILY's statement · ALL
- *           layers' · all layers' UNLESS the policy in force reads the class set (omcid_policy_reads_set: unknown_class 4
- *           or 0, or a Create's word of its own — W1334 C5)
- *   fam     a family may state it (W1334 §5.5 (B)'s "who may state it"; the loader refuses the others in a family) — and so a
- *           model's `leaves` may name it (W1334 §5.6, part O4b) */
 enum { U_WHOLE, U_SET, U_ROW, U_PLAIN };
 enum { C_NONE, C_FAMILY, C_ALL, C_UNLESS_READ };
 #define NO_BESIDE 0xffu
@@ -314,9 +249,6 @@ static const struct { u8 unit, own, beside, fam; } UNIT[OMCID_PF__N] = {
 	[OMCID_PF_SWIMG]    = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
 	[OMCID_PF_READINGS] = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
 	[OMCID_PF_ME_TYPES] = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
-	/*@ W1334 §5.3 EVIDENCE, §5.5 (B) (part M1b): a model's own instances — its unit the CLASS, its rows each under their own
-	 * evidence (a ROW kind: held while provisional on an automatic model); a model's alone (the loader refuses it in a
-	 * family); untouched by an own rule */
 	[OMCID_PF_INSTANCES] = { U_ROW, C_NONE, NO_BESIDE, 0 },
 };
 
@@ -326,11 +258,11 @@ bool omcid_prof_family_kind(u8 kind)
 }
 
 /* the model in force LEAVES its own family's fact `kind` (its `leaves`) — the family it names, the one
- * its evidence speaks of — so that family's statement of it is set aside ((A); facts[].why `the model leaves it`) */ /*@ W1334 §5.6 (part O4b) */
+ * its evidence speaks of — so that family's statement of it is set aside ((A); facts[].why `the model leaves it`) */
 static bool prof_leaves(const struct omcid_profile *p, u32 kind)
 {
 	return p->base && p->family_by == OMCID_FAM_MODEL && kind < OMCID_PF__N &&
-	       (p->base->leaves >> kind & 1u);   /* profile-mutant:leaves_not_read */
+	       (p->base->leaves >> kind & 1u);
 }
 
 /* =================================================================================================== THE RESOLVER */
@@ -401,7 +333,7 @@ static bool w_on(const struct omcid_profile *p, u8 kind, u32 l)
 static bool holdable(const struct omcid_profile *p, u32 l)
 {
 	const struct omcid_persona *q = omcid_prof_layer(p, l);
-	return q && (q->kind == OMCID_PK_FAMILY || !omcid_persona_consents(q));   /*@ (W1443 PF: the one consent) */
+	return q && (q->kind == OMCID_PK_FAMILY || !omcid_persona_consents(q));
 }
 
 
@@ -460,9 +392,6 @@ static void rows_walk(struct omcid_profile *p, const char *text, enum omng_prow_
 	}
 }
 
-/*@ ---- THE PROFILE LAYER (W1334 §5.6, part O2): the custom profile's `list cell` ----
- * a VALUE of row f's form as a model's cell holds it (omcid_library.c cells_of: a number in one byte, two past 255; a text /
- * hex in its bytes): true + out / *len — the owner's value of a row from either store (the loop reads the unit's through it) */
 bool omcid_prof_value(const struct profile_field *f, const char *value, u8 *out, u8 *len)
 {
 	char form[GK_PERSONA_LIST_MAX + 64];
@@ -548,7 +477,7 @@ static void prof_cells(struct omcid_profile *p, const char *sec, const char *tex
 			p->cell[row].own = (struct omcid_prof_own){ .store = OMCID_BY_PROFILE, .src = (u8)l->n };
 		}
 		if (row < 0 || gk_check(key, item, NULL, NULL, NULL, 0) != GK_OK ||
-		    !omcid_prof_value(f, eq + 1, p->cell[row].own.bytes, &p->cell[row].own.len)) {   /* profile-mutant:prof_cell_taken */
+		    !omcid_prof_value(f, eq + 1, p->cell[row].own.bytes, &p->cell[row].own.len)) {
 			if (row >= 0)
 				p->cell[row].own.len = 0;
 			row_set(l, l->n++, OMCID_CS_REFUSED, OMCID_RW_GRAMMAR);
@@ -559,9 +488,6 @@ static void prof_cells(struct omcid_profile *p, const char *sec, const char *tex
 	}
 }
 
-/*@ ---- THE CUSTOM PROFILE's `list fact` (R6, W1334 §5.6): the switches, the first item of a (layer, kind | cell's row) wins —
- * LAYER model names the model layer, family the family layer; a KIND is a fact kind (the parsed row IS it: PROFILE_FACTS' row
- * index = OMCID_PF_*) or a cell's row (`omcc`), which the cell loop judges (omcid_prof_cell_in) ---- */
 struct fsw {
 	u8   sw[2][OMCID_PF__N], csw[2][OMCID_PROF_ROWS];     /* 0 none, 1 '+' (apply), 2 '-' (set aside) — kinds, cells' rows */
 	bool seen[2][OMCID_PF__N], cseen[2][OMCID_PROF_ROWS];
@@ -585,9 +511,6 @@ static bool fact_states(const struct omcid_persona *q, const struct omng_prow *r
 	return r->word < OMCID_PF__N && stated_ev(q, r->word, cls);
 }
 
-/*@ W1443 RT: the model's rows state a provisional row — where none does, the export's rows_in_force names `provisional` where the
- * base CONSENTS (omcid_persona_consent_of): what its importer then holds without a row to carry it (D7, omcid_present.c)
- * is held as it was where it was made */
 static bool rows_prov(const struct omcid_persona *d)
 {
 	for (u32 i = 0; d && d->inst && i < d->inst->nrows; i++)
@@ -601,7 +524,7 @@ static bool rows_prov(const struct omcid_persona *d)
 static bool not_in_profile(const struct omcid_persona *q, const struct omng_prow *r, u32 cls)
 {
 	return q && r->pick != OMNG_SW_CELL && r->word == OMCID_PF_INSTANCES && q->rows_on_stated &&
-	       !(q->rows_on >> cls & 1u);   /* profile-mutant:switch_not_in_profile */
+	       !(q->rows_on >> cls & 1u);
 }
 
 static void fact_row(struct omcid_profile *p, void *u, u32 i, const struct omng_prow *r)
@@ -614,7 +537,6 @@ static void fact_row(struct omcid_profile *p, void *u, u32 i, const struct omng_
 		 r->word < OMCID_PF__N ? &f->sw[r->scope][r->word] : NULL;
 	bool *seen = r->pick == OMNG_SW_CELL ? (row >= 0 ? &f->cseen[r->scope][row] : NULL) :
 		     r->word < OMCID_PF__N ? &f->seen[r->scope][r->word] : NULL;
-	/* m = a statement that applies without the owner's word; h = one the owner's word applies (held) */
 	bool st0 = fact_states(q, r, 0u), st1 = fact_states(q, r, 1u);
 	bool out0 = st0 && not_in_profile(q, r, 0u), out1 = st1 && not_in_profile(q, r, 1u);
 	bool hold = li >= 0 && holdable(p, (u32)li), prov = st1 && !out1;
@@ -625,10 +547,10 @@ static void fact_row(struct omcid_profile *p, void *u, u32 i, const struct omng_
 		return;
 	}
 	*seen = true;
-	if (r->pick != OMNG_SW_CELL)   /*@ (the owner's switch as he wrote it, whatever it does: W1419 P2) */
+	if (r->pick != OMNG_SW_CELL)
 		p->fact_sw[r->scope][r->word] = r->on ? 1u : 2u;
 	if (r->scope == OMNG_PL_FAMILY && r->pick != OMNG_SW_CELL && prof_leaves(p, r->word)) {
-		/* the model in force leaves that fact of its family — not in force whatever the switch (A) */ /*@ W1334 §5.6 (part O4b) */
+		/* the model in force leaves that fact of its family — not in force whatever the switch (A) */
 		row_set(l, i, OMCID_CS_SAME, OMCID_RW_NO_EFFECT);
 		return;
 	}
@@ -652,10 +574,6 @@ static void fact_row(struct omcid_profile *p, void *u, u32 i, const struct omng_
 	}
 }
 
-/*@ ---- THE CUSTOM PROFILE's `list policy` (R3 / R5, W1334 §5.5 (B), §5.6): NAME=WORD items, a NAME at most once (a later item
- * refused). EACH ITEM REPLACES ONE THING and the layer gives the rest: a slot, a behaviour, `unsupported`, the Dying Gasp rule
- * — laid by prof_core — or a setting of the cell loop (the card identity, the IOP mask: pol_set, omcid_prof_policy_states).
- * An item equal to what the layers give is kept in force and judged `same` (C3) ---- */
 struct psw { u32 set; u8 pick[PP__N], item[PP__N]; u32 num; };
 static void policy_row(struct omcid_profile *p, void *u, u32 i, const struct omng_prow *r)
 {
@@ -682,7 +600,7 @@ static void item_same(struct omcid_profile *p, const struct psw *s, u32 r, bool 
 static void policy_lay(struct omcid_profile *p, const struct psw *s)
 {
 	for (u32 r = 0; r < PP_SLOT_N; r++)
-		if (s->set >> r & 1u) {   /* request-mutant:items_one_slot */
+		if (s->set >> r & 1u) {
 			item_same(p, s, r, p->policy.slot[r] == s->pick[r]);
 			p->policy.slot[r] = s->pick[r];   /* (a slot's value is its word's index: omcid_persona.h OMCID_POL_*) */
 		}
@@ -718,7 +636,7 @@ static void answer_row(struct omcid_profile *p, void *u, u32 i, const struct omn
 	p->answer[p->nanswer++] = *r;
 }
 
-/* ---- the custom profile's `list attr` (R5): one attribute of a class omcid models, stated WHOLE ---- */ /*@ W1334 part O6d, W1431 §2 */
+/* ---- the custom profile's `list attr` (R5): one attribute of a class omcid models, stated WHOLE ---- */
 static bool variant_class(const struct omcid_persona *p, u16 cls);
 static const struct omcid_persona *class_owner(const struct omcid_profile *p, u16 cls, u32 *layer);
 /* what an attribute row can move of a class fact: n's bit of each member the class parser's setters write */
@@ -726,12 +644,8 @@ static bool attr_moved(const struct omcid_lib_class *a, const struct omcid_lib_c
 {
 	return ((a->present ^ b->present) | (a->absent ^ b->absent) | (a->not_uploaded ^ b->not_uploaded) | (a->wr_on ^ b->wr_on) |
 		(a->wr_off ^ b->wr_off) | (a->rd_on ^ b->rd_on) | (a->rd_off ^ b->rd_off) | (a->sbc_on ^ b->sbc_on) |
-		(a->sbc_off ^ b->sbc_off) | (a->unsupported ^ b->unsupported)) & bit;   /* profile-mutant:attr_moved */
+		(a->sbc_off ^ b->sbc_off) | (a->unsupported ^ b->unsupported)) & bit;
 }
-/*@ the class rows judged so far that name their class — applied or `same` (W1334 part O9, item (a): ONE ROW A CLASS, whatever its
- * verdict, as part O6j made it for the attribute rows — `263=present 263=absent` over a class already known read `same`, then
- * applied: the owner's list showed a row the next one contradicts) with the row's word, and whether the policy in force reads a
- * class set. Judged BEFORE the attribute rows, which read them (part O10: class_hides) */
 struct class_named {
 	bool read;
 	u32 n;
@@ -750,18 +664,15 @@ static void class_name(struct class_named *s, const struct omng_prow *r)
  * the word 0 a write to a class the module keeps is carried out by the attribute's access, and with no word the instances answer
  * as the module's; a Create answered by a word of its own stores a layout no attribute row moves), and the model's rows do not name
  * it (a class they give is uploaded whatever the set: omcid_persona_class_denied). An attribute row over it changes nothing the
- * OLT sees */ /*@ W1334 part O10 */
+ * OLT sees */
 static bool class_hides(const struct omcid_profile *p, const struct class_named *c, u16 cls)
 {
 	for (u32 k = 0; c && k < c->n; k++)
 		if (c->r[k].cls == cls)
-			return c->r[k].absent && omcid_policy_unknown_word(&p->policy, OMCI_ACT_SET) == OMCID_UC_4 &&   /* persona-mutant:hides_word */
-			       !omcid_prof_rows_name(p, cls);   /* persona-mutant:hides_rows */
+			return c->r[k].absent && omcid_policy_unknown_word(&p->policy, OMCI_ACT_SET) == OMCID_UC_4 &&
+			       !omcid_prof_rows_name(p, cls);
 	return false;
 }
-/*@ the attribute rows judged so far that name their attribute — applied or `same` (W1334 part O6j: ONE ROW AN ATTRIBUTE, whatever
- * its verdict: `268.3=absent 268.3=r` over a held attribute read `same`, then applied — the owner's list showed a row the next
- * one contradicts); and the class rows, judged first */
 struct attr_named {
 	const struct class_named *classes;
 	u32 n;
@@ -778,7 +689,7 @@ static void attr_name(struct attr_named *s, const struct omng_prow *r)
 /* THE JUDGE: the row laid — omcid_prof_attr_lay, the one way — on a COPY of the fact the layers give (the zero fact
  * of a class none states): `same` ("it is so already") iff nothing of the attribute moved, applied iff something did; what only
  * omcid can judge is refused by name and costs no other row; a row over an attribute an earlier row named (applied or `same`)
- * is refused */ /*@ W1431 §2.4 */
+ * is refused */
 static void attr_row(struct omcid_profile *p, void *u, u32 i, const struct omng_prow *r)
 {
 	struct omcid_prof_rows *l = &p->rows[OMNG_PROW_ATTR];
@@ -791,11 +702,11 @@ static void attr_row(struct omcid_profile *p, void *u, u32 i, const struct omng_
 		row_set(l, i, OMCID_CS_REFUSED, OMCID_RW_NO_CLASS);
 		return;
 	}
-	if (lc && variant_class(class_owner(p, r->cls, NULL), r->cls)) {   /* profile-mutant:attr_per_olt */
+	if (lc && variant_class(class_owner(p, r->cls, NULL), r->cls)) {
 		row_set(l, i, OMCID_CS_REFUSED, OMCID_RW_PER_OLT);
 		return;
 	}
-	if (lc && (lc->cls.attrs || lc->unknown)) {   /* profile-mutant:attr_model_class */
+	if (lc && (lc->cls.attrs || lc->unknown)) {
 		row_set(l, i, OMCID_CS_REFUSED, OMCID_RW_MODEL_CLASS);
 		return;
 	}
@@ -819,12 +730,12 @@ static void attr_row(struct omcid_profile *p, void *u, u32 i, const struct omng_
 		row_set(l, i, OMCID_CS_REFUSED, why);
 		return;
 	}
-	if (class_hides(p, named->classes, r->cls)) {   /* persona-mutant:attr_class_hidden */
+	if (class_hides(p, named->classes, r->cls)) {
 		row_set(l, i, OMCID_CS_REFUSED, OMCID_RW_CLASS_HIDDEN);
 		return;
 	}
 	if (!attr_moved(&was, &now, omci_attr_bit(r->attr))) {
-		attr_name(named, r);   /* request-mutant:attr_twice_same */
+		attr_name(named, r);
 		row_set(l, i, OMCID_CS_SAME, OMCID_RW_ALREADY);
 		return;
 	}
@@ -844,15 +755,15 @@ static void class_row(struct omcid_profile *p, void *u, u32 i, const struct omng
 			return;
 		}
 	/* a persona capability (ME 441) registers only while a class set or this row STATES it — "present" always has an
-	 * effect on it, whatever the rule reads (omcid_persona_states) */ /*@ W1303 */
-	cap = r->access == OMNG_PA_PRESENT && omcid_class_is_capability(r->cls) && !omcid_prof_set_names(p, r->cls);   /* profile-mutant:cap_row */
+	 * effect on it, whatever the rule reads (omcid_persona_states) */
+	cap = r->access == OMNG_PA_PRESENT && omcid_class_is_capability(r->cls) && !omcid_prof_set_names(p, r->cls);
 	if (!named->read && !cap) {
 		row_set(l, i, OMCID_CS_UNUSED, OMCID_RW_NO_EFFECT);   /* an own rule whose policy has no word of its own reads no class set */
 		return;
 	}
 	known = omcid_prof_known(p, r->cls);
 	if (!cap && known == (r->access == OMNG_PA_PRESENT)) {
-		class_name(named, r);   /* persona-mutant:class_twice_same */
+		class_name(named, r);
 		row_set(l, i, OMCID_CS_SAME, OMCID_RW_ALREADY);
 		return;
 	}
@@ -869,7 +780,7 @@ static void unit_resolve(struct omcid_profile *p, u8 kind, bool own, u8 rule_why
 	bool above = false;
 	for (u32 l = 0; own && l < p->nlayer; l++)
 		if (UNIT[kind].own == C_ALL || UNIT[kind].own == C_UNLESS_READ ||
-		    (UNIT[kind].own == C_FAMILY && p->layer[l].doc->kind == OMCID_PK_FAMILY))   /* profile-mutant:quirk_layers */
+		    (UNIT[kind].own == C_FAMILY && p->layer[l].doc->kind == OMCID_PK_FAMILY))
 			layer_off(p, l, kind, rule_why);
 	if (UNIT[kind].unit != U_WHOLE && UNIT[kind].unit != U_SET)
 		return;
@@ -887,10 +798,6 @@ static void unit_resolve(struct omcid_profile *p, u8 kind, bool own, u8 rule_why
 			layer_off(p, l, kind, OMCID_PW_NO_SET);
 }
 
-/*@ THE RESOLVER (R5 / R6 — W1334 §5.5 (A)-(C), W1372): over the layers p names, with the owner's changes c (NULL = none). (A)
- * decides once, per layer, evidence class and kind, whether a statement is IN FORCE; (B) is the walk the accessors make over
- * what (A) left in force, the UNIT of each thing below its own (a policy and the extended lengths whole, from the first layer
- * that states them; the class set whole; a row by its key); (C) an own rule */
 static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 {
 	const struct omcid_persona *d = p->base;
@@ -906,8 +813,6 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 	memset(p->cell_sw, 0, sizeof p->cell_sw);
 	memset(p->fact_sw, 0, sizeof p->fact_sw);
 	p->nanswer = p->nattr = p->ncls = 0;
-	/*@ R3: `unsupported` and the Dying Gasp rule — the custom profile's item, else the model's, else the module's. A family
-	 * never states `unsupported` (its `answers` is shown: W1334 §5.5 S1) */
 	p->unsupported = OMCID_UNSUP_DEFAULT;
 	p->unsupported_from = OMCID_BY_MODULE;
 	p->dying_gasp = OMNG_LINE_DYING_GASP_NO_PERSONA;
@@ -920,7 +825,6 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 		p->dying_gasp = d->dying_gasp;
 		p->dying_gasp_by = OMCID_BY_MODEL;
 	}
-	/*@ what the layers give, kept before the owner's items are laid (W1419 P2) */
 	p->under.unsupported = p->unsupported;
 	p->under.unsupported_from = p->unsupported_from;
 	p->under.dying_gasp = p->dying_gasp;
@@ -930,7 +834,7 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 	if (ps.set >> PP_UNSUPPORTED & 1u) {
 		u8 v = omcid_library_unsup_of(ps.pick[PP_UNSUPPORTED]);
 		item_same(p, &ps, PP_UNSUPPORTED, v == p->unsupported);
-		p->unsupported = v;   /* profile-mutant:accept_owner */
+		p->unsupported = v;
 		p->unsupported_from = OMCID_BY_PROFILE;
 	}
 	if (ps.set >> PP_DYING_GASP & 1u) {
@@ -940,7 +844,7 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 		p->dying_gasp_by = OMCID_BY_PROFILE;
 	}
 	/* the settings of the cell loop (omcid_config.c): the profile's item over the model's member — `same` where they agree */
-	{   /*@ (W1446 IDR: the owner's preset is `same` only where the model's derivation IS that preset) */
+	{
 		u8 pre[6], none[6] = { 0 };
 		omcid_card_preset(ps.pick[PP_CARD_IDENTITY], pre);
 		item_same(p, &ps, PP_CARD_IDENTITY, (ps.set >> PP_CARD_IDENTITY & 1u) &&
@@ -955,14 +859,14 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 	rule_why = p->unsupported_from == OMCID_BY_PROFILE ? OMCID_PW_OWNER_RULE : OMCID_PW_OWN_RULE;
 	/* (A) the custom profile's switches, then which statement of which layer is in force: set aside (-), an installed model's
 	 * rows of a class its rows_in_force does not name, held (provisional, the layer an automatic model or a
-	 * family, no +), else in force */ /*@ W1334 part O6b */
+	 * family, no +), else in force */
 	if (c && c->rows[OMNG_PROW_SWITCH])
 		rows_walk(p, c->rows[OMNG_PROW_SWITCH], OMNG_PROW_SWITCH, fact_row, &fs);
 	for (u32 l = 0; l < p->nlayer; l++) {
 		const struct omcid_persona *q = p->layer[l].doc;
 		u32 scope = q->kind == OMCID_PK_MODEL ? OMNG_PL_MODEL : OMNG_PL_FAMILY;
 		/* the switches that name a cell's row: the cell loop judges that row's statement by them (omcid_prof_cell_in) */
-		memcpy(p->cell_sw[l], fs.csw[scope], sizeof p->cell_sw[l]);   /* profile-mutant:omcc_layers */
+		memcpy(p->cell_sw[l], fs.csw[scope], sizeof p->cell_sw[l]);
 		for (u32 cls = 0; cls < 2u; cls++) {
 			u32 slot = l * 2u + cls;
 			for (u8 kind = 0; kind < OMCID_PF__N; kind++) {
@@ -972,11 +876,11 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 				if (sw == 2)
 					p->why[slot][kind] = OMCID_PW_ASIDE;
 				else if (kind == OMCID_PF_INSTANCES && q->rows_on_stated && !(q->rows_on >> cls & 1u))
-					p->why[slot][kind] = OMCID_PW_EXPORTED;   /* profile-mutant:rows_on_clause — R6 (A)'s third reason */
-				else if (cls && !p->layer[l].consent && sw != 1)   /* profile-mutant:provisional */
+					p->why[slot][kind] = OMCID_PW_EXPORTED;
+				else if (cls && !p->layer[l].consent && sw != 1)
 					p->why[slot][kind] = OMCID_PW_PROVISIONAL;
-				else if (scope == OMNG_PL_FAMILY && prof_leaves(p, kind))   /* profile-mutant:leaves_clause */
-					p->why[slot][kind] = OMCID_PW_LEAVES;   /*@ (W1334 §5.6, part O4b: set aside by the model) */
+				else if (scope == OMNG_PL_FAMILY && prof_leaves(p, kind))
+					p->why[slot][kind] = OMCID_PW_LEAVES;
 				else
 					p->on[kind] |= (u8)(1u << slot);
 			}
@@ -992,20 +896,20 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 			p->policy = p->layer[slot / 2u].doc->policy;
 			p->policy_slot = (u8)slot;
 		}
-	p->under.policy = p->policy;   /*@ (the layers' policy, kept before the owner's items: W1419 P2) */
+	p->under.policy = p->policy;
 	policy_lay(p, &ps);
-	read_set = !own || omcid_policy_reads_set(&p->policy);   /* request-mutant:cu_read_set */
+	read_set = !own || omcid_policy_reads_set(&p->policy);
 	for (u8 kind = 0; kind < OMCID_PF__N; kind++)
 		if (kind != OMCID_PF_POLICY)
 			unit_resolve(p, kind, own && !(UNIT[kind].own == C_UNLESS_READ && read_set), rule_why);
 	/* the custom profile's answer, class and attribute rows, judged against the facts in force — the class rows first: an
-	 * attribute row over a class the profile's own class row hides is judged by them (part O10, class_hides) */
+	 * attribute row over a class the profile's own class row hides is judged by them (class_hides) */
 	if (c && c->rows[OMNG_PROW_ANSWER])
 		rows_walk(p, c->rows[OMNG_PROW_ANSWER], OMNG_PROW_ANSWER, answer_row, NULL);
 	{
 		struct class_named cn = { .read = read_set };
 		struct attr_named an = { .classes = &cn };
-		if (c && c->rows[OMNG_PROW_CLASS])   /* persona-mutant:classes_first */
+		if (c && c->rows[OMNG_PROW_CLASS])
 			rows_walk(p, c->rows[OMNG_PROW_CLASS], OMNG_PROW_CLASS, class_row, &cn);
 		if (c && c->rows[OMNG_PROW_ATTR])
 			rows_walk(p, c->rows[OMNG_PROW_ATTR], OMNG_PROW_ATTR, attr_row, &an);
@@ -1025,29 +929,20 @@ const char *omcid_prof_model_uni(const struct omcid_persona *d, u8 *from)
 	return !d ? NULL : d->mib || d->module_mib ? omcid_prof_shape_uni(d) : d->uni_type;
 }
 
-/*@ R4's shape-bound facts: the base's sinks and router point apply only while its own template is the shape — under whichever
- * evidence its layer states them (W1334 part O6f: a provisional model's, and every installed copy's, sit in the provisional
- * slot; switching the confirmed slot alone left them in force off the text — a sink on the module's own VEIP, its ext-VLAN never
- * programmed, and an export its copy cannot load) */
 static void prof_shape(struct omcid_profile *p)
 {
 	int l = omcid_prof_role(p, OMCID_PK_MODEL);
 	if (p->shape_device || l < 0)
 		return;
-	layer_off(p, (u32)l, OMCID_PF_SINK, OMCID_PW_SHAPE);   /* profile-mutant:shape_off_slots */
+	layer_off(p, (u32)l, OMCID_PF_SINK, OMCID_PW_SHAPE);
 	layer_off(p, (u32)l, OMCID_PF_ROUTER, OMCID_PW_SHAPE);
 }
 
-/* THE LAYERS under the owner: the model (the base), then the family — p->base, p->family set */ /*@ W1334 §5.5 */
 static void layers_set(struct omcid_profile *p)
 {
 	p->nlayer = 0;
-	/*@ (A) the consent (omcid_persona_consents, the one function): a model only a name can choose (no match list, or provisional
-	 * evidence: R1 never takes it by the identity) — its provisional statements are in force for whoever picks it — or one whose
-	 * entry states `provisional_in_force` (the owner's decision in data, W1443 PF). Any other AUTOMATIC model's are in force for
-	 * nobody (only the owner's +model.KIND applies one): who chose it never changes what it presents (W1440 S1) */
 	if (p->base)
-		p->layer[p->nlayer++] = (struct omcid_layer){ p->base, omcid_persona_consents(p->base) };   /* profile-mutant:consent */
+		p->layer[p->nlayer++] = (struct omcid_layer){ p->base, omcid_persona_consents(p->base) };
 	if (p->family)
 		p->layer[p->nlayer++] = (struct omcid_layer){ p->family, false };
 }
@@ -1058,8 +953,8 @@ void omcid_profile_of(struct omcid_profile *p, const struct omcid_persona *d, co
 		      const struct omcid_prof_opts *own)
 {
 	memset(p, 0, sizeof *p);
-	p->omcc_run = omcid_omcc_version();   /* (part O6i: no configuration — the version in force; the -p start's: omcid_config.c) */
-	d = omcid_library_attach(d, p->table_why, sizeof p->table_why);   /*@ (W1303: with its OEM table; NULL = it does not load) */
+	p->omcc_run = omcid_omcc_version();   /* (no configuration — the version in force; the -p start's: omcid_config.c) */
+	d = omcid_library_attach(d, p->table_why, sizeof p->table_why);
 	p->base = d;
 	p->family = s;
 	p->base_by = !d ? OMCID_BASE_NONE : named ? OMCID_BASE_OWNER : OMCID_BASE_IDENTITY;
@@ -1069,9 +964,7 @@ void omcid_profile_of(struct omcid_profile *p, const struct omcid_persona *d, co
 	rows_module(p);
 	p->shape_device = d && d->mib;
 	prof_core(p, own);
-	/*@ THE CELL LOOP over its layers (no unit, no custom profile): a reader of a cell in force — ME 7's flags and cells
-	 * (omcid_persona.c) — reads the loop's answer for this profile as for a resolved configuration's (W1334 §5.6, part O2) */
-	omcid_cfg_cell_loop(p, NULL, 0);   /* profile-mutant:profile_of_loop */
+	omcid_cfg_cell_loop(p, NULL, 0);
 	prof_shape(p);
 }
 
@@ -1086,14 +979,6 @@ static void names_set(const struct omcid_library *lib)
 	(void)gk_persona_devices_set(sb_ok(&db) && db.len ? dn : NULL);
 }
 
-/*@ W1462 FV2 (W1462_parts/FV.md §3.3, the coordinator's ruling 3): THE BUILD RULE. The OLT decides on BOTH ME 7 instances (its
- * download / activate: W1462 IN12); the SHAPE follows the ACTIVE image's version, read in this order — the owner's stated
- * version (gpon.onu.omcid_version: image 0's, which the module's own rule makes active), else the version an OLT's pushed image
- * revealed (its pretence record's active image: omcid_library_planned, read at the library's refresh through its reader — never
- * the ME 7 snapshot, whose first read takes it), else the device's default build. The device of that build is
- * put in force (the base when it is the default); a version that names no build of the device gets the DEFAULT build's shape,
- * and persona.base.build says so — never a guess by number. Read at each resolve (a start, a reload, the re-registration that
- * follows an Activate): the shape never changes inside a session */
 static void build_text(char out[OMCID_BUILD_MAX + 1u], const u8 *v, u32 n)
 {
 	u32 k = 0;
@@ -1142,19 +1027,19 @@ void omcid_profile_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	const char *choice = c->persona_opt;
 	char ckey[48] = "gpon.onu.persona";
 	memset(p, 0, sizeof *p);   /* (every option was read by omcid_cfg_resolve: the profile reads none itself) */
-	p->omcc_run = omcid_cfg_omcc_run(c, io);   /* (part O6i: the run its owner's rows are judged under) */
+	p->omcc_run = omcid_cfg_omcc_run(c, io);   /* (the run its owner's rows are judged under) */
 	rows_module(p);
 	names_set(c->lib);
 	/* R1: the base. Empty / auto = the device the configured identity names (an AUTOMATIC one: omcid_persona_match_id);
 	 * generic = none; a device's name = that device, whatever the identity says. THE validator decides (gpon_keys.c gk_check
 	 * over this library's names): a name it refuses is NAMED (base_bad: a log line, omcid.json persona.base.option.rejected,
-	 * the reload's refusal) and the automatic choice runs — it never costs another value */ /*@ W1023 */
+	 * the reload's refusal) and the automatic choice runs — it never costs another value */
 	p->matched = omcid_persona_match_id(c->vendor_id, c->equipment_id, &p->matched_id);
 	d = p->matched;
 	p->base_by = d ? OMCID_BASE_IDENTITY : OMCID_BASE_NONE;
 	/* THE CUSTOM PROFILE the option names — its section's `base` is the choice, judged by the
 	 * section's own validator (auto, generic, a device: never another profile), and its cells are the PROFILE layer; a name no
-	 * section has is refused and named, and the model is chosen from the identity */ /*@ W1334 §5.6 (step 6, part O2) */
+	 * section has is refused and named, and the model is chosen from the identity */
 	if (c->prof_sec[0] && !c->prof_found) {
 		p->base_bad = true;
 		p->base_why = OMCID_BB_SECTION;
@@ -1174,28 +1059,24 @@ void omcid_profile_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 			p->base_by = OMCID_BASE_OWNER;
 		} else {
 			d = omcid_persona_device(choice);   /* (the validator took only this library's names) */
-			p->base_by = d ? OMCID_BASE_OWNER : OMCID_BASE_NONE;   /* profile-mutant:base_owner */
+			p->base_by = d ? OMCID_BASE_OWNER : OMCID_BASE_NONE;
 		}
 	}
-	/*@ W1462 FV2: THE BUILD RULE — a base the identity chose whose device has build variants presents the variant of the build
-	 * the active image's version names; a device the owner named is exactly that device (a variant by its name included) */
 	if (d && p->base_by == OMCID_BASE_IDENTITY && d->nbuilds)
 		d = build_pick(p, c, d);
 	/* the base with its OEM table merged — the table document is read for the persona in force alone; one that does
-	 * not load leaves no device (said: omcid_cfg_log), never a device without its layouts */ /*@ W1303 */
+	 * not load leaves no device (said: omcid_cfg_log), never a device without its layouts */
 	if (d && !(p->base = omcid_library_attach(d, p->table_why, sizeof p->table_why))) {
 		p->table_dev = d->label;
 		p->base_by = OMCID_BASE_NONE;
 	}
 	d = p->base;
 	p->idmatch = (s8)omcid_persona_ids_match(d, c->vendor_id, c->equipment_id);
-	/* THE PROFILE LAYER: the custom profile's cells, judged once the base is known */ /*@ W1334 §5.6 */
+	/* THE PROFILE LAYER: the custom profile's cells, judged once the base is known */
 	prof_cells(p, p->profile ? c->prof_sec : NULL, c->prof_cell);
-	/*@ R2: THE FAMILY LAYER (W1334 §5.5: a run-time layer, never chosen by name) — the model's own (`stack`), else the one whose
-	 * maker codes hold the maker code of the serial in use (the serial stays a credential: only its code is kept), else none */
-	if (d && d->family_name && (s = omcid_persona_family_named(d->family_name)) != NULL)   /* profile-mutant:stack_layers */
+	if (d && d->family_name && (s = omcid_persona_family_named(d->family_name)) != NULL)
 		p->family_by = OMCID_FAM_MODEL;
-	if (!s && (s = omcid_persona_family_of(c->serial_prefix)) != NULL)   /* profile-mutant:family_serial */
+	if (!s && (s = omcid_persona_family_of(c->serial_prefix)) != NULL)
 		p->family_by = OMCID_FAM_SERIAL;
 	p->family = s;
 	layers_set(p);
@@ -1332,7 +1213,7 @@ static void rows_fill(struct pview *v)
 	const struct profile_field *f;
 	bool on = v->uci && id->on;
 	u8 b[20];
-	for (v->nrow = 0; (f = omcid_prof_row_field(v->nrow)); v->nrow++) {   /* profile-mutant:row */
+	for (v->nrow = 0; (f = omcid_prof_row_field(v->nrow)); v->nrow++) {
 		struct pv_row *r = &v->row[v->nrow];
 		unsigned cls = 0, inst = 0, attr = 0;
 		struct omcid_cell tmp;
@@ -1364,14 +1245,10 @@ static void rows_fill(struct pview *v)
 	for (u32 i = 0; i < OMCID_PL__N; i++)
 		if (dev_sample(d, i, b, LEN[i]))
 			val_bytes(&RIX(LROW[i])->base, b, LEN[i]);
-	/*@ ONU2-G attribute 2: the model's or the family's version where one applies (the loop), else the one omcid runs; `runs`:
-	 * the one it runs where that differs — THE RUN (W1334 part O6j: p->omcc_run, omcid_cfg_omcc_run, the version the daemon
-	 * sets: an -o it does not know, a value past 255 included, is the 0x82 it runs, never the raw value). Without the daemon's
-	 * options (the keys, the export) a command line's -o is not the configuration's: neither is shown */
 	{
 		struct pv_row *r = RIX("omcc");
 		bool by = on && id->omcc >= 0, have = v->o || c->omcc_src != OMCID_SRC_ARGV;
-		u32 run = v->p->omcc_run;   /* request-mutant:omcc_view_run */
+		u32 run = v->p->omcc_run;
 		if (by || have) {
 			u32 shown = by ? (u32)id->omcc : run;
 			val_num(&r->val, shown, 1);
@@ -1401,10 +1278,6 @@ static void rows_fill(struct pview *v)
 }
 #undef RIX
 
-/*@ the shape (R4): ONE group with one source — the template in force and the options that parameterise that source. W1334 §5.6
- * R4 (part O4a): under the base's own template its port type is the one that template states (omcid_prof_shape_uni) and the
- * owner's slot / IP hosts are transforms over it like over any other; under a template the owner names, the port type and the
- * VEIP layout are the text's own (null) */
 static void shape_build(struct pview *v)
 {
 	const struct omcid_cfg *c = v->c;
@@ -1432,17 +1305,13 @@ static void shape_build(struct pview *v)
 	}
 }
 
-/*@ why a SET shape option of the owner's is not read under the shape in force — its change's state `unused` and words; NULL = it
- * is read. W1334 §5.6 R4 (part O4a): his uni_type, pon_slot and ip_hosts are read under any base; the one text that does not
- * read his port type is the template he names himself (the text wins, the option is kept and shown); the VEIP layout shapes
- * the module's VEIP template alone */
 static const char *shape_unread(const struct pview *v, const struct profile_field *f)
 {
 	const struct omcid_cfg *c = v->c;
 	bool ut = str_eq(f->id, "shape.uni_type");
 	if (!v->uci || (!ut && !str_eq(f->id, "shape.veip_layout")))
 		return NULL;
-	if (c->tmpl_src == OMCID_SRC_UCI)   /* profile-mutant:shape_named_reads */
+	if (c->tmpl_src == OMCID_SRC_UCI)
 		return "a MIB template is named: this is the template's";
 	if (ut)
 		return NULL;
@@ -1504,14 +1373,12 @@ static const struct pv_row *row_of(const struct pview *v, const struct profile_f
 }
 
 /* C3: the owner's value of the loop's row `ri` EQUALS what the layers under him give in force — THE CELL LOOP's
- * `same` (omcid_config.c: THE comparison, made there once); an equal value is kept in force and its change is `same` */ /*@ W1334 §5.6 */
+ * `same` (omcid_config.c: THE comparison, made there once); an equal value is kept in force and its change is `same` */
 static bool row_same(const struct omcid_profile *p, int ri)
 {
 	return ri >= 0 && p->cell[ri].same == GK_CMP_SAME;
 }
 
-/*@ the plain reason an item of the custom profile's cells (of row f) is refused — the validator's words for the cell's form, never
- * the value (STATUS_SCHEMA §24.1: changes[].why is diagnostic, the value is the row's own class) */
 static void cell_why(const struct profile_field *f, const char *item, char *out, u32 cap)
 {
 	static char form[GK_PERSONA_LIST_MAX + 64];
@@ -1544,7 +1411,7 @@ static u8 chg_judge(const struct pview *v, const struct profile_field *f, const 
 	const struct omcid_cfg *c = v->c;
 	const struct omcid_profile *p = v->p;
 	const char *n = f->id, *un = shape_unread(v, f);
-	u8 kept = row_same(p, omcid_prof_row(f->id)) ? OMCID_CS_SAME : OMCID_CS_APPLIED;   /* profile-mutant:same */
+	u8 kept = row_same(p, omcid_prof_row(f->id)) ? OMCID_CS_SAME : OMCID_CS_APPLIED;
 	*why = NULL;
 	if (un) {
 		*why = un;
@@ -1563,35 +1430,21 @@ static u8 chg_judge(const struct pview *v, const struct profile_field *f, const 
 		*why = buf;
 		return OMCID_CS_REFUSED;
 	}
-	/*@ the OMCC version: a text THE validator refuses is refused, in its words (the module's 160 runs); a taken one is the loop's
-	 * `same`, which counts what the module RUNS beside what the OLT reads (omcid_config.c row_same, W1432 §4.2: one judge) */
 	if (str_eq(n, "omcc") && c->omcc_bad) {
 		gk_refused_words(f->uci, buf, cap);
 		*why = buf;
 		return OMCID_CS_REFUSED;
 	}
-	/*@ THE SHAPE's rows: a text THE validator refuses is refused, in its words (W1334 part O5c: the one judge — the step reads
-	 * exactly what it takes: the port type and the VEIP layout in any case, a template name of a file of /etc/mibs, the slot
-	 * and the IP hosts in its number grammar), then THE SHAPE STEP's `same` (omcid_config.c shape_row: his option against what
-	 * the base gives under him, made there once — W1334 §5.6 R4: an equal port type keeps the base's own shape, C3; auto.ini
-	 * names the automatic choice) */
-	if (omcid_prof_shape_row(n) >= 0 && !opt_valid(f->uci, t)) {   /* profile-mutant:shape_refused */
+	if (omcid_prof_shape_row(n) >= 0 && !opt_valid(f->uci, t)) {
 		gk_refused_words(f->uci, buf, cap);
 		*why = buf;
 		return OMCID_CS_REFUSED;
 	}
-	if (omcid_prof_shape_row(n) >= 0)   /* profile-mutant:shape_kept */
+	if (omcid_prof_shape_row(n) >= 0)
 		return p->shape[omcid_prof_shape_row(n)].same == GK_CMP_SAME ? OMCID_CS_SAME : OMCID_CS_APPLIED;
 	return kept;
 }
 
-/*@ THE OWNER'S SETTINGS AS READ (W1334 §5.6 THE STATUS DOCUMENTS (2), W1419 P1): every option of the owner's that is part of
- * what the OLT sees and is SET — but gpon.onu.persona, the base choice itself (persona.base.option) — in PROFILE_FIELDS'
- * order, then EVERY item of the custom profile's lists, each list in its order: fn(the change). An item that names no row of
- * the identity has its row too (`f` NULL), and one more row names the items past a list's most (`over`). A change's text is
- * `value` only where THE validator (gk_check of the text under its key) takes it (`taken`): a refused text is named by its
- * option, its place (`n`) and the validator's words — never quoted: it may be anything (bytes, a credential typed in the
- * wrong place) */
 typedef void (*chg_fn)(void *u, const struct pv_change *x);
 static void changes_walk(const struct pview *v, chg_fn fn, void *u)
 {
@@ -1609,7 +1462,7 @@ static void changes_walk(const struct pview *v, chg_fn fn, void *u)
 		if (!(t = opt_text(v, f)) || !t[0])
 			continue;
 		x.value = t;
-		x.taken = gk_check(f->uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:owner_taken_scalar */
+		x.taken = gk_check(f->uci, t, NULL, NULL, NULL, 0) == GK_OK;
 		x.state = chg_judge(v, f, t, &x.why, x.why_buf, sizeof x.why_buf);
 		if (r) {
 			x.from_v = &r->base;
@@ -1620,7 +1473,7 @@ static void changes_walk(const struct pview *v, chg_fn fn, void *u)
 	/* the custom profile's cells — one change per item of its `list cell`, in the list's order, each with
 	 * the row of its coordinate (none: an item that names no cell of the identity): refused (the validator's words), else the
 	 * value in force, `same` where it equals what the layers under the owner give (C3, THE CELL LOOP's `same`: kept all the
-	 * same); then the items past the list's most, named once */ /*@ W1334 §5.6 (part O2) */
+	 * same); then the items past the list's most, named once */
 	if (v->uci && v->p->profile) {
 		const struct omcid_prof_rows *l = &v->p->cells;
 		const char *s = v->c->prof_cell;
@@ -1637,7 +1490,7 @@ static void changes_walk(const struct pview *v, chg_fn fn, void *u)
 			x.uci = key;
 			x.n = (int)k;
 			x.value = item;
-			x.taken = gk_check(key, item, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:owner_taken_cell */
+			x.taken = gk_check(key, item, NULL, NULL, NULL, 0) == GK_OK;
 			if (eq && (size_t)(eq - item) < sizeof coord) {
 				memcpy(coord, item, (size_t)(eq - item));
 				coord[eq - item] = 0;
@@ -1661,7 +1514,7 @@ static void changes_walk(const struct pview *v, chg_fn fn, void *u)
 				}
 			} else if (ri >= 0 && v->p->cell[ri].own.store == OMCID_BY_PROFILE && v->p->cell[ri].own.src == k &&
 				   row_same(v->p, ri)) {
-				x.state = OMCID_CS_SAME;   /* profile-mutant:cell_same */
+				x.state = OMCID_CS_SAME;
 			}
 			if (r) {
 				x.from_v = &r->base;
@@ -1681,7 +1534,7 @@ static void changes_walk(const struct pview *v, chg_fn fn, void *u)
 	}
 	/* the custom profile's other lists — `list class`, `attr`, `answer`, `policy`, `fact`, in the
 	 * registry's order — one change per item, as the resolver judged it: its field the row it changes (a policy item's: its
-	 * row's, policy_field), its uci the list's key; then the items past the list's most, named once */ /*@ W1334 §5.6 (part O3) */
+	 * row's, policy_field), its uci the list's key; then the items past the list's most, named once */
 	for (u32 kind = 0; v->uci && v->p->profile && kind < OMNG_PROW__N; kind++) {
 		const struct omcid_prof_rows *l = &v->p->rows[kind];
 		const char *s = v->c->prof_rows[kind];
@@ -1698,7 +1551,7 @@ static void changes_walk(const struct pview *v, chg_fn fn, void *u)
 				x.f = profile_field_find(policy_field(pr.word));
 			x.n = (int)k;
 			x.value = x.item;
-			x.taken = gk_check(key, x.item, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:owner_taken_row */
+			x.taken = gk_check(key, x.item, NULL, NULL, NULL, 0) == GK_OK;
 			x.state = l->state[k];
 			x.why = omcid_profile_row_why(l->why[k]);
 			if (l->why[k] == OMCID_RW_GRAMMAR) {
@@ -1751,7 +1604,7 @@ static void k_ids(struct sha256 *h, char tag, const u16 *a, u32 n)
 	}
 }
 
-/* p states class cls in entries per mode / OLT release (`mode`, `when`) */ /*@ W1297, W1344 */
+/* p states class cls in entries per mode / OLT release (`mode`, `when`) */
 static bool variant_class(const struct omcid_persona *p, u16 cls)
 {
 	for (u32 k = 0; p && k < p->nclasses; k++)
@@ -1760,14 +1613,14 @@ static bool variant_class(const struct omcid_persona *p, u16 cls)
 	return false;
 }
 
-/* the name of mode m (1 + its index) of q, "" = none */ /*@ W1344 */
+/* the name of mode m (1 + its index) of q, "" = none */
 static const char *mode_name(const struct omcid_persona *q, u8 m)
 {
 	return q && m && m <= q->nmodes ? q->modes[m - 1u].name : "";
 }
 
 /* q's `identify` rules — stated beside its modes, they make the record the modes are decided on, so
- * they travel with the modes: each rule's request (class, action), its `while` and the vendor it names */ /*@ W1334 §5.4.1 (part I2) */
+ * they travel with the modes: each rule's request (class, action), its `while` and the vendor it names */
 static void k_ident(struct sha256 *h, const struct omcid_persona *q)
 {
 	for (u8 i = 0; q && i < q->nidentify; i++) {
@@ -1779,7 +1632,7 @@ static void k_ident(struct sha256 *h, const struct omcid_persona *q)
 }
 
 /* mode k (1 + its index) of q — its name and the OLTs that give it (the first mode whose condition holds: every
- * earlier mode's condition too, and the rules that identify the OLT) — into a key under tag */ /*@ W1344 */
+ * earlier mode's condition too, and the rules that identify the OLT) — into a key under tag */
 static void k_mode(struct sha256 *h, char tag, const struct omcid_persona *q, u8 k)
 {
 	k_str(h, tag, mode_name(q, k));
@@ -1789,17 +1642,17 @@ static void k_mode(struct sha256 *h, char tag, const struct omcid_persona *q, u8
 		k_item(h, 'q', b, sizeof b);
 		k_item(h, 'W', (const u8 *)&m->ver, sizeof m->ver);
 	}
-	k_ident(h, q);   /* olt-mutant:key_without_rules */
+	k_ident(h, q);
 }
 
-/* q's modes (each, as k_mode) into a key */ /*@ W1344 */
+/* q's modes (each, as k_mode) into a key */
 static void k_modes(struct sha256 *h, const struct omcid_persona *q)
 {
 	for (u8 i = 0; q && i < q->nmodes; i++)
 		k_mode(h, 'Q', q, (u8)(i + 1u));
 }
 
-/* a base's ME 7 cells (7.I.5 / 7.I.6), each image's that it states */ /*@ W1342 */
+/* a base's ME 7 cells (7.I.5 / 7.I.6), each image's that it states */
 /* a model's number cell (an ME's one instance) as its value, else dflt */
 static u32 cell_num_or(const struct omcid_persona *d, u16 cls, u8 attr, u32 dflt)
 {
@@ -1830,31 +1683,28 @@ static void k_class(struct sha256 *h, const struct omcid_persona *owner, const s
 	k_u32(h, 'C', c->actions[OMCI_ACT_CREATE] != NULL);
 	k_u32(h, 't', c->tbl ? c->tbl->tbl_mask : 0u);
 	k_u32(h, 'm', lc->def_mask);
-	/*@ the default image whole: the loader writes only the bytes of the attributes with a default into a zeroed image, and no
-	 * owner's row moves a default (W1334 part O6i: `=absent` hides the attribute and keeps its default, omcid_prof_attr_lay) — so
-	 * the image is what its mask states, on every fact (part O6d's masked copy of it became the same bytes, and left) */
 	if (lc->def)
 		k_item(h, 'd', lc->def, OMCID_ME_DATA_MAX);
 	k_u32(h, 'w', (u32)lc->wr_on << 16 | lc->wr_off);
-	/* the rest of what the OLT is shown of each attribute, and a derived class's appended attributes */ /*@ W1342 (TASKS #782) */
+	/* the rest of what the OLT is shown of each attribute, and a derived class's appended attributes */
 	k_u32(h, 'b', (u32)lc->sbc_on << 16 | lc->sbc_off);
 	k_u32(h, 'o', (u32)lc->rd_off << 16 | lc->added);
-	k_u32(h, 'r', lc->rd_on);   /*@ W1334 §5.2.1 F4: the readable mask's other side */
+	k_u32(h, 'r', lc->rd_on);
 	k_u32(h, 'p', (u32)lc->absent << 16 | lc->present);
 	/* of absent, the attributes the record HOLDS unsupported (their Create place and default stand) — only where
-	 * the fact has one, so a fact without them keeps its key */ /*@ W1334 part M31 */
+	 * the fact has one, so a fact without them keeps its key */
 	if (lc->unsupported)
-		k_u32(h, 'H', lc->unsupported);   /* persona-mutant:key_unsupported */
-	/* the attributes only left out of the upload, a PM class and its sources, the OLT release it applies to */ /*@ W1297 */
+		k_u32(h, 'H', lc->unsupported);
+	/* the attributes only left out of the upload, a PM class and its sources, the OLT release it applies to */
 	k_u32(h, 'u', lc->not_uploaded);
-	if (lc->svc_tp)   /* the service the class names (only where stated: an entry without one keeps its key) */ /*@ W1447 part FH */
+	if (lc->svc_tp)   /* the service the class names (only where stated: an entry without one keeps its key) */
 		k_u32(h, 'V', (u32)lc->svc_tp << 16 | (u32)lc->svc_vid << 8 | lc->svc_pcp);
 	k_u32(h, 'K', lc->unknown);
 	k_u32(h, 'P', lc->pm);
 	k_item(h, 'S', lc->src, sizeof lc->src);
 	if (lc->when)
 		k_item(h, 'W', (const u8 *)lc->when, sizeof *lc->when);
-	if (lc->mode)   /* the mode it applies in (its owner's: the name and the OLTs that give it) */ /*@ W1344 */
+	if (lc->mode)   /* the mode it applies in (its owner's: the name and the OLTs that give it) */
 		k_mode(h, 'Y', owner, lc->mode);
 	for (u8 i = 0; i < lc->nrefuse; i++) {
 		const struct omcid_val_refusal *x = &lc->refuse[i];
@@ -1962,18 +1812,18 @@ static const struct omcid_persona *class_owner(const struct omcid_profile *p, u1
 static bool is_family(const struct omcid_persona *q) { return q && q->kind == OMCID_PK_FAMILY; }
 
 /* one fixed answer of the effective list */
-struct eff_fixed { u16 cls, inst, mask /*@ W1208: 0 = any */; u8 action /* OMCI_ACT_* */, result; bool any_inst,
+struct eff_fixed { u16 cls, inst, mask ; u8 action /* OMCI_ACT_* */, result; bool any_inst,
 		   fam_held /* a family's provisional row, in force by the owner's +family.fixed_answers alone */,
 		   owner /* the owner's answer row */; };
 /* the fixed answers in the order they answer — the owner's rows, then each layer's in force, top down — a row an earlier one
  * shadows (the same class, action, instance and mask) left out. from_stack (may be NULL): the index of the family's first
- * row — every row's count where the profile has no family layer (part O6b commit 14: it read 0 there, and the export of a
+ * row — every row's count where the profile has no family layer (it read 0 there, and the export of a
  * model naming no family wrote none of the owner's answer rows nor the model's own fixed answers) */
 static u32 eff_fixed(const struct omcid_profile *p, struct eff_fixed *out, u32 cap, u32 *from_stack)
 {
 	u32 n = 0;
 	if (from_stack)
-		*from_stack = 0xffffffffu;   /* (no family layer yet: capped to n below) — profile-mutant:from_stack_none */
+		*from_stack = 0xffffffffu;   /* (no family layer yet: capped to n below) */
 	for (u32 pass = 0; pass <= p->nlayer; pass++) {
 		const struct omcid_persona *q = pass ? omcid_prof_layer(p, pass - 1u) : NULL;
 		u32 m = !pass ? p->nanswer : q->nfixed;
@@ -2021,7 +1871,7 @@ static void k_hex(struct sha256 *h, char out[OMCID_PROFILE_KEY_HEX + 1])
 static void fact_digest(const struct omcid_persona *p, u8 kind, struct sha256 *h)
 {
 	switch (kind) {
-	case OMCID_PF_POLICY: {   /*@ (the policy by its items, in the vocabulary's order: W1334 §5.5, part O3) */
+	case OMCID_PF_POLICY: {
 		char it[48];
 		for (u32 i = 0; omcid_library_policy_item(&p->policy, i, it, sizeof it); i++)
 			if (it[0])
@@ -2045,7 +1895,7 @@ static void fact_digest(const struct omcid_persona *p, u8 kind, struct sha256 *h
 		for (u32 i = 0; i < p->nfixed; i++) {
 			k_u32(h, 'c', (u32)p->fixed[i].cls << 16 | p->fixed[i].inst);
 			k_u32(h, 'a', (u32)p->fixed[i].action << 16 | (u32)p->fixed[i].any_inst << 8 | p->fixed[i].result);
-			if (p->fixed[i].mask)   /*@ (W1208: only a row naming a mask hashes one — every key without one unchanged) */
+			if (p->fixed[i].mask)
 				k_u32(h, 'm', p->fixed[i].mask);
 		}
 		break;
@@ -2086,7 +1936,7 @@ static void k2_item(struct k2 *k, bool label, char tag, const void *p, u32 n)
 {
 	k_item(&k->full, tag, p, n);
 	if (!label)
-		k_item(&k->model, tag, p, n);   /* profile-mutant:model_key */
+		k_item(&k->model, tag, p, n);
 }
 static void k2_u32(struct k2 *k, char tag, u32 v)
 {
@@ -2102,7 +1952,7 @@ static void k_fixed(struct sha256 *h, const struct omcid_profile *p)
 	for (u32 i = 0; i < n; i++) {
 		k_u32(h, 'f', (u32)fx[i].cls << 16 | fx[i].inst);
 		k_u32(h, 'F', (u32)fx[i].action << 16 | (u32)fx[i].any_inst << 8 | fx[i].result);
-		if (fx[i].mask)   /*@ (W1208: as fact_digest) */
+		if (fx[i].mask)
 			k_u32(h, 'M', fx[i].mask);
 	}
 }
@@ -2138,7 +1988,7 @@ static void k_facts(struct sha256 *h, const struct omcid_profile *p)
 			k_str(h, 'q', it);
 	n = eff_class_set(p, ids, &set);
 	if (set || n)
-		k_ids(h, set ? 'K' : 'L', ids, n);   /* profile-mutant:key_class_set */
+		k_ids(h, set ? 'K' : 'L', ids, n);
 	n = ref_seq(p, rs, REF_SEQ_MAX);
 	for (u32 i = 0; i < n; i++) {
 		k_u32(h, 'r', rs[i]->cls);
@@ -2151,7 +2001,6 @@ static void k_facts(struct sha256 *h, const struct omcid_profile *p)
 		const struct omcid_persona *owner = class_owner(p, ids[i], NULL);
 		if (!lc)
 			continue;
-		/*@ W1299 F1: a class stated per OLT is every entry of it, each with its `when` — the key never moves with the OLT */
 		if (lc != &tmp && owner && variant_class(owner, ids[i])) {
 			for (u32 k = 0; k < owner->nclasses; k++)
 				if (owner->classes[k].cls.class_id == ids[i])
@@ -2176,7 +2025,7 @@ static void k_facts(struct sha256 *h, const struct omcid_profile *p)
 		for (u32 i = 0; omcid_persona_picture(d) && i < 2u; i++)
 			k_u32(h, 'v', (u32)omcid_persona_cell(d, 7, (u16)i, 2)->bytes[0] << 16 |
 				      (u32)omcid_persona_cell(d, 7, (u16)i, 3)->bytes[0] << 8 | omcid_persona_cell(d, 7, (u16)i, 4)->bytes[0]);
-	k_swcell(h, d);   /* ME 7's cells 7.I.5 / 7.I.6 (what a derived ME 7 presents) */ /*@ W1342 */
+	k_swcell(h, d);   /* ME 7's cells 7.I.5 / 7.I.6 (what a derived ME 7 presents) */
 	for (u8 kind = OMCID_PF_READINGS; kind <= OMCID_PF_ME_TYPES; kind++)
 		if (omcid_prof_model_on(p, kind)) {
 			k_str(h, 'T', omcid_persona_fact_name(kind));
@@ -2208,7 +2057,7 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 		if (!r->val.known)
 			k2_item(&k, label, 'M', NULL, 0);   /* the module's own, which the configuration does not hold */
 		else if (r->val.nbytes)
-			k2_item(&k, label, 'B', r->val.bytes, r->val.nbytes);   /* profile-mutant:key_value */
+			k2_item(&k, label, 'B', r->val.bytes, r->val.nbytes);
 		else
 			k2_item(&k, label, 'V', r->val.text, (u32)strlen(r->val.text));
 	}
@@ -2237,12 +2086,12 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 	k_item(&rr, 'E', facts, sizeof facts);
 	if (d && d->inst) {
 		/* the MIB is built from the model's rows IN FORCE — the document and which of its evidence classes
-		 * are in force (a switch, an upgrade that holds or applies them) re-register; a model without rows keeps its keys */ /*@ W1334 §5.3 (part M2) */
+		 * are in force (a switch, an upgrade that holds or applies them) re-register; a model without rows keeps its keys */
 		int l = omcid_prof_role(p, OMCID_PK_MODEL);
 		u8 on[2] = { (u8)(l >= 0 && omcid_prof_in(p, OMCID_PF_INSTANCES, (u32)l, OMCID_PEV_MODEL)),
 			     (u8)(l >= 0 && omcid_prof_in(p, OMCID_PF_INSTANCES, (u32)l, OMCID_PEV_PROVISIONAL)) };
 		k_item(&rr, 'i', d->inst->sha, sizeof d->inst->sha);
-		k_item(&rr, 'j', on, sizeof on);   /* profile-mutant:rereg_rows_in_force */
+		k_item(&rr, 'j', on, sizeof on);
 		k2_item(&k, false, 'i', d->inst->sha, sizeof d->inst->sha);
 		k2_item(&k, false, 'j', on, sizeof on);
 	}
@@ -2275,11 +2124,11 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 		k_str(&h, 'o', d->pon_slot);
 		k_str(&h, 'h', d->ip_hosts);
 		k_str(&h, 'K', d->family_name);
-		if (d->leaves)   /*@ (W1334 §5.6, part O4b: a model without `leaves` keeps its key) */
+		if (d->leaves)
 			k_u32(&h, 'L', d->leaves);
 		k_u32(&h, 'O', cell_num_or(d, 257, 2, ~0u));
 		k_u32(&h, 'M', cell_num_or(d, 256, 4, ~0u));
-		{   /*@ (W1446 IDR: a preset keeps the key it had as cp_sync = 1 + its word; any other derivation, kind by kind) */
+		{
 			u8 pre[6];
 			u32 w = omcid_card_word(d->card);
 			omcid_card_preset(w, pre);
@@ -2291,13 +2140,13 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 		k_u32(&h, 'J', d->iop_set);
 		k_u32(&h, 'A', d->unsupported);
 		k_u32(&h, 'G', d->dying_gasp);
-		k_modes(&h, d);   /* its modes and the modes whose MIB it does not know */ /*@ W1344 */
+		k_modes(&h, d);   /* its modes and the modes whose MIB it does not know */
 		for (u8 i = 0; i < d->nmib_unknown; i++)
 			k_str(&h, 'U', d->mib_unknown[i]);
 		k_swcell(&h, d);
 		for (u8 kind = 0; kind < OMCID_PF__N; kind++) {
 			if (kind == OMCID_PF_INSTANCES && !d->inst)
-				continue;   /*@ (W1334 part M1b: the kind came after the key's form — a model without rows keeps its key) */
+				continue;
 			k_str(&h, 'F', omcid_persona_fact_name(kind));
 			fact_digest(d, kind, &h);
 		}
@@ -2336,13 +2185,13 @@ static void fact_render(const struct omcid_rb_ops *rb, const struct omcid_profil
 {
 	const struct omcid_persona *q = omcid_prof_layer(p, l);
 	rb->table_open(rb->u, NULL);
-	rb->str(rb->u, "scope", is_family(q) ? "family" : "model");   /* THE LAYER WORDS */ /*@ W1334 §5.5 */
+	rb->str(rb->u, "scope", is_family(q) ? "family" : "model");   /* THE LAYER WORDS */
 	rb->str(rb->u, "kind", omcid_persona_fact_name(kind));
 	rb->u32(rb->u, "n", n);
 	/* `items` where the fact is words or a short list of classes; `rows` where it is a row table (a refusal table, the fixed
 	 * answers: at most FACT_ROWS_LISTED of them — n is the count); the full class tables say how many */
 	switch (kind) {
-	case OMCID_PF_POLICY: {   /* a slot's item "SLOT=WORD", a behaviour its name — in the vocabulary's order */ /*@ W1334 §5.5 */
+	case OMCID_PF_POLICY: {   /* a slot's item "SLOT=WORD", a behaviour its name — in the vocabulary's order */
 		char it[48];
 		rb->array_open(rb->u, "items");
 		for (u32 i = 0; omcid_library_policy_item(&q->policy, i, it, sizeof it); i++)
@@ -2364,7 +2213,7 @@ static void fact_render(const struct omcid_rb_ops *rb, const struct omcid_profil
 		if (kind == OMCID_PF_ROUTER)
 			rb->u32(rb->u, NULL, q->router_cls);
 		for (u32 i = 0; kind == OMCID_PF_CLASSES && i < q->nclasses; i++)
-			if (class_first(q, i, ev))   /* each class once, at its first entry */ /*@ W1372 */
+			if (class_first(q, i, ev))   /* each class once, at its first entry */
 				rb->u32(rb->u, NULL, q->classes[i].cls.class_id);
 		rb->array_close(rb->u);
 		break;
@@ -2404,7 +2253,7 @@ static void fact_render(const struct omcid_rb_ops *rb, const struct omcid_profil
 				rb->null(rb->u, "instance");
 			else
 				rb->u32(rb->u, "instance", q->fixed[i].inst);
-			if (q->fixed[i].mask)   /*@ (W1208: the request's attribute mask the row keys on; null = any) */
+			if (q->fixed[i].mask)
 				rb->u32(rb->u, "mask", q->fixed[i].mask);
 			else
 				rb->null(rb->u, "mask");
@@ -2419,7 +2268,7 @@ static void fact_render(const struct omcid_rb_ops *rb, const struct omcid_profil
 	rb->boolean(rb->u, "applied", omcid_prof_in(p, kind, l, ev));
 	omcid_rb_kstr(rb, "why", omcid_profile_why_text(p->why[omcid_prof_slot(l, ev)][kind]));
 	/* the owner's `list fact` switch of this layer and kind AS HE WROTE IT (the resolver's fact_sw):
-	 * + | - | null */ /*@ W1334 §5.6 (part O5a (4)) */
+	 * + | - | null */
 	{
 		u8 sw = p->fact_sw[is_family(q) ? OMNG_PL_FAMILY : OMNG_PL_MODEL][kind];
 		omcid_rb_kstr(rb, "switch", sw == 1u ? "+" : sw == 2u ? "-" : NULL);
@@ -2447,9 +2296,6 @@ static void facts_render(const struct omcid_rb_ops *rb, const struct omcid_profi
 	}
 }
 
-/*@ a row of owner.changes[] (STATUS_SCHEMA §24.3): {uci, n, class, value, field, state, why} — `value` only where THE validator
- * took the text (a refused one is null: named by uci + n and the validator's words); `class` the D12 class of `value`: the
- * row's PROFILE_FIELDS `report`, personal where the change names no row (its value is then refused: null) */
 struct chg_doc { const struct omcid_rb_ops *rb; u32 applied; };
 static void chg_render(void *u, const struct pv_change *x)
 {
@@ -2463,7 +2309,7 @@ static void chg_render(void *u, const struct pv_change *x)
 	else
 		rb->null(rb->u, "n");
 	rb->str(rb->u, "class", x->f && x->f->report ? x->f->report : "personal");
-	omcid_rb_kstr(rb, "value", x->taken ? x->value : NULL);   /* profile-mutant:owner_value_quoted */
+	omcid_rb_kstr(rb, "value", x->taken ? x->value : NULL);
 	omcid_rb_kstr(rb, "field", x->f ? x->f->id : NULL);
 	rb->str(rb->u, "state", ST_W[x->state]);
 	omcid_rb_kstr(rb, "why", x->why);
@@ -2487,7 +2333,7 @@ void omcid_profile_owner_render(const struct omcid_rb_ops *rb, const struct omci
  * an option named by itself, an item by its list and its place, each with the validator's words — the same words
  * owner.changes[] gives, never the text (a text the validator did not take is printed nowhere). A refused option omcid_cfg_log
  * already names on a line of its own, with what runs instead (the template, the PON slot, the IP hosts, the OMCC version: its
- * flag of the resolve), is not said a second time */ /*@ W1334 part RL1 */
+ * flag of the resolve), is not said a second time */
 struct chg_say { const struct omcid_cfg *c; omcid_cfg_say_fn say; void *user; };
 static bool own_line(const struct omcid_cfg *c, const char *uci)
 {
@@ -2499,12 +2345,12 @@ static void chg_log(void *u, const struct pv_change *x)
 {
 	const struct chg_say *cs = u;
 	char l[256];
-	if (x->state != OMCID_CS_REFUSED)   /* profile-mutant:log_refused_only */
+	if (x->state != OMCID_CS_REFUSED)
 		return;
 	if (x->n < 0) {
-		if (own_line(cs->c, x->uci))   /* profile-mutant:log_own_line */
+		if (own_line(cs->c, x->uci))
 			return;
-		snprintf(l, sizeof l, "[omcid] %s is refused: %s", x->uci, x->why ? x->why : "");   /* profile-mutant:log_scalar */
+		snprintf(l, sizeof l, "[omcid] %s is refused: %s", x->uci, x->why ? x->why : "");
 	} else if (x->over)
 		snprintf(l, sizeof l, "[omcid] %s: there are more items than the list holds: item %d and those after it are not used",
 			 x->uci, x->n);
@@ -2557,18 +2403,12 @@ static void advice_render(const struct omcid_rb_ops *rb, const struct omcid_rout
 }
 
 /* what a model document holds of the stock ONT's own instances — rows, a text, or nothing known (the
- * picker's and the status's one word) */ /*@ W1334 §5.6 (part M1b) */
+ * picker's and the status's one word) */
 static const char *inst_known(const struct omcid_persona *d)
 {
 	return d->rows_named ? "rows" : d->mib ? "text" : "no";
 }
 
-/*@ W1334 §5.6 persona.base.instances (part M1b): WHOSE instances the OLT is shown — the stock ONT's (`oem`: the model's own text
- * is the shape in force, or rows it states are in force) or the module's —, what the model document holds of them (`known`),
- * whether rows it states are HELD (provisional on an automatic model, no owner's switch: §5.5 (A) — rows the owner SET
- * ASIDE with -device.instances are not held, they are the owner's choice; rows an installed model's rows_in_force leaves out
- * are not in the profile, omcid_profile.h R6 (A)) and the model's words (its values_not_decoded). null =
- * no model in force. (Since part M2 the MIB is built from the rows in force — omcid_mibfile.c —, so `oem` is what the OLT reads) */
 static void instances_render(const struct omcid_rb_ops *rb, const struct omcid_profile *p)
 {
 	const struct omcid_persona *d = p->base;
@@ -2583,33 +2423,19 @@ static void instances_render(const struct omcid_rb_ops *rb, const struct omcid_p
 		if (!stated_ev(d, OMCID_PF_INSTANCES, cls))
 			continue;
 		on = on || omcid_prof_on(p, OMCID_PF_INSTANCES, slot);
-		/*@ (HELD is R6's hold alone — provisional, the owner's +LAYER.KIND applies it; rows an installed model's rows_in_force
-		 * leaves out are NOT IN THE PROFILE, no switch applies them: never "held" — W1334 part O6b (9)) */
-		held = held || p->why[slot][OMCID_PF_INSTANCES] == OMCID_PW_PROVISIONAL;   /* profile-mutant:inst_held */
+		held = held || p->why[slot][OMCID_PF_INSTANCES] == OMCID_PW_PROVISIONAL;
 	}
 	rb->table_open(rb->u, "instances");
 	rb->str(rb->u, "source", on || p->shape_device ? "oem" : "module");
 	rb->str(rb->u, "known", inst_known(d));
 	rb->boolean(rb->u, "held", held);
 	omcid_rb_kstr(rb, "words", d->inst ? d->inst->words : NULL);
-	rb->u32(rb->u, "value_unknown", d->inst ? d->inst->value_unknown : 0);   /*@ W1440 S3J: counted at the compile */
+	rb->u32(rb->u, "value_unknown", d->inst ? d->inst->value_unknown : 0);
 	rb->table_close(rb->u);
 }
 
 /* =================================================================================================== persona.cells[] */
-/*@ W1334 §5.6 "persona.cells[]" (part O5a (4)): ONE row per single-valued setting, in THE TABLES' order (`config_onu keys`' cell
- * rows, gpon_keys_tsv.c profile_rows: the attribute rows, the shape rows, the policy rows), THE RESOLVED HALF ONLY — `id`, then
- * `model` (what the layers under the owner give), `owner` (his statement, taken: null = none), `in_force` (what the module
- * presents or runs, and whose it is), `same` (THE comparison; null = no owner's value) and `runs` — every half that holds a value
- * with its D12 class (the row's PROFILE_FIELDS `report`; a policy row's: diagnostic). RENDERED FROM WHAT THE RESOLVER KEPT AND
- * NOTHING ELSE (W1419 P2: the renderer walks nothing and compares nothing): a value row's halves from THE CELL LOOP (struct
- * omcid_prof_cell), a shape row's from THE SHAPE STEP (struct omcid_prof_shape), a policy row's from the policy the layers give
- * kept before the owner's items (struct omcid_profile.under, policy_slot), his items (pol_set, pol_pick, pol_item, pol_num) and
- * their judgment (rows[OMNG_PROW_POLICY]) — the two settings of the loop (card_identity, iop_mask) from their loop rows. The
- * static half (name, form, group, help, words) is key_forms' (config_onu keys), joined by id. NOTHING THE OWNER TYPED is shown
- * but a value THE validator took (W1419 P1): a refused statement has no owner half */
-static const char *const CELL_FROM[] = { "unit", "profile", "model", "family", "module", "line" };   /*@ OMCID_BY_*: THE FIVE LAYERS
-													  * + W1462 AO2's learned OMCC */
+static const char *const CELL_FROM[] = { "unit", "profile", "model", "family", "module", "line" };
 #define CELL_FROM_W(b) CELL_FROM[(u32)(b) % ARRAY_LEN(CELL_FROM)]
 const char *omcid_prof_from_word(u8 from) { return CELL_FROM_W(from); }
 static const char *const CELL_STATE[] = { "value", "per unit", "not known" };              /* OMCID_CELL_* */
@@ -2643,10 +2469,6 @@ static void cv_text(const char *form, const u8 *b, u32 n, char *out, u32 cap)
 	snprintf(out, cap, "%u", (unsigned)v);
 }
 
-/*@ an attribute row's `hex`: the bytes the OLT reads — of a LABEL row (w = OMCID_PL_*; -1 = none) THE ENGINE'S LAYING
- * (omcid_config.c omcid_cfg_label_bytes: the padding in force, a model's ME 7 picture version x as it is — W1334 part O9b: the
- * renderer lays nothing of its own), another identity text 0x00-padded to its field (ident:N: only a label takes the padding),
- * the comparison's basis (omcid_config.c cmp_side); n 0 = null */
 static void cv_hex(const struct omcid_rb_ops *rb, const struct pview *v, int w, const struct omcid_cell *x, const char *form,
 		   const u8 *b, u32 n)
 {
@@ -2659,7 +2481,7 @@ static void cv_hex(const struct omcid_rb_ops *rb, const struct pview *v, int w, 
 	if (n > OMCID_PROF_CELL_MAX)
 		n = OMCID_PROF_CELL_MAX;
 	if (w >= 0) {
-		b = omcid_cfg_label_bytes(v->p, w, x, b, &n, pad);   /* persona-mutant:cells_laid */
+		b = omcid_cfg_label_bytes(v->p, w, x, b, &n, pad);
 		rb->hex(rb->u, "hex", b, n);
 	} else if (!strncmp(form, "ident:", 6) && sscanf(form + 6, "%u", &fw) == 1 && fw && fw <= OMCID_PROF_CELL_MAX && n <= fw) {
 		memset(pad, 0, sizeof pad);
@@ -2763,7 +2585,7 @@ static void cell_attr(const struct omcid_rb_ops *rb, const struct pview *v, u32 
 	/* the module's own value, where the configuration knows it — the OMCC version's 160 (the loop compares with it too) */
 	bool mod = !uv && str_eq(f->id, "omcc") && omcid_prof_value(f, OMCID_OMCC_DEFAULT_TEXT, mb, &mn);
 	/* a LABEL row: every hex its bytes as laid for the OLT — the model's and the owner's laid by the engine's one
-	 * rule (cv_hex), what is in force the identity in force itself */ /*@ W1334 part O9b */
+	 * rule (cv_hex), what is in force the identity in force itself */
 	const int w = omcid_cfg_label_row(f->id);
 	if (!gk_cell_form(f->cell, form, fcap, NULL))
 		form[0] = 0;
@@ -2789,9 +2611,7 @@ static void cell_attr(const struct omcid_rb_ops *rb, const struct pview *v, u32 
 	rb->table_open(rb->u, "in_force");
 	rb->str(rb->u, "class", f->report);
 	if (str_eq(f->id, "omcc")) {
-		/*@ (W1334 part O9c: the OMCC version in force is the one the identity in force presents — rows_fill's: the layers', else
-		 * THE RUN, a command line's -o or an argv start's included; r683's presented[omcc] said it, the row says it now) */
-		omcid_rb_kstr(rb, "value", v->row[i].val.known && v->row[i].val.text[0] ? v->row[i].val.text : NULL);   /* persona-mutant:omcc_in_force */
+		omcid_rb_kstr(rb, "value", v->row[i].val.known && v->row[i].val.text[0] ? v->row[i].val.text : NULL);
 		ib = NULL, in = 0;
 	} else if (OMCID_BY_OWNERS(r->from) && own) {
 		rb->str(rb->u, "value", ot);
@@ -2805,7 +2625,7 @@ static void cell_attr(const struct omcid_rb_ops *rb, const struct pview *v, u32 
 	}
 	if (w >= 0 || str_eq(f->id, "omcc"))   /* (a label or the OMCC version in force: the bytes the identity in force presents —
 						 * rows_fill's, ident_resolve laid them; null where only the running module knows them) */
-		val_hex(rb, &v->row[i].val);   /* persona-mutant:in_force_identity */
+		val_hex(rb, &v->row[i].val);
 	else
 		cv_hex(rb, v, -1, NULL, form, ib, in);
 	rb->str(rb->u, "from", CELL_FROM_W(r->from));
@@ -2991,22 +2811,19 @@ void omcid_profile_render(const struct omcid_rb_ops *rb, const struct omcid_cfg 
 	omcid_profile_render_ex(rb, c, o, NULL);
 }
 
-/* the status documents' size test (omcid_test_profile.c t_persona_docs_size_persona) at the widest MIB: every class the
- * member may list counts as held — an upper bound of what the OLT can set up, without one ME of every class. Nothing in the
- * daemon sets it */ /*@ W1408 */
 static bool g_all_held;
 void omcid_profile_test_all_held(bool on)
 {
 	g_all_held = on;
 }
 
-/* the OLT has set up (or reads back) an ME of class cls: the live MIB holds one, or the default policy stored one */ /*@ W1297 */
+/* the OLT has set up (or reads back) an ME of class cls: the live MIB holds one, or the default policy stored one */
 static bool class_held(const struct mib *mib, u16 cls)
 {
 	return g_all_held || (mib && mib_me_next((struct mib *)mib, cls, NULL)) || omcid_accept_class_held(cls);
 }
 
-static const struct omcid_persona *fid_device(const struct omcid_persona *d, const struct omcid_library *lib);   /*@ (W1446 FL) */
+static const struct omcid_persona *fid_device(const struct omcid_persona *d, const struct omcid_library *lib);
 static void fid_render(const struct omcid_rb_ops *rb, const struct omcid_persona *fd);
 void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, const struct omcid_opts *o,
 			     const struct mib *mib)
@@ -3029,8 +2846,6 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	rb->str(rb->u, "by", BASE_BY[p->base_by % 3u]);
 	rb->boolean(rb->u, "local", d && d->local);
 	omcid_rb_kstr(rb, "key", p->base_key);
-	/*@ W1462 FV2: the build rule's reading — the version the active image presents, the build whose shape is in force, and what
-	 * named the version (`default` also when the version names no build of the device: held false) */
 	if (p->build_why) {
 		static const char *const WHY[] = { "none", "owner", "olt", "default" };
 		rb->table_open(rb->u, "build");
@@ -3044,15 +2859,13 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	}
 	/* THE PADDING the label texts are laid with — a model member (how its label texts are laid, neither a value the
 	 * OLT reads nor a policy word), so here beside the model's own: the one predicate THE LAYING reads (omcid_config.c
-	 * omcid_cfg_pad_space: the model's ident_pad in force; nul with no model or none stated); always rendered, diagnostic */ /*@ W1334 part O9c */
-	rb->str(rb->u, "ident_pad", omcid_cfg_pad_space(p) ? "space" : "nul");   /* persona-mutant:base_ident_pad */
+	 * omcid_cfg_pad_space: the model's ident_pad in force; nul with no model or none stated); always rendered, diagnostic */
+	rb->str(rb->u, "ident_pad", omcid_cfg_pad_space(p) ? "space" : "nul");
 	rb->table_open(rb->u, "option");
-	/*@ (W1334 part O5c: the option as read where THE validator takes it — a name no device or section has is refused there and
-	 * never quoted: `rejected` names it, the start's log line says why; a section's name it took, which no section has, is) */
-	omcid_rb_kstr(rb, "value", v.uci && !(p->base_bad && p->base_why == OMCID_BB_NAME) ? c->persona_opt : NULL);   /* profile-mutant:base_option_quoted */
+	omcid_rb_kstr(rb, "value", v.uci && !(p->base_bad && p->base_why == OMCID_BB_NAME) ? c->persona_opt : NULL);
 	rb->boolean(rb->u, "rejected", v.uci && p->base_bad);
 	rb->table_close(rb->u);
-	/* the device chosen whose OEM table document did not load — no device is in force, and why */ /*@ W1303 (W1310) */
+	/* the device chosen whose OEM table document did not load — no device is in force, and why */
 	if (p->table_dev) {
 		rb->table_open(rb->u, "table");
 		rb->str(rb->u, "device", p->table_dev);
@@ -3075,10 +2888,7 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 		rb->boolean(rb->u, "identity_match", p->idmatch == 1);
 	else
 		rb->null(rb->u, "identity_match");
-	instances_render(rb, p);   /*@ W1334 §5.6 (part M1b) */
-	/*@ W1334 §5.6 (part O5a (4)): the custom profile in force — the section gpon.onu.persona names: its name, its label (the
-	 * pages' name for it) and its base, each text only where THE validator takes it (W1419 P1: null = none set, or refused —
-	 * owner.json names a refused one); null = no custom profile */
+	instances_render(rb, p);
 	if (v.uci && p->profile) {
 		char key[48];
 		rb->table_open(rb->u, "profile");
@@ -3095,7 +2905,7 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	}
 	rb->table_close(rb->u);
 	/* the maker code of the serial in use — R2's INPUT, the unit's: shown whether or not a family names
-	 * it (null = no serial read), as base.matched shows R1's */ /*@ W1334 §5.5 (§5.5.2 F2) */
+	 * it (null = no serial read), as base.matched shows R1's */
 	omcid_rb_kstr(rb, "serial_maker_code", v.uci ? c->serial_prefix : NULL);
 	/* THE FAMILY LAYER — the model's own, else the one the unit's serial names (by); null = no family layer. Its `answers` is the
 	 * family's described character, shown, never a rule — in its own words */
@@ -3115,7 +2925,6 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	omcid_rb_kstr(rb, "match", d ? ev_word(d->evidence) : NULL);
 	rb->u32(rb->u, "lines", d ? d->nlines : 0u);
 	evfrom_render(rb, "from", d);
-	/*@ W1443 PF: the owner's consent in data, as the entry states it (null = not stated) — always present */
 	if (d && d->pif) {
 		rb->table_open(rb->u, "provisional_in_force");
 		rb->str(rb->u, "by", "owner");
@@ -3125,25 +2934,21 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 		rb->null(rb->u, "provisional_in_force");
 	}
 	rb->table_close(rb->u);
-	fid_render(rb, fid_device(d, lib));   /*@ W1446 FL: the model's fidelity (null with no model, or none) */
-	/* THE RESOLVED HALF of every row, from the kept halves — the carrier of the shape, the answer rule
-	 * (the row `unsupported`) and the Dying Gasp rule (the row `dying_gasp`, which the reboot path reads: omng_line_doc_dying_gasp);
-	 * part O9 removed r683's shape, accept and dying_gasp beside it */ /*@ W1334 §5.6 (part O5a (4)) */
+	fid_render(rb, fid_device(d, lib));
 	cells_render(rb, &v);
 	/* the mode in force of the base (else of the stack) and the OLT the module keeps; null = no persona
-	 * in force states modes (omcid_olt.h) */ /*@ W1344 (W1334 step 4) */
+	 * in force states modes (omcid_olt.h) */
 	omcid_olt_mode_render(rb, "mode", p);
 	rb->array_open(rb->u, "facts");
 	facts_render(rb, p);
 	rb->array_close(rb->u);
-	/*@ (the owner's settings as read — changes[], changes_n — are owner.json's: omcid_profile_owner_render, W1419 P1) */
 	/* what the router must do outside OMCI: the base's advice, shown — the module applies none of it */
 	rb->array_open(rb->u, "router_advice");
 	for (u32 i = 0; d && i < d->nadvice; i++)
 		advice_render(rb, &d->advice[i], true);
 	rb->array_close(rb->u);
 	/* the library this configuration was resolved with, and every file of the owner's local profiles it read
-	 * or refused (omcid_library.h). The devices and stacks themselves are the library document's (library.json) */ /*@ W1091; W1189 */
+	 * or refused (omcid_library.h). The devices and stacks themselves are the library document's (library.json) */
 	rb->table_open(rb->u, "library");
 	rb->str(rb->u, "file", OMCID_LIB_SHIPPED);
 	rb->boolean(rb->u, "loaded", lib && lib->loaded);
@@ -3162,12 +2967,12 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	rb->array_close(rb->u);
 	rb->table_close(rb->u);
 	/* what the OLT HAS set up (an ME the live MIB holds, or a request the default policy stored) and the module never
-	 * delivers (stored only): a template device's sinks (while its template is the shape) and its own classes */ /*@ W1297 */
+	 * delivers (stored only): a template device's sinks (while its template is the shape) and its own classes */
 	rb->array_open(rb->u, "not_delivered");
 	for (u32 i = 0; d && d->mib && omcid_prof_model_on(p, OMCID_PF_SINK) && i < d->nsink; i++) {
 		const struct omcid_model_class *mc = omcid_model_find(d->sink[i]);
 		if (!class_held(mib, d->sink[i]))
-			continue;   /* what the OLT has set up, as for its own classes below */ /*@ W1297 */
+			continue;   /* what the OLT has set up, as for its own classes below */
 		rb->table_open(rb->u, NULL);
 		rb->u32(rb->u, "class", d->sink[i]);
 		omcid_rb_kstr(rb, "name", mc ? mc->name : NULL);
@@ -3182,7 +2987,7 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 				continue;   /* a fact about a modelled class (its access / absent attributes): delivered as omcid's own */
 			/* what the OLT HAS set up or reads back — a class of its own the MIB holds an ME of, or the OLT stored —
 			 * once per class (since the OEM's tables give every class the stock ONT has, the list of what it COULD hold
-			 * is its whole inventory: ~100 classes for the G-010G-R) */ /*@ W1297 */
+			 * is its whole inventory: ~100 classes for the G-010G-R) */
 			for (u32 j = 0; j < i; j++)
 				seen = seen || q->classes[j].cls.class_id == k->class_id;
 			if (seen || !class_held(mib, k->class_id))
@@ -3195,13 +3000,13 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	}
 	rb->array_close(rb->u);
 	omcid_persona_record_render(rb);
-	omcid_present_render(rb);   /*@ W1440 S3: the instances the OLT is shown that the engine does not run (presented[]) */
-	omcid_present_not_run_render(rb);   /*@ W1440 S4c: the QoS page's data — "configured, not run as asked" (bound models only) */
+	omcid_present_render(rb);
+	omcid_present_not_run_render(rb);
 	rb->table_close(rb->u);
 }
 
 /* =================================================================================================== THE SUGGESTED ANSWERS */
-/* one request of the ledger and the answer row offered for it */ /*@ W1230 (omcid_profile.h omcid_profile_suggest_render) */
+/* one request of the ledger and the answer row offered for it */
 struct sug {
 	const struct omcid_asked_row *r;
 	struct omng_prow row;
@@ -3391,7 +3196,7 @@ static void chk_put(const struct chk_row *x, const char *item, size_t len, bool 
 }
 static void chk_item(void *u, const char *item, size_t len, int verdict, const char *why)
 {
-	chk_put(u, item, len, verdict == GK_OK, why);   /* profile-mutant:draft_check_item */
+	chk_put(u, item, len, verdict == GK_OK, why);
 }
 
 void omcid_profile_draft_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *now, const struct omcid_opts *now_o,
@@ -3401,7 +3206,7 @@ void omcid_profile_draft_render(const struct omcid_rb_ops *rb, const struct omci
 	static struct omcid_rl_plan pl;
 	rb->boolean(rb->u, "ok", true);
 	rb->boolean(rb->u, "same", now->from_uci && str_eq(now->prof.key, dc->prof.key));
-	/* THE validator's verdict per option of the draft — and of a list, per item (part O5b: gk_check_items, the walk gk_check
+	/* THE validator's verdict per option of the draft — and of a list, per item (gk_check_items, the walk gk_check
 	 * makes): what Save & Apply (config_onu's key check) and the journal would refuse. An option the draft unsets: one row, taken */
 	rb->array_open(rb->u, "checks");
 	for (u32 i = 0; d && i < d->n; i++) {
@@ -3413,7 +3218,7 @@ void omcid_profile_draft_render(const struct omcid_rb_ops *rb, const struct omci
 			continue;
 		r = d->kv[i].val[0] ? gk_check(d->kv[i].key, d->kv[i].val, NULL, NULL, why, sizeof why) : GK_OK;
 		/* a custom profile's name the validator takes, whose section neither the draft nor the saved
-		 * configuration has — the resolver's to say (the model is then chosen from the identity) */ /*@ W1334 §5.6 (part O2) */
+		 * configuration has — the resolver's to say (the model is then chosen from the identity) */
 		if (r == GK_OK && str_eq(d->kv[i].key, "gpon.onu.persona") && dc->prof.base_why == OMCID_BB_SECTION) {
 			r = GK_REFUSED;
 			snprintf(why, sizeof why, "there is no custom profile %s: the model is chosen from the identity", d->kv[i].val);
@@ -3441,18 +3246,12 @@ void omcid_profile_draft_render(const struct omcid_rb_ops *rb, const struct omci
 	}
 	rb->array_close(rb->u);
 	rb->table_close(rb->u);
-	/* the draft's whole identity document and its owner document: THE two renderers of persona.json and owner.json, over the
-	 * draft's resolve and the MIB the OLT has set up (part O5b: what the status renders of the same options once saved) */
 	omcid_profile_render_ex(rb, dc, dc_o, mib);
 	omcid_profile_owner_render(rb, dc, dc_o);
 	omcid_profile_suggest_render(rb, &dc->prof);
 }
 
 /* =================================================================================================== THE LIBRARY DOCUMENT */
-/*@ an entry's `service_point` (W1334 §5.6 "The picker's list"): where the model delivers service — the class of the port type it
- * states (omcid_prof_model_uni: 11 = pptp, 329 = veip), else null with the words why (its own MIB layout states none). A model
- * that states NO shape has nothing to say here: null (the module's own port type, or the owner's choice — the coordinator's
- * ruling on part O6a's STOP: 81 of the 97 shipped models, 10.5 KB of the document saying "none") */
 static void lib_service_point(const struct omcid_rb_ops *rb, const struct omcid_persona *d)
 {
 	u8 from;
@@ -3473,9 +3272,6 @@ static void lib_service_point(const struct omcid_rb_ops *rb, const struct omcid_
 	rb->table_close(rb->u);
 }
 
-/*@ an entry's `cells[]` (W1334 §5.6, W1419 E1): {id, value, state} of every cell the model states, in THE TABLES' order (the value
- * rows of PROFILE_FIELDS that name a cell) — `value` in the row's form where the state is a value, else null. A model's hex,
- * words and inferred are the model IN FORCE's (persona.cells[].model): nothing joins the index */
 static void lib_cells(const struct omcid_rb_ops *rb, const struct omcid_persona *d)
 {
 	char *const form = g_cell_form;
@@ -3504,8 +3300,6 @@ static void lib_cells(const struct omcid_rb_ops *rb, const struct omcid_persona 
 	rb->array_close(rb->u);
 }
 
-/*@ W1446 FL: THE DEVICE A PROFILE'S FIDELITY IS READ FROM — a shipped device its own entry; a profile document the shipped
- * device its export was made from (based_on); none (NULL) else, and where that device carries no entry */
 static const struct omcid_persona *fid_device(const struct omcid_persona *d, const struct omcid_library *lib)
 {
 	if (!d)
@@ -3519,7 +3313,7 @@ static const struct omcid_persona *fid_device(const struct omcid_persona *d, con
 }
 
 /* THE STATEMENT's small members, one writer for both documents: g (the grade), l (the line), s (the source), k / i / u / p (the
- * decision values known, inferred, unknown, the unit's own or live — p null until fidelity.json states it, part FT3), z (the zero
+ * decision values known, inferred, unknown, the unit's own or live — p null until fidelity.json states it), z (the zero
  * bytes); f NULL = each null (library.json: a device with no entry) */
 static void fid_statement(const struct omcid_rb_ops *rb, const struct omcid_fid *f)
 {
@@ -3547,8 +3341,6 @@ static void fid_statement(const struct omcid_rb_ops *rb, const struct omcid_fid 
 	rb->null(rb->u, "z");
 }
 
-/* persona.json `fidelity` (always present): null, or the entry {g, l, s, k, i, u, z, ua, asks} + asked_unknown (part RU's
- * omcid_asked_unknown_render: the ones of ua this line's OLT read) */
 static void fid_render(const struct omcid_rb_ops *rb, const struct omcid_persona *fd)
 {
 	const struct omcid_fid *f = fd ? fd->fid : NULL;
@@ -3566,8 +3358,6 @@ static void fid_render(const struct omcid_rb_ops *rb, const struct omcid_persona
 	for (u32 i = 0; i < f->nasks; i++)
 		rb->str(rb->u, NULL, f->asks[i]);
 	rb->array_close(rb->u);
-	/*@ W1446 RU (I3): of those unknown attributes, the ones this line's OLT read, with the count (omcid_asked.c: a CLASS.WORD value
-	 * — 262.in_use — names no attribute a Get reads, and is left out there) */
 	omcid_asked_unknown_render(rb, f->ua, f->nua);
 	rb->table_close(rb->u);
 }
@@ -3596,9 +3386,6 @@ void omcid_profile_library_render(const struct omcid_rb_ops *rb, const struct om
 	rb->array_open(rb->u, "devices");
 	for (u32 i = 0; lib && i < lib->ndev; i++) {
 		const struct omcid_persona *d = &lib->p[i];
-		/*@ an INSTALLED entry (a model document of the owner's: W1189 §1.5) lists what the module derives of it — its name and
-		 * label, the family it names, its grade (provisional: the loader's), its service point and instances —, never what it
-		 * HOLDS (its words, lines, operators, router advice, cells: the values of the unit it was exported from) */
 		bool own = d->local;
 		rb->table_open(rb->u, NULL);
 		rb->str(rb->u, "name", d->name);
@@ -3623,19 +3410,17 @@ void omcid_profile_library_render(const struct omcid_rb_ops *rb, const struct om
 		}
 		rb->boolean(rb->u, "router_advice", !own && d->nadvice != 0);
 		/* what the model document holds of the stock ONT's own instances — the model's own words are in
-		 * its rows document, read for the persona in force alone (persona.base.instances.words): the index carries none */ /*@ W1334 §5.6 (part M1b) */
+		 * its rows document, read for the persona in force alone (persona.base.instances.words): the index carries none */
 		rb->table_open(rb->u, "instances");
 		rb->str(rb->u, "known", inst_known(d));
 		rb->table_close(rb->u);
-		{   /*@ W1446 FL: the picker's statement — the fidelity entry's small members of the device the entry stands on (null: none;
-		     * its ua / asks are persona.json's, for the model in force) */
+		{
 			const struct omcid_persona *fd = fid_device(d, lib);
 			fid_statement(rb, fd ? fd->fid : NULL);
 		}
 		rb->table_close(rb->u);
 	}
 	rb->array_close(rb->u);
-	/* the families' texts, what an entry's `family` names (what stays of r683's stacks[]: their maker codes are the resolver's) */
 	rb->array_open(rb->u, "families");
 	for (u32 i = lib ? lib->ndev : 0; lib && i < lib->n; i++) {
 		const struct omcid_persona *s = &lib->p[i];
@@ -3647,13 +3432,10 @@ void omcid_profile_library_render(const struct omcid_rb_ops *rb, const struct om
 		rb->table_close(rb->u);
 	}
 	rb->array_close(rb->u);
-	/*@ (W1334 §5.6, part O3: r683's two word lists `quirks` and `facts` left with their words — the policy's words and the fact
-	 * kinds are the tables `config_onu keys` prints, profile_fields.h's; the action words stay, the answer rows' grammar) */
 	rb->array_open(rb->u, "actions");
 	for (w = omng_prow_action_words(); *w; w++)
 		rb->str(rb->u, NULL, *w);
 	rb->array_close(rb->u);
-	/*@ W1446 FL: the asks table, once ({ID: {where, family, cmds, doc}}; the pages hold the texts) */
 	rb->table_open(rb->u, "fidelity_asks");
 	for (u32 i = 0; lib && i < lib->nfasks; i++) {
 		const struct omcid_fid_ask *a = &lib->fasks[i];
@@ -3672,10 +3454,6 @@ void omcid_profile_library_render(const struct omcid_rb_ops *rb, const struct om
 }
 
 /* =================================================================================================== THE EXPORT */
-/*@ the export's members through the reply builder (ONE renderer: JSON text for `omcid --profile-export`, a blob for the ubus
- * method `profile_export`). Every text it writes is well-formed UTF-8 already (W1334 part O6b: the export's own check left): a
- * label, an OEM text and a local template the loader read from JSON (jv_strict, THE TEXT RULE: omcid_library.c), a shipped
- * template the compiler read as UTF-8 (src/presets/lib_dist.py) */
 static void x_ids(const struct omcid_rb_ops *rb, const char *key, const u16 *a, u32 n)
 {
 	rb->array_open(rb->u, key);
@@ -3703,17 +3481,10 @@ static void x_attr_list(const struct omcid_rb_ops *rb, const char *key, u16 mask
 	rb->array_close(rb->u);
 }
 
-/*@ THE EXPORT'S CELLS (W1334 §5.5, format 4): a value by its coordinate — its bytes as {"text"} when they are one (printable,
- * no blank at either end, the padding 0x00 cut), else {"hex"} (width bytes) — and a number as {"v"} */
-/*@ THE EXPORT'S CELLS (W1334 §5.6 "What a profile FILE carries"; W1429 N23 (a), part O6b (9)): a cell goes out AS THE MODEL
- * STATES IT, in the loader's own forms — a value the layers give (the model's own, or a family's folded as the model's) with
- * its `inferred`, an owner's value folded over the model's with none, and a model's per_unit / not_known with its words (the
- * cells no value is written for: x_cells_rest). xc records the coordinates written */
 struct xcells {
 	const struct omcid_rb_ops *rb;
 	const struct omcid_profile *p;
-	const struct omcid_persona *tm_modes;   /*@ W1444 TM: the model whose 256.4 per-mode values travel with the cell (NULL: the
-						 * owner's own value is in force — it wins in every mode) */
+	const struct omcid_persona *tm_modes;
 	char done[OMCID_PROF_ROWS][12];
 	u32 n;
 };
@@ -3739,11 +3510,12 @@ static const char *x_words(const struct xcells *xc, const char *coord)
 		if (!f->cell || !str_eq(f->cell, coord))
 			continue;
 		return (r->from == OMCID_BY_MODEL || r->from == OMCID_BY_FAMILY) && r->under &&
-		       r->under->state == OMCID_CELL_VALUE ? r->under->words : NULL;   /* profile-mutant:export_inferred_owner */
+		       r->under->state == OMCID_CELL_VALUE ? r->under->words : NULL;
 	}
 	return NULL;
 }
-static void x_cell_bytes(struct xcells *xc, const char *coord, const u8 *b, u32 width, const char *inferred)
+/* a value's cell; `typed` (NULL = none): the text in force where it is not the render of the bytes (x_typed) */
+static void x_cell_val(struct xcells *xc, const char *coord, const u8 *b, u32 width, const char *inferred, const char *typed)
 {
 	const struct omcid_rb_ops *rb = xc->rb;
 	char t[32];
@@ -3764,13 +3536,29 @@ static void x_cell_bytes(struct xcells *xc, const char *coord, const u8 *b, u32 
 	} else {
 		rb->hex(rb->u, "hex", b, width);
 	}
+	if (typed)
+		rb->str(rb->u, "typed", typed);
 	if (inferred && inferred[0])   /* (absent, never null: the loader takes a text or nothing) */
 		rb->str(rb->u, "inferred", inferred);
 	rb->table_close(rb->u);
 	x_done(xc, coord);
 }
+static void x_cell_bytes(struct xcells *xc, const char *coord, const u8 *b, u32 width, const char *inferred)
+{
+	x_cell_val(xc, coord, b, width, inferred, NULL);
+}
+/* an identity text t, decoded to b[0..width): t itself where it is not the render of those bytes (its zero padding written
+ * out, a byte as \xHH where it needs none): the rules that read the text (ident_resolve's card version) read it so on the
+ * importing module too; NULL where the render is the text */
+static const char *x_typed(const char *t, const u8 *b, u32 width)
+{
+	char r[4u * 20u + 1u];
+	if (!t || width > 20u)
+		return NULL;
+	(void)omng_ident_render(b, width, r);
+	return str_eq(r, t) ? NULL : t;
+}
 
-/*@ W1444 TM: cell 256.4's per-mode values (the model's `modes`), inside the open cell */
 static void x_tm_modes(struct xcells *xc, const char *coord)
 {
 	const struct omcid_persona *d = xc->tm_modes;
@@ -3829,7 +3617,7 @@ static void x_cells_rest(struct xcells *xc)
 		 * cell of its own) */
 		if (u->cls != k[0] || u->inst != (nk == 3 ? k[1] : 0u) || u->attr != (nk == 3 ? k[2] : k[1]))
 			continue;
-		if (u->state != OMCID_CELL_VALUE) {   /* profile-mutant:export_cell_state */
+		if (u->state != OMCID_CELL_VALUE) {
 			xc->rb->table_open(xc->rb->u, f->cell);
 			xc->rb->str(xc->rb->u, u->state == OMCID_CELL_PER_UNIT ? "per_unit" : "not_known", u->words);
 			x_tm_modes(xc, f->cell);
@@ -3841,15 +3629,11 @@ static void x_cells_rest(struct xcells *xc)
 			if (!strncmp(form, "num:", 4) || !strncmp(form, "enum:", 5) || !strncmp(form, "omcc:", 5))
 				x_cell_num(xc, f->cell, omcid_cell_num(u), u->words);
 			else
-				x_cell_bytes(xc, f->cell, u->bytes, u->len, u->words);
+				x_cell_val(xc, f->cell, u->bytes, u->len, u->words, u->typed);
 		}
 	}
 }
 
-/*@ W1342, W1334 part O6d (W1431 §2.5): the access word a RESTATEMENT's masks hold for one attribute — asked of THE class parser's
- * table (omcid_library_access_index: one vocabulary; a word sets all three properties): its index; X_NO_WORD = the restatement
- * states none for it (the attribute keeps omcid's); -1 = the masks hold a combination no word says (part O6h: x_unworded refuses
- * the export by name before a byte is written — a word is never dropped) */
 #define X_NO_WORD (-2)
 static int x_restated_index(const struct omcid_lib_class *lc, u16 bit)
 {
@@ -3862,15 +3646,11 @@ static const char *x_restated_word(const struct omcid_lib_class *lc, u16 bit)
 	int w = x_restated_index(lc, bit);
 	return w == X_NO_WORD ? NULL : omcid_library_access_word(w);
 }
-/* the first attribute of a class fact the export would write with an access NO WORD of the class parser's
- * ACCESS table says — a restatement's item, a class of its own's attribute; 0 = none. Unreachable from any loaded fact or owner's
- * row today (the setters lay words of the table; omcid_test_profile.c t_persona_export_unworded scans every shipped model's
- * facts) — a loud refusal, never an attribute written without its word or with an empty one */ /*@ W1334 part O6h (N3) */
 static u8 x_unworded(const struct omcid_lib_class *lc)
 {
 	const struct me_class *k = &lc->cls;
 	for (u8 n = 1; lc->restated && n <= 16u; n++)
-		if (((lc->present | lc->unsupported) & omci_attr_bit(n)) && x_restated_index(lc, omci_attr_bit(n)) == -1)   /* persona-mutant:export_unworded */
+		if (((lc->present | lc->unsupported) & omci_attr_bit(n)) && x_restated_index(lc, omci_attr_bit(n)) == -1)
 			return n;
 	for (u8 i = 0; k->attrs && !lc->added && i < k->nattr; i++)
 		if (omcid_library_access_index(k->attrs[i].readable != 0, k->attrs[i].writable != 0,
@@ -3881,7 +3661,7 @@ static u8 x_unworded(const struct omcid_lib_class *lc)
 
 /* one class fact as a `classes` entry (omcid_library.c one_class is its reader); owner = the persona whose get_values go
  * with it */
-/* an OLT version range's members (olt_version [min, max], olt_version_at) into the open table */ /*@ W1344 */
+/* an OLT version range's members (olt_version [min, max], olt_version_at) into the open table */
 static void x_version(const struct omcid_rb_ops *rb, const struct omcid_olt_cond *w)
 {
 	if (!w->vlen)
@@ -3894,7 +3674,7 @@ static void x_version(const struct omcid_rb_ops *rb, const struct omcid_olt_cond
 		rb->u32(rb->u, "olt_version_at", w->voff);
 }
 
-/* a device's own `identify` rules, as the loader reads them (beside its own modes) */ /*@ W1334 §5.4.1 (part I2) */
+/* a device's own `identify` rules, as the loader reads them (beside its own modes) */
 static void x_ident(const struct omcid_rb_ops *rb, const struct omcid_persona *d)
 {
 	rb->array_open(rb->u, "identify");
@@ -3919,8 +3699,6 @@ static void x_ident(const struct omcid_rb_ops *rb, const struct omcid_persona *d
 	rb->array_close(rb->u);
 }
 
-/*@ W1344: a device's own modes (the loader's `modes`), its rules that identify the OLT (W1334 part I2: they travel with the
- * modes) and the modes whose MIB it does not know */
 static void x_modes(const struct omcid_rb_ops *rb, const struct omcid_persona *d)
 {
 	rb->array_open(rb->u, "modes");
@@ -3945,7 +3723,7 @@ static void x_modes(const struct omcid_rb_ops *rb, const struct omcid_persona *d
 	}
 	rb->array_close(rb->u);
 	if (d->nidentify)
-		x_ident(rb, d);   /* olt-mutant:export_without_rules */
+		x_ident(rb, d);
 	if (d->nmib_unknown) {
 		rb->array_open(rb->u, "mib_not_known");
 		for (u8 i = 0; i < d->nmib_unknown; i++)
@@ -3958,26 +3736,24 @@ static void x_class(const struct omcid_rb_ops *rb, const struct omcid_persona *o
 {
 	const struct me_class *k = &lc->cls;
 	/* the defaults are written from where the loader laid them, never from a layout
-	 * chosen again here */ /*@ W1334 part M4e (THE ENTRY KEEPS ITS LAYOUT) */
+	 * chosen again here */
 	const struct me_class *layout = lc->def_on;
-	bool any = false, own = k->attrs && !lc->added;   /*@ a class of its own (a DERIVED class is a restatement: W1342) */
-	/*@ W1342: a RESTATEMENT (a derived class among them) is written back as the restatement it was read from — W1334 part O6h:
-	 * by its FORM, the fact's member (omcid_persona.h `restated`), whatever its rows left of its access words */
-	bool restate = lc->restated;   /* persona-mutant:export_form */
+	bool any = false, own = k->attrs && !lc->added;
+	bool restate = lc->restated;
 	/* an entry laid on omcid's layout of the class is written on THAT layout — the one the loader
 	 * kept (def_on), never the one registered now — and names it past the first (the loader's `layout`; a derived class's def_on
-	 * is its own class, its first attributes the layout's) */ /*@ W1334 part O6d (W1431 §2.6) */
-	u8 nl = !own && layout ? omcid_layout_of(k->class_id, layout) : 0;   /* persona-mutant:export_layout_kept */
+	 * is its own class, its first attributes the layout's) */
+	u8 nl = !own && layout ? omcid_layout_of(k->class_id, layout) : 0;
 	const struct me_class *rl = lc->added ? k : omcid_class_layout(k->class_id, nl ? nl : 1u);
 	rb->table_open(rb->u, NULL);
 	rb->u32(rb->u, "class", k->class_id);
 	if (k->name && own)
 		rb->str(rb->u, "name", k->name);
-	if (nl > 1u)   /* persona-mutant:export_layout_named */
+	if (nl > 1u)
 		rb->u32(rb->u, "layout", nl);
-	if (lc->mode)     /* the mode it applies in */ /*@ W1344 */
+	if (lc->mode)     /* the mode it applies in */
 		rb->str(rb->u, "mode", mode_name(owner, lc->mode));
-	if (lc->when) {   /* the OLT release the entry applies to */ /*@ W1297 */
+	if (lc->when) {   /* the OLT release the entry applies to */
 		rb->table_open(rb->u, "when");
 		x_version(rb, lc->when);
 		rb->table_close(rb->u);
@@ -3985,12 +3761,6 @@ static void x_class(const struct omcid_rb_ops *rb, const struct omcid_persona *o
 	if (lc->unknown)
 		rb->boolean(rb->u, "known", false);
 	if (restate && rl) {
-		/*@ W1342: the restatement — the OEM's attribute set (present), each with its size (omcid's class's; a derived class's
-		 * appended ones their own) and its access word. W1334 part O6c (W1428): then its `not_read` — the attributes of omcid's
-		 * class the fact in force leaves NEITHER present NOR absent (the loader's reading of a list that is not whole,
-		 * omcid_library.c one_class: absent = omcid's - present - not_read; the fact keeps no member of its own, so the set is
-		 * derived here). Without it the importing unit's loader states them absent again: the OLT's write of one answered done
-		 * and not carried out */
 		u16 unread = 0;
 		rb->array_open(rb->u, "attrs");
 		for (u8 i = 0; i < rl->nattr; i++) {
@@ -3999,7 +3769,7 @@ static void x_class(const struct omcid_rb_ops *rb, const struct omcid_persona *o
 			const char *w = x_restated_word(lc, bit);
 			if (!((lc->present | lc->absent) & bit))
 				unread |= bit;
-			if (!((lc->present | lc->unsupported) & bit))   /* (part M31: an item it holds unsupported is in its attrs) */
+			if (!((lc->present | lc->unsupported) & bit))   /* (an item it holds unsupported is in its attrs) */
 				continue;
 			rb->table_open(rb->u, NULL);
 			rb->u32(rb->u, "n", a->number);
@@ -4013,14 +3783,14 @@ static void x_class(const struct omcid_rb_ops *rb, const struct omcid_persona *o
 			rb->table_close(rb->u);
 		}
 		rb->array_close(rb->u);
-		x_attr_list(rb, "not_read", unread);   /* persona-mutant:export_not_read */
+		x_attr_list(rb, "not_read", unread);
 	}
 	if (own) {
 		if (k->actions[OMCI_ACT_CREATE])
 			rb->boolean(rb->u, "creatable", true);
 		if (lc->pm)
 			rb->boolean(rb->u, "pm", true);
-		if (omcid_class_layout(k->class_id, 1u))   /* a class of its own under a number omcid has */ /*@ W1297 */
+		if (omcid_class_layout(k->class_id, 1u))   /* a class of its own under a number omcid has */
 			rb->boolean(rb->u, "replaces", true);
 		rb->array_open(rb->u, "attrs");
 		for (u8 i = 0; i < k->nattr; i++) {
@@ -4031,7 +3801,6 @@ static void x_class(const struct omcid_rb_ops *rb, const struct omcid_persona *o
 			if (a->name)
 				rb->str(rb->u, "name", a->name);
 			rb->u32(rb->u, "size", a->size);
-			/*@ the word's three properties (W1342: write-only W, no OLT access -), asked of the class parser's one table */
 			rb->str(rb->u, "access", omcid_library_access_word(omcid_library_access_index(a->readable != 0, a->writable != 0,
 												 (k->sbc_mask & bit) != 0)));
 			if (k->tbl && (k->tbl->tbl_mask & bit))
@@ -4082,14 +3851,14 @@ static void x_class(const struct omcid_rb_ops *rb, const struct omcid_persona *o
 		rb->array_close(rb->u);
 	}
 	if (!k->attrs && !restate) {
-		x_attr_list(rb, "absent", lc->absent & ~lc->unsupported);   /* persona-mutant:export_absent_held */
+		x_attr_list(rb, "absent", lc->absent & ~lc->unsupported);
 		x_attr_list(rb, "present", lc->present);
 	}
 	/* the attributes the record HOLDS unsupported — in every form (a restatement's and a class of its own's
-	 * items above, a bare entry's of omcid's class): the loader reads the list back after the set it names them in */ /*@ W1334 part M31 */
-	x_attr_list(rb, "unsupported", lc->unsupported);   /* persona-mutant:export_unsupported */
+	 * items above, a bare entry's of omcid's class): the loader reads the list back after the set it names them in */
+	x_attr_list(rb, "unsupported", lc->unsupported);
 	x_attr_list(rb, "not_uploaded", lc->not_uploaded);
-	if (lc->svc_tp) {   /* the service the class names, as the loader reads it */ /*@ W1447 part FH */
+	if (lc->svc_tp) {   /* the service the class names, as the loader reads it */
 		rb->table_open(rb->u, "service");
 		rb->u32(rb->u, "tp_attr", lc->svc_tp);
 		rb->u32(rb->u, "vid_attr", lc->svc_vid);
@@ -4115,7 +3884,8 @@ static void x_class(const struct omcid_rb_ops *rb, const struct omcid_persona *o
 	rb->table_close(rb->u);
 }
 
-/* an identity text in force as its cell: the text in force when the option takes it (its decoded bytes), else the presented
+/* an identity text in force as its cell: the text in force when the option takes it (its decoded bytes, and the text itself as
+ * `typed` where it is not their render), else the presented
  * bytes without the padding (a value only its padding rule presents: the import adds the padding again) */
 static void x_label(struct xcells *xc, const char *coord, const struct omcid_cfg *c, u32 which, const struct pval *val)
 {
@@ -4127,7 +3897,7 @@ static void x_label(struct xcells *xc, const char *coord, const struct omcid_cfg
 	memset(b, 0, sizeof b);
 	if (t && gk_check(OPT[which], t, NULL, NULL, NULL, 0) == GK_OK) {
 		(void)omng_ident_decode(t, b, W[which]);
-		x_cell_bytes(xc, coord, b, W[which], x_words(xc, coord));
+		x_cell_val(xc, coord, b, W[which], x_words(xc, coord), x_typed(t, b, W[which]));
 		return;
 	}
 	if (!val->known || !val->nbytes)
@@ -4166,14 +3936,9 @@ static int x_refuse(char *why, size_t cap, const char *text)
 	return -1;
 }
 
-/*@ THE FOLD OF THE FAMILY'S SWITCHES (W1334 §5.6 "What a profile FILE carries", part O6b): the importing unit's family layer is
- * the same family (the export names it), never the owner's pick — so its provisional statements are HELD there and its others
- * in force. A statement of the family in force here only by the owner's +family.K (its provisional one: a family is never chosen
- * by name) goes out as the MODEL's own (the importer's pick by name applies it); one the owner set aside (-family.K) goes out as
- * the model's `leaves`; his -family.<cell row> as the model's own cell with the value in force (x_cells) */
 static bool x_fam_held_on(const struct omcid_profile *p, int fl, u8 kind)
 {
-	return fl >= 0 && omcid_prof_in(p, kind, (u32)fl, OMCID_PEV_PROVISIONAL);   /* profile-mutant:fold_held */
+	return fl >= 0 && omcid_prof_in(p, kind, (u32)fl, OMCID_PEV_PROVISIONAL);
 }
 static bool x_fam_aside(const struct omcid_profile *p, int fl, u8 kind)
 {
@@ -4188,7 +3953,7 @@ static bool x_fam_entry_moves(const struct omcid_lib_class *lc, const struct omc
 }
 
 /* a STACK's class entry the export moves into the exported device names a mode of the stack's (its own or a value
- * refusal's): the device holds no such mode, so the export cannot carry it */ /*@ W1344 */
+ * refusal's): the device holds no such mode, so the export cannot carry it */
 static bool x_stack_mode_moved(const struct omcid_profile *p)
 {
 	u16 ids[EFF_IDS];
@@ -4208,7 +3973,7 @@ static bool x_stack_mode_moved(const struct omcid_profile *p)
 	return false;
 }
 
-/* THE FOLD OF THE ORDERED ROWS (part O6b's second reader, F1): the exported model carries in ONE layer — its own, above the
+/* THE FOLD OF THE ORDERED ROWS: the exported model carries in ONE layer — its own, above the
  * family's — the owner's answer rows, the model's rows in force and the family's held rows the owner switched on (the fold); the
  * importing unit has no owner's rows and keeps the family's other rows in the family's layer. A fixed answer answers from the
  * first layer holding a match, the most specific row there (omcid_prof_fixed); a refusal is the first row in force, layer by
@@ -4257,8 +4022,6 @@ static bool x_rows_move(const struct omcid_profile *p, const struct eff_fixed *f
 	x.p.nlayer = fq ? 2u : 1u;
 	x.p.on[OMCID_PF_FIXED] = x.p.on[OMCID_PF_REFUSALS] =
 		(u8)(1u << omcid_prof_slot(0, OMCID_PEV_MODEL) | 1u << omcid_prof_slot(1, OMCID_PEV_MODEL));
-	/* the exported model's fixed answers as written (the owner's, the model's, the family's held rows in force), then the
-	 * family's confirmed rows in force */
 	for (u32 i = 0; i < nfx; i++)
 		if (i < from_stack || fx[i].fam_held)
 			x.mfx[nm++] = (struct omcid_fixed_answer){ fx[i].cls, fx[i].inst, fx[i].mask, fx[i].action, fx[i].result,
@@ -4356,11 +4119,6 @@ static bool x_rows_move(const struct omcid_profile *p, const struct eff_fixed *f
 }
 #undef X_ROW
 
-/*@ THE CLASS ENTRIES of the export (its member `classes`): the model's own, every class an owner's row changes and every held
- * entry of the family in force by +family.classes (a family's entry then moves into the model); a class the device states per OLT goes out as every one of its entries, in order (W1297: an
- * owner's row over such a class lays over its first entry — omcid_prof_class_fact's view). Written through rb, or counted alone
- * (rb NULL: the loader's bound, checked before anything is written — and, part O6h, *bad: the first entry whose attribute
- * x_unworded names, class << 8 | attribute). Their number */
 static u32 x_classes(const struct omcid_rb_ops *rb, const struct omcid_profile *p, u32 *bad)
 {
 	u16 ids[EFF_IDS];
@@ -4373,7 +4131,7 @@ static u32 x_classes(const struct omcid_rb_ops *rb, const struct omcid_profile *
 		if (!lc || (is_family(owner) && !x_fam_entry_moves(lc, &tmp)))
 			continue;
 		if (lc != &tmp && lc->lib)
-			continue;   /* the OEM table's entry: the import resolves it (an owner's row over it travels inline) */ /*@ W1299 */
+			continue;   /* the OEM table's entry: the import resolves it (an owner's row over it travels inline) */
 		each = lc != &tmp && owner && variant_class(owner, ids[i]);
 		for (u32 k = 0; k < (each ? owner->nclasses : 1u); k++) {
 			const struct omcid_lib_class *e = each ? &owner->classes[k] : lc;
@@ -4392,8 +4150,6 @@ static u32 x_classes(const struct omcid_rb_ops *rb, const struct omcid_profile *
 		rb->array_close(rb->u);
 	return ne;
 }
-/*@ W1446 IDR: THE CARD-IDENTITY DERIVATION in an export's `cp_hw_ver_sync` — a preset's word (0 | 1 | all: as every export wrote it),
- * else the object {"KIND": SOURCE} the loader reads (omcid_library.c) */
 static void card_put(const struct omcid_rb_ops *rb, const u8 *card)
 {
 	static const char *const W[] = { "0", "1", "all" };
@@ -4448,10 +4204,10 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 	if (x_stack_mode_moved(p))
 		return x_refuse(why, cap, "an attribute row changes a class whose stack rule depends on the OLT's maker: that rule "
 				"cannot travel in the profile");
-	if (x_rows_move(p, fx, nfx, from_stack, ml, fl, why, cap))   /* profile-mutant:fold_rows_move */
+	if (x_rows_move(p, fx, nfx, from_stack, ml, fl, why, cap))
 		return -1;
 	/* the class entries a model document may hold (the loader's OMCID_LIB_CLASSES_MAX) — an export over them
-	 * would not import; refused here, by name */ /*@ W1334 part O6b */
+	 * would not import; refused here, by name */
 	bad = 0;
 	if ((ne = x_classes(NULL, p, &bad)) > OMCID_LIB_CLASSES_MAX) {
 		if (why && cap)
@@ -4459,17 +4215,12 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 				 "exported", (unsigned)ne, (unsigned)OMCID_LIB_CLASSES_MAX);
 		return -1;
 	}
-	if (bad) {   /* (part O6h: an access no word of a class entry says — refused, never written without its word) */
+	if (bad) {   /* (an access no word of a class entry says — refused, never written without its word) */
 		if (why && cap)
 			snprintf(why, cap, "class %u attribute %u has an access no class entry can state: the profile cannot be exported",
 				 (unsigned)(bad >> 8), (unsigned)(bad & 0xffu));
 		return -1;
 	}
-	/*@ W1334 §5.6 (W1410, part O6b): a ROWS model's compiled rows document travels inline WHOLE, as compiled — the key hashes
-	 * its SHA-256, so the importing unit resolves the same key — with `rows_in_force`, the evidence classes whose rows are in
-	 * force here (the coordinator's ruling: which rows are in force is part of the profile in force; the key hashes that
-	 * set beside the document, keys_build 'j'). Never filtered, whatever is held or set aside. Read before anything is
-	 * written: a rows document that cannot be read again refuses the export whole */
 	if (d && d->rows_named && d->inst) {
 		char rw[OMCID_LIB_WHY_MAX];
 		if (!(rows_txt = malloc(OMCID_LIB_ROWS_TEXT_MAX + 1u)))
@@ -4483,16 +4234,16 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 	}
 	/* the model's own `leaves` — read under the family the model names alone (prof_leaves),
 	 * the family the export names: the importing unit sets the same statements of it aside — and every fact of the family the
-	 * owner set aside (-family.K: the fold) */ /*@ W1334 §5.6 (part O6b; W1422 L9) */
+	 * owner set aside (-family.K: the fold) */
 	leaves = d && p->family_by == OMCID_FAM_MODEL ? d->leaves : 0u;
 	for (u8 k = 0; s && k < OMCID_PF__N; k++)
-		if (omcid_prof_family_kind(k) && x_fam_aside(p, fl, k))   /* profile-mutant:fold_leaves */
+		if (omcid_prof_family_kind(k) && x_fam_aside(p, fl, k))
 			leaves |= 1u << k;
 	if (d && d->local)
 		strlcpy(name, d->name, sizeof name);
 	else
 		snprintf(name, sizeof name, "x_%.22s", d ? d->name : "profile");
-	/* ---- library format 4: the device's ENTRY, then its MODEL — every model field resolved and folded ---- */ /*@ W1334 §5.5 */
+	/* ---- library format 4: the device's ENTRY, then its MODEL — every model field resolved and folded ---- */
 	rb->table_open(rb->u, "device");
 	rb->str(rb->u, "name", name);
 	rb->str(rb->u, "label", d ? d->label : "This module's own profile");
@@ -4520,7 +4271,7 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 				rb->str(rb->u, NULL, omcid_persona_fact_name(k));
 		rb->array_close(rb->u);
 	}
-	/* the device's own modes (an OEM table's travel with the table: the import reads them from it) */ /*@ W1344 */
+	/* the device's own modes (an OEM table's travel with the table: the import reads them from it) */
 	if (d && d->nmodes && !d->modes_tab)
 		x_modes(rb, d);
 	else if (d && d->nmib_unknown) {
@@ -4530,7 +4281,7 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 		rb->array_close(rb->u);
 	}
 	/* the OEM table the base is built on — NAMED (id + the content hash), never carried: library data the firmware
-	 * ships, which an owner's copy keeps receiving fixes of; the import resolves it from that module's library or refuses */ /*@ W1299 */
+	 * ships, which an owner's copy keeps receiving fixes of; the import resolves it from that module's library or refuses */
 	if (d && d->oem_id) {
 		rb->table_open(rb->u, "oem_tables");
 		rb->str(rb->u, "id", d->oem_id);
@@ -4559,21 +4310,19 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 				x_cell_model(&xc, d, i, a);
 		}
 	} else {
-		/* no picture in force: the versions in force alone (the owner's, else the model's) — image 1 only when it has its own
-		 * (it takes image 0's otherwise: R3) or cells that ride on it */ /*@ W1342 */
 		const char *sv[2] = { omcid_cfg_sw_text(c, 0, NULL), omcid_cfg_sw_text(c, 1, NULL) };
 		const struct omcid_cell *r1 = d ? omcid_persona_cell(d, 7, 1, 5) : NULL, *h1 = d ? omcid_persona_cell(d, 7, 1, 6) : NULL;
 		if (sv[1] && sv[0] && str_eq(sv[0], sv[1]) && !((r1 && r1->state == OMCID_CELL_VALUE) ||
 								(h1 && h1->state == OMCID_CELL_VALUE)))
 			sv[1] = NULL;
-		for (u32 i = 0; i < 2u; i++) {   /* profile-mutant:export_sw_versions */
+		for (u32 i = 0; i < 2u; i++) {
 			char coord[12];
 			u8 b[14];
 			if (!sv[i])
 				continue;
 			(void)omng_ident_decode(sv[i], b, sizeof b);
 			snprintf(coord, sizeof coord, "7.%u.1", (unsigned)i);
-			x_cell_bytes(&xc, coord, b, sizeof b, x_words(&xc, coord));
+			x_cell_val(&xc, coord, b, sizeof b, x_words(&xc, coord), x_typed(sv[i], b, sizeof b));
 			x_cell_model(&xc, d, i, 5);
 			x_cell_model(&xc, d, i, 6);
 		}
@@ -4584,13 +4333,11 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 		const struct omcid_cell *pc = d ? omcid_persona_cell(d, 257, 0, 3) : NULL;
 		/* (the owner's -family.omcc folds as the model's own cell with the value in force — a model's cell is above its
 		 * family's: the family states this cell alone, omcid_library.c cells_of) */
-		/*@ (W1462 AO2: a version learned on this line is the module's, never folded into an owner's profile) */
 		if (r->val.known && r->from != OMCID_BY_LINE && (r->from != OMCID_BY_MODULE ||
-				     (fl >= 0 && p->cell_sw[fl][omcid_prof_row("omcc")] == 2)))   /* profile-mutant:fold_cell */
+				     (fl >= 0 && p->cell_sw[fl][omcid_prof_row("omcc")] == 2)))
 			x_cell_num(&xc, "257.2", r->val.bytes[0], x_words(&xc, "257.2"));
 		if (c->id.tm >= 0)
 			x_cell_num(&xc, "256.4", (u32)c->id.tm, x_words(&xc, "256.4"));
-		/*@ (the custom profile's product code folded over the model's: an owner's value — W1334 §5.6, part O2) */
 		if (omcid_prof_from(p, "product_code") == OMCID_BY_PROFILE)
 			x_cell_num(&xc, "257.3", (u32)c->id.product, NULL);
 		else if (pc && pc->state == OMCID_CELL_VALUE)
@@ -4611,12 +4358,9 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 		rb->str(rb->u, "unsupported", omcid_library_unsup_word(p->unsupported));
 	if (p->dying_gasp_by != OMCID_BY_MODULE)
 		rb->boolean(rb->u, "dying_gasp", p->dying_gasp);
-	/*@ the shape (R4): the base's own template inline, a template of /etc/mibs by its name, else the module's options. W1334 §5.6
-	 * R4 (part O4a): the slot and the IP hosts in force are transforms over ANY text — beside the base's own inline too (the
-	 * loader takes them there: omcid_library.c device_of), or the import would build without them */
 	if (shape_own) {
 		rb->str(rb->u, "mib_text", d->mib);
-		if (c->xf.slot >= 0)   /* profile-mutant:export_text_xf */
+		if (c->xf.slot >= 0)
 			rb->u32(rb->u, "pon_slot", (u32)c->xf.slot);
 		if (c->xf.ip_hosts)
 			rb->u32(rb->u, "ip_hosts", c->xf.ip_hosts);
@@ -4627,10 +4371,7 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 			rb->str(rb->u, "uni_type", v.uni_type);
 		if (c->tmpl_src == OMCID_SRC_AUTO && v.prx126)
 			rb->str(rb->u, "veip_layout", "prx126");
-		/*@ (the prx126 layout's own slot 14 is the layout's: not a value of its own; W1334 part M14 (iv): a slot the base's ROW
-		 * gives is the row's — the rows carry it, and a model with such a row states no pon_slot of its own (lib_dist.py) —
-		 * so the export writes the owner's slot alone) */
-		if (c->xf.slot >= 0 && !c->slot_row &&   /* profile-mutant:export_row_slot */
+		if (c->xf.slot >= 0 && !c->slot_row &&
 		    !(v.prx126 && c->xf.slot == 14 && (!c->pon_slot[0] || c->slot_bad) && !(d && d->pon_slot)))
 			rb->u32(rb->u, "pon_slot", (u32)c->xf.slot);
 		if (c->xf.ip_hosts)
@@ -4641,8 +4382,8 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 		rb->array_open(rb->u, "rows_in_force");
 		for (u8 e = 0; e < 2u; e++)   /* (the rows' two evidence classes, in the key's order) */
 			if (ml >= 0 && (omcid_prof_in(p, OMCID_PF_INSTANCES, (u32)ml, e ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL) ||
-					(e && !rows_prov(d) && omcid_persona_consent_of(d))))   /*@ (W1443 RT) */
-				rb->str(rb->u, NULL, e ? "provisional" : "model");   /* profile-mutant:export_rows_in_force */
+					(e && !rows_prov(d) && omcid_persona_consent_of(d))))
+				rb->str(rb->u, NULL, e ? "provisional" : "model");
 		rb->array_close(rb->u);
 	}
 	if (omcid_prof_model_on(p, OMCID_PF_ROUTER))
@@ -4662,18 +4403,13 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 		}
 		rb->array_close(rb->u);
 	}
-	/* the policy: stated by the model when it differs from what the family alone would give on import (the family's own stays
-	 * the family's: the import names the same family and its rows) — its statement that applies without the owner's word; a
-	 * held one in force by +family.policy is the model's (the fold). What the family gives on import: nothing where the
-	 * export's `leaves` name its policy — the owner set it aside, or the model leaves it (the second reader's F5: an installed
-	 * copy's model that leaves it exported an empty policy, so its export was not the first one's) */
 	if (fl >= 0 && !omcid_prof_own_rule(p)) {
 		const struct omcid_persona *q = omcid_prof_layer(p, (u32)fl);
-		if (stated_ev(q, OMCID_PF_POLICY, 0u) && !(leaves >> OMCID_PF_POLICY & 1u))   /* profile-mutant:fold_policy */
+		if (stated_ev(q, OMCID_PF_POLICY, 0u) && !(leaves >> OMCID_PF_POLICY & 1u))
 			mstack = q->policy;
 	}
 	if (memcmp(&p->policy, &mstack, sizeof mstack) ||
-	    (p->policy_slot < OMCID_SLOTS && !is_family(p->layer[p->policy_slot / 2u].doc))) {   /* profile-mutant:fold_quirks */
+	    (p->policy_slot < OMCID_SLOTS && !is_family(p->layer[p->policy_slot / 2u].doc))) {
 		rb->table_open(rb->u, "policy");
 		for (u32 k = 0; k < OMCID_POL__N; k++)
 			if (p->policy.slot[k])
@@ -4691,7 +4427,6 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 	 * classes it lacks as absent_classes) */
 	dev_set = (ml >= 0 && (w_on(p, OMCID_PF_KNOWN, (u32)ml) || w_on(p, OMCID_PF_ABSENT, (u32)ml))) ||
 		  x_fam_held_on(p, fl, OMCID_PF_KNOWN) || x_fam_held_on(p, fl, OMCID_PF_ABSENT);   /* (the fold) */
-	/*@ (W1299: a base on an OEM table whose class set the owner did not change takes it from the table on import) */
 	if ((dev_set || p->ncls) && !(d && d->oem_known && !p->ncls)) {
 		n = eff_class_set(p, ids, &set);
 		if (set)

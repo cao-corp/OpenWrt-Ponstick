@@ -1,12 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ag_state.c — `omng agent state` and `omng agent get` (ag.h; W947 §3.1-§3.2).
- *
- * state: ONE snapshot from the status documents only (no driver call, no ucode): the unit, the PON line, omcid and its MIB, the
- *        services (omcid's Service Map), the logger, memory, the agent itself. A document that is absent or not this boot's reads null —
- *        the field names stay, so an agent can tell "not known" from "zero".
- * get:   one value per TARGET (ag.h's list). Credentials read in clear (W947 §8 Q3: full access on the unit); what leaves the
- *        unit is the logger's report, which strips them. A read that CHANGES the driver's state (a clear-on-read latch, a queue
- *        a read pops) needs --read-clears, which says the agent knows (the reason is printed). */
 #define _GNU_SOURCE
 #include "ag.h"
 #include "../common/omng_paths.h"
@@ -19,8 +11,8 @@
 #include "../common/omng_status.h"
 #include "../common/omng_ubus.h"
 #include "../common/gpon_keys.h"
-#include "../common/gpon_keys_facts.h"   /* the facts of a key — config_onu key_facts prints the same */ /*@ W1334 part R4 */
-#include "../common/omng_service.h"      /* service:NAME — config_onu service_state prints the same */ /*@ W1334 part R4b */
+#include "../common/gpon_keys_facts.h"   /* the facts of a key — config_onu key_facts prints the same */
+#include "../common/omng_service.h"      /* service:NAME — config_onu service_state prints the same */
 #include "ag_verbs.h"
 #include <dirent.h>
 #include <errno.h>
@@ -34,7 +26,6 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 
-/*@ (any size: a buffer per slot that grows — a fixed 64 KiB read a larger document as absent, W1042 F5) */
 static struct ag_fbuf g_doc[6];
 
 static struct jv doc(u32 slot, const char *rel)
@@ -42,18 +33,11 @@ static struct jv doc(u32 slot, const char *rel)
 	return jv_file_grow(ag_p(rel), &g_doc[slot]);
 }
 
-/*@ an omci-ng/1 document whose producer is alive (STATUS_SCHEMA §8: liveness is the envelope pid in /proc) */
 static bool doc_live(struct jv d)
 {
 	return d.n && ag_pid_alive(jv_get_s64(d, "pid", 0));
 }
 
-/*@ THE RECEIVED POWER, FROM THE ASSISTANT'S OWN SOURCE (TASKS #702 item 6: state read null — and, once W1060 found the metric,
- * would read the newest sample of live_now.json, which without a LuCI page watching is the last 1-s sample of the last page
- * session, 16 h old on the unit W1094 read — while the Connection assistant read -18.5 dBm). One rule, diagnose.uc stage_light's:
- * sfp_i2c's DDM word (0.1 uW units; 1 is its floor for a zero reading) from its running daemon's document, else the monitor's raw
- * RSSI word (mW = raw / 2^17, sfp_i2c's own conversion); a raw 0 is "not measured", never "dark". -> the source's name, or NULL.
- * ONE copy in the applet (W1288): state's pon.rx_dbm and telemetry's optic.rx_dbm both call it (telemetry had its own) */
 #define RSSI_MW_DIV 131072.0
 const char *ag_rx_mw(struct jv sfp, struct jv mon, double *mw)
 {
@@ -87,7 +71,7 @@ static void put_val_or_null(strbuf *sb, struct jv d, const char *path)
 	else sb_puts(sb, "null");
 }
 
-/* the booting slot: U-Boot names the booting partition "linux" and the other "image0" / "image1" (CLAUDE.md flash map) */
+/* the booting slot: U-Boot names the booting partition "linux" and the other "image0" / "image1" (the flash map) */
 static const char *booted_slot(void)
 {
 	static char m[2048];
@@ -109,17 +93,6 @@ static s64 meminfo_kb(const char *key)
 }
 
 /* ---------------------------------------------------------------------------------------------------- services digest */
-/*@ THE SERVICES, ONE ROW EACH (W1067: Wacke's agent tied his tvlan 6<->47 to GEM 4095 / Alloc-ID 517 — the multicast port — where
- * his Service Map carries it on service bp:0x0101, GEM 261: the map spreads one service over us[] / ds[] / gem_ports[], and his
- * multicast row names the same T-CONT). Per service of omcid's Service Map (STATUS_SCHEMA service_map): id, role, purpose,
- * delivered, traffic (TASKS #727: a multicast service's traffic.state, null otherwise), why, reason, delivery {choice, by,
- * olt_vid} (TASKS #729, W1210: what a service is for, why one is not delivered as a code, how it reaches the router and the
- * VLAN an owner's choice keys on — an agent had to fetch the whole map for them; null where the map has none);
- * vlans = each router VID <-> OLT VID pair of its us[] / ds[] (the values as the map has them: a number, "any", "untagged", null =
- * not towards the router), dir both | up | down; gems = each GEM port with its T-CONT's Alloc-ID (null: none), direction and its
- * upload limit (W1457 UC: up_limit as the OLT sent it, up_limit_kbps as programmed; null: no descriptor). A
- * pcp / ethertype filter is not repeated here: doc:service_map has it. Bounded (SVC_MAX rows, PAIR_MAX pairs and GEM_MAX ports per
- * row): cut = something was left out. */
 #define SVC_MAX  16u
 #define PAIR_MAX 16u
 #define GEM_MAX  16u
@@ -174,7 +147,7 @@ static bool put_services(strbuf *sb, struct jv sm, bool *cut)
 		sb_puts(sb, ",\"delivered\":");
 		put_val_or_null(sb, svc, "delivered");
 		/* a multicast service's frames toward the router (seen | not_seen | unknown; null otherwise) —
-		 * `delivered` is the set-up's, not the frames' */ /*@ TASKS #727 (W1136) */
+		 * `delivered` is the set-up's, not the frames' */
 		sb_puts(sb, ",\"traffic\":");
 		put_val_or_null(sb, svc, "traffic.state");
 		sb_puts(sb, ",\"why\":");
@@ -217,7 +190,6 @@ static bool put_services(strbuf *sb, struct jv sm, bool *cut)
 				put_val_or_null(sb, gp, "tcont.alloc_id");
 				sb_puts(sb, ",\"dir\":");
 				put_val_or_null(sb, gp, "direction");
-				/*@ W1457 UC: the upload limit the OLT sent (as sent; the unit: services.td_unit) and as programmed */
 				sb_puts(sb, ",\"up_limit\":");
 				put_val_or_null(sb, gp, "rate_up.pir");
 				sb_puts(sb, ",\"up_limit_kbps\":");
@@ -230,9 +202,6 @@ static bool put_services(strbuf *sb, struct jv sm, bool *cut)
 	return true;
 }
 
-/*@ (W1133: state's omcid.ignored_rules — the rule files and switches an older firmware left, listed as present and ignored since
- * W1067 — is gone: config_onu's migration table (files/gpon_config_migrate row 7) removes them at the first start after an
- * upgrade and after a restore, so the list could only ever be empty.) */
 
 /* ---------------------------------------------------------------------------------------------------------------- state */
 int ag_state(int argc, char **argv)
@@ -331,14 +300,13 @@ int ag_state(int argc, char **argv)
 	sb_puts(&sb, "}");
 
 	/* the services as omcid compiled them (its Service Map: every service's delivery verdict is in the document,
-	 * `get doc:service_map`) — the engine's last tick that stood here is gone with the engine */ /*@ TASKS #672 */
+	 * `get doc:service_map`) — the engine's last tick that stood here is gone with the engine */
 	sb_puts(&sb, ",\"services\":{\"document\":");
 	sb_puts(&sb, sm.n ? (opid > 0 && jv_get_s64(sm, "pid", 0) == opid ? "\"current\"" : "\"stale\"") : "null");
 	sb_puts(&sb, ",\"router_point\":");
 	put_val_or_null(&sb, sm, "router_point");
 	sb_puts(&sb, ",\"conflicts\":");
 	put_val_or_null(&sb, sm, "conflicts");
-	/*@ W1457 UC (TASKS #835): the unit the OLT's speed limits are read in, who chose it and why (the map's td_unit) */
 	sb_puts(&sb, ",\"td_unit\":");
 	put_val_or_null(&sb, sm, "td_unit");
 	bool svc_cut = false;
@@ -350,15 +318,11 @@ int ag_state(int argc, char **argv)
 	/* the logger */
 	bool pw_ok = pw.n && ag_pid_alive(jv_get_s64(pw, "pid", 0));
 	struct stat st;
-	/* RV1b: the report's personal data and path from the logger's own document (the running logger's mode), never the UCI option:
+	/* the report's personal data and path from the logger's own document (the running logger's mode), never the UCI option:
 	 * an option changed and not applied yet says the opposite of the file */
 	char rp[200];
 	const int pd = ag_report_of(pw, rp, sizeof rp);
 	sb_printf(&sb, ",\"logger\":{\"running\":%s,\"personal_data\":\"%s\"", pw_ok ? "true" : "false", ag_pd_name(pd));
-	/*@ the report's age on the MONOTONIC clock: pon_watch.json's pack_up is /proc/uptime when the logger last packed (the same
-	 * clock as ag_uptime_ms). Until W993 this was time(NULL) - the file's mtime — a wall-clock age that the unit's first NTP
-	 * step of every boot moves (W988: 22,382 s for a 670-s-old pack). null: no report file, or no pack by the logger whose
-	 * document this is (a restarted logger's pack_up is -1 until its own first pack) */
 	sb_puts(&sb, ",\"pack_age_s\":");
 	s64 pack_up = pw.n ? jv_get_s64(pw, "pack_up", -1) : -1;
 	if (pack_up >= 0 && stat(ag_p(rp), &st) == 0 && up / 1000u >= (u64)pack_up)
@@ -528,8 +492,6 @@ static int capture(const char *const *av, int timeout_ms)
 	return st;
 }
 
-/*@ env:NAME / env:* — the env read WHOLE (ag_env_read): a NAME is absent only in a read that succeeded; a failed read is an error,
- * never "exists": false (W1032 F4 — fw_printenv NAME exits 1 for an absent name and for an unreadable env alike) */
 static int get_env(strbuf *sb, const char *name)
 {
 	if (!str_eq(name, "*"))
@@ -597,11 +559,11 @@ static int get_me(strbuf *sb, const char *spec)
 	char args[128];
 	int rc;
 	if (f[1]) {
-		if (f[2]) snprintf(args, sizeof args, "{\"class\":%u,\"inst\":%u,\"attrs\":[%u]}", cls, inst, attr);
-		else snprintf(args, sizeof args, "{\"class\":%u,\"inst\":%u}", cls, inst);
+		if (f[2]) snprintf(args, sizeof args, "{\"class\":%u,\"inst\":%u,\"attrs\":[%u],\"shown\":true}", cls, inst, attr);
+		else snprintf(args, sizeof args, "{\"class\":%u,\"inst\":%u,\"shown\":true}", cls, inst);
 		rc = omng_ubus_call("omcid", "me.get", args, 10, g_val, sizeof g_val, true);
 	} else {
-		snprintf(args, sizeof args, "{\"classes\":[%u],\"values\":true,\"meta\":true}", cls);
+		snprintf(args, sizeof args, "{\"classes\":[%u],\"values\":true,\"meta\":true,\"shown\":true}", cls);
 		rc = omng_ubus_call("omcid", "mib.dump", args, 10, g_val, sizeof g_val, true);
 	}
 	struct jv r = jv_at(g_val, g_val + strlen(g_val));
@@ -615,8 +577,6 @@ static int get_me(strbuf *sb, const char *spec)
 	return 0;
 }
 
-/*@ service:NAME — PROCD'S VIEW (W1024; W1022 21-24): src/common/omng_service.c, the ONE reader — `config_onu service_state`
- * prints the same, and the journal (agent.uc service_of) reads it there, never through this door (W1334 part R4b) */
 static int get_service(strbuf *sb, const char *name)
 {
 	int r = omng_service_read(sb, ag_root(), name);
@@ -673,7 +633,7 @@ static int get_driver(strbuf *sb, int argc, char **argv, int *used, bool read_cl
 /* the owner's GitHub login (gh_issue's token, a pending login's device code) is the owner's credential on
  * ANOTHER service — write access to every public repository of the owner's account — not a value of this module: no read verb
  * returns it, whatever path names it (a symlink, a hard link: compared by device + inode). (A `run` is the owner's root shell:
- * it reads any file, this one included — the reference says so.) */ /*@ TASKS #764 (W1274) */
+ * it reads any file, this one included — the reference says so.) */
 static bool is_gh_secret(const char *full)
 {
 	static const char *const secret[] = { OMNG_GH_TOKEN, OMNG_GH_PENDING };
@@ -686,7 +646,7 @@ static bool is_gh_secret(const char *full)
 
 /* the status documents `get file:` reads at their own bound (a document is at most MAX - 1 bytes: its
  * writer's buffer keeps one byte for the terminator) — every other file at 64 KiB (g_val). Named by device + inode, as the
- * owner's GitHub login is: a link to one (/tmp/run/omci-ng/…) is the same document */ /*@ W1334 part R2b (W1429) */
+ * owner's GitHub login is: a link to one (/tmp/run/omci-ng/…) is the same document */
 static const struct { const char *path; u32 max; } FILE_DOCS[] = {
 	{ OMNG_OMCID_DOC, OMNG_OMCID_DOC_MAX },
 	{ OMNG_PERSONA_DOC, OMNG_PERSONA_DOC_MAX },
@@ -763,12 +723,6 @@ static int get_file(strbuf *sb, const char *path, bool read_clears)
 	return 0;
 }
 
-/*@ profile: (W1195, W1189 §1.5, §1.8) — the module's identity to the OLT as omcid resolved it: persona.json's `persona` member
- * (W1408: the identity's own document), verbatim (version 2: base, family, evidence, cells[] — every value with whose it is —,
- * facts[], router_advice[]: STATUS_SCHEMA §24.1; what became of each of the owner's settings is owner.json's, doc:owner — W1419
- * P1), and writer_running = the omcid that wrote it is the one running (false: the member is the last one a
- * stopped omcid wrote). The owner's changes are gpon.onu
- * options (try uci:), a whole profile is try profile:NAME|FILE — help profile */
 static int get_profile(strbuf *sb, const char *rest)
 {
 	static struct ag_fbuf db;
@@ -793,15 +747,6 @@ static int get_profile(strbuf *sb, const char *rest)
 	return 0;
 }
 
-/*@ proc:[NAME] — THE PROCESSES (TASKS #729, W1210: the API had no read for "what runs, since when, and what holds the memory":
- * service: is procd's view of ONE service, state's memory one number, and file: reads a path it must already know). /proc
- * only, no program started. Every user process (a kernel thread — stat's flags carry PF_KTHREAD — is counted, not listed):
- * pid, ppid, name (its comm), state (the kernel's letter), threads, rss_kb / vsz_kb (status VmRSS / VmSize; 0 for a process
- * that ended and is not reaped yet, state Z: it has no memory map), cpu_ms (user + system time since it started), age_s (since
- * it started, on the uptime clock; null: not known), cmd (its command line, cut at PROC_CMD bytes) — largest rss_kb first,
- * then by pid. proc:NAME = only the processes whose comm is NAME (exists false:
- * none). Bounded (PROC_MAX rows): cut = more processes than rows. A process that ends between the directory read and its
- * files is left out, never an error. */
 #define PROC_MAX 192u
 #define PROC_CMD 160u
 #define PROC_PF_KTHREAD 0x00200000u      /* include/linux/sched.h PF_KTHREAD: "I am a kernel thread" (stat field 9, flags) */
@@ -928,10 +873,6 @@ static int get_proc(strbuf *sb, const char *name)
 	return 0;
 }
 
-/*@ ONE NAME PER DOCUMENT (TASKS #702 item 1: the reference's topics said doc.ngd_events / doc.omci_ngd / doc.live while get read
- * the FILE names events / ngd / live_now, and `get doc:ngd_events` answered exists false with no hint): NAME is the status
- * schema's tool name — the help doc.NAME topic's — and AG_DOCS (ag_verbs.h, generated from the schema's src) gives its file. A
- * file name that is another document's name is refused naming that one; a document that is no file says where it comes from */
 static const struct ag_doc *doc_row(const char *name, bool by_file)
 {
 	for (u32 i = 0; i < ARRAY_LEN(AG_DOCS); i++)
@@ -939,10 +880,6 @@ static const struct ag_doc *doc_row(const char *name, bool by_file)
 	return NULL;
 }
 
-/*@ doc:live (live_now.json): the age of its newest SAMPLE, ms of the uptime clock, -1 none. The file is rewritten every second
- * only while a LuCI page polls the sampler; with none it keeps the last 1-s sample, re-published (a fresh updated_s) when the
- * inventory changes — W1094 read age_s 41251 and writer_running true, an 11-h-old sample (TASKS #702 item 8, ngd_live_sys.c
- * sample_slow / want_look). The sample's own time is t[] (CLOCK_MONOTONIC ms) */
 static s64 live_sample_age(struct jv d, u64 up)
 {
 	struct jv t, x, last = { NULL, 0 };
@@ -977,8 +914,6 @@ static int get_doc(strbuf *sb, const char *name)
 		return 0;
 	}
 	snprintf(rel, sizeof rel, AG_RUN_DIR "/%s.json", row ? row->file : name);
-	/*@ ANY size up to AG_JV_FILE_MAX (a buffer that grows), and only a missing file is "absent": a document that cannot be read
-	 * says so (W1042 F5: a 150 KB mib.json read into 64 KiB answered exists false) */
 	static struct ag_fbuf db;
 	long n = ag_read_grow(ag_p(rel), &db);
 	if (n == -ENOENT) {
@@ -993,11 +928,6 @@ static int get_doc(strbuf *sb, const char *name)
 	}
 	const char *text = db.p;
 	struct jv d = jv_at(text, text + n);
-	/*@ its age on the MONOTONIC clock (W1001 F10: a 53-min-old document read with no age): the envelope's updated_s is
-	 * CLOCK_MONOTONIC seconds when it was written (STATUS_SCHEMA §2) against this boot's uptime — never the file's mtime, which
-	 * the first NTP step of a boot moves (W993). null: a document without updated_s (a bare one but the Service Map, whose own
-	 * header carries it since W1007), or one from the future of this clock (another boot's). writer_running: its pid is alive
-	 * (null: no pid) */
 	s64 upd = d.n ? jv_get_s64(d, "updated_s", -1) : -1, pid = d.n ? jv_get_s64(d, "pid", 0) : 0;
 	u64 up_s = ag_uptime_ms() / 1000u;
 	sb_puts(sb, ",\"ok\":true,\"exists\":true,\"age_s\":");
@@ -1045,7 +975,6 @@ int ag_get(int argc0, char **argv0)
 		}
 	}
 	if (!ntargets) return ag_fail(AG_USAGE, json, "usage", "get needs a TARGET (omng agent help targets lists them)");
-	/*@ (a document up to AG_JV_FILE_MAX fits one answer: mib.json is 150 KB on a unit — W1042 F5; taken for this call, given back as it returns: W1436) */
 	const u32 ob_cap = AG_JV_FILE_MAX + 128u * 1024u;
 	char *ob = malloc(ob_cap);
 	if (!ob) return ag_fail(AG_REFUSED, json, "internal", "out of memory");
@@ -1079,8 +1008,8 @@ int ag_get(int argc0, char **argv0)
 			else if (str_startswith(t, "service:")) rc = get_service(&sb, t + 8);
 			else if (str_startswith(t, "file:")) rc = get_file(&sb, t + 5, read_clears);
 			else if (str_startswith(t, "doc:")) rc = get_doc(&sb, t + 4);
-			else if (str_startswith(t, "profile:")) rc = get_profile(&sb, t + 8);   /*@ W1195 (W1189 §1.8) */
-			else if (str_startswith(t, "proc:")) rc = get_proc(&sb, t + 5);         /*@ TASKS #729 (W1210) */
+			else if (str_startswith(t, "profile:")) rc = get_profile(&sb, t + 8);
+			else if (str_startswith(t, "proc:")) rc = get_proc(&sb, t + 5);
 			else {
 				sb_puts(&sb, ",\"ok\":false,\"error\":\"unknown target kind (uci: key: env: me: service: driver: file: doc: proc: "
 					"profile:)\"");
@@ -1140,7 +1069,6 @@ int ag_get(int argc0, char **argv0)
 				sb_puts(&h, note);                     /* key: of an option the registry does not know: the note IS the answer */
 				has_note = false;
 			} else if (!have) {
-				/*@ absent — never confused with an empty value (W1001 F3) */
 				sb_puts(&h, setting ? "(not set)" : "(absent)");
 			} else if (jv_get(row, "value", &v)) {
 				if (jv_is(v, '"') && jv_str(v, s, FILE_DOC_TEXT_MAX)) {

@@ -1,69 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omci_simulate — OUR musl replacement for the vendor uClibc ELF opt/lantiq/bin/omci_simulate (TASKS #589, W790;
- * decode this pass of the vendor main 0x400820-0x4009ba + its helpers send_cmd 0x400bb1 / read_ack 0x400c01 /
- * atg 0x400c59 / mng 0x400ca1 / ats 0x400ce9, port_scoping/omci_utils/SPEC_PIPES.md §2.3, W790 §1).
- *
- *   omci_simulate [FILE|-h|--help|-v|--version]
- *
- * It replays a captured ONU-daemon log (an `onu_control.log`) into the RUNNING omcid off-fibre: every WHOLE RX OMCI
- * frame is injected through omcid's command line (the vendor's omci_0 FIFO; ours, since W914, its ubus method `cli`), driving
- * the real daemon with no OLT — and every `ploam ds|` line into
- * the GTC through `onu ploamdi` (below). It is the ONE replayer (W908, TASKS #658 D3: omci_simulate_sh, the C copy of the
- * vendor's omci_simulate.sh, left omng — it cut every frame to 40 space-separated tokens and neither retried nor drained,
- * SPEC_PIPES §3.2; its one addition, the PLOAM injection, moved here).
- *
- * THE VENDOR ALGORITHM (re-derived from the ELF this pass, DATA; the strings confirm each step):
- *   - argv: no FILE (argc < 2) or `-h`/`--help` -> `Usage: %s [FILE]\n` (argv[0]) + the "Forward RX..." text, return -1.
- *           `-v`/`--version` -> the `@(#)OMCI Simulate, version 7.5.1 ...` banner, return -1. Else FILE = argv[1].
- *   - fopen(FILE,"r"); NULL -> `Can't open input file '%s'\n` (stderr), return -1.
- *   - saved = action_timeout_get (send `action_timeout_get`, parse `errorcode=%d action_timeout=%d`; fail -> stderr
- *     `Can't get action timeout (%d)`, return -1 WITHOUT touching ats). Then action_timeout_set 10000 (fail -> stderr
- *     `Can't set action timeout (%d)`, return -1).
- *   - per log line that STARTS with "rx" and has >= 7 '|': send `raw_message_recv <rest of the line after the 7th '|'>`
- *     to omci_0 (WHOLE, no field cut), retrying up to 100x while the reply parses as `errorcode=-15`.
- *   - after EOF: print `Wait until all messages are handled`, then poll `msg_num_get` once a second printing `.` until
- *     the queue reads 0, then restore action_timeout_set <saved>.
- *
- * THE ONE BUG FIXED (CLAUDE.md "fix bugs, never copy them"; an INTENDED divergence, a DEVIATIONS §G row + an EXPECT
- * line in the exec-diff suite): the vendor restores the action timeout ONLY on the clean EOF+drained path. If it is
- * interrupted (SIGINT/SIGTERM: it installs NO handler, so it dies) or the drain errors (msg_num_get fails, or the
- * queue GROWS), it leaves omcid's action timeout stuck at 10000 ms — and it ANNOUNCES that on the two drain-error
- * paths ("...; don't set action timeout to the original value"). We RESTORE the saved value on EVERY exit path once
- * ats has been changed — normal, drain-error, and signal — and say so truthfully. The restore request
- * (`action_timeout_set <saved>`) therefore appears on paths where the vendor emits none: that is the §G divergence.
- *
- * THE ONE ADDITION (W908, from omci_simulate_sh — Wake's addition to the vendor's omci_simulate.sh, SPEC_PIPES §2.3; the vendor
- * omci_simulate ignores these lines): a line holding `ploam ds|` — its field 2 of '|', cut at the 12th space, each word sent
- * as 0x<word> — runs `onu ploamdi 0x.. …` (OMNG_BIN_ONU) and then `onu ploamsg` (no shell: an argv vector by absolute path,
- * each child waited for at most 30 s; a tab separates words like a space). omci_simulate_sh also ECHOED `ploam ds:` lines to
- * stdout; that copy of the log's own text is not carried (stdout stays the vendor's — the exec-diff compares it).
- *
- * Differences from the vendor that are mechanism, not behaviour (all faithful to the capability):
- *   · each request (the same bytes the vendor wrote to its FIFO) is ONE call of omcid's ubus method `cli` (omci_cli_call.c,
- *     the engine omci_pipe uses — W914, TASKS #658 D3: omcid has ONE transport), instead of the vendor's own unlocked
- *     fopen(cmd)/fprintf/fopen(ack)/fread; omcid answering "busy" (its request queue full) is asked again, as a busy pipe was
- *     waited for;
- *   · replies are read and parsed, never echoed to stdout (the vendor does not echo them either);
- *   · SIGPIPE is ignored (pc_process_init), so a vanished reader is EPIPE, not death.
- * Env: OMCI_PIPE_TOTAL_MS, each request's budget (omci_cli_call.h; OMCI_PIPE_TIMEOUT_MS, the FIFO's first-byte budget, went
- * with the FIFO).
- *
- * PROOF (tools/vendor_exec_diff cases/omci_simulate.py, every axis against the shipped ELF unless EXPECTed): -h / --help /
- *   -v / no FILE (W855: help and version rc 0, a missing FILE or an unknown option rc 2 — DEVIATIONS §G "omci_simulate command
- *   line"); an unopenable FILE and a failed action_timeout_get / _set (ats never touched); the WHOLE-frame replay (the >40-token
- *   frame omci_simulate_sh cut); the -15 retry (mutant omci_simulate_test_mut_noretry must fail); the `ploam ds|` injection
- *   (control_ours_ploam: the vendor runs nothing, every other axis identical); the msg_num_get drain; the
- *   restore on the normal, drain-error (EXPECT fix_grows) and signal (EXPECT fix_signal) paths. A transport failure abandons
- *   the replay for the drain, as the vendor does. The two deliberate differences — the restore on the drain-error and signal
- *   paths ("ats-restore") and the PLOAM injection — are DEVIATIONS §G rows ("omci_simulate restores omcid's action timeout on
- *   every exit path", "omci_simulate injects PLOAM log lines").
- */
 #include "pipe_client.h"
 #include "omci_cli_call.h"
 #include "str/str.h"
 #include "mono/mono.h"
 #include "proc/proc.h"
 #include "../common/omng_paths.h"
+#include "../common/omng_build.h" /* -v: which build of omci-utils-ng this is */
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -202,9 +144,6 @@ static bool replay_rx(const char *rest)
 		int ec;
 		if (!parse_after(reply, "errorcode=", &ec) || ec != -15)
 			break;              /* done (success, or an error that is not -15) */
-#ifdef OMCI_SIM_MUTANT_NO_RETRY
-		break;                  /* the mutant: never retry -15 -> the suite MUST catch it */
-#endif
 	}
 	return true;
 }
@@ -274,11 +213,11 @@ static const char *rx_rest(const char *l)
 	return NULL;
 }
 
+/* the usage text and the -v line are ours: what the tool does, and which build of omci-utils-ng it is */
 static const char USAGE_FWD[] =
-	"Forward RX OMCI messages from the log generated by ONU daemon \n"
-	"into running instance of OMCI ONU daemon.\n";
-static const char VERSION[] =
-	"@(#)OMCI Simulate, version 7.5.1 (c) Copyright 2015, Lantiq Beteiligungs-GmbH & Co. KG\n";
+	"Replays a recording into the running OMCI daemon, with no OLT: each OMCI message the\n"
+	"recording holds as received is given to the daemon, and each downstream PLOAM line to the driver.\n"
+	"FILE is a daemon log (an onu_control.log).\n";
 
 int main(int argc, char **argv, char **envp)
 {
@@ -289,7 +228,7 @@ int main(int argc, char **argv, char **envp)
 	if (argc > 1 && !str_eq(argv[1], "-h") && !str_eq(argv[1], "--help"))
 		file = (str_eq(argv[1], "-v") || str_eq(argv[1], "--version")) ? NULL : argv[1];
 	/* -h / --help and -v / --version exit 0 (the vendor: 255, as for an error); no FILE is a usage error, on stderr,
-	 * rc 2 (the vendor: the usage on stdout, 255); an unknown option is named (the vendor opened it as the input file) */ /*@ W855 */
+	 * rc 2 (the vendor: the usage on stdout, 255); an unknown option is named (the vendor opened it as the input file) */
 	if (argc > 1 && (str_eq(argv[1], "-h") || str_eq(argv[1], "--help"))) {
 		pc_say(1, "Usage: ", argv[0], " [FILE]\n", NULL);   /* vendor: printf("Usage: %s [FILE]\n", argv[0]) */
 		pc_say(1, USAGE_FWD, NULL);
@@ -305,7 +244,9 @@ int main(int argc, char **argv, char **envp)
 		return 2;
 	}
 	if (str_eq(argv[1], "-v") || str_eq(argv[1], "--version")) {
-		pc_say(1, VERSION, NULL);
+		const char *rec = omng_build_record(), *a0 = strrchr(argv[0], '/');
+		a0 = a0 ? a0 + 1 : argv[0];
+		pc_say(1, a0, ", part of ", rec ? rec : "omci-utils-ng (no build record: " OMNG_BUILD_RECORD " is missing)", "\n", NULL);
 		return 0;
 	}
 

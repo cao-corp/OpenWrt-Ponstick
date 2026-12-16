@@ -1,23 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ocal_server.c — OUR lib_cli-free pipe SERVER (SPEC_PIPES §1.1-§1.2, the libcli tPipe_N loop re-derived).
- *
- * lib_cli's cli_pipe_init(core, n=3, "ocal") creates /tmp/pipe (mkdir 0777) and, per pipe i, the four FIFOs
- * ocal_i_{cmd,ack,event,dump} (mkfifo 0777, EEXIST accepted, no unlink/type-check), and starts a thread tPipe_i.
- * We reproduce exactly that with one pthread per pipe (musl); the event/dump FIFOs are created (a nobody-reads PUSH
- * channel in stock) but never written here. Each tPipe loop (SPEC_PIPES §1.2):
- *     open(cmd, O_RDONLY)  [blocking: waits for a writer]
- *     memset(buf,0,64000); read to EOF (all writers closed) or 64000 B
- *     close(cmd)
- *     open(ack, O_WRONLY)  [blocking: waits for a reader]
- *     for each '\n' line: dispatch the command; write its reply to ack
- *     close(ack)  -> the reader sees EOF = end of reply
- * SIGTERM/SIGINT end the process that hosts the server, as they ended the vendor ocal (its cli_dummy_if_start blocks
- * forever and is killed; measured rc 143). The built-in `quit` ended the vendor's whole process: its exit callback stopped
- * cli_dummy_if_start, main released the pipes and closed /dev/optic0 (W793 §2). Inside omci_ngd that process is the
- * supervisor, so `quit` ends what was the vendor's process and nothing else: every pipe loop returns (oc_server_quit,
- * pipes_wake), oc_server_run returns and the module ends (omci_ngd logs it; ocal is not started again, as its instance had
- * no respawn). Until W1436 dispatch_line _exit()ed: the whole omci_ngd, its EEPROM monitor and pending env saves with it.
- */
 #include "ocal.h"
 #include "str/str.h"
 #include "io/io.h"
@@ -54,9 +35,6 @@ static void mkfifos(const char *name, int num)
 static char g_req[3][OC_REQ_MAX];
 static char g_reply[3][GPON_CLI_BUF];
 
-/*@ W1038 (R4 #8): pipes 1..n-1 run on threads of their own; inside the supervisor (a to_log module thread starts them) each logs
- * like pipe 0 — under the module's tag, its console as log lines (slog_thread) — where until W1038 their console went to C stdio
- * (omci_ngd's stdout) and the same command logged differently by pipe. Outside it (the vendor-shaped sandbox) stdio as before. */
 static struct slog_thread pipe_log[3];
 
 /* `quit` sets g_quit once; each pipe loop sees it at its top and returns, its g_ended[i] then set */

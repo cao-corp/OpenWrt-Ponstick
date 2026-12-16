@@ -1,11 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ocal_main.c — the `ocal` command line (TASKS #657 C6, W933).
- *
- * The optical calibration server is a MODULE of omci_ngd since W933 (src/omci_ngd/ngd_mod.h; ocal_cli.c ocal_module_run): one
- * way to run it, never a second server on the same FIFOs. The omng applet `ocal` therefore only says where it runs (its help,
- * rc 0; an argument, rc 2 — W855; bare, rc 1 on stderr). The TEST builds (build/mips/ocal_test and its mutants,
- * -DOCAL_HOSTED_TEST) run the server on the supervisor's module host instead (ngd_mod_host_main: its thread, the process
- * holding just this module, SIGTERM its end as for the vendor's — rc 143), which the vendor exec-diff harness drives. */
 #include "ocal.h"
 #include "str/str.h"
 #include <stdio.h>

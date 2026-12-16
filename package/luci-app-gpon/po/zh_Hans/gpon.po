@@ -22963,3 +22963,1512 @@ msgstr "VLAN %s 已在 VLAN 转换 (tvlan) 中配置。同一个 VLAN 不能同�
 
 msgid "VLAN %s is already configured as PVID (uvlan). PVID and VLAN Translation are mutually exclusive for the same VLAN."
 msgstr "VLAN %s 已配置为 PVID (uvlan)。同一个 VLAN 不能同时配置 PVID 和 VLAN 转换（互斥）。"
+
+msgid "\"%s\" appears twice. List each item only once."
+msgstr "“%s”出现了两次。每项只列一次。"
+
+msgid "\"%s\" is invalid for this profile. Enter each value as CELL=VALUE (for example 257.3=340). Use the cell's format and write spaces in text as \"\\x20\". Set \"What the OLT sees\" values on the unit itself."
+msgstr "“%s”对此配置文件无效。每个值按 单元=值 的格式输入（例如 257.3=340）。使用该单元的格式，文本中的空格写成“\\x20”。“OLT 看到的内容”中的值在本机上设置。"
+
+msgid "\"On\" (default) reports a signal to the router even without fibre, keeping the LAN link and this page accessible. \"Off\" reports loss of signal when the fibre is down, as in the original firmware. Many routers then disable the port. Applied immediately on Save & Apply."
+msgstr "“开”（默认）即使没有光纤也向路由器报告有信号，使 LAN 链路和此页面保持可访问。“关”在光纤断开时报告信号丢失，与原版固件相同，许多路由器随后会关闭端口。点击“保存并应用”后立即生效。"
+
+msgid "%d Ethernet ports"
+msgstr "%d 个以太网口"
+
+msgid "%d address could not be learned"
+msgstr "%d 项按运营商设备应答"
+
+msgid "%d block of %s failed. This image will not be used again."
+msgstr "%d 个 64 KiB 块 · 副本有效：%s · 模块从%s启动"
+
+msgid "%d difference from what the OLT sees now."
+msgstr "%d 小时"
+
+msgid "%d item below may cause problems later."
+msgstr "%d kbit/s"
+
+msgid "%d of the OLT's requests was answered as the operator's device answers it."
+msgstr "最近一次快照中有 %d 项读数未返回数据"
+
+msgid "%d variable changes; the change applies at the next boot."
+msgstr "每个处理器 %d 个虚拟机 × 4 个线程"
+
+msgid "%s (custom)"
+msgstr "%s（自定义）"
+
+msgid "%s (the board of: %s)"
+msgstr "%s（以下型号的板卡：%s）"
+
+msgid "%s is not in a format this page writes"
+msgstr "%s 不是此页面写入的格式"
+
+msgid "%s without light recorded before first light (5 min needed)."
+msgstr "首次收到光之前已记录 %s 无光数据（需要 5 分钟）。"
+
+msgid "%s without light so far."
+msgstr "目前已记录 %s 无光数据。"
+
+msgid "%s: the kernel is %s; reading %s truncates it — it would not boot."
+msgstr "%s：内核为 %s；只读 %s 会截断内核，无法启动。"
+
+msgid "(its own ID)"
+msgstr "（自身 ID）"
+
+msgid "(the same ID)"
+msgstr "（相同 ID）"
+
+msgid "* = average since the process started. Calculating the share over the last %d s requires a second reading."
+msgstr "* = 进程启动以来的平均值。计算最近 %d 秒的占比需要第二次读数。"
+
+msgid "1 Gbit/s"
+msgstr "1 Gbit/s"
+
+msgid "1, with no stop recorded on the module: the next boot keeps the ONU in O7, off the PON."
+msgstr "1，且模块上没有停止记录：下次启动会让 ONU 停留在 O7，脱离 PON。"
+
+msgid "2.5 Gbit/s"
+msgstr "2.5 Gbit/s"
+
+msgid "A GEM port is a numbered channel that carries service traffic over the fibre."
+msgstr "GEM 端口是光纤上承载业务流量的编号通道。"
+
+msgid "A T-CONT groups upstream traffic. The module transmits only in the time slots granted by the OLT."
+msgstr "T-CONT 对上行流量进行分组。模块只在 OLT 授予的时隙内发送。"
+
+msgid "A blank field keeps the current value. To restore the original value, enter it again."
+msgstr "留空则保留当前值。要恢复原始值，请重新输入。"
+
+msgid "A later translation for the same router VLAN takes precedence."
+msgstr "同一路由器 VLAN 的后一条转换优先。"
+
+msgid "A layout change or a reset to defaults waits for the next boot."
+msgstr "布局更改或恢复出厂设置正在等待下次启动。"
+
+msgid "A management VLAN is configured. By default, the module requests an address on this VLAN. Its traffic stays on the module and does not reach the LAN."
+msgstr "已配置管理 VLAN。默认情况下模块在此 VLAN 上请求地址，其流量留在模块上，不会进入 LAN。"
+
+msgid "A release file exceeds 4 KiB and was truncated."
+msgstr "版本文件超过 4 KiB，已截断。"
+
+msgid "A reset to defaults is already pending: it runs at the next boot of the module."
+msgstr "恢复默认设置已在等待执行：将在模块下次启动时运行。"
+
+msgid "A reset to defaults is pending: it runs at the next boot of the module."
+msgstr "恢复默认设置正在等待：将在模块下次启动时运行。"
+
+msgid "A restart or power cut interrupted the last test. %s remains marked as unbootable."
+msgstr "上次测试被重启或断电中断。%s 仍标记为不可启动。"
+
+msgid "A second IPv4 address to ping. The LAN port restarts only when both track IPs fail."
+msgstr "第二个用于 Ping 的 IPv4 地址。只有两个目标 IP 都失败时才会重启 LAN 口。"
+
+msgid "A value \"from this unit\" is specific to this module. \"Not known for this model\" means the model has no recorded value. The module sends the value for the model family or its own value."
+msgstr "“本机的值”只属于此模块。“此型号的值未知”表示该型号没有记录值，模块发送型号系列的值或自己的值。"
+
+msgid "Added to the list on the right. Select Undo there to reverse the change."
+msgstr "已添加到右侧列表。在那里选择“撤销”即可撤回此更改。"
+
+msgid "Addresses (%d)"
+msgstr "地址（%d）"
+
+msgid "After 5 fibre signal losses within the window below, the signal must return for 10 seconds. The module then restores the defaults and reboots. Another loss during those 10 seconds or disabling the fibre-loss check cancels the restore. The address returns to 192.168.1.10 with the default netmask and gateway. The root password is removed. The module keeps its MAC address. Off by default."
+msgstr "在下面的时间窗口内光纤信号丢失 5 次后，信号需要恢复 10 秒，然后模块恢复默认设置并重启。这 10 秒内再次丢失信号，或关闭光纤丢失检测，都会取消恢复。地址恢复为 192.168.1.10，子网掩码和网关为默认值，root 密码被删除，模块保留其 MAC 地址。默认关闭。"
+
+msgid "After a speed test, this figure approximates the subscription's upload rate."
+msgstr "测速后，此数值接近套餐的上传速率。"
+
+msgid "After the last VLAN change, the router received no reply to its address request."
+msgstr "上次 VLAN 更改后，路由器的地址请求没有得到回复。"
+
+msgid "After this many LAN port restarts, failures are only logged until the monitor restarts. With 0 or an empty field, the port never restarts. 5-10 is recommended."
+msgstr "LAN 口重启达到此次数后，在监控服务重启前只记录失败。设为 0 或留空则从不重启端口。建议 5-10。"
+
+msgid "All personal information is removed or anonymised by default."
+msgstr "默认删除或匿名化所有个人信息。"
+
+msgid "All values set here have been cleared from the page. Select Save & Apply to make the changes take effect."
+msgstr "此处设置的所有值已从页面清除。请选择“保存并应用”使更改生效。"
+
+msgid "All-zero bytes are not a valid value: switch this off to use the model's value."
+msgstr "全为零字节不是有效值：关闭此开关即可使用型号的值。"
+
+msgid "An AI agent (Claude Code, Gemini CLI, Codex …) on a computer on this network can then read the module's state and try changes. Changes revert unless the agent confirms them. Everything the agent reads, including the GPON serial and passwords, goes to its AI provider."
+msgstr "之后，此网络中电脑上的 AI 智能体（Claude Code、Gemini CLI、Codex …）可以读取模块状态并尝试更改。除非智能体确认，否则更改会自动撤销。智能体读取的所有内容，包括 GPON 序列号和密码，都会发送给其 AI 提供商。"
+
+msgid "An OLT rule already controls VLAN handling on the router's port."
+msgstr "OLT 规则已控制路由器端口上的 VLAN 处理。"
+
+msgid "An attempt begins at first light after the logger starts or after 5 minutes without light. A brief loss of O5 counts as \"O5 lost\" within the same attempt."
+msgstr "日志服务启动后或无光 5 分钟后，首次收到光时开始一次尝试。同一次尝试中短暂失去 O5 计为“O5 丢失”。"
+
+msgid "Another device drove the I2C line while the emulated EEPROM answered the router. The emulation stops at once and switches that address off after repeated collisions. If this persists, send a PON Logger report."
+msgstr "模拟 EEPROM 应答路由器时，另一个设备驱动了 I2C 线路。模拟会立即停止；反复冲突后会关闭该地址。如果问题持续，请发送一份 PON 日志报告。"
+
+msgid "Another report from this module is being sent. Wait a moment, then press the button again."
+msgstr "此模块正在发送另一份报告。请稍候，然后再按一次按钮。"
+
+msgid "Any optical test the OLT requests runs the self test."
+msgstr "OLT 请求的任何光测试都运行自检。"
+
+msgid "Applied by the module."
+msgstr "已由模块应用。"
+
+msgid "Applied immediately on Save & Apply."
+msgstr "保存并应用后立即生效。"
+
+msgid "Applying the change makes the ONU re-register with the OLT. Internet access stops for up to a minute."
+msgstr "应用此更改会让 ONU 向 OLT 重新注册，上网会中断最多一分钟。"
+
+msgid "Archive packing"
+msgstr "归档打包"
+
+msgid "Arms the ONU driver's \"stuck in O1\" watchdog; only calibrated modules can arm it. It triggers after about 2 minutes in O1 (initial) with light present but no synchronisation with the OLT's downstream signal. The module logs \"Reboot forced due GTC stuck in O1\" and reboots cleanly. The watchdog does not trigger without light or during registration or operation (O2-O5). Off by default. If the cause persists, such as a degraded or incompatible fibre signal, the module reboots every few minutes. Applied immediately on Save & Apply."
+msgstr "启用 ONU 驱动的“stuck in O1”看门狗，只有已校准的模块才能启用。有光但无法与 OLT 下行信号同步、在 O1（初始）状态停留约 2 分钟后触发。模块记录“Reboot forced due GTC stuck in O1”并正常重启。无光时或注册、运行期间（O2-O5）不会触发。默认关闭。如果原因持续存在，例如光信号劣化或不兼容，模块会每隔几分钟重启一次。点击“保存并应用”后立即生效。"
+
+msgid "As sent by the OLT: %s (%s Mbit/s if the unit is bytes per second, %s Mbit/s if kbit/s)."
+msgstr "OLT 下发的值：%s（若单位为字节/秒则为 %s Mbit/s，若为 kbit/s 则为 %s Mbit/s）。"
+
+msgid "Attribute mask"
+msgstr "属性掩码"
+
+msgid "Automatic follows the router: the module tries 2.5 Gbit/s and 1 Gbit/s until the link holds. A fixed speed ends that search and is also the speed the module shows the router in its EEPROM."
+msgstr "“自动”跟随路由器：模块轮流尝试 2.5 Gbit/s 和 1 Gbit/s，直到链路保持稳定。固定速率会结束这一搜索，也是模块在其 EEPROM 中向路由器显示的速率。"
+
+msgid "Automatic suits nearly every router. Choose a speed only when the link does not hold or settles at the wrong one. The router must run the same speed. A router that takes the speed from the module reads it when it starts: restart the router after the change, or set the speed on the router's port. The change is a trial: if you do not keep it, because the module cannot be reached any more, it goes back by itself."
+msgstr "“自动”适合几乎所有路由器。仅当链路无法保持或稳定在错误的速率时才选择速率。路由器必须运行相同的速率。从模块获取速率的路由器在启动时读取它：更改后请重启路由器，或在路由器的端口上设置速率。此更改为试用：如果因模块无法再访问而未保留，它会自动恢复。"
+
+msgid "Automatic uses it when the link to the router runs at 2.5 Gbit/s. It has an effect when the router accepts PAUSE frames (flow control) on the port the module is in. The module asks for that when the link is negotiated, and a router that offers it switches it on by itself. Where the router declines, or the link is not negotiated and the router ignores the frames, PAUSE reception has to be switched on at the router. On a 1 Gbit/s link choose On only if the line's download speed is not above 1 Gbit/s: a faster download would fill the module's memory too and hold the router back. Choose Off if the router's link becomes unstable."
+msgstr "“自动”在与路由器的链路以 2.5 Gbit/s 运行时启用该功能。只有当路由器在模块所在端口上接受 PAUSE 帧（流量控制）时才有效。链路进行协商时模块会请求这一点，提供该功能的路由器会自行开启。如果路由器拒绝，或者链路未进行协商且路由器忽略这些帧，则必须在路由器上开启 PAUSE 接收。在 1 Gbit/s 链路上，只有当线路下载速率不超过 1 Gbit/s 时才选择“开”：更快的下载也会填满模块的内存，并让路由器暂缓发送。如果路由器的链路变得不稳定，请选择“关”。"
+
+msgid "Average share of upstream capacity allocated by the OLT to all modules on this fibre over short samples. Actual traffic may differ."
+msgstr "OLT 分配给此光纤上所有模块的上行容量所占的平均比例，按短时采样计算。实际流量可能不同。"
+
+msgid "Brief losses without a link drop (%d) · link drops (%d)"
+msgstr "未断链的短暂丢失（%d）· 断链（%d）"
+
+msgid "CPU and thread assignments"
+msgstr "CPU 与线程分配"
+
+msgid "Change a setting on this page before starting a trial."
+msgstr "开始试用前，请先更改此页面上的设置。"
+
+msgid "Change that value and try again. If you did not enter it, a built-in value of the model matches this unit's value: this profile cannot be exported while that value is set."
+msgstr "请更改该值后重试。如果该值不是你输入的，说明型号的某个内置值与本设备的值相同：只要设置了该值，此配置文件就无法导出。"
+
+msgid "Change this decimal OMCI version only if the operator's own ONT reports a different value. The module announces and runs the version set here. When off, it runs 160, the G.988 baseline. It announces the model's or maker's version (133 for Huawei), falling back to 160. Versions 161-164 are later G.988 revisions. Versions 176-180 also announce the extended message set. Features added by running 161-164 or 177-180 include IPv6 (MLD) multicast and, unless the model specifies otherwise, ONU-G's logical ONU ID attributes in the upload. Versions 128-134 and 150 (G.984.4) use the older VLAN filter table, which filters only one direction for some operations."
+msgstr "仅当运营商自己的 ONT 报告其他值时，才更改这个十进制的 OMCI 版本。模块声明并运行此处设置的版本。关闭时，模块运行 G.988 基础版本 160，并声明型号或制造商的版本（Huawei 为 133），没有则为 160。161-164 是较新的 G.988 修订版。176-180 还会声明扩展消息集。运行 161-164 或 177-180 会增加 IPv6（MLD）组播等功能；除非型号另有规定，还会在上传中加入 ONU-G 的逻辑 ONU ID 属性。128-134 和 150（G.984.4）使用旧的 VLAN 过滤表，对某些操作只过滤一个方向。"
+
+msgid "Check the fibre and its length first. If the fibre and serial number are correct, registration may time out before the OLT completes it."
+msgstr "先检查光纤及其长度。如果光纤和序列号都没问题，注册可能在 OLT 完成之前超时。"
+
+msgid "Check the fibre connection. Check that no other device on the same OLT uses this serial number."
+msgstr "检查光纤连接，并确认同一 OLT 上没有其他设备使用此序列号。"
+
+msgid "Checking the last VLAN change. Waiting for the router to request an address."
+msgstr "正在检查上次 VLAN 更改，等待路由器请求地址。"
+
+msgid "Checking whether the module has internet access…"
+msgstr "正在检查模块能否访问互联网…"
+
+msgid "Chooses what answers the router at EEPROM page A0h, the board's own EEPROM chip or the emulated one, instead of the choice made at boot."
+msgstr "选择由谁在 EEPROM A0h 页应答路由器：板载的 EEPROM 芯片或模拟的 EEPROM，而不是启动时所做的选择。"
+
+msgid "Consecutive reboots triggered by \"Reboot When Not Registered\" as of this boot. The option is on the Automatic Maintenance tab and is off by default. The monitor resets the stored count to 0 when the ONU reaches O5. Other reboots and restarts are excluded."
+msgstr "截至本次启动，“未注册时重启”连续触发的重启次数。该选项位于“自动维护”标签页，默认关闭。ONU 进入 O5 时，monitor 会把保存的计数清零。其他重启不计入。"
+
+msgid "Contains every value held by omcid, including credentials. Do not share this file."
+msgstr "包含 omcid 保存的所有值，包括凭据。请勿分享此文件。"
+
+msgid "Continue in this browser"
+msgstr "在此浏览器中继续"
+
+msgid "Corrected and detected errors"
+msgstr "已纠正和检出的错误"
+
+msgid "Could not check against known builds: module identification returned no boot loader reading."
+msgstr "无法与已知版本比较：模块识别没有返回引导程序的读数。"
+
+msgid "Could not determine which limit programmed each meter."
+msgstr "无法确定每个计量器由哪个限值设置。"
+
+msgid "Could not read all of %s (%s)."
+msgstr "无法完整读取 %s（%s）。"
+
+msgid "Could not read all of %s."
+msgstr "无法完整读取 %s。"
+
+msgid "Could not read all of %s. A MIB template value contains an unrecognised escape sequence or is at least 255 characters long."
+msgstr "无法完整读取 %s：某个 MIB 模板值包含无法识别的转义序列，或长度达到 255 个字符以上。"
+
+msgid "Could not read all of %s. Escape sequences were re-escaped more than 32 times."
+msgstr "无法完整读取 %s：转义序列被重复转义超过 32 次。"
+
+msgid "Could not read all of %s. Nesting exceeds 32 levels."
+msgstr "无法完整读取 %s：嵌套超过 32 层。"
+
+msgid "Could not read how the restore affects boot loader settings (%s)."
+msgstr "无法读取恢复操作会如何处理引导程序设置（%s）。"
+
+msgid "Could not retrieve the agreement for this report (%s)."
+msgstr "无法获取此报告的协议（%s）。"
+
+msgid "Dark baseline complete. Connect the fibre now. The capture finishes 20 minutes after first light if the ONU reaches O5, or 5 minutes after first light otherwise."
+msgstr "无光基线已完成，现在请接入光纤。如果 ONU 进入 O5，记录在首次收到光后 20 分钟结束，否则在 5 分钟后结束。"
+
+msgid "Disconnect the operator's ONT first. Two devices with the same serial number on one fibre conflict. The OLT uses this number to identify the module. Copy it from the ONT label as 4 letters and 8 hex digits (HWTC1234ABCD) or in the 16-digit form (485754431234ABCD), converted automatically. Leave empty to keep the stored serial number. A serial number written by the router overrides this setting."
+msgstr "先断开运营商的 ONT，同一光纤上两台设备使用相同序列号会冲突。OLT 用此序列号识别模块。按光猫标签抄写，格式为 4 个字母加 8 位十六进制数（HWTC1234ABCD），或 16 位形式（485754431234ABCD），会自动转换。留空则保留已保存的序列号。路由器写入的序列号优先于此设置。"
+
+msgid "Download the file"
+msgstr "下载文件"
+
+msgid "Download the report before unplugging the module. The recording is lost when power is removed. The logger is read-only. It never changes driver settings or reads registers or files that clear alarms on access. It never collects the GPON serial number (except its maker code), passwords, LOID or encryption keys."
+msgstr "拔下模块前请先下载报告。断电后记录会丢失。日志服务只读，从不更改驱动设置，也不读取访问时会清除告警的寄存器或文件。它从不收集 GPON 序列号（厂商代码除外）、密码、LOID 或加密密钥。"
+
+msgid "Download the report from the PON Logger page and send it so support for this entity can be added."
+msgstr "请在“PON 日志”页面下载报告并发送，以便添加对此实体的支持。"
+
+msgid "Downstream bit errors corrected and blocks that could not be corrected. Corrected errors are normal on a long or weak link. Uncorrectable blocks mean data loss. Clean the connector and check the fibre."
+msgstr "已纠正的下行位错误和无法纠正的块。在长距离或信号弱的链路上，有纠正的错误是正常的。不可纠正的块意味着数据丢失，请清洁连接器并检查光纤。"
+
+msgid "Downstream limit"
+msgstr "下行限速"
+
+msgid "Downstream packets"
+msgstr "下行数据包"
+
+msgid "Downstream queue drops"
+msgstr "下行队列丢弃"
+
+msgid "Downstream traffic"
+msgstr "下行流量"
+
+msgid "Drag the downloaded file into the issue's text box, then submit the issue. The file becomes public with it."
+msgstr "把下载的文件拖到 issue 的文本框中，然后提交 issue。文件会随之公开。"
+
+msgid "During incremental packing, the logger reuses unchanged compressed data from the previous archive and checks the entire new archive before replacing the old one."
+msgstr "增量打包时，日志服务复用上一个归档中未改变的压缩数据，并在替换旧归档前校验整个新归档。"
+
+msgid "Each 4-byte read is a separate command, and the processor waits for each one to complete."
+msgstr "每次读取 4 字节都是一条单独的命令，处理器要等待每条命令完成。"
+
+msgid "Each coloured line shows one service: operator VLAN left, module action middle, router VLAN right. Point at a line for its fibre channels (GEM ports) and state."
+msgstr "每条彩色线代表一项业务：左侧是运营商 VLAN，中间是模块的处理，右侧是路由器 VLAN。将指针移到某条线上可查看其光纤通道（GEM 端口）和状态。"
+
+msgid "Each has three virtual machines of four threads. Work fills processor 0 first; the next one takes over only while those before it are full. The shade is how busy it was over the last seconds."
+msgstr "每个处理器有三个虚拟机，每个虚拟机有四个线程。工作先填满处理器 0；只有当它前面的处理器都已满载时，下一个才会接手。底色深浅表示它在最近几秒内的繁忙程度。"
+
+msgid "Each port type has a default template. Other supplied templates reflect different operators' ONTs and may change the Ethernet port slot, upstream schedulers or phone ports. Choose one only if a set-up guide for this line names it. The MIB page shows the active template."
+msgstr "每种端口类型有一个默认模板。其他随附模板反映不同运营商的 ONT，可能改变以太网端口槽位、上行调度器或电话端口。仅当此线路的设置指南指明某个模板时才选择它。MIB 页面显示当前使用的模板。"
+
+msgid "Each report starts with README.md, a guide for people and AI assistants, and INDEX.txt, a summary of runs and the fibre timeline. For help, give the downloaded file to an AI assistant or attach it to a forum post, and describe the problem, what you did and when, the operator, connection type and router. Before sharing, check the personal-data line in INDEX.txt: post publicly only a report made with \"Include personal data\" off. Share any other report, or one made by an older firmware, only privately."
+msgstr "每份报告以 README.md 开头，这是写给人和 AI 助手的说明，其后是 INDEX.txt，汇总运行情况和光纤时间线。需要帮助时，把下载的文件交给 AI 助手，或附在论坛帖子中，并说明问题、你做了什么以及何时做的、运营商、连接类型和路由器。分享前请查看 INDEX.txt 中的个人数据一行：只有在关闭“包含个人数据”时生成的报告才可公开发布。其他报告，或由旧版固件生成的报告，只可私下分享。"
+
+msgid "Each snapshot records PLOAM/GTC state, optics, alarms, IRQs and new kernel and system log lines. The logger adds counters, configuration and /proc dumps once, 5 minutes into each period without light, never while the fibre is lit."
+msgstr "每个快照记录 PLOAM/GTC 状态、光器件、告警、IRQ，以及内核日志和系统日志的新行。在每段无光期间的第 5 分钟，日志服务额外记录一次计数器、配置和 /proc 转储，光纤有光时从不记录。"
+
+msgid "Each time, the OLT restarted the set-up immediately after requesting \"%s\" (OMCI entity %d)."
+msgstr "每次 OLT 在请求“%s”（OMCI 实体 %d）后都立即重新开始配置。"
+
+msgid "Each time, the OLT restarted the set-up immediately after requesting OMCI entity %d, specific to %s."
+msgstr "每次 OLT 在请求 OMCI 实体 %d（%s 特有）后都立即重新开始配置。"
+
+msgid "Each time, the OLT restarted the set-up immediately after requesting OMCI entity %d."
+msgstr "每次 OLT 在请求 OMCI 实体 %d 后都立即重新开始配置。"
+
+msgid "Empty, \"factory\", or a number from 0 to 255 (or 0x00 to 0xff)."
+msgstr "留空、“factory”，或 0 到 255 之间的数字（也可写作 0x00 到 0xff）。"
+
+msgid "Enable this to find the module's address in the router's neighbour list (for example MikroTik IP › Neighbors) or to document the network. Every 30 seconds the module announces its hostname, model, firmware version and management interface address and MAC via LLDP (IEEE 802.1AB) and MNDP (MikroTik neighbour discovery). No information about the fibre link, operator or GPON credentials is sent. Nothing is sent towards the fibre. Off by default, with no announcements. Applied immediately on Save & Apply."
+msgstr "开启后可在路由器的邻居列表中找到模块的地址（例如 MikroTik IP › Neighbors），或用于记录网络。模块每 30 秒通过 LLDP（IEEE 802.1AB）和 MNDP（MikroTik 邻居发现）通告其主机名、型号、固件版本以及管理接口的地址和 MAC。不会发送光纤链路、运营商或 GPON 凭据的任何信息，也不会向光纤方向发送任何内容。默认关闭，不发送通告。点击“保存并应用”后立即生效。"
+
+msgid "Enter the model name from the sticker on the operator's ONT, for example HG8245H (up to 20 characters). The OLT reads this name. Some OLTs serve only their own models. A recognised model also determines how the module responds. Disable this setting to send the model's value. Use \"\\xHH\" for bytes you cannot type and \"\\0\" for trailing padding."
+msgstr "输入运营商 ONT 标签上的型号名称，例如 HG8245H（最多 20 个字符）。OLT 会读取此名称，有些 OLT 只服务自家的型号。识别出的型号也决定模块如何应答。关闭此项则发送型号的值。无法键入的字节用“\\xHH”表示，末尾填充用“\\0”。"
+
+msgid "Enter up to 16 comma-separated \"router:operator\" VLAN pairs. Use VLAN 0-4094, \"u\" for untagged, \"@0-7\" for priority, \"@8\" for the router's priority and \"x:V\" to block delivery of operator VLAN V to the router. For example, 2:41,3:43,4:u,5:44@5,x:46 maps router VLAN 2 to operator VLAN 41, 3 to 43, 4 to untagged and 5 to 44 with 802.1p priority 5. Operator VLAN 46 is blocked towards the router. With \"S.V:V\" (for example 200.41:41), the router sends and receives double-tagged frames with operator VLAN V inside VLAN S (TPID 0x8100). The module removes VLAN S towards the operator. Use \"R:V.R\" (for example 100:1001.100) if the operator requires VLAN R inside VLAN V and the router cannot double-tag. The router sends and receives VLAN R alone. The module adds outer VLAN V (TPID 0x8100) towards the operator and removes it towards the router. A router that double-tags needs no such pair. Use \"u:V.R\" (for example u:1001.100) for an untagged router port. The module adds VLAN V with VLAN R inside (TPID 0x8100, priority 0) towards the operator and removes both towards the router. Use only one such pair per router port. Do not combine it with a PVID. Untagged frames from the router pass unchanged unless a PVID or a u:V.R pair is set."
+msgstr "输入最多 16 组以逗号分隔的“路由器:运营商”VLAN 对。VLAN 取 0-4094，“u”表示 untag，“@0-7”表示优先级，“@8”表示沿用路由器的优先级，“x:V”表示不把运营商 VLAN V 送给路由器。例如 2:41,3:43,4:u,5:44@5,x:46 表示路由器 VLAN 2 对应运营商 VLAN 41，3 对应 43，4 对应 untag，5 对应 44 并使用 802.1p 优先级 5；运营商 VLAN 46 不送往路由器。使用“S.V:V”（例如 200.41:41）时，路由器收发双层标签帧，运营商 VLAN V 在 VLAN S 内（TPID 0x8100），模块朝运营商方向去掉 VLAN S。如果运营商要求 VLAN R 在 VLAN V 内，而路由器无法打双层标签，请使用“R:V.R”（例如 100:1001.100）：路由器只收发 VLAN R，模块朝运营商方向添加外层 VLAN V（TPID 0x8100），朝路由器方向去掉。能自己打双层标签的路由器不需要这样的对。路由器端口为 untag 时使用“u:V.R”（例如 u:1001.100）：模块朝运营商方向添加 VLAN V，内含 VLAN R（TPID 0x8100，优先级 0），朝路由器方向去掉两层。每个路由器端口只能用一组这样的对，且不要与 PVID 同时使用。除非设置了 PVID 或 u:V.R 对，来自路由器的 untag 帧原样通过。"
+
+msgid "Erase and write time limits are unknown for this flash chip, so testing is disabled."
+msgstr "此闪存芯片的擦除和写入时限未知，因此已禁用测试。"
+
+msgid "Every 5 seconds the logger records the fibre state, optical levels, alarms and new log lines. Every minute it also records counters, settings, driver tables and the OLT's OMCI messages. Without \"Include personal data\", each message keeps its type and the service settings it carries, and its identity and address values are masked."
+msgstr "日志服务每 5 秒记录光纤状态、光功率、告警和新的日志行。每分钟还记录计数器、设置、驱动表和 OLT 的 OMCI 消息。未开启“包含个人数据”时，每条消息保留其类型和所携带的业务设置，其中的身份和地址值会被遮蔽。"
+
+msgid "Experimental: how often each engine reported busy. Ignore this reading if all six report full load without traffic."
+msgstr "实验性：每个引擎报告忙碌的频率。如果没有流量时六个都显示满负荷，请忽略此读数。"
+
+msgid "Expert mode adds speeds, priorities (QoS) and technical details to this page."
+msgstr "高级模式会在此页面添加速率、优先级（QoS）和技术细节。"
+
+msgid "Fibre upstream allocated"
+msgstr "光纤上行分配"
+
+msgid "Findings"
+msgstr "检查结果"
+
+msgid "Findings:"
+msgstr "检查结果："
+
+msgid "First light was detected %s ago. If the ONU does not reach O5, recording finishes in %s. If it reaches O5, recording finishes 20 minutes after first light."
+msgstr "%s 前首次检测到光。如果 ONU 未进入 O5，记录将在 %s 后结束。如果进入 O5，记录在首次收到光后 20 分钟结束。"
+
+msgid "Flash chip %s cannot report weak or corrected bits. The test compares the data read back with the data written."
+msgstr "闪存芯片 %s 无法报告变弱或已纠正的位。测试会比较读回的数据和写入的数据。"
+
+msgid "Flash chip unidentified. The test compares the data read back with the data written."
+msgstr "闪存芯片无法识别。测试会比较读回的数据和写入的数据。"
+
+msgid "Follow the OLT: the module uses the power-saving mode the OLT sets. Not yet tried on a line."
+msgstr "跟随 OLT：模块使用 OLT 设置的节能模式。未经线路验证。"
+
+msgid "For OLT requests the module cannot fulfil, \"Accept and store\" reports success and keeps the request. The Connection page lists it. \"Refuse\" reports that the module cannot fulfil the request. \"Accept without storing\" reports success and stores nothing. When this is not set, the module follows the rule of the operator's ONT model above."
+msgstr "对于模块无法执行的 OLT 请求，“接受并保存”报告成功并保存该请求，“连接状态”页面会列出它。“拒绝”报告模块无法执行该请求。“接受但不保存”报告成功，但不保存任何内容。未设置此项时，模块遵循上面运营商 ONT 型号的规则。"
+
+msgid "For a one-shot reboot, set a delay in seconds below and select Save & Apply. Without a delay, nothing happens. The setting clears at the next boot."
+msgstr "要单次重启，请在下方设置以秒为单位的延迟，然后选择“保存并应用”。不设延迟则什么也不会发生。此设置在下次启动时清除。"
+
+msgid "For each setting, a value on this unit takes precedence over the custom profile. The custom profile takes precedence over the model."
+msgstr "每项设置中，本机上的值优先于自定义配置文件，自定义配置文件优先于型号。"
+
+msgid "For troubleshooting, log the settings service's commands and failures in Status › System Log on every run. The log also includes the GPON monitor's commands during its first five rounds after start-up. Leave off otherwise."
+msgstr "用于排查问题：每次运行时，把设置服务的命令和失败记录到“状态 › 系统日志”。日志还包括 GPON 监控服务启动后前五轮的命令。其他情况请保持关闭。"
+
+msgid "GEM index %d downstream"
+msgstr "GEM 索引 %d 下行"
+
+msgid "GEM index %d upstream"
+msgstr "GEM 索引 %d 上行"
+
+msgid "GitHub sign-in expired."
+msgstr "GitHub 登录已过期。"
+
+msgid "GitHub sign-in failed: %s"
+msgstr "GitHub 登录失败：%s"
+
+msgid "Graded on the original ONT's identity alone."
+msgstr "仅依据原版 ONT 的识别信息评级。"
+
+msgid "Highest recorded use of the shared packet buffer since boot. Actual peak usage may be higher."
+msgstr "自启动以来共享包缓冲区的最高记录占用。实际峰值可能更高。"
+
+msgid "Highest share of upstream capacity allocated by the OLT to all modules on this fibre in the last minute. Actual traffic may differ."
+msgstr "最近一分钟内，OLT 分配给此光纤上所有模块的上行容量的最高比例。实际流量可能不同。"
+
+msgid "Hold the router back when the upload queue fills"
+msgstr "上行队列填满时让路由器暂缓发送"
+
+msgid "How completely this ONT is modelled"
+msgstr "此 ONT 的建模完整程度"
+
+msgid "How many upstream transmission grants the OLT gives the module each second and how many it could not use. Refused grants during an upload mean timing between the module and the OLT is limiting the upload."
+msgstr "OLT 每秒给模块多少次上行发送授权，以及模块有多少次无法使用。上传期间出现拒绝的授权，说明模块与 OLT 之间的时序限制了上传。"
+
+msgid "How to give the module internet access"
+msgstr "如何让模块访问互联网"
+
+msgid "I2C bus collision"
+msgstr "I2C 总线冲突"
+
+msgid "Identity reported by the EEPROM"
+msgstr "EEPROM 报告的身份信息"
+
+msgid "If both addresses below stop responding, the module switches its LAN port (the router link) off for 5 seconds and on again. Enter both addresses. Set \"Checks Before LAN Port Restart\" and \"LAN Port Restart Attempts\" to at least 1 each. Off by default."
+msgstr "如果下面两个地址都停止响应，模块会关闭其 LAN 口（通往路由器的链路）5 秒后再打开。请填写两个地址，并把“LAN 口重启前检测次数”和“LAN 口重启次数”都设为至少 1。默认关闭。"
+
+msgid "If no boxes are ticked, this applies to every OLT."
+msgstr "如果不勾选任何项，则适用于所有 OLT。"
+
+msgid "If the GPON service stops reading driver events (PLOAM, alarms, link changes), the queue overflows. Choose what happens after more than 25 new \"FIFO[device] overflow\" lines in the kernel log. \"Restart the GPON service\" (default) registers the module with the OLT again, at most once every 5 minutes. \"Reboot the module\" restarts the entire module in about 75 seconds, as the original firmware did. \"Only log it\" records one line per episode and takes no other action. Applied within a second on Save & Apply."
+msgstr "如果 GPON 服务停止读取驱动事件（PLOAM、告警、链路变化），队列会溢出。选择内核日志中出现超过 25 行新的“FIFO[device] overflow”后的处理方式。“重启 GPON 服务”（默认）让模块向 OLT 重新注册，最多每 5 分钟一次。“重启模块”约 75 秒内重启整个模块，与原版固件相同。“仅记录日志”每次只记录一行，不做其他处理。点击“保存并应用”后一秒内生效。"
+
+msgid "If the board's own EEPROM chip responds to the router at A0h, the router only receives vendor fields written to that chip. When enabled, Save & Apply writes the six vendor fields and both checksums. It also writes the bit rate if \"Speed shown to the router\" contains a number. No other fields change. The module keeps the original chip contents. After a power loss, it completes any interrupted write at the next boot. On the Zyxel PMG3000-D20B the boot loader reloads the chip from the U-Boot environment at every power-on. The module updates that copy first so the values persist."
+msgstr "如果板卡自身的 EEPROM 芯片在 A0h 上应答路由器，路由器只能收到写入该芯片的厂商字段。开启后，“保存并应用”会写入六个厂商字段和两个校验和；如果“向路由器显示的速率”填的是数字，还会写入比特率。其他字段不变。模块保存芯片的原始内容。断电后，会在下次启动时完成中断的写入。在 Zyxel PMG3000-D20B 上，引导程序每次上电都会从 uboot_env 重新载入芯片，模块会先更新该副本，因此这些值能够保留。"
+
+msgid "If the fast kernel read fails, the boot script retries at stock speed. However, kernel%d_from_sf_std differs from the stock read command."
+msgstr "快速读取内核失败时，启动脚本会以原版速度重试。但 kernel%d_from_sf_std 与原版读取命令不同。"
+
+msgid "If the operator checks the LOID, enter the LOID of the supplied ONT. Enter its password if the operator uses one."
+msgstr "如果运营商检查 LOID，请输入运营商所给 ONT 的 LOID。如果运营商使用密码，也请输入密码。"
+
+msgid "If this line needed one of these settings, send a PON Logger report. The module should have applied it automatically."
+msgstr "如果此线路需要其中某项设置，请发送一份 PON 日志报告。模块本应自动应用该设置。"
+
+msgid "Incoming TV traffic may include other subscribers' channels. The module forwards a channel when the router requests it. No request is active."
+msgstr "到达的电视流量可能包含其他用户的频道。路由器请求某个频道时模块才转发。当前没有请求。"
+
+msgid "Inner VLAN"
+msgstr "内层 VLAN"
+
+msgid "Instances: none known for this model; the module presents its own."
+msgstr "实例：此型号没有已知实例，模块呈现自己的实例。"
+
+msgid "Instances: the model's are held back; the module presents its own."
+msgstr "实例：不使用型号的实例，模块呈现自己的实例。"
+
+msgid "Intact. The kernel checksum matches and all %d files were readable."
+msgstr "完好。内核校验和匹配，全部 %d 个文件均可读取。"
+
+msgid "Intact: it matches a known boot loader (%s)."
+msgstr "完好：与已知的引导程序一致（%s）。"
+
+msgid "Intact: it matches a known boot loader."
+msgstr "完好：与已知的引导程序一致。"
+
+msgid "Items to check"
+msgstr "需检查的项目"
+
+msgid "Keep this file safe. It is the only copy of the laser calibration outside the module. The laser cannot start without this module's calibration."
+msgstr "请妥善保存此文件。这是模块之外唯一的激光器校准副本。没有此模块的校准信息，激光器无法启动。"
+
+msgid "Keep this profile"
+msgstr "保留此配置文件"
+
+msgid "Kernel time for one packet engine reading (4096 samples of the processors' run bits)."
+msgstr "读取一次包处理引擎所用的内核时间（处理器运行位的 4096 次采样）。"
+
+msgid "Laser operating time"
+msgstr "激光器工作时间"
+
+msgid "Last-resort option: not yet confirmed to help on any line."
+msgstr "应急选项：尚未在任何线路上确认有效。"
+
+msgid "Leave empty unless the Connection page reports that the OLT requested another slot. Enter the number shown there. The OLT locates the Ethernet port by slot and port number, here slot 1, port 1. Operators' ONTs may use other slots, often slot 10. The number is written into the MIB file omcid loads for the Ethernet port, card and downstream queues. Only what the OLT sees changes. Services still reach the router."
+msgstr "除非“连接状态”页面报告 OLT 请求了其他槽位，否则请留空，并输入那里显示的编号。OLT 按槽位和端口号查找以太网端口，这里是槽位 1、端口 1。运营商的 ONT 可能使用其他槽位，常见的是槽位 10。该编号写入 omcid 为以太网端口、板卡和下行队列加载的 MIB 文件。只改变 OLT 看到的内容，业务仍会到达路由器。"
+
+msgid "Leave this off unless you have confirmed the laser stays off unexpectedly. The laser emits invisible infrared light. When enabled, the monitor switches the laser back on if it stays off after an emergency stop from the OLT (O7) or after power saving. A laser switched off deliberately or already off when the monitor started stays off."
+msgstr "除非确认激光器意外一直关闭，否则请保持关闭。激光器发出不可见的红外光。开启后，如果激光器在 OLT 紧急停止（O7）或节能后一直关闭，monitor 会重新打开它。有意关闭的激光器，或 monitor 启动时已关闭的激光器，保持关闭。"
+
+msgid "Let the host router's EEPROM commands change U-Boot settings. Off by default; applied immediately."
+msgstr "允许主机路由器通过 EEPROM 命令修改 U-Boot 设置。默认关闭；立即生效。"
+
+msgid "Limit to these OLT types (leave all unticked for every OLT)"
+msgstr "仅限这些 OLT 类型（全部不勾选则适用于所有 OLT）"
+
+msgid "Limits traffic from the LAN to the module itself (this web page and SSH). The router's internet traffic is unaffected. The original firmware's limit of about 1,000 frames per second can stall pages. \"Off\" (default) sets no limit. \"On\" applies the two values below. Applied immediately on Save & Apply."
+msgstr "限制从 LAN 到模块本身的流量（此网页和 SSH），不影响路由器的上网流量。原版固件约每秒 1,000 帧的限制可能导致页面卡住。“关”（默认）不限速。“开”使用下面两个值。点击“保存并应用”后立即生效。"
+
+msgid "Link speed to the router"
+msgstr "与路由器的链路速率"
+
+msgid "Loss of signal clears when receive power rises above this threshold."
+msgstr "接收光功率高于此阈值时，信号丢失状态解除。"
+
+msgid "Lowest recorded free space in the shared packet buffer since boot. The true minimum may be lower."
+msgstr "自启动以来共享包缓冲区的最低记录剩余空间。实际最小值可能更低。"
+
+msgid "Makes every downstream extended VLAN rule (ME 171) ignore 802.1p priority when matching."
+msgstr "让所有下行扩展 VLAN 规则（ME 171）匹配时忽略 802.1p 优先级。"
+
+msgid "Match the port type to the operator's ONT. Some OLTs reject the other type. Choose PPTP for a fibre box with an Ethernet port connected to a separate router. Choose VEIP for a virtual port inside a combined ONT and router. Each type has its own MIB template. MIB Template (Expert mode) offers other operators' variants. The MIB page shows the active template."
+msgstr "端口类型要与运营商的 ONT 一致，有些 OLT 会拒绝另一种类型。光猫带以太网口、后接独立路由器时选 PPTP；光猫和路由器一体、使用虚拟端口时选 VEIP。每种类型有自己的 MIB 模板。“MIB 模板”（高级模式）提供其他运营商的变体，MIB 页面显示当前使用的模板。"
+
+msgid "Measure total downstream traffic for all homes on this fibre"
+msgstr "测量此光纤上所有住户的下行总流量"
+
+msgid "Measured by the module: %s of TV arrives on the fibre (all subscribers' active channels). %d packets/s reach the router."
+msgstr "模块测得：光纤上到达的电视流量为 %s（所有用户正在收看的频道）。每秒有 %d 个数据包到达路由器。"
+
+msgid "Memory used by /tmp and shared memory (Shmem); Linux cannot reclaim it."
+msgstr "/tmp 和共享内存（Shmem）占用的内存；Linux 无法回收。"
+
+msgid "Minimum free buffer space"
+msgstr "缓冲区最小剩余空间"
+
+msgid "Missing now: a default route (the module has no gateway)."
+msgstr "当前缺少：默认路由（模块没有网关）。"
+
+msgid "Missing now: a name server (the module cannot look up github.com)."
+msgstr "当前缺少：DNS 服务器（模块无法解析 github.com）。"
+
+msgid "Missing now: an answer from GitHub."
+msgstr "当前缺少：GitHub 的响应。"
+
+msgid "Never (the default): the module stays awake, whatever the OLT requests."
+msgstr "从不（默认）：无论 OLT 请求什么，模块都保持唤醒。"
+
+msgid "No addresses have been learned. No traffic has crossed the module's bridge since boot."
+msgstr "尚未学习到地址。自启动以来没有流量经过模块的网桥。"
+
+msgid "No effect: the router does not accept PAUSE frames"
+msgstr "无效：路由器不接受 PAUSE 帧"
+
+msgid "No line test recorded."
+msgstr "没有线路测试记录。"
+
+msgid "No values are set here. The model's values apply."
+msgstr "此处未设置任何值，使用型号的值。"
+
+msgid "Not decided yet: the router's I2C bus gave no clear answer at boot. The emulated EEPROM listens and decides on the router's first read."
+msgstr "尚未决定：启动时路由器的 I2C 总线没有给出明确的应答。模拟 EEPROM 先监听，在路由器第一次读取时再决定。"
+
+msgid "Not included: %s. Add them in the issue if you wish."
+msgstr "未包含：%s。如有需要，可在 issue 中自行补充。"
+
+msgid "Not measured since boot."
+msgstr "自启动以来未测量。"
+
+msgid "Not used at 1 Gbit/s"
+msgstr "1 Gbit/s 时不使用"
+
+msgid "Not yet tried on a line"
+msgstr "未经线路验证"
+
+msgid "Number of interrupts used to track peak buffer usage since tracking began."
+msgstr "自开始跟踪以来，用于跟踪缓冲区峰值占用的中断次数。"
+
+msgid "OLT"
+msgstr "OLT"
+
+msgid "OMCI messages for this entity"
+msgstr "此实体的 OMCI 消息"
+
+msgid "Of %s for Linux. Linux can reclaim the file cache when programs need memory, but not files in /tmp."
+msgstr "Linux 可用的 %s 中。程序需要内存时 Linux 可以回收文件缓存，但不能回收 /tmp 中的文件。"
+
+msgid "Of the %d values the OLT uses to make decisions, %d are known, %d are inferred and %d are unknown."
+msgstr "OLT 用于决策的 %d 个值中，%d 个已知，%d 个为推断，%d 个未知。"
+
+msgid "Off: the thresholds set are not valid"
+msgstr "关：所设阈值无效"
+
+msgid "On the host router's WAN, use the MAC address of the operator's router."
+msgstr "在主机路由器的 WAN 上使用运营商路由器的 MAC 地址。"
+
+msgid "On the module: Network › Interfaces › LCT › Edit. Set that router address as the IPv4 gateway, and under Advanced Settings a DNS server (for example, the same address)."
+msgstr "在模块上：网络 › 接口 › LCT › 编辑。把该路由器地址设为 IPv4 网关，并在“高级设置”中填写 DNS 服务器（例如同一个地址）。"
+
+msgid "On the router: give it an address on the module's management network, and allow that network out to the internet."
+msgstr "在路由器上：为路由器分配一个位于模块管理网络中的地址，并允许该网络访问互联网。"
+
+msgid "On this line the operator retags this VLAN per channel before the router's port. The module cannot switch the service off there."
+msgstr "在此线路上，运营商在路由器端口之前按频道重新标记此 VLAN。模块无法在那里关闭该业务。"
+
+msgid "On: PAUSE frames sent without agreement (the link is not negotiated)"
+msgstr "开：未经协商即发送 PAUSE 帧（链路未进行协商）"
+
+msgid "On: the router accepts PAUSE frames"
+msgstr "开：路由器接受 PAUSE 帧"
+
+msgid "One slot: image0 uses all the firmware space."
+msgstr "单分区：image0 使用全部固件空间。"
+
+msgid "Only environment copy %d is valid. Repair the environment on GPON › Flash (select env). Otherwise, the next change rewrites the other copy."
+msgstr "只有第 %d 份环境变量副本有效。请在“GPON › 闪存”中修复（选择 env），否则下次更改会重写另一份副本。"
+
+msgid "Open on GitHub"
+msgstr "在 GitHub 上打开"
+
+msgid "Open the mode switch ›"
+msgstr "前往模式开关 ›"
+
+msgid "Optical signals received and transmitted by the module"
+msgstr "模块接收和发送的光信号"
+
+msgid "PVID and VLAN translation change the VLANs between the router and the module; the OLT keeps its own. They apply immediately on Save & Apply."
+msgstr "PVID 和 VLAN 转换改变路由器与模块之间的 VLAN；OLT 保留自己的 VLAN。按“保存并应用”后立即生效。"
+
+msgid "Packet engine read time"
+msgstr "包处理引擎读取时间"
+
+msgid "Packets the queues toward the router dropped because they were full, per second."
+msgstr "通往路由器的队列因已满而每秒丢弃的数据包数。"
+
+msgid "Packets the traffic manager dropped because its shared buffer was full (all colours), per second."
+msgstr "流量管理器因共享缓冲区已满而每秒丢弃的数据包数（所有颜色）。"
+
+msgid "Packets the upstream queues dropped because they were full, per second."
+msgstr "上行队列因已满而每秒丢弃的数据包数。"
+
+msgid "Paste the calibration data, or untick the option above."
+msgstr "粘贴校准信息，或取消勾选上方选项。"
+
+msgid "Peak buffer usage"
+msgstr "缓冲区峰值占用"
+
+msgid "Peak granted upstream rate"
+msgstr "授予的上行速率峰值"
+
+msgid "Peak since boot"
+msgstr "自启动以来峰值"
+
+msgid "Peak since boot:"
+msgstr "自启动以来峰值："
+
+msgid "Peak: the highest one-second rate on this GEM port since boot. After a speed test it approximates the subscription's rate."
+msgstr "峰值：自启动以来此 GEM 端口的最高一秒速率。测速后，它接近套餐速率。"
+
+msgid "Preparing the issue for this browser…"
+msgstr "正在为此浏览器准备 issue…"
+
+msgid "Processes using the most memory"
+msgstr "内存占用最多的进程"
+
+msgid "Protection prevents the router from changing the identity and settings it reads from the module's EEPROM. The router can still use the user area and switch the laser off. The original firmware leaves protection off."
+msgstr "保护可防止路由器更改它从模块 EEPROM 中读取的身份和设置。路由器仍可使用用户区并关闭激光器。原版固件不开启保护。"
+
+msgid "QinQ, untagged: the module adds VLAN %d and an inner VLAN"
+msgstr "QinQ，untag：模块添加 VLAN %d 和一个内层 VLAN"
+
+msgid "QoS tables"
+msgstr "QoS 表"
+
+msgid "Readable: the flash corrected %d bit error while reading. The data is correct, but a bit may be weakening."
+msgstr "正在读取 %s…"
+
+msgid "Receive power"
+msgstr "接收光功率"
+
+msgid "Receive power fell below its 24-hour mean"
+msgstr "接收光功率低于 24 小时平均值"
+
+msgid "Receive power is %s, which is %s dB below its 24-hour mean of %s"
+msgstr "接收光功率为 %s，比 24 小时平均值低 %s dB（平均值 %s）"
+
+msgid "Receive power too high"
+msgstr "接收光功率过高"
+
+msgid "Receive power too low"
+msgstr "接收光功率过低"
+
+msgid "Red means active. Amber means the condition occurred since the link started and remains flagged until the link restarts. Counts are since the link started."
+msgstr "红色表示当前有效。琥珀色表示自链路建立以来出现过，链路重启前一直标记。计数从链路建立时开始。"
+
+msgid "Refuse router writes to the module's EEPROM identity and status bytes."
+msgstr "拒绝路由器写入模块 EEPROM 的识别和状态字节。"
+
+msgid "Report a problem or suggest a feature on the project's GitHub page. The issue is public. Personal data stays out of it and of the logger report."
+msgstr "在项目的 GitHub 页面上报告问题或提出功能建议。Issue 是公开的。个人数据不会出现在 issue 和日志报告中。"
+
+msgid "Request unsupported by the class"
+msgstr "该类不支持此请求"
+
+msgid "Restart the GPON service"
+msgstr "重启 GPON 服务"
+
+msgid "Return to automatic selection"
+msgstr "恢复自动选择"
+
+msgid "Reveals the import box below. Paste this module's own calibration backup (the value of its goi_config variable). Save & Apply writes it to the U-Boot environment immediately; the laser uses it from the next reboot."
+msgstr "显示下方的导入框。粘贴此模块自己的校准备份（goi_config 变量的值）。“保存并应用”会立即把它写入 uboot_env；激光器下次重启后使用它。"
+
+msgid "Router link speed"
+msgstr "路由器链路速率"
+
+msgid "Run an IGMP proxy from VLAN %d on the module link to the LAN with the TV boxes."
+msgstr "运行 IGMP 代理，从模块链路上的 VLAN %d 到接电视机顶盒的 LAN。"
+
+msgid "Run an IGMP proxy from the TV VLANs on the module link to the LAN with the TV boxes."
+msgstr "运行 IGMP 代理，从模块链路上的电视 VLAN 到接电视机顶盒的 LAN。"
+
+msgid "Run an IGMP proxy from the module link (no VLAN tag) to the LAN with the TV boxes."
+msgstr "运行 IGMP 代理，从模块链路（无 VLAN 标签）到接电视机顶盒的 LAN。"
+
+msgid "Running shows whether the logger is active now. \"Starts at boot\" shows whether it starts automatically. System → Startup has the same switch."
+msgstr "“运行中”表示日志服务当前是否在运行。“开机时启动”表示是否自动启动。“系统 → 启动项”中有相同的开关。"
+
+msgid "Save & Apply applies the changes immediately."
+msgstr "“保存并应用”会立即应用更改。"
+
+msgid "Save & Apply makes the ONU re-register with the OLT. The connection is interrupted until the OLT completes the set-up, typically within a minute."
+msgstr "“保存并应用”会让 ONU 向 OLT 重新注册。在 OLT 完成配置前连接会中断，通常在一分钟内恢复。"
+
+msgid "Save to use these values as this unit's identity."
+msgstr "保存后，这些值将作为本机的身份。"
+
+msgid "Saves the profile, then tries it on the line; if the line drops, the module undoes the changes"
+msgstr "保存配置文件后在线路上试用；如果线路中断，模块会撤销更改"
+
+msgid "See what the OLT requested that the module did not do."
+msgstr "查看 OLT 请求了而模块没有执行的内容。"
+
+msgid "Serial number exchange"
+msgstr "序列号交换"
+
+msgid "Service ID"
+msgstr "业务 ID"
+
+msgid "Set %s as the default boot image?"
+msgstr "将 %s 设为默认启动镜像？"
+
+msgid "Set as default boot image"
+msgstr "设为默认启动镜像"
+
+msgid "Set the boot loader to start image0 before changing the layout."
+msgstr "更改布局前，先把引导程序设为启动 image0。"
+
+msgid "Set values no listed model provides (Vendor ID, Equipment ID, versions) on ONU Configuration › What the OLT sees."
+msgstr "列表中任何型号都没有提供的值（Vendor ID、Equipment ID、版本），请在“ONU 配置 › OLT 看到的内容”中设置。"
+
+msgid "Sets the enhanced options of EEPROM page A0h (byte 93), which tell a router whose SFP cage lacks the TX fault and loss of signal pins to poll those states in page A2h instead."
+msgstr "设置 EEPROM 页 A0h 的增强选项（字节 93）。SFP 插槽缺少 TX fault 和信号丢失引脚的路由器会据此改为在 A2h 页轮询这些状态。"
+
+msgid "Settings on this module that change VLANs between the router and the operator. They apply immediately on Save & Apply."
+msgstr "此模块上在路由器与运营商之间更改 VLAN 的设置。按“保存并应用”后立即生效。"
+
+msgid "Share of upstream capacity allocated by the OLT to all modules on this fibre in the latest reading. Actual traffic may differ."
+msgstr "最近一次读数中，OLT 分配给此光纤上所有模块的上行容量所占比例。实际流量可能不同。"
+
+msgid "Show findings"
+msgstr "显示检查结果"
+
+msgid "Show the import box below only to replace the calibration with this module's own backup. Save & Apply writes the new value to the U-Boot environment immediately. The laser uses it from the next reboot."
+msgstr "只有在用此模块自己的备份替换校准信息时，才显示下方的导入框。“保存并应用”会立即把新值写入 uboot_env，激光器在下次重启后使用。"
+
+msgid "Show what the OLT requested"
+msgstr "显示 OLT 请求的内容"
+
+msgid "Shows whether the U-Boot variable goi_config contains calibration data. The laser needs this module's own calibration for operation on fibre."
+msgstr "显示 U-Boot 变量 goi_config 是否包含校准信息。激光器在光纤上工作需要此模块自己的校准信息。"
+
+msgid "Snapshots that fibre analysis needs are pinned: kept at the size limit while they take at most half of it. They are the first snapshot, the last ones without light, the first minute after light and the first O5 snapshot."
+msgstr "光纤分析所需的快照会被固定：只要占用不超过大小上限的一半，达到上限时也会保留。它们是第一个快照、最后几个无光快照、收到光后的第一分钟以及第一个 O5 快照。"
+
+msgid "Some OLTs (ZTE) provision several internet connections on the ONT, one per IP host. The module offers one IP host. For extra hosts it responds to the operator as the selected device would. The router runs those connections. The Connection page offers a host count when needed."
+msgstr "有些 OLT（ZTE）会在 ONT 上配置多条上网连接，每个 IP 主机一条。模块只提供一个 IP 主机，对额外的主机按所选设备的方式应答运营商，这些连接由路由器运行。需要时，“连接状态”页面会提供主机数量。"
+
+msgid "Some OLTs authenticate by Logical ONU ID (LOID) alone or alongside the SN. This is common with some operators in Asia. Copy up to 24 characters from the operator's original ONT or provisioning data. The module always sends a configured LOID to the OLT. Leave empty if the operator authenticates by SN or PLOAM password."
+msgstr "有些 OLT 单独使用或与 SN 一起使用逻辑 ONU ID（LOID）认证，这在亚洲部分运营商中很常见。从运营商的原 ONT 或开通资料中复制，最多 24 个字符。模块总会把设置的 LOID 发送给 OLT。如果运营商按 SN 或 PLOAM 密码认证，请留空。"
+
+msgid "Some operators check the second software image too. Enter the second version reported by the operator's ONT. Disable this setting to send the model's value. Use \"\\xHH\" for bytes you cannot type and \"\\0\" for trailing padding."
+msgstr "有些运营商还会检查第二个软件镜像。请输入运营商 ONT 报告的第二个版本。关闭此项则发送型号的值。无法键入的字节用“\\xHH”表示，末尾填充用“\\0”。"
+
+msgid "Some operators require the module to have an address on a separate management VLAN before providing internet access. Enter the management VLAN here. Do not enter the internet VLAN. The module requests its own address without affecting router traffic. Changes under Network › Interfaces are reverted. Leave empty to disable this setting."
+msgstr "有些运营商要求模块先在单独的管理 VLAN 上获得地址，才提供上网服务。请在此输入管理 VLAN，不要输入上网 VLAN。模块自行请求地址，不影响路由器的流量。在“网络 › 接口”中的更改会被还原。留空则关闭此设置。"
+
+msgid "Start with the timing that worked with this OLT. Taken at the next boot."
+msgstr "从在此 OLT 上有效的时序开始。下次启动时生效。"
+
+msgid "Status signals shown to the router"
+msgstr "向路由器显示的状态信号"
+
+msgid "Stock"
+msgstr "原版"
+
+msgid "Stopped (thresholds configured)"
+msgstr "已停止（已配置阈值）"
+
+msgid "Stopped by the OLT"
+msgstr "已被 OLT 停止"
+
+msgid "Submit the issue there."
+msgstr "请在那里提交 issue。"
+
+msgid "T-CONTs without a service"
+msgstr "没有业务的 T-CONT"
+
+msgid "TV is configured for the router, but no TV traffic has reached it yet. Incoming TV traffic may include other subscribers' channels. The router has no active channel request."
+msgstr "已为路由器配置电视，但尚无电视流量到达路由器。到达的电视流量可能包含其他用户的频道。路由器当前没有频道请求。"
+
+msgid "TV is configured for the router. The module receives TV traffic and holds channels for the router, but forwards no TV traffic to it."
+msgstr "已为路由器配置电视。模块接收电视流量并为路由器保持频道，但没有向路由器转发电视流量。"
+
+msgid "The 128 KiB log in RAM stores every message exchanged with the OLT in full, with a timestamp. It is lost at reboot. The Connection and MIB pages read it. Reports and recordings \"for sharing\" always omit the serial number, LOID and passwords. Without consent to personal data, reports also mask identity and address values while preserving the service structure."
+msgstr "内存中 128 KiB 的日志完整保存与 OLT 交换的每条消息及其时间戳，重启后丢失。“连接状态”和 MIB 页面会读取它。“分享版”的报告和记录始终不包含序列号、LOID 和密码。未同意包含个人数据时，报告还会遮盖身份和地址值，但保留业务结构。"
+
+msgid "The Alloc-ID identifies the T-CONT in the OLT's schedule of upstream time slots."
+msgstr "Alloc-ID 在 OLT 的上行时隙调度中标识 T-CONT。"
+
+msgid "The EEPROM engine on thread context 2: it answers the router on the I2C bus and shares the processor of the CPU it sits beside."
+msgstr "线程上下文 2 上的 EEPROM 引擎：它在 I2C 总线上应答路由器，并与旁边的 CPU 共享处理器。"
+
+msgid "The GPE forwards traffic in hardware without passing it through Linux. Packets share a buffer. The processors classify and tag them, then the traffic manager shapes outgoing traffic."
+msgstr "GPE 在硬件中转发流量，不经过 Linux。数据包共用一个缓冲区，处理器负责分类和打标签，然后流量管理器负责出口整形。"
+
+msgid "The GPON drivers run only here. This CPU also runs the kernel, programs that call the drivers (omcid and the logger) and other scheduled tasks."
+msgstr "GPON 驱动只在这里运行。此 CPU 还运行内核、调用驱动的程序（omcid 和日志服务）以及其他调度任务。"
+
+msgid "The GPON link restarts. If it does not recover within 2 minutes, the module reverses the change."
+msgstr "GPON 链路重启。如果 2 分钟内未恢复，模块会撤回此更改。"
+
+msgid "The GPON service handles the settings from the OLT. The module restarts the service automatically. Check again in a minute. If the problem persists, restart the module."
+msgstr "GPON 服务处理来自 OLT 的设置。模块会自动重启该服务，请一分钟后再检查。如果问题持续，请重启模块。"
+
+msgid "The GPON userland includes omcid, the OMCI daemon that answers the OLT as the operator's own device would. It also includes rewritten vendor tools (onu, optic, gtop, otop and others), status files, the live sampler, the Connection assistant and the monitor. Each intentional difference from the vendor's software is documented with its reason."
+msgstr "GPON 用户空间包括 omcid，即按运营商自有设备的方式应答 OLT 的 OMCI 守护进程。还包括重写的厂商工具（onu、optic、gtop、otop 等）、状态文件、实时采样器、连接助手和 monitor。与厂商软件的每一处有意差异都记录了原因。"
+
+msgid "The GitHub sign-in is no longer valid."
+msgstr "GitHub 登录已失效。"
+
+msgid "The OLT addressed entities absent from this MIB. All those requests were refused."
+msgstr "OLT 访问了此 MIB 中不存在的实体，这些请求全部被拒绝。"
+
+msgid "The OLT assigned no upstream channel for this service's priority"
+msgstr "OLT 没有为此业务的优先级分配上行通道"
+
+msgid "The OLT checked the LOID and reported it as unknown."
+msgstr "OLT 检查了 LOID，并报告其为未知。"
+
+msgid "The OLT configured a home-gateway port (VEIP). The module reports a plain Ethernet port."
+msgstr "OLT 配置了家庭网关端口（VEIP），模块上报的是普通以太网端口。"
+
+msgid "The OLT configured a plain Ethernet port. The module reports a home-gateway port (VEIP)."
+msgstr "OLT 配置了普通以太网端口，模块上报的是家庭网关端口（VEIP）。"
+
+msgid "The OLT configured the service on a port type the module does not report."
+msgstr "OLT 在模块没有上报的端口类型上配置了业务。"
+
+msgid "The OLT has disabled this module."
+msgstr "OLT 已禁用此模块。"
+
+msgid "The OLT has not set up any services yet. The settings under \"What the OLT sees\" determine which services it sets up."
+msgstr "OLT 尚未配置任何业务。“OLT 看到的内容”中的设置决定它配置哪些业务。"
+
+msgid "The OLT provisions more internet connections than this module provides"
+msgstr "OLT 配置的上网连接多于此模块提供的数量"
+
+msgid "The OLT reads this hardware version. Find it under Device Information on the operator's ONT web page. Enter up to 14 characters. Disable this setting to send the model's value. Use \"\\xHH\" for bytes you cannot type and \"\\0\" for trailing padding."
+msgstr "OLT 读取此硬件版本。可在运营商 ONT 网页的 Device Information 中找到。最多 14 个字符。关闭此项则发送型号的值。无法键入的字节用“\\xHH”表示，末尾填充用“\\0”。"
+
+msgid "The OLT reads this software version. Some OLTs accept only versions from their own ONTs. Find \"Software version\" on the operator's ONT web page (for example V5R019C10S125). Enter up to 14 characters. Disable this setting to send the model's value. Use \"\\xHH\" for bytes you cannot type and \"\\0\" for trailing padding."
+msgstr "OLT 读取此软件版本，有些 OLT 只接受自家 ONT 的版本。在运营商 ONT 网页上找到“Software version”（例如 V5R019C10S125）。最多 14 个字符。关闭此项则发送型号的值。无法键入的字节用“\\xHH”表示，末尾填充用“\\0”。"
+
+msgid "The OLT recognises the LOID, but the password does not match. Enter the password for this LOID."
+msgstr "OLT 识别此 LOID，但密码不匹配。请输入此 LOID 的密码。"
+
+msgid "The OLT repeatedly pushes the same firmware image to the module."
+msgstr "OLT 反复向模块推送同一个固件镜像。"
+
+msgid "The OLT repeatedly switches the module off shortly after registering it."
+msgstr "OLT 在注册模块后不久反复将其关闭。"
+
+msgid "The OLT request for %s (%s) was refused with %s (%d). G.988 requires a bridge port with the same ID as that ME. No such port exists."
+msgstr "OLT 对 %s（%s）的请求被拒绝，返回 %s（%d）。G.988 要求存在与该 ME 相同 ID 的网桥端口，但该端口不存在。"
+
+msgid "The OLT requested a switch to the other firmware slot"
+msgstr "OLT 请求切换到另一个固件分区"
+
+msgid "The OLT requested the module's restart history. The operator's own ONT keeps none either and answers identically: no effect."
+msgstr "OLT 请求了模块的重启历史。运营商自己的 ONT 也不保存重启历史，并以相同方式应答：没有影响。"
+
+msgid "The OLT restarts the set-up after the same response"
+msgstr "OLT 在同一应答后重新开始配置"
+
+msgid "The OLT sees that device's equipment and can configure %s. The module lacks the hardware, so it stores these settings without providing the service."
+msgstr "OLT 看到的是那台设备的硬件，可以配置 %s。模块没有相应硬件，因此只保存这些设置，不提供该业务。"
+
+msgid "The OLT sees the virtual port (VEIP) in slot 1 (0x0101) with Stock, as in the original firmware. PRX126 / 8311 uses slot 14 (0x0e01), as on the WAS-110 module with the 8311 firmware. Choose it only if the line expects that module. Only the slot reported to the OLT changes. Services reach the router either way. This setting is ignored if you choose a MIB template explicitly. If set, \"Ethernet Port Slot\" below overrides slot 14."
+msgstr "选“原版”时，OLT 在槽位 1（0x0101）看到虚拟端口（VEIP），与原版固件相同。“PRX126 / 8311”使用槽位 14（0x0e01），与装有 8311 固件的 WAS-110 模块相同，仅当线路要求该模块时才选择。只改变上报给 OLT 的槽位，两种情况下业务都能到达路由器。如果明确选择了 MIB 模板，此设置会被忽略。如果设置了下面的“以太网端口槽位”，它将代替槽位 14。"
+
+msgid "The OLT sets this limit on the module. It enforces subscription speeds separately without sending them to the module. The highest measured rate indicates those speeds."
+msgstr "OLT 在模块上设置此限速。套餐速率由 OLT 另行执行，不会发送给模块。测得的最高速率可反映这些速率。"
+
+msgid "The OLT uses one of two upstream timing schemes. Automatic (default) adjusts the module's timing when the OLT's grants are refused. \"As the original firmware\" adjusts it only when the OLT restarts registration. If Automatic fails to find the correct timing, force one scheme with \"Always with the header offset\" or \"Always without an offset\". Applied immediately on Save & Apply."
+msgstr "OLT 使用两种上行时序方案之一。“自动”（默认）在模块拒绝 OLT 的授权时调整模块的时序。“与原版固件相同”只在 OLT 重新开始注册时调整。如果“自动”找不到正确的时序，可用“始终带帧头偏移”或“始终不带偏移”强制指定一种方案。点击“保存并应用”后立即生效。"
+
+msgid "The OLT uses this number to configure upload queues. With 0, queues run in priority order. With 1, each gets a fixed share of the upload speed. With 2 (default), both apply. A wrong value can slow or stop uploads. Change it only if a set-up guide for this line specifies a value or uploads fail while everything else works. T&W firmware reports 2 to Huawei OLTs and 0 to others. Vivo and Movistar lines use 1."
+msgstr "OLT 用此数值设置上传队列。0：队列按优先级顺序。1：每个队列获得上传速率的固定份额。2（默认）：两者兼有。错误的值可能使上传变慢或中断。仅当此线路的设置指南指明某个值，或其他一切正常而上传失败时才更改。T&W 固件对 Huawei OLT 报告 2，对其他 OLT 报告 0。Vivo 和 Movistar 线路使用 1。"
+
+msgid "The OLT withdrew this module's ONU-ID (PLOAM: deactivate ONU-ID)."
+msgstr "OLT 收回了此模块的 ONU-ID（PLOAM：deactivate ONU-ID）。"
+
+msgid "The OLT would see the same values as now."
+msgstr "OLT 看到的值将与现在相同。"
+
+msgid "The OLT's identity, as it reports it over OMCI."
+msgstr "OLT 通过 OMCI 报告的自身身份。"
+
+msgid "The ONU re-registers with the OLT. The connection is interrupted until the OLT completes the set-up, typically within a minute."
+msgstr "ONU 向 OLT 重新注册。在 OLT 完成配置前连接会中断，通常在一分钟内恢复。"
+
+msgid "The PLOAM emergency-stop variable is set"
+msgstr "已设置 PLOAM 紧急停止变量"
+
+msgid "The area holds two copies of the boot settings. Test checks one half at a time by writing patterns, reading them back and restoring the copy. Repair erases and rewrites each copy in turn using the settings the module boots from. This clears remnants of deleted settings. The module remains bootable throughout."
+msgstr "该区域保存两份启动设置。测试每次检查一半：写入图案、读回，然后恢复该副本。修复会依次擦除并用模块当前启动所用的设置重写每份副本，同时清除已删除设置的残留。整个过程中模块始终可以启动。"
+
+msgid "The arrows show upstream traffic. Priority bits select the GEM port. Traffic waits in a queue until the OLT grants its T-CONT time to transmit. Labels show limits the OLT sets on the module (↑ up, ↓ down). The OLT enforces subscription speeds."
+msgstr "箭头表示上行流量。优先级位选择 GEM 端口。流量在队列中等待，直到 OLT 给其 T-CONT 分配发送时间。标注为 OLT 在模块上设置的限速（↑ 上行，↓ 下行）。套餐速率由 OLT 执行。"
+
+msgid "The boot loader section of this backup is damaged or unrecognised. The files will be restored. The boot loader settings will remain unchanged."
+msgstr "此备份中的引导程序部分已损坏或无法识别。文件会被恢复，引导程序设置保持不变。"
+
+msgid "The boot loader's slot settings use an unsupported format."
+msgstr "引导程序的分区设置采用了不受支持的格式。"
+
+msgid "The built-in models stay unchanged. Values set on this module are stored separately and override only the corresponding model values."
+msgstr "内置型号保持不变。在此模块上设置的值单独保存，只覆盖对应的型号值。"
+
+msgid "The calibration was not saved: %s"
+msgstr "校准信息未保存：%s"
+
+msgid "The changes apply immediately; the module does not re-register."
+msgstr "更改立即生效；模块不会重新注册。"
+
+msgid "The chip corrected %d bit error. The data is correct, but a bit may be weakening."
+msgstr "写入后无法回读芯片。模块下次启动时会再次检查。"
+
+msgid "The countdown starts at first light. Without light, the dark baseline takes 5 minutes. The logger then waits for light."
+msgstr "倒计时从首次收到光开始。无光时，无光基线需要 5 分钟，之后日志服务等待光信号。"
+
+msgid "The dark baseline was deleted because the module ran out of memory. Download the report now if needed. To record a new one, unplug the fibre and restart the logger."
+msgstr "由于模块内存不足，无光基线已被删除。如有需要，请立即下载报告。要重新记录，请拔下光纤并重启日志服务。"
+
+msgid "The driver ignores \"PLOAM Rx - message lost\" events instead of restarting the link. Enable only if the system log shows this message during brief disconnections. Disable again if the disconnections continue."
+msgstr "驱动忽略“PLOAM Rx - message lost”事件，不再重启链路。仅当系统日志在短暂断线期间出现此消息时才开启。如果断线仍然持续，请重新关闭。"
+
+msgid "The electrical link between the module and the router's cage. The counts distinguish code errors, brief losses of sync and losses that brought the port down. Errors here point to the cage, its contacts or the router, not the fibre."
+msgstr "模块与路由器插槽之间的电气链路。计数区分编码错误、短暂失步和导致端口断开的丢失。这里出现错误说明问题在插槽、触点或路由器，而不是光纤。"
+
+msgid "The enhanced option flags (EEPROM page A0h, byte 93) tell the router which signals it can read over I2C. Bit 6 covers TX disable, bit 5 TX fault and bit 4 loss of signal. A router without the corresponding SFP pin polls over I2C. A failed read can appear as a fault and bring the link down. Clearing a bit hides that state from routers without the pin. Routers with the pin are unaffected. Factory (empty, the default) uses the factory value, for example 0xE0 (bits 7, 6 and 5). This setting has no effect if the board's own EEPROM chip responds to the router."
+msgstr "增强选项标志（EEPROM 页 A0h，字节 93）告诉路由器哪些信号可以通过 I2C 读取：位 6 为 TX disable，位 5 为 TX fault，位 4 为信号丢失。没有相应 SFP 引脚的路由器会通过 I2C 轮询，一次读取失败就可能看起来像故障并导致链路断开。清零某一位会对没有该引脚的路由器隐藏该状态，有引脚的路由器不受影响。“出厂值”（留空，默认）使用出厂值，例如 0xE0（位 7、6 和 5）。若由板卡自身的 EEPROM 芯片应答路由器，此设置不起作用。"
+
+msgid "The fibre shared with other homes"
+msgstr "与其他用户共享的光纤"
+
+msgid "The fibre to this home is shared with other homes. On: the module measures how busy the whole fibre is downstream. To do so, its chip briefly accepts the other homes' traffic as well, a small part at a time, counts it and discards it immediately: that traffic is never read, kept or passed on, and only one total figure remains. A safety check switches the measurement off automatically at the first sign that it could disturb this home's own service; it then stays off until the option is switched off and on again or the module restarts. Off (default): this module's own traffic, the shared TV and the upstream are still measured. Applied immediately on Save & Apply."
+msgstr "通往本户的光纤与其他用户共享。开启：模块测量整条光纤的下行繁忙程度。为此，其芯片会短暂地同时接收其他用户的流量，每次一小部分，计数后立即丢弃：这些流量从不被读取、保存或转发，只保留一个总数。一旦出现可能干扰本户自身业务的迹象，安全检查会自动关闭测量；此后测量保持关闭，直到将该选项关闭后再重新开启，或模块重启。关闭（默认）：仍会测量此模块自身的流量、共享电视和上行。点击“保存并应用”后立即生效。"
+
+msgid "The file contains no usable upload of the ONT's entities to compare."
+msgstr "文件中没有可用于比较的 ONT 实体上传数据。"
+
+msgid "The file could not be downloaded: %s"
+msgstr "无法下载文件：%s"
+
+msgid "The firmware arrived intact and passed verification (%s). The module could not read its version and reports the previous one. If the OLT resends the firmware, enter its version in ONU Configuration (Firmware Version to Report)."
+msgstr "固件已完整接收并通过校验（%s）。模块无法读取其版本，因此上报之前的版本。如果 OLT 再次发送该固件，请在“ONU 配置”（上报的固件版本）中输入其版本。"
+
+msgid "The firmware arrived intact and passed verification (%s). The module reports version %s, as set in ONU Configuration."
+msgstr "固件已完整接收并通过校验（%s）。模块按“ONU 配置”中的设置上报版本 %s。"
+
+msgid "The firmware arrived intact and passed verification (version %s, %s)."
+msgstr "固件已完整接收并通过校验（版本 %s，%s）。"
+
+msgid "The first 256 KiB of flash contain U-Boot, which starts the module. Recovery over the serial cable depends on U-Boot, so this firmware never writes it or runs a write test. The check compares it with known boot loaders."
+msgstr "闪存的前 256 KiB 存放启动模块的 U-Boot。通过串口线恢复依赖于 U-Boot，因此本固件从不写入它，也不做写入测试。检查会把它与已知的引导程序比较。"
+
+msgid "The highest upstream rate granted by the OLT since boot is %s."
+msgstr "自启动以来 OLT 授予的最高上行速率为 %s。"
+
+msgid "The host router can send commands through the module's EEPROM (time of day, serial console). Some also change how the module boots. \"Off\" (default) blocks and logs boot changes but allows other commands. \"On\" allows boot changes too."
+msgstr "主机路由器可以通过模块的 EEPROM 发送命令（时间、TTL 控制台），有些命令还会改变模块的启动方式。“关”（默认）阻止并记录启动方面的更改，但允许其他命令。“开”也允许启动方面的更改。"
+
+msgid "The image could not be marked as unbootable. The test did not start and nothing was erased."
+msgstr "无法将该镜像标记为不可启动。测试没有开始，没有擦除任何内容。"
+
+msgid "The issue could not be prepared: %s"
+msgstr "无法准备 issue：%s"
+
+msgid "The kernel read size truncates the kernel of image %d"
+msgstr "内核读取大小会截断镜像 %d 的内核"
+
+msgid "The laser and receiver calibration this module keeps in its U-Boot environment. Every unit's calibration is unique: never copy it from another module."
+msgstr "此模块保存在 uboot_env 中的激光器和接收器校准信息。每个模块的校准信息都是唯一的：切勿从其他模块复制。"
+
+msgid "The last test was interrupted after %d block; what it found is kept."
+msgstr "应急设置位于“连接状态”页面。"
+
+msgid "The line deteriorated. The module undid the changes automatically."
+msgstr "线路质量变差，模块已自动撤销更改。"
+
+msgid "The line drops briefly and repeatedly, while the system log reports lost PLOAM messages."
+msgstr "线路反复短暂中断，同时系统日志报告 PLOAM 消息丢失。"
+
+msgid "The line registers, but the OLT keeps requesting items this module does not have."
+msgstr "线路能注册，但 OLT 不断请求此模块没有的项目。"
+
+msgid "The line stops at Registered: the OLT requests the serial number but never accepts the module."
+msgstr "线路停留在“已注册”：OLT 请求序列号，但从不接纳模块。"
+
+msgid "The link to the router does not come up, or comes up at the wrong speed."
+msgstr "与路由器的链路无法建立，或以错误的速率建立。"
+
+msgid "The maker code read by the OLT is the first 4 letters of the serial number on the operator's ONT. Examples include HWTC (Huawei), ALCL (Nokia/Alcatel-Lucent) and ZTEG (ZTE). Disable this setting to send the model's value. Use \"\\xHH\" for bytes you cannot type and \"\\0\" for trailing padding."
+msgstr "OLT 读取的厂商代码是运营商 ONT 序列号的前 4 个字母，例如 HWTC（Huawei）、ALCL（Nokia/Alcatel-Lucent）和 ZTEG（ZTE）。关闭此项则发送型号的值。无法键入的字节用“\\xHH”表示，末尾填充用“\\0”。"
+
+msgid "The module adds a bridge port to the router because the OLT configured none."
+msgstr "OLT 没有配置网桥端口，模块因此添加了一个通往路由器的网桥端口。"
+
+msgid "The module adds this VLAN tag to untagged frames from the router towards the operator and removes it on return. Leave empty for automatic selection. The module keeps the operator's rule if it reaches a service. Otherwise it finds the VLAN itself. The Connection page shows which VLAN is used. Enter a value to override it, or \"u\" to forward frames untagged."
+msgstr "模块给来自路由器的 untag 帧加上此 VLAN 标签后发往运营商，回程时去掉。留空则自动选择：如果运营商的规则能到达某项业务，模块保留该规则，否则自行找出 VLAN。“连接状态”页面显示所用的 VLAN。输入值可覆盖它，输入“u”则以 untag 方式转发帧。"
+
+msgid "The module always monitors the LAN port. If upstream traffic stops immediately after receive errors, the log shows \"LAN upstream traffic stuck!\" With \"Off\" (default), it only logs the event, at most once a minute. With \"On\", it also reboots once. A burst of bad frames followed by one quiet second can trigger the check. A reboot would then interrupt a working link. The original firmware froze until the hardware watchdog reset it. Applied immediately on Save & Apply."
+msgstr "模块始终监视 LAN 口。如果接收错误后上行流量立即停止，日志会显示“LAN upstream traffic stuck!”。选“关”（默认）时只记录日志，每分钟最多一次。选“开”时还会重启一次。一串坏帧后紧跟一秒静默就可能触发检查，此时重启会中断正常工作的链路。原版固件会卡死，直到硬件看门狗将其复位。点击“保存并应用”后立即生效。"
+
+msgid "The module answers the OLT as an ONT from %s. Requested items are assumed present unless that maker's ONTs lack them."
+msgstr "模块以 %s 的 ONT 身份应答 OLT。除非该厂商的 ONT 不具备，否则请求的项目均视为存在。"
+
+msgid "The module answers the OLT as the operator's own device would: every item the OLT requests is assumed present."
+msgstr "模块按运营商自有设备的方式应答 OLT：OLT 请求的每一项都视为具备。"
+
+msgid "The module blocked %d change."
+msgstr "模块已拦截。固件和备份均完好。"
+
+msgid "The module cannot disable this type of write protection on the chip."
+msgstr "模块无法关闭芯片上的此类写保护。"
+
+msgid "The module carries the router's VLAN %d inside the operator's VLAN %d. It adds the outer tag towards the operator and removes it towards the router."
+msgstr "模块把路由器的 VLAN %d 套在运营商的 VLAN %d 里传送。朝运营商方向添加外层标签，朝路由器方向去掉外层标签。"
+
+msgid "The module carries the router's untagged frames on VLAN %d inside the operator's VLAN %d. It adds both tags towards the operator and removes both towards the router."
+msgstr "模块把路由器的 untag 帧放在 VLAN %d 中，再套在运营商的 VLAN %d 里传送。朝运营商方向添加两层标签，朝路由器方向去掉两层标签。"
+
+msgid "The module could not post it itself: %s"
+msgstr "模块无法自行发布：%s"
+
+msgid "The module counts traffic only while a monitoring page is open. Results appear here in a few seconds."
+msgstr "只有打开监控页面时模块才统计流量，结果几秒后显示在这里。"
+
+msgid "The module did not carry out these OLT requests. If the operator's ONT answers a request differently, add that answer to the custom profile."
+msgstr "模块没有执行这些 OLT 请求。如果运营商的 ONT 对某个请求的应答不同，请把该应答添加到自定义配置文件。"
+
+msgid "The module did not return the identity tables, so the rows cannot be displayed. Reload the page; if this persists, the firmware is older than this page."
+msgstr "模块没有返回识别信息表，因此无法显示这些行。请重新加载页面；如果问题持续，说明固件比此页面旧。"
+
+msgid "The module has no internet access. Complete the submission in this browser."
+msgstr "模块无法访问互联网。请在此浏览器中完成提交。"
+
+msgid "The module keeps losing the OLT while the system log shows event queue overflows."
+msgstr "模块不断与 OLT 失去联系，系统日志中显示事件队列溢出。"
+
+msgid "The module never installs firmware sent by the operator. It can stream images of any size to a computer without holding the entire image in memory. Enter tcp://HOST:PORT for a listener such as nc -l PORT > image.bin, tftp://HOST/NAME for a TFTP server accepting uploads or ftp://USER:PASS@HOST/DIR/ for an FTP server. The computer must be listening before the push starts. The Connection page shows the last result. Leave empty (default) to send nothing automatically. You can still fetch the firmware with ssh root@MODULE omng olt_image follow --wait > image.bin."
+msgstr "模块从不安装运营商发送的固件。它可以把任意大小的镜像流式传到电脑，无需在内存中保存整个镜像。监听程序（例如 nc -l PORT > image.bin）填 tcp://HOST:PORT，接受上传的 TFTP 服务器填 tftp://HOST/NAME，FTP 服务器填 ftp://USER:PASS@HOST/DIR/。推送开始前电脑必须已在监听。“连接状态”页面显示最近一次的结果。留空（默认）则不自动发送。仍可用 ssh root@MODULE omng olt_image follow --wait > image.bin 获取固件。"
+
+msgid "The module never installs firmware sent by the operator. It keeps the current firmware and settings. With \"Download and keep it\" (default), the module checks the download and keeps a copy in memory if space permits. You can download it from the Connection page. The image is never written to flash. When the OLT requests activation, the module reports the new version to prevent another download. With \"Refuse\", the module reports failure and some OLTs repeatedly resend the image."
+msgstr "模块从不安装运营商发送的固件，会保留当前固件和设置。选“下载并保留”（默认）时，模块校验下载内容，空间允许时在内存中保留一份副本，可在“连接状态”页面下载。镜像从不写入闪存。OLT 请求激活时，模块上报新版本，以免再次下载。选“拒绝”时，模块报告失败，有些 OLT 会反复重发镜像。"
+
+msgid "The module posts this itself, after a GitHub sign-in."
+msgstr "模块在登录 GitHub 后自行发布。"
+
+msgid "The module receives TV traffic and holds %d channel for the router. No TV traffic reaches the router."
+msgstr "模块已收到光信号，但 OLT 尚未响应。"
+
+msgid "The module receives no light, so it cannot evaluate the trial. It undoes the changes when the trial ends."
+msgstr "模块没有收到光，无法评估试用结果。试用结束时会撤销更改。"
+
+msgid "The module reported success and kept the setting. Traffic is unaffected."
+msgstr "模块已报告成功并保存了设置，不影响流量。"
+
+msgid "The module reports a nominal bit rate to the router (EEPROM page A0h, in units of 100 Mbit/s). Factory data reports 1.2 Gbit/s although the module runs at 2.5 Gbit/s. A router using that value links at 1 Gbit/s. Automatic (empty, the default) reports 2.5 Gbit/s unless \"Link speed to the router\" is 1 Gbit/s. Choose Factory to restore the factory value if the link fails after a change. Where the board's own EEPROM chip answers the router (Zyxel PMG3000-D20B and Nokia boards), a number is written only if \"Store these values in the module's chip\" is enabled. Automatic leaves the chip unchanged. Not yet tried on such a board. The router gets the new value at the module's next power-on or when it reads the module again."
+msgstr "模块向路由器报告标称比特率（EEPROM 页 A0h，单位为 100 Mbit/s）。出厂数据为 1.2 Gbit/s，但模块实际运行在 2.5 Gbit/s，使用该值的路由器会以 1 Gbit/s 建立链路。“自动”（留空，默认）报告 2.5 Gbit/s，除非“与路由器的链路速率”设为 1 Gbit/s。如果更改后无法建立链路，请选择“出厂值”恢复出厂值。在由板卡自身 EEPROM 芯片应答路由器的板卡上（Zyxel PMG3000-D20B 和 Nokia 板卡），只有开启“将这些值存入模块的芯片”时才会写入数字。“自动”不改动芯片。尚未在这类板卡上验证。路由器在模块下次上电时或再次读取模块时获得新值。"
+
+msgid "The module saves the upstream timing that worked with this OLT for the next boot. It keeps checking and adjusts the timing automatically if needed. With \"Off\", each boot starts with the original firmware's timing. Changes apply at the next boot."
+msgstr "模块保存与此 OLT 配合正常的上行时序，供下次启动使用。它会继续检查，必要时自动调整时序。选“关”时，每次启动都使用原版固件的时序。更改在下次启动时生效。"
+
+msgid "The module saves the value immediately. The router sees it when it reads the module again. To trigger a read, unplug and reinsert the module or restart the router's SFP port."
+msgstr "模块立即保存该值。路由器再次读取模块时才会看到它。要触发读取，可拔插模块或重启路由器的 SFP 端口。"
+
+msgid "The module sent its serial number, but the OLT never assigned it an ONU-ID."
+msgstr "模块已发送序列号，但 OLT 始终没有分配 ONU-ID。"
+
+msgid "The module stays off the operator's network for this many seconds after boot. Use this time to undo a setting on this page that caused the OLT to reject or disconnect the module. Applies from the next boot."
+msgstr "启动后的这些秒数内，模块不接入运营商网络。可利用这段时间在此页面撤销导致 OLT 拒绝或断开模块的设置。从下次启动起生效。"
+
+msgid "The module stored the VLAN settings for a virtual port in slot %d. It cannot apply them because that port is absent."
+msgstr "模块已保存槽位 %d 中虚拟端口的 VLAN 设置，但该端口不存在，无法应用。"
+
+msgid "The module stored the settings for a port in slot %d. It cannot apply them because that port is absent."
+msgstr "模块已保存槽位 %d 中端口的设置，但该端口不存在，无法应用。"
+
+msgid "The module stores %d OLT setting exactly as received without applying it (%s)."
+msgstr "模块正在测试此配置文件。如果线路中断，会自动撤销更改。"
+
+msgid "The module undoes the change at %s unless you keep it."
+msgstr "除非你保留，模块会在 %s 撤销此更改。"
+
+msgid "The module undoes the change unless you keep it."
+msgstr "除非你保留，模块会撤销此更改。"
+
+msgid "The module was not booted from flash, which the flash tools require."
+msgstr "模块不是从闪存启动的，而闪存工具要求从闪存启动。"
+
+msgid "The module's Vendor ID and Equipment ID do not match the chosen model. The OLT may reject the module."
+msgstr "模块的 Vendor ID 和 Equipment ID 与所选型号不符，OLT 可能拒绝模块。"
+
+msgid "The module's stored identity, read from this unit's U-Boot environment."
+msgstr "模块存储的身份信息，读取自本设备的 uboot_env。"
+
+msgid "The module's upload queue is short. When it fills, the module drops packets, and uploads to far servers slow down. With the hold-back on, the module sends the router PAUSE frames so that the router waits instead. It works when the router accepts PAUSE frames (flow control) on the port the module is in. Where it does not, switch flow control on at the router. The setting is among the last-resort settings on the Connection page."
+msgstr "模块的上行队列很短。队列填满时，模块会丢弃数据包，上传到远处服务器的速度随之下降。开启上行抑制后，模块会向路由器发送 PAUSE 帧，让路由器等待而不是丢包。前提是路由器在模块所在端口上接受 PAUSE 帧（流量控制）。如果不接受，请在路由器上开启流量控制。该设置位于“连接状态”页面的应急设置中。"
+
+msgid "The module's upload queue is short. When the module's packet memory fills, it sends the router Ethernet PAUSE frames, so the router holds the packets instead of the module dropping them."
+msgstr "模块的上行队列很短。当模块的数据包内存填满时，它会向路由器发送以太网 PAUSE 帧，由路由器暂存数据包，而不是由模块丢弃。"
+
+msgid "The monitor service measures the window from the first signal loss. All 5 losses must occur and the signal must return within this window. Enter 10-86400 seconds. The default is 600 (10 minutes)."
+msgstr "monitor 服务从第一次信号丢失开始计算时间窗口。5 次丢失都必须在此窗口内发生，且信号必须在窗口内恢复。输入 10-86400 秒，默认 600（10 分钟）。"
+
+msgid "The operator can notice — the module tests it first"
+msgstr "运营商可能会察觉：模块会先测试"
+
+msgid "The operator requested"
+msgstr "运营商请求"
+
+msgid "The operator's ONT also lacks item %d and gives the same response. This has no effect."
+msgstr "运营商的 ONT 同样没有项目 %d，应答也相同。这没有影响。"
+
+msgid "The optics driver reports loss of signal when receive power falls below this threshold."
+msgstr "接收光功率低于此阈值时，光器件驱动报告信号丢失。"
+
+msgid "The original problems have cleared. Undo a change if something stopped working after you applied it."
+msgstr "原来的问题已解决。如果应用某项更改后有功能停止工作，请撤销该更改。"
+
+msgid "The output contains personal data. Send it as a file using \"Send data from my original ONT…\". Never paste it."
+msgstr "输出包含个人数据。请通过“发送原版 ONT 的数据…”以文件形式发送，切勿直接粘贴。"
+
+msgid "The package list exceeds the reader limit and was truncated."
+msgstr "软件包列表超出读取器的容量，已截断。"
+
+msgid "The packet engine learns addresses from frames passing through the module. It removes addresses after a period of inactivity. The address table is read once a minute."
+msgstr "包处理引擎从经过模块的帧中学习地址，地址闲置一段时间后会被删除。地址表每分钟读取一次。"
+
+msgid "The profile passed the module's checks."
+msgstr "此配置文件通过了模块的检查。"
+
+msgid "The receiver fell behind during the download, so the streamed copy is incomplete."
+msgstr "下载期间接收端跟不上，因此流式传出的副本不完整。"
+
+msgid "The router has not yet read A0h. On the first read, the module responds only if no other device does."
+msgstr "路由器尚未读取 A0h。首次读取时，只有在没有其他设备应答时模块才应答。"
+
+msgid "The router intermittently drops its link to the module on its own."
+msgstr "路由器间歇性地自行断开与模块的链路。"
+
+msgid "The router reads these six values from the board's own memory chip. Enabling this setting stores them in the chip. On boards such as the Zyxel PMG3000-D20B, the boot loader reloads the chip from the U-Boot environment at every boot. The module updates that copy first. The original chip contents are saved before the first write in /etc/omci-ng/chip_a0.original."
+msgstr "路由器从板卡自身的存储芯片读取这六个值。开启此设置会把它们存入芯片。在 Zyxel PMG3000-D20B 等板卡上，引导程序每次启动都会从 uboot_env 重新载入芯片，模块会先更新该副本。首次写入前，芯片原始内容保存在 /etc/omci-ng/chip_a0.original。"
+
+msgid "The router receives TV and requests channels on this VLAN. The module translates it to the OLT's VLAN."
+msgstr "路由器在此 VLAN 上接收电视并请求频道。模块将其转换为 OLT 的 VLAN。"
+
+msgid "The router sends only this VLAN tag. The module adds outer VLAN %d towards the operator and removes it on return."
+msgstr "路由器只发送此 VLAN 标签。模块朝运营商方向添加外层 VLAN %d，回程时去掉。"
+
+msgid "The router sends two tags, with this VLAN outside and VLAN %d inside. The module removes the outer tag before forwarding traffic to the operator."
+msgstr "路由器发送两层标签，此 VLAN 在外层，VLAN %d 在内层。模块在把流量转发给运营商前去掉外层标签。"
+
+msgid "The router sends untagged frames → the module adds VLAN %d with VLAN %d inside."
+msgstr "路由器发送 untag 帧 → 模块添加 VLAN %d，内层为 VLAN %d。"
+
+msgid "The router sends untagged frames. The module adds this VLAN as the inner tag and VLAN %d as the outer tag. It removes both tags on return."
+msgstr "路由器发送 untag 帧。模块添加此 VLAN 作为内层标签，VLAN %d 作为外层标签，回程时去掉两层标签。"
+
+msgid "The router sends untagged frames. The module adds this VLAN as the inner tag and VLAN %d as the outer tag. It removes both tags on return. Only one service can be untagged, so %s returns to automatic mode."
+msgstr "路由器发送 untag 帧。模块添加此 VLAN 作为内层标签，VLAN %d 作为外层标签，回程时去掉两层标签。只能有一项业务为 untag，因此 %s 恢复为自动模式。"
+
+msgid "The router supplied an invalid serial number. The required format is 4 characters followed by 8 hex digits. The module continues to register with its configured serial number."
+msgstr "路由器提供的序列号无效。格式应为 4 个字符加 8 位十六进制数。模块继续使用已配置的序列号注册。"
+
+msgid "The router's port has no VLAN handling of its own on this line. The module cannot change the TV's tag alone."
+msgstr "在这条线路上，路由器端口没有自己的 VLAN 处理。模块无法单独更改电视的标签。"
+
+msgid "The running flash image could not be determined, so nothing can be reset."
+msgstr "无法确定闪存中正在运行的镜像，因此无法重置任何内容。"
+
+msgid "The running image could not be determined, so no image can be tested."
+msgstr "无法确定正在运行的镜像，因此无法测试任何镜像。"
+
+msgid "The running slot cannot be determined unambiguously."
+msgstr "无法确切判断正在运行的是哪个分区。"
+
+msgid "The send stopped before it finished."
+msgstr "发送在完成前中断。"
+
+msgid "The serial console is enabled in ONU Configuration. Enable the console option here to see kernel messages."
+msgstr "“ONU 配置”中已启用 TTL 控制台。在此启用控制台选项即可看到内核消息。"
+
+msgid "The serial console pins are disabled in ONU Configuration. Kernel messages cannot appear on those pins."
+msgstr "“ONU 配置”中已禁用 TTL 控制台引脚，内核消息不会出现在这些引脚上。"
+
+msgid "The serial console uses SFP edge pins (3.3 V UART). On the Huawei MA5671A family, a host may interpret console signals as a transmitter fault (TX_FAULT). On the Nokia G-010S-A, the console uses the module-present and TX_DISABLE pins. While it is enabled, routers that check module-present cannot detect the module. Save & Apply switches the pins immediately where supported (G-010S-A). Otherwise the change applies at the next boot. The module retains this setting so the console can be used for recovery."
+msgstr "TTL 控制台占用 SFP 金手指引脚（3.3 V UART）。在 Huawei MA5671A 系列上，主机可能把控制台信号读成发射故障（TX_FAULT）。在 Nokia G-010S-A 上，控制台占用 module-present 和 TX_DISABLE 引脚，开启期间，检查 module-present 的路由器无法检测到模块。在支持的板卡上（G-010S-A），“保存并应用”会立即切换引脚，否则更改在下次启动时生效。模块会保留此设置，以便用控制台救砖。"
+
+msgid "The shapers' locations could not be read, so it is unclear whether they affect upstream traffic."
+msgstr "无法读取整形器的位置，因此不清楚它们是否影响上行流量。"
+
+msgid "The slot does not match this module's flash layout."
+msgstr "该分区与本模块的闪存布局不符。"
+
+msgid "The test erases %s, writes test patterns to every block, reads them back and erases the image again. The module continues running from %s. Test only an image you no longer need, for example before flashing new firmware."
+msgstr "测试会擦除 %s，向每个块写入测试图案并读回，然后再次擦除该镜像。模块继续从 %s 运行。只测试不再需要的镜像，例如在刷写新固件之前。"
+
+msgid "The text is too long for the GitHub address. Opening GitHub copies the text. Paste it where indicated in the issue."
+msgstr "文本太长，无法放入 GitHub 地址。打开 GitHub 时会复制文本，请粘贴到 issue 中指定的位置。"
+
+msgid "The text to paste"
+msgstr "要粘贴的文本"
+
+msgid "The values sent to the OLT differ from the configured values. Restart the module. If the mismatch persists, report it."
+msgstr "发送给 OLT 的值与配置的值不同。请重启模块，如果仍不一致，请报告。"
+
+msgid "The whole area cannot be erased here. With both copies empty, starting the module requires a serial cable. Repair erases and rewrites one copy at a time so a valid copy remains."
+msgstr "这里不能擦除整个区域。两份副本都为空时，需要串口线才能启动模块。修复每次只擦除并重写一份副本，因此始终保留一份有效副本。"
+
+msgid "The wrong unit can limit uploads to 1/125 of the intended rate or leave them unlimited."
+msgstr "单位错误可能把上传限制为预期速率的 1/125，或使其不受限制。"
+
+msgid "These fields control what the router reads from the module (SFF-8472 page A0h). Some routers and switches accept only certain SFP vendors or part numbers. Set these fields to present different values. Incorrect values can cause the router to reject the module. The OLT never reads these fields. They do not change the GPON serial or ONU identity."
+msgstr "这些字段决定路由器从模块读取的内容（SFF-8472 A0h 页）。有些路由器和交换机只接受特定的 SFP 厂商或部件号。设置这些字段可呈现不同的值。错误的值可能导致路由器拒绝模块。OLT 从不读取这些字段，它们不会改变 GPON 序列号或 ONU 身份。"
+
+msgid "They help find similar lines; leave a field empty if unsure. They are never written in the public issue text."
+msgstr "这些信息有助于找到类似的线路；不确定时留空即可。它们绝不会写入公开的 issue 正文。"
+
+msgid "This file appears to come from %s rather than %s. Compare anyway?"
+msgstr "此文件似乎来自 %s，而不是 %s。仍要比较吗？"
+
+msgid "This firmware's tools"
+msgstr "本固件的工具"
+
+msgid "This is posted from this browser, under the GitHub login used there. The issue is public, and so is a file attached to it."
+msgstr "此内容从本浏览器发布，使用浏览器中登录的 GitHub 账号。Issue 是公开的，附加到其中的文件也是公开的。"
+
+msgid "This line's OLT requested %d value that is not known."
+msgstr "模块测得的本线路情况"
+
+msgid "This list shows every request from the OLT since the GPON service started and the module's response. Keeping settings or responding as the operator's ONT would is intentional."
+msgstr "此列表显示自 GPON 服务启动以来 OLT 的每个请求以及模块的应答。保存设置或按运营商 ONT 的方式应答属于有意为之。"
+
+msgid "This model has no entity list of its own. These values cannot yet be imported here."
+msgstr "此型号没有自己的实体列表，暂时无法在此导入这些值。"
+
+msgid "This option disables the fibre-loss check and \"Restore Defaults After 5 Signal Losses\". It also cancels any pending restore. Off by default, so the check runs."
+msgstr "此选项会关闭光纤丢失检测和“5 次信号丢失后恢复默认设置”，同时取消任何待执行的恢复。默认关闭，即检测正在运行。"
+
+msgid "This profile changes %d item:"
+msgstr "已选择此配置文件：“保存并应用”后即启用。"
+
+msgid "This profile is in use. If you delete it, the module will use the detected model."
+msgstr "此配置文件正在使用。删除后，模块将使用检测到的型号。"
+
+msgid "This reading may be off: the T-CONT set-up changed during it, or many grant entries could not be read cleanly."
+msgstr "此读数可能不准：测量期间 T-CONT 设置发生了变化，或许多分配条目未能完整读取。"
+
+msgid "Tracking"
+msgstr "跟踪中"
+
+msgid "Transmit power"
+msgstr "发送光功率"
+
+msgid "Trial in progress. If the line drops, the module undoes the changes automatically."
+msgstr "正在试用。如果线路中断，模块会自动撤销更改。"
+
+msgid "Trial result"
+msgstr "试用结果"
+
+msgid "U-Boot executes these variables, so this page accepts only predefined formats."
+msgstr "U-Boot 会执行这些变量，因此此页面只接受预定义的格式。"
+
+msgid "U-Boot starts the firmware when the module powers up. An incorrect value can prevent startup. Recovery would then require the serial console (the U-Boot prompt)."
+msgstr "模块上电时由 U-Boot 启动固件。错误的值可能导致无法启动，此时需要通过 TTL 控制台（U-Boot 提示符）恢复。"
+
+msgid "U-Boot, its settings, one or two image slots"
+msgstr "U-Boot、其设置、一个或两个镜像分区"
+
+msgid "Uncorrectable errors and drops"
+msgstr "不可纠正的错误和丢弃"
+
+msgid "Unless you enable \"Include personal data\" below, only the manufacturer part of each MAC address is kept, and IP addresses, host names and the equipment ID and versions reported by the module and the OLT are masked. Vendor IDs, the port layout and the services the OLT sets up are kept. The GPON serial number (except its maker code), passwords, LOID and encryption keys are never recorded, even with that option enabled."
+msgstr "除非在下方开启“包含个人数据”，否则每个 MAC 地址只保留厂商部分，IP 地址、主机名以及模块和 OLT 上报的 Equipment ID 和版本会被遮蔽。Vendor ID、端口布局和 OLT 建立的业务会保留。GPON 序列号（厂商代码除外）、密码、LOID 和加密密钥从不记录，即使开启该选项也一样。"
+
+msgid "Unrecognised boot loader: its bytes match no known build. It may be another maker's build, or damaged; the module starts as long as the boot loader runs."
+msgstr "未知的引导程序：其字节与任何已知版本都不相符。可能是其他厂商的版本，也可能已损坏；只要引导程序还能运行，模块就能启动。"
+
+msgid "Upload hold-back"
+msgstr "上行抑制"
+
+msgid "Uploads to far servers are much slower than to near ones."
+msgstr "上传到远处服务器比上传到近处服务器慢得多。"
+
+msgid "Upstream allocated on the fibre (latest)"
+msgstr "光纤上行分配（最新）"
+
+msgid "Upstream allocation for all modules on this fibre, as a share of each frame. The dark segment shows this module's share. The marker shows the peak over the last minute."
+msgstr "此光纤上所有模块的上行分配，按每帧所占比例显示。深色部分是本模块的份额，标记表示最近一分钟的峰值。"
+
+msgid "Upstream limit"
+msgstr "上行限速"
+
+msgid "Upstream packets"
+msgstr "上行数据包"
+
+msgid "Upstream queue drops"
+msgstr "上行队列丢弃"
+
+msgid "Upstream traffic"
+msgstr "上行流量"
+
+msgid "Use Text for up to 10 characters as typed. Shorter passwords are padded with zero bytes. Use Hex for passwords supplied in hex or containing bytes you cannot type. Enter 20 hex digits. Shorter values prefixed with 0x (for example 0x1234) are padded with zeros. Switching formats preserves the same bytes. The line below the password shows the 10 bytes sent."
+msgstr "“文本”用于按原样输入、最多 10 个字符的密码，较短的用零字节补齐。“十六进制”用于运营商以十六进制提供或含有无法键入字节的密码，输入 20 位十六进制数；以 0x 开头的较短值（例如 0x1234）用零补齐。切换格式时字节保持不变。密码下方一行显示实际发送的 10 个字节。"
+
+msgid "Use an IPv4 address that always responds to pings, such as the router's LAN address. The LAN port restarts when both track IPs are unreachable, so a wrong address can cause restarts. Avoid leading zeros. The monitor skips addresses such as 010.0.0.1."
+msgstr "使用始终能 ping 通的 IPv4 地址，例如路由器的 LAN 地址。两个目标 IP 都不可达时会重启 LAN 口，因此地址错误会导致重启。不要使用前导零，监控服务会跳过 010.0.0.1 这样的地址。"
+
+msgid "Use only if the OLT requests serial numbers but never registers the module. The signal reaching the OLT may be too weak or too strong. With \"On\", the module starts at the requested power and changes it every 10 serial number responses until registration (full, −3 dB, −6 dB, then full again). Later OLT power commands still apply. \"Off\" (default) keeps the requested level, as in the original firmware. If the OLT already receives the signal, stepping only delays registration. Applied immediately on Save & Apply."
+msgstr "仅当 OLT 请求序列号却始终不注册模块时使用。到达 OLT 的信号可能太弱或太强。选“开”时，模块从请求的功率开始，在注册前每 10 次序列号应答调整一次功率（满功率、−3 dB、−6 dB，然后再回到满功率）。OLT 之后的功率命令照常执行。“关”（默认）保持请求的功率，与原版固件相同。如果 OLT 已经能收到信号，调整功率只会推迟注册。点击“保存并应用”后立即生效。"
+
+msgid "Use this only if the OLT rejects the module after you copy the identity from the operator's ONT. The OLT reads hardware versions for the module and each card. Some OLTs reject mismatches. The second choice copies the ONT Version to every card. The third choice also copies the vendor and equipment ID when all three are set. If ONT Version is empty, this setting has no effect."
+msgstr "仅当从运营商的 ONT 复制身份后 OLT 仍拒绝模块时使用。OLT 会读取模块及每块板卡的硬件版本，有些 OLT 会拒绝不一致的情况。第二个选项把 ONT 版本复制到每块板卡。第三个选项在三项都已设置时，还会复制厂商和设备 ID。ONT 版本为空时，此设置不起作用。"
+
+msgid "User settings excluded from module identification"
+msgstr "不计入模块识别的用户设置"
+
+msgid "Values this profile can take from the original"
+msgstr "此配置文件可以从原 ONT 获取的值"
+
+msgid "Wait for the OLT to finish applying the last change (%d s left). Another change now may interrupt service for several minutes."
+msgstr "请等待 OLT 完成上次更改（剩余 %d 秒）。现在再次更改可能导致业务中断数分钟。"
+
+msgid "Waiting for the OLT"
+msgstr "等待 OLT"
+
+msgid "Waiting for the link"
+msgstr "等待链路"
+
+msgid "Warning — the console uses SFP signal pins. On the MA5671A, a host may interpret console signals as TX_FAULT. On the G-010S-A, the console uses module-present and TX_DISABLE, so a router may not detect the module. U-Boot reads this setting at boot."
+msgstr "警告：控制台占用 SFP 信号引脚。在 MA5671A 上，主机可能把控制台信号读成 TX_FAULT。在 G-010S-A 上，控制台占用 module-present 和 TX_DISABLE，路由器可能检测不到模块。U-Boot 在启动时读取此设置。"
+
+msgid "What the OLT checks and reads, how services reach the router and how to maintain the module. Each setting shows when changes take effect after \"Save & Apply\"."
+msgstr "OLT 检查和读取的内容、业务如何到达路由器，以及如何维护模块。每项设置都注明了按“保存并应用”后更改何时生效。"
+
+msgid "What the OLT requested"
+msgstr "OLT 请求的内容"
+
+msgid "What the module answers when the OLT addresses a class the stock ONT does not have. Done, with nothing: the module reports success, stores nothing, applies nothing and returns no values."
+msgstr "OLT 访问原版 ONT 没有的类时，模块如何应答。完成，无操作：模块报告成功，不保存、不应用任何内容，也不返回值。"
+
+msgid "What the module answers when the OLT addresses an instance the stock ONT does not have."
+msgstr "OLT 访问原版 ONT 没有的实例时，模块如何应答。"
+
+msgid "What the operator needs to let this module connect. Each setting shows when changes take effect after \"Save & Apply\"."
+msgstr "运营商允许此模块接入所需的内容。每项设置都注明了按“保存并应用”后更改何时生效。"
+
+msgid "When the operator sends firmware, the module reads the version from the image if possible and reports it to the OLT as the operator's ONT would after installation. If the Connection page reports an unreadable version or the version is wrong, enter the version shown by that firmware on the operator's ONT. This applies immediately to the last image pushed by the OLT and to the next push. Use \"\\xHH\" for a byte you cannot type."
+msgstr "运营商推送固件时，模块会尽可能从镜像中读取版本并上报给 OLT，就像运营商的 ONT 安装后那样。如果“连接状态”页面显示版本无法读取，或版本有误，请输入该固件在运营商 ONT 上显示的版本。设置会立即应用于 OLT 最近推送的镜像，以及下一次推送。无法键入的字节用“\\xHH”表示。"
+
+msgid "Whether the driver is still tracking peak buffer usage."
+msgstr "驱动是否仍在跟踪缓冲区峰值占用。"
+
+msgid "Whether the log holds enough to diagnose a fibre attempt: 5 minutes of dark baseline, then 20 minutes after first light if the ONU reaches O5 (5 minutes if it does not)."
+msgstr "日志是否足以诊断一次光纤接入：5 分钟无光基线，之后如果 ONU 进入 O5，再记录首次收到光后 20 分钟（未进入则 5 分钟）。"
+
+msgid "Whether the module holds the router back with PAUSE frames while its upload queue fills, and whether the router accepts them."
+msgstr "上行队列填满时模块是否用 PAUSE 帧让路由器暂缓发送，以及路由器是否接受这些帧。"
+
+msgid "Whether the receiver has lost synchronisation with the downstream signal."
+msgstr "接收器是否已与下行信号失去同步。"
+
+msgid "Whether this capture keeps personal data (MAC and IP addresses, host names, the equipment ID and versions) as read, or masks it. Set it with \"Include personal data\" on the Logger card."
+msgstr "这次采集是按读取到的原样保留个人数据（MAC 和 IP 地址、主机名、Equipment ID 和版本），还是将其遮蔽。用“日志服务”面板上的“包含个人数据”设置。"
+
+msgid "With Automatic (the default), the module checks A0h at boot before responding on the router's I2C bus. The router reads the identity from a responding chip unless it is blank (every byte 0xFF). If the chip is blank or absent, the emulated EEPROM responds. If the check is inconclusive, emulation waits for the router's first read and responds only if no other device does. \"The module's own EEPROM chip\" disables the emulated identity, so the router no longer receives the fields above. If nothing else responds at A0h, this choice is ignored so the router still receives an identity. \"Emulated\" supplies the emulated identity. To prevent simultaneous responses, the module ignores this choice if a chip holds valid module data."
+msgstr "选“自动”（默认）时，模块在启动时、在路由器的 I2C 总线上应答之前先检查 A0h。如果有芯片应答，路由器从该芯片读取识别信息，除非它是空白的（所有字节均为 0xFF）。芯片空白或不存在时，由模拟 EEPROM 应答。如果检查无法得出结论，模拟 EEPROM 会等待路由器的首次读取，只有在没有其他设备应答时才应答。“模块自身的 EEPROM 芯片”会关闭模拟的识别信息，因此路由器不再收到上面的字段。如果 A0h 上没有其他设备应答，此选项会被忽略，以确保路由器仍能获得识别信息。“模拟”提供模拟的识别信息。为避免同时应答，如果芯片存有有效模块数据，模块会忽略此选项。"
+
+msgid "With the value 1 and no stop recorded on the module, the next boot keeps the ONU in state O7, off the PON. Remove it unless it was set on purpose."
+msgstr "值为 1 且模块上没有停止记录时，下次启动会让 ONU 停留在 O7 状态，脱离 PON。除非是有意设置，否则请删除。"
+
+msgid "Without it the EEPROM emulation cannot run: the host cannot read the module."
+msgstr "没有它，EEPROM 模拟就无法运行：主机将读不到模块。"
+
+msgid "Workarounds for particular OLTs, each off unless the chosen model sets it. Switch one on only for the symptom it names under \"What each switch does\", or when a set-up guide for this line names it."
+msgstr "针对特定 OLT 的兼容措施，除非所选型号设置了某一项，否则全部关闭。仅在出现“各开关的作用”中所述的症状，或此线路的设置指南指明时，才开启某一项。"
+
+msgid "a reference to a missing entity"
+msgstr "指向不存在实体的引用"
+
+msgid "adds MAC and IP addresses, host names, and the equipment ID and versions reported by the module and the OLT to the log. The GPON serial number, the passwords and the LOID stay out even then: they would allow the subscription to be cloned."
+msgstr "会在日志中加入 MAC、IP 地址、主机名，以及模块和 OLT 上报的 Equipment ID 和版本。即使如此，GPON 序列号、密码和 LOID 仍不会加入：它们可被用来克隆该签约账户。"
+
+msgid "adds both towards the operator"
+msgstr "发往运营商时加上两层"
+
+msgid "asked for %s"
+msgstr "%s请求"
+
+msgid "communicating"
+msgstr "通信中"
+
+msgid "connect the fibre now"
+msgstr "现在接入光纤"
+
+msgid "his OpenWrt firmware for PON modules"
+msgstr "他为 PON 模块制作的 OpenWrt 固件"
+
+msgid "image%d: U-Boot reads %s, the kernel is %s — truncated"
+msgstr "image%d：U-Boot 读取 %s，内核为 %s，被截断"
+
+msgid "image0 shrinks and the firmware in image1 is erased. Copy firmware into image1 afterwards. The settings are kept. The module restarts twice."
+msgstr "image0 缩小，image1 中的固件被擦除，之后请把固件复制到 image1。设置会保留。模块会重启两次。"
+
+msgid "image0 takes all available firmware space. The other firmware is erased. If an upgrade fails, there is no fallback image."
+msgstr "image0 占用全部可用固件空间，另一个固件会被擦除。升级失败时没有备用镜像。"
+
+msgid "kernel%d_from_sf_std is missing or has changed. If the fast kernel read fails, the module will stop in U-Boot without retrying."
+msgstr "kernel%d_from_sf_std 缺失或已更改。如果快速读取内核失败，模块会停在 U-Boot，不会重试。"
+
+msgid "mem=63M initially reserves the top megabyte for the SFP EEPROM engine."
+msgstr "mem=63M 初始时为 SFP EEPROM 引擎保留最上面的 1 MB。"
+
+msgid "no upstream transmission"
+msgstr "无上行发送"
+
+msgid "previous value reused"
+msgstr "沿用了之前的值"
+
+msgid "removes both towards the router"
+msgstr "发往路由器时去掉两层"
+
+msgid "reported success without applying the request"
+msgstr "报告成功但未执行请求"
+
+msgid "requested again once"
+msgstr "已转到它的端口"
+
+msgid "signal restored above this level"
+msgstr "信号恢复到此电平以上"
+
+msgid "starts the boot line"
+msgstr "开始启动命令行"
+
+msgid "taking a new reading…"
+msgstr "正在重新读取…"
+
+msgid "the MIB has changed since this reading"
+msgstr "此读数之后 MIB 已改变"
+
+msgid "the OLT assigned no upstream channel for this priority"
+msgstr "OLT 没有为此优先级分配上行通道"
+
+msgid "the OLT connected it to no port"
+msgstr "OLT 未将其连接到任何端口"
+
+msgid "the OLT maker"
+msgstr "OLT 制造商"
+
+msgid "the OLT requested it again once"
+msgstr "OLT 在 GEM 端口之后才发送它，因此从未被应用"
+
+msgid "the boot steps"
+msgstr "启动步骤"
+
+msgid "the country"
+msgstr "国家"
+
+msgid "the module did not answer"
+msgstr "模块没有响应"
+
+msgid "the operator's ONT"
+msgstr "运营商的 ONT"
+
+msgid "the original ONT for this line"
+msgstr "此线路的原 ONT"
+
+msgid "the original and the model differ in %d way across these instances"
+msgstr "填充：原版为 %s，型号为 %s"
+
+msgid "the project's chat: questions, help and news"
+msgstr "项目交流群：提问、求助和最新消息"
+
+msgid "this build names no source repository"
+msgstr "此构建未指明源代码仓库"
+
+msgid "this firmware's tools"
+msgstr "本固件的工具"
+
+msgid "untagged as VLAN %d inside VLAN %d (the module adds both)"
+msgstr "untag，作为 VLAN %d 位于 VLAN %d 内（两层都由模块添加）"
+
+msgid "untagged, as VLAN %d inside the operator's VLAN %d"
+msgstr "untag，作为 VLAN %d 位于运营商的 VLAN %d 内"
+
+msgid "upload packets dropped: %s"
+msgstr "丢弃的上行数据包：%s"
+
+msgid "when the OLT requests it"
+msgstr "在 OLT 请求时"

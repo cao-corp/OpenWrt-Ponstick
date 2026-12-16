@@ -183,7 +183,6 @@ enum optic_errorcode mpd_cfg_get ( struct optic_device *p_dev,
 			           struct optic_mpd_config *param );
 enum optic_errorcode mpd_trace_get ( struct optic_device *p_dev,
 			             struct optic_mpd_trace *param );
-/*@ 7.5.1 mpd table append, slot 3 (#192, patch 920). */
 enum optic_errorcode mpd_param_set ( struct optic_device *p_dev,
 				     struct optic_mpd_param *param );
 
@@ -200,10 +199,6 @@ enum optic_errorcode bert_status_get ( struct optic_device *p_dev,
 enum optic_errorcode bert_mode_set ( struct optic_device *p_dev,
                                      const struct optic_bert_mode *param );
 enum optic_errorcode bert_counter_reset ( struct optic_device *p_dev );
-/* 990 — oracle slots 9/10 (`_wo_calib`) plus the two ctrl-level primitives they tail-call.
-   bert_start/bert_stop take `struct optic_control *`, NOT `struct optic_device *`: the oracle's
-   slot-9/10 wrappers do `lw $4, 0x1460($4)` in the delay slot to dereference p_dev->p_ctrl
-   before jumping, so the ctrl-level functions are one level below the ABI handlers. */
 enum optic_errorcode bert_start ( struct optic_control *p_ctrl );
 enum optic_errorcode bert_stop ( struct optic_control *p_ctrl );
 enum optic_errorcode bert_enable_wo_calib ( struct optic_device *p_dev );
@@ -268,8 +263,6 @@ enum optic_errorcode bert_mode_get ( struct optic_device *p_dev,
 				     struct optic_bert_mode *param );
 enum optic_errorcode optic_pin_cfg_get ( struct optic_device *p_dev,
 					 struct optic_pin_config *param );
-/*@ #FAITHFUL-999zzzzzzzzzzf0: reachable from the CLI in 7.5.1 (verb `opticpcs`, wrapper
-   @0x1c2a8), so it needs a prototype here exactly like its `_get` twin. */
 enum optic_errorcode optic_pin_cfg_set ( struct optic_device *p_dev,
 					 const struct optic_pin_config *param );
 enum optic_errorcode mm_laser_temperature_set ( struct optic_device *p_dev,
@@ -282,20 +275,10 @@ enum optic_errorcode bosa_tx_fault_pin_free ( struct optic_device *p_dev );
 
 /* Calibration block -> drv_optic_cal_interface.h, drv_optic_cal.c */
 enum optic_errorcode cal_debug_enable ( struct optic_device *p_dev );
-/*@* #FAITHFUL-PORT 7.5.1 optic_bert_config_set @-- (524 B) — the ctrl-level body behind the
-    8-byte bert_cfg_set verb. */
 enum optic_errorcode optic_bert_config_set ( struct optic_control *p_ctrl,
                                              const struct optic_bert_cfg *param );
-/*@* #FAITHFUL-PORT 7.5.1 optic_bert_mode_set @0xe058 (416 B) — the ctrl-level body behind the
-    bert_mode_set verb.  Takes a RAW mode word: optic_target_level_find passes 0x1f. */
 enum optic_errorcode optic_bert_mode_set ( struct optic_control *p_ctrl,
                                            const uint32_t mode );
-/*@* #FAITHFUL-PORT 7.5.1 optic_debug_switch @0xfaa8 (460 B) — the body behind the two 36 B/32 B
-    cal_debug_{enable,disable} wrappers.  NOT static: the oracle's other callers are
-    optic_bosa_powerlevel_set (1x) and optic_target_level_find (2x), both outside
-    drv_optic_cal.c.  ⛔ On the DISABLE path it tail-calls optic_mpd_ota_calibration AFTER
-    releasing access.dac_lock — see the deadlock note at the definition; that ORDER is the
-    invariant, not the lock's presence. */
 enum optic_errorcode optic_debug_switch ( struct optic_control *p_ctrl,
                                           const uint32_t mode );
 enum optic_errorcode cal_debug_disable ( struct optic_device *p_dev );
@@ -305,9 +288,6 @@ enum optic_errorcode cal_debug_status_get ( struct optic_device *p_dev,
 					    struct optic_debug_status *param );
 enum optic_errorcode cal_laser_age_get ( struct optic_device *p_dev,
 					 struct optic_timestamp *param );
-/* 999z — the gain-correction / target-level group, oracle cal slots 61 62 63 64 65.
-   ⛔ NOT YET DISPATCHABLE — see the 999y note below; wiring is 999za.
-   ⚠ Slots 62/63 index gain_correct_p0/p1 by the WIRE powerlevel, not calibrate.powerlevel. */
 enum optic_errorcode cal_target_level_find ( struct optic_device *p_dev,
 					     const struct
 					     optic_target_level_find_in
@@ -333,11 +313,6 @@ enum optic_errorcode cal_dbg_gain_correction_get ( struct optic_device *p_dev,
 						   struct optic_gain_correction_dbg
 						   *param );
 
-/*@ 999y — the trimming / mpdxt / scalefactor / laser-age group, oracle cal slots
-   52 53 58 59 60 66 67.  ⛔ NOT YET DISPATCHABLE — no FIO_ id and no cal_function_table row
-   until patch 999za (#209's atomic renumber); `optic_ioctl` asserts `_IOC_NR(id) == index`
-   and the slots must be contiguous, so a partial landing would -EINVAL every cal ioctl from
-   the first hole upward.  Their CLI wrappers land with the wiring, for the same reason. */
 enum optic_errorcode cal_laser_age_set ( struct optic_device *p_dev,
 					 const struct optic_timestamp *param );
 enum optic_errorcode cal_mpd_trimming_set ( struct optic_device *p_dev,
@@ -485,7 +460,6 @@ enum optic_errorcode cal_dbg_cfratio_set ( struct optic_device *p_dev,
 					   *param );
 enum optic_errorcode cal_dbg_cfratio_get ( struct optic_device *p_dev,
 					   struct optic_cfratio *param );
-/*@ #FAITHFUL-999zzzzzzzzzze7 (task #350): cal_mpd_cfratio_find DELETED -- ours-only, CLI-only, no oracle symbol. */
 enum optic_errorcode cal_mpd_powersave_set ( struct optic_device *p_dev,
 					     const struct optic_powersave
 					     *param );

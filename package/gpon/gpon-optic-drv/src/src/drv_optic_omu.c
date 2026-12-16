@@ -63,23 +63,10 @@ enum optic_errorcode omu_cfg_set ( struct optic_device *p_dev,
 	p_ctrl->config.omu.laser_enable_single_ended =
 					param->laser_enable_single_ended;
 
-	/*@ #FAITHFUL-620: omu_cfg_set owns NO config_read slot in 7.5.1, and it does NOT
-	   call optic_state_set. Oracle omu_cfg_set @0xe800 (size 0x6c, fully disassembled)
-	   stores only to ctrl+0x724/0x728/0x72a/0x72b/0x72c -- it never touches the
-	   0x7d0..0x7ec flag array and contains no `jal` at all. It IS still a live ioctl
-	   (referenced by omu_function_table @.rodata+0xb44); it simply has no gate slot.
-	   4.5.0 gave OMU slot 5 and set it here, which is why removing OMU from the enum
-	   without removing this write would corrupt BOSA_RX's slot instead.
-	   See port_scoping/OPTIC_STATE_MACHINE_ORACLE_SPEC.md §1. */
 
 	return OPTIC_STATUS_OK;
 }
 
-/*@*
-	The omu_cfg_get function is used to read back the basic configuration
-	of the OMU receive path within the GOI module.
-
-*/
 enum optic_errorcode omu_cfg_get ( struct optic_device *p_dev,
                                    struct optic_omu_config *param )
 {
@@ -231,16 +218,7 @@ enum optic_errorcode omu_init ( struct optic_control *p_ctrl )
 {
 	enum optic_errorcode ret;
 	struct optic_config_omu *omu = &(p_ctrl->config.omu);
-	/*@ #FAITHFUL-999zzzzzzzzzze8: was `bool single_ended'. The oracle hands the RAW word to
-	   optic_ll_pll_laser_set — `lw $4,0x72c($4)' @0xe984, in the jal's delay slot — and lets
-	   the callee reduce it (`sltu $4,$zero,$4' @0x14f60). Narrowing at the caller instead
-	   would put the reduction in the wrong function and, before this patch, in the wrong
-	   WIDTH as well. */
 	uint32_t single_ended;
-	/*@ #FAITHFUL-999zzzzzzzzzze4 (B13, task #345). Oracle optic_omu_init @0xe970,
-	   320 B: `lw $17,run_mode' + `ext $17,$17,0x1,0x1' do not exist there and no
-	   `run_mode'/`ignore' string exists anywhere in mod_optic.ko. Its five
-	   -0xfa2 returns @0xe9a4/@0xe9cc/@0xea0c/@0xea4c/@0xea90 are unconditional. */
 
 	single_ended = p_ctrl->config.omu.laser_enable_single_ended;
 
@@ -280,25 +258,16 @@ enum optic_errorcode omu_init ( struct optic_control *p_ctrl )
 		return OPTIC_STATUS_INIT_FAIL;
 	}
 
-	/*@ #FAITHFUL-999zzzzzzzzzze8: `!= 0', not `== true'. On the widened field `== true' is
-	   `== 1' and would take the false arm for any other non-zero value; the oracle's test is
-	   `lw $2,0x724($16)' + `beqz $2,0xea94' @0xea50, i.e. plain non-zero. */
 	if (p_ctrl->config.omu.signal_detect_avail != 0) {
-		/*@ #FAITHFUL-PORT(473 omu sd gpio) — 999zzzzzzzzzzl96, W605 §0xe970: 7.5.1 claims the
-		   pin with optic_gpio_init(port, 0, &irq, "OPTIC SignalDetectAlarm") @0xea68 and prints
-		   "omu_init/optic_gpio_init: %d" @0xea80; ours used the 4.5.0 optic_ll_gpio_init (an ERR
-		   print on every call, a port-table check, no busy-pin retry, other codes). */
 		ret = optic_gpio_init ( omu->signal_detect_port, 0,
 					&(omu->signal_detect_irq),
 					"OPTIC SignalDetectAlarm" );
 		if (ret != OPTIC_STATUS_OK) {
 			OPTIC_DEBUG_ERR("omu_init/optic_gpio_init: %d",
 					ret);
-			/*@ oracle @0xea88 `sw $zero,0x724($16)' */
 			p_ctrl->config.omu.signal_detect_avail = 0;
 			return OPTIC_STATUS_INIT_FAIL;
 		}
-		/*@ #FAITHFUL-DEVIATION(sd gpio unclaimed free): record the line we now hold */
 		optic_ll_gpio_sd_claimed ( omu->signal_detect_port );
 	}
 	optic_irq_omu_init ( p_ctrl->config.omu.signal_detect_irq );

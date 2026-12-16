@@ -1050,8 +1050,8 @@ int mib_destroy_ex(struct omci_ctx *ctx, struct mib *m)
 		m->ctx = ctx;
 	m->teardown = true;   /* r684 part IH2: every ME's shutdown below runs as the MIB's teardown, never as a single Delete */
 	/* stock2's class-table order (a class it lists twice is simply empty the second time) */
-	for (u32 i = 0; i < omcid_stock2_class_order_n; i++) {
-		struct mib_class *c = class_slot(m, omcid_stock2_class_order[i]);
+	for (u32 i = 0; i < omcid_vendor_class_order_n; i++) {
+		struct mib_class *c = class_slot(m, omcid_vendor_class_order[i]);
 		if (c)
 			class_drop_all(ctx, m, c);
 	}

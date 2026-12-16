@@ -1,32 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require view';
 'require tools.gpon as gpon';
 'require tools.pp_theme as ppt';
 'require tools.pp_pages as ppg';
 
-/*
- * System → About Peter-Pon (TASKS #498 phase 3c; DESIGN_LIVE_PAGES_498.md §14.5, §14.6, §6, §4).
- * A hero with the Peter-Pon wordmark (our own SVG: a beam of light that ends in a small star) and one line; every layer of the
- * firmware and its version, drawn as a stack; links (the public repository only once its build variable is set); credits;
- * "Something wrong? → PON Logger". (The Realtime takeover switch is gone, #531: Peter-Pon's Realtime IS Status → Realtime Graphs.)
- * DATA: /etc/peterpon_release (fs.read: PETERPON_REVISION, _BUILD_DATE, _DEVIATIONS, _FIXES, _REPO_URL — written at build, §14.6;
- * the two counts are the distinct #FAITHFUL-DEVIATION / #FAITHFUL-FIX kinds in the DRIVER source, bless.sh), `luci.gpon software_get`
- * (OpenWrt release, kernel, the donor firmware's version string, package versions), `system board` (the stick the image was built for: the device
- * tree's model, #541; the Hardware row), `luci.gpon stick_id` through gpon.stickId (the stick this IS: the hero and This module, W1063), and the Simple / Expert mode (gpon.ui.expert through LuCI's uci, TASKS #518: stated here, switched on ONU
- * Configuration). No live poller: nothing on this page changes by the second.
- * The name stays OFF everything the OLT or the router reads (OMCI ME 7 / 256 / 257, the PLOAM serial, the EEPROM strings — §6).
- * ⚠ LIMITATIONS: a build outside bless.sh says "dev" and has no deviation count; the star's twinkle is CSS only and stops with a
- *   hidden tab or prefers-reduced-motion.
- */
 
 
 const WACKE_THREAD = 'https://www.right.com.cn/forum/thread-8220173-1-1.html';
 const WACKE_GITHUB = 'https://github.com/wackejohn/OpenWrt-Ponstick';
 const DANIIL_GITHUB = 'https://github.com/shteudguy';
+const DISCORD = 'https://discord.gg/QAzWsfbXxh';
 const LINKS = [
+	[ DISCORD, 'Discord', _('the project\'s chat: questions, help and news') ],
 	[ 'https://openwrt.org/', 'OpenWrt', _('the operating system this firmware is') ],
 	[ WACKE_THREAD, 'right.com.cn (恩山)', _('Wacke Cao\'s firmware thread: his MA5671A, G-010S-P and G-010S-A releases') ],
-	[ WACKE_GITHUB, _('Wacke Cao on GitHub'), _('his OpenWrt firmware for PON sticks') ],
+	[ WACKE_GITHUB, _('Wacke Cao on GitHub'), _('his OpenWrt firmware for PON modules') ],
 	[ 'https://github.com/Anime4000', _('Anime4000 on GitHub'), _('his fixes and firmwares for Lantiq and Realtek GPON modules') ],
 	[ DANIIL_GITHUB, _('Daniil (shteudguy) on GitHub'), _('where he will publish his own firmware for FALC ON modules') ],
 	[ 'https://hack-gpon.org/ont-huawei-ma5671a/', 'hack-gpon.org', _('the community\'s notes on the MA5671A') ],
@@ -34,27 +23,32 @@ const LINKS = [
 	[ 'https://forum.openwrt.org/t/support-ma5671a-sfp-gpon/48042', _('OpenWrt forum'), _('the MA5671A support thread') ]
 ];
 
-/* The contributors and testers (user, 2026-12-01: the names and handles as each gave them — never translated). One entry:
- * [ name ] · [ handle, 'gh' ] a GitHub account (linked to its profile) · [ handle, 'tg' ] a Telegram handle (shown, not linked) */
-const GH = 'gh', TG = 'tg';
+const GH = 'gh', TG = 'tg', DC = 'dc';
+const VIA = { gh: 'GitHub', tg: 'Telegram', dc: 'Discord' };
 function THANKS() {
 	return [
 		[ _('Contributors'), _('for firmware dumps, OMCI recordings of their operators\' own ONTs, beta testing and reports:'), [
 			[ 'JPatas' ], [ 'notjones' ], [ 'AliBabacan_0', TG ], [ 'GBember' ], [ 'micallan17', GH ], [ 'sudo' ],
 			[ 'simonebortolin', GH ], [ 'spektykles' ], [ 'Thaad-QR', GH ], [ 'KYTECHNGAMING', GH ], [ 'Tersinemuhendis007', GH ] ] ],
 		[ _('Beta testers'), _('for running the firmware on their own lines and sending reports:'), [
-			[ 'Optic00', GH ] ] ]
+			[ 'Optic00', GH ], [ 'Surveil' ], [ 'essarouri', DC, 'essarouri', 'https://essarouri.com' ], [ 'Pavel', TG, 'welder_pb' ],
+			[ 'DS8', GH, 'x5abeerx' ], [ 'Abdulrahman', TG, 'NetworksGuru' ] ] ]
 	];
 }
-/* one person of THANKS(): a GitHub handle is a link to the profile with the word GitHub after it, a Telegram handle the
- * handle with the word Telegram, anything else the name as given */
+/* a handle of THANKS(): a GitHub one is a link to the profile, any other the handle as text; the service's name after it */
+function handle(h, via) {
+	return [ via === GH ? E('a', { 'href': 'https://github.com/' + h, 'target': '_blank', 'rel': 'noopener noreferrer' }, [ '@' + h ]) : '@' + h,
+		E('small', { 'class': 'ppa-via' }, [ VIA[via] ]) ];
+}
+/* one person of THANKS(): the name as given, a handle alone, or the name (a link to the person's page when one is given)
+ * with the handle in brackets */
 function who(p) {
-	if (p[1] === GH)
-		return E('span', { 'class': 'ppa-who' }, [ E('a', { 'href': 'https://github.com/' + p[0], 'target': '_blank', 'rel': 'noopener noreferrer' }, [ '@' + p[0] ]),
-			E('small', { 'class': 'ppa-via' }, [ 'GitHub' ]) ]);
-	if (p[1] === TG)
-		return E('span', { 'class': 'ppa-who' }, [ '@' + p[0], E('small', { 'class': 'ppa-via' }, [ 'Telegram' ]) ]);
-	return E('span', { 'class': 'ppa-who' }, [ p[0] ]);
+	if (!p[1])
+		return E('span', { 'class': 'ppa-who' }, [ p[0] ]);
+	if (p.length === 2)
+		return E('span', { 'class': 'ppa-who' }, handle(p[0], p[1]));
+	return E('span', { 'class': 'ppa-who' }, [ p[3] ? E('a', { 'href': p[3], 'target': '_blank', 'rel': 'noopener noreferrer' }, [ p[0] ]) : p[0], ' (' ]
+		.concat(handle(p[2], p[1]), [ ')' ]));
 }
 
 function CREDITS() {
@@ -74,7 +68,7 @@ function CREDITS() {
 function injectStyle() {
 	ppt.css('about', [
 		'.ppa { min-width:0; max-width:980px }',
-		'.ppa-hero { position:relative; overflow:hidden; border-radius:calc(var(--fs-radius-base, 12px) * 20 / 12); padding:1.4em 1.5em 1.2em; margin:0 0 1.4em; ' +
+		'.ppa-hero { position:relative; overflow:hidden; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); padding:1.4em 1.5em 1.2em; margin:0 0 1.4em; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.28)); ' +
 			'background:linear-gradient(135deg, color-mix(in srgb, var(--ppa-ds, #0891b2) 10%, transparent), transparent 55%), var(--background-color-high, transparent) }',
 		'.ppa-mark { display:block; width:100%; max-width:560px; height:auto; margin:0 0 .5em }',
@@ -144,7 +138,7 @@ return view.extend({
 		]);
 	},
 
-	/* TASKS #518: which mode the pages are in, and where the switch is (it lives on ONU Configuration) */
+	/* which mode the pages are in, and where the switch is (it lives on ONU Configuration) */
 	mode: function(expert) {
 		return E('section', { 'class': 'ppa-sec', 'id': 'ppa-mode' }, [
 			E('h3', {}, [ gpon.icon('sliders', 22), _('Simple and expert mode') ]),
@@ -155,11 +149,11 @@ return view.extend({
 		]);
 	},
 
-	/* TASKS #640: three verdicts kept apart (board family, EEPROM, maker) + the safety line; what anyone can set is shown apart and
+	/* three verdicts kept apart (board family, EEPROM, maker) + the safety line; what anyone can set is shown apart and
 	   never decides. The Hardware row above stays what THIS firmware was built for. */
 	stickSection: function() {
 		const box = E('div', {}, [ E('p', { 'class': 'gpa-muted' }, [ _('Reading…') ]) ]);
-		gpon.stickId().then(function(r) {   /* TASKS #640 (STATUS_SCHEMA §33): read once per document, never polled */
+		gpon.stickId().then(function(r) {   /* read once per document, never polled */
 			const d = r && r.stick_id;
 			if (!d) {
 				ppt.content(box, E('p', { 'class': 'gpa-muted' }, [ _('The module could not be identified (%s).').format((r && r.error) || '?') ]));
@@ -167,7 +161,11 @@ return view.extend({
 			}
 			const b = d.board || {}, e = d.eeprom || {}, m = d.maker || {}, u = d.user_set || {};
 			/* the commercial model when the document singles one out ("Huawei MA5671A"), with the board family it belongs to */
-			const model = b.model, fam = model ? _('%s (board family: %s)').format(model, b.name || '?') : (b.name || '?');
+			/* a board several makers' modules are built on, with nothing on this unit that singles one out: the board's name, and
+			   the models it is known from — so its owner still recognises it */
+			const known = Array.isArray(b.models) ? b.models.filter(function(x) { return typeof x === 'string' && x; }) : [];
+			const model = b.model, fam = model ? _('%s (board family: %s)').format(model, b.name || '?')
+				: (b.name && known.length > 1) ? _('%s (the board of: %s)').format(b.name, known.join(', ')) : (b.name || '?');
 			const boardText = (b.verdict === 'certain') ? _('%s — certain: the boot loader and the flash layout both match.').format(fam)
 				: (b.verdict === 'likely') ? _('%s — likely: the boot loader or the flash layout matches.').format(fam)
 				: (b.verdict === 'converted_layout') ? _('%s — its own boot loader, with this firmware\'s flash layout.').format(fam)
@@ -175,8 +173,8 @@ return view.extend({
 				: _('Not a module this firmware recognises.');
 			const eepText = (e.verdict === 'chip') ? _('A physical EEPROM chip answers the router.')
 				: (e.verdict === 'emulated') ? _('No EEPROM chip: the GPON chip emulates the SFP EEPROM.')
-				: (e.verdict === 'undecided') ? _('Not decided yet: the router\'s I2C bus gave no clear answer at start. The emulated EEPROM listens and decides on the router\'s first read.')
-				: _('Not measured in this start.');
+				: (e.verdict === 'undecided') ? _('Not decided yet: the router\'s I2C bus gave no clear answer at boot. The emulated EEPROM listens and decides on the router\'s first read.')
+				: _('Not measured since boot.');
 			const makerText = (m.verdict === 'factory') ? _('%s (its factory marks are in the boot loader settings).').format(m.name || m.vendor || '?')
 				: (m.verdict === 'probably') ? _('Probably %s (one factory mark).').format(m.name || m.vendor || '?')
 				: (m.verdict === 'conflicting') ? _('Marks of two makers: cannot tell.')
@@ -184,15 +182,15 @@ return view.extend({
 			const rows = [ [ _('Board'), boardText ], [ _('SFP EEPROM'), eepText ], [ _('Maker'), makerText ] ];
 			const kids = [ gpon.kvTable(rows) ];
 			if (d.safety === 'collision')
-				kids.push(gpon.notice('err', E('p', {}, [ _('Another device drove the I2C line while the emulated EEPROM answered the router. The emulation stopped at once and switches the address off after repeated cases. If this stays, send a PON Logger report.') ]),
-					{ title: _('Two EEPROMs answer') }));
+				kids.push(gpon.notice('err', E('p', {}, [ _('Another device drove the I2C line while the emulated EEPROM answered the router. The emulation stops at once and switches that address off after repeated collisions. If this persists, send a PON Logger report.') ]),
+					{ title: _('I2C bus collision') }));
 			const us = [];
 			if (u.nserial_vendor) us.push([ _('GPON serial vendor code'), u.nserial_vendor + (u.nserial_vendor_name ? ' (' + u.nserial_vendor_name + ')' : '') ]);
 			if (u.mac_oui) us.push([ _('MAC address vendor'), u.mac_oui + (u.mac_oui_name ? ' (' + u.mac_oui_name + ')' : '') ]);
 			if (u.eeprom_vendor || u.eeprom_part_number) us.push([ _('EEPROM vendor and part'), [ u.eeprom_vendor, u.eeprom_part_number ].filter(function(x) { return x; }).join(' · ') ]);
 			if (u.image_name) us.push([ _('Image name'), u.image_name ]);
 			if (us.length)
-				kids.push(gpon.details(_('Set by the user, not used to decide'), [ gpon.kvTable(us) ]));
+				kids.push(gpon.details(_('User settings excluded from module identification'), [ gpon.kvTable(us) ]));
 			ppt.content(box, kids);
 		});
 		return E('section', { 'class': 'ppa-sec', 'id': 'ppa-stick' }, [ E('h3', {}, [ gpon.icon('search', 22), _('This module') ]), box ]);
@@ -203,12 +201,12 @@ return view.extend({
 		const dev = rel.PETERPON_DEVIATIONS, fix = rel.PETERPON_FIXES;
 		const rows = [
 			[ _('GPON web pages'), pk['luci-app-gpon'] || '—', _('luci-app-gpon: the GPON pages, the live pages, this page. The page footer shows the version of LuCI itself.') ],
-			[ 'omci-utils-ng', pk['omci-utils-ng'] || '—', _('Our GPON userland: omcid, our own OMCI daemon — to the OLT it answers as the operator\'s own device would; the vendor tools rewritten (onu, optic, gtop, otop and the rest); the status files, the live sampler, the Connection assistant, the monitor. Every place it knowingly differs from the vendor\'s is written down with its reason.') ],
+			[ 'omci-utils-ng', pk['omci-utils-ng'] || '—', _('The GPON userland includes omcid, the OMCI daemon that answers the OLT as the operator\'s own device would. It also includes rewritten vendor tools (onu, optic, gtop, otop and others), status files, the live sampler, the Connection assistant and the monitor. Each intentional difference from the vendor\'s software is documented with its reason.') ],
 			[ _('Vendor scripts and tables'), sw.iop_version || '—', _('The start-up scripts, MIB templates and settings from Wacke Cao\'s firmware (基于新版固件修改, beta 2026.08.14); every change made to them is written down with its reason.') ],
 			[ _('GPON drivers'), _('our port of the 7.5.1 drivers'), (dev || fix) ? _('%s deviations from the original drivers and %s fixes of their bugs, each written down with its reason.').format(dev || '?', fix || '?') :
 				_('Five modules: mod_onu, mod_optic, mod_onu_netdev, mod_sfp_i2c, mod_onu_led_trigger.') ],
 			[ _('Linux kernel'), sw.kernel || '—', _('With the MIPS MT patches that run the SFP EEPROM firmware on a hardware thread of its own.') ],
-			[ 'OpenWrt', [ osr.DISTRIB_ID, osr.DISTRIB_RELEASE, osr.DISTRIB_REVISION ].filter(function(x) { return x; }).join(' ') || osr.DISTRIB_DESCRIPTION || '—',   /* #742 */ _('The operating system: this is OpenWrt, for the Lantiq FALC ON target.') ],
+			[ 'OpenWrt', [ osr.DISTRIB_ID, osr.DISTRIB_RELEASE, osr.DISTRIB_REVISION ].filter(function(x) { return x; }).join(' ') || osr.DISTRIB_DESCRIPTION || '—',    _('The operating system: this is OpenWrt, for the Lantiq FALC ON target.') ],
 			[ _('Hardware'), stick || '—', (flash && flash.label) ? _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, 16 MB flash (%s), a GPON BOSA.').format(flash.label)
 				: _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, 16 MB flash, a GPON BOSA.') ]
 		];
@@ -222,7 +220,7 @@ return view.extend({
 		ppg.injectStyle();
 		gpon.injectAssistStyle();
 		const rel = data[0] || {}, sw = data[1] || {}, stick = gpon.stickName(data[2]), expert = data[3] === true;
-		/* W1063: the hero names the stick stick_id identifies; the Hardware row below stays what THIS firmware was built for */
+		/* the hero names the stick stick_id identifies; the Hardware row below stays what THIS firmware was built for */
 		const title = gpon.stickTitle(data[5], data[2]);
 		const t = ppt.tokens();
 		const rev = rel.PETERPON_REVISION || null, date = rel.PETERPON_BUILD_DATE || null, repo = rel.PETERPON_REPO_URL || '';
@@ -238,10 +236,8 @@ return view.extend({
 			])
 		]);
 		const links = LINKS.slice();
-		/* the public repository: a placeholder until PETERPON_REPO_URL is set at build (user, 2026-09-30: "leave the future git
-		   repo of our project as a placeholder, we will add it when we go public") */
 		links.unshift(repo ? [ repo, _('Source code'), _('this firmware\'s public repository') ]
-		                   : [ null, _('Source code'), _('coming soon — the public repository opens when Peter-Pon goes public') ]);
+		                   : [ null, _('Source code'), _('this build names no source repository') ]);
 		this.root = E('div', { 'class': 'ppa' }, [
 			E('h2', {}, [ _('About Peter-Pon') ]),
 			hero,
@@ -254,7 +250,6 @@ return view.extend({
 						[ l[1], gpon.icon('link', 14) ]) : E('b', {}, [ l[1] ]), E('small', {}, [ l[2] ]) ]);
 				})) ]),
 			E('section', { 'class': 'ppa-sec', 'id': 'ppa-credits' }, [ E('h3', {}, [ gpon.icon('person', 22), _('Credits') ]),
-				/* the credits (user, 2026-09-30, the names and what each did in their words; names are never translated) */
 				E('ul', { 'class': 'ppa-credits' }, CREDITS().map(function(c) {
 					return E('li', {}, [ c[2] ? E('a', { 'href': c[2], 'target': '_blank', 'rel': 'noopener noreferrer' }, [ E('b', {}, [ c[0] ]) ])
 						: E('b', {}, [ c[0] ]), ' — ', c[1] ]);

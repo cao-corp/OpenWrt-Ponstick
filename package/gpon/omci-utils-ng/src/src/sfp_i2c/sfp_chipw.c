@@ -1,28 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sfp_chipw.c — writing the board's own SFP EEPROM chip at A0h: the steps that touch files and the driver (sfp_chip.h holds the
- * pure parts and says what the driver admits). SYS.
- *
- * WHO WRITES. The EEPROM monitor, on an sfp_eeprom commit (its SIGHUP, a0v_live): when the engine's A0h bank is off — the
- * board's own chip answers the router — the configured a0_* fields go into that chip instead of the emulated A0h, and only
- * while sfp_eeprom.default.chip_write is 1. `sfp_i2c --chip-test` is a tester's check of the write path (byte 255 inverted,
- * read back, put back, read back).
- *
- * THE ORDER OF ONE WRITE. (1) the chip's first content is kept once (SFP_CHIP_ORIGINAL, never replaced); (2) the journal —
- * the image before and the target — is written to a temporary name, synced, renamed into place and its directory synced;
- * only then (3) the one write(2) to the driver; (4) the journal is deleted (and the directory synced) after a write that
- * returned 256, and after any failure that left the chip holding one of the two images (before or target). The journal
- * matters only while the chip holds NEITHER image (a power cut between pages, a failure part-way): then it is kept.
- *
- * THE JOURNAL AT A START. Every start of the monitor and every `sfp_i2c -d yes` looks for it first: damaged (length, magic or
- * CRC) = moved aside to SFP_CHIP_JOURNAL_BAD and never used; whole and the chip equals its target or its image before =
- * nothing to finish, the journal is deleted (the ordinary path decides what is written next); whole and the chip equals
- * neither image = the target is written again while chip_write is 1, else it is reported and left as it is. The monitor then
- * makes one ordinary attempt at its start (chip_write 1 only), as at a SIGHUP.
- *
- * Log lines name the fields (by their option names), never a value: the vendor serial is personal. */ /*@ TASKS #893 b; the
- * #893 wave's CONTRACT.md §5-§6 and DESIGN.md PART B; the driver's half is mod_sfp_i2c's write routine (hp_chip_write) */
 #include "sfp_i2c.h"
 #include "sfp_chip.h"
+#include "sfp_env.h"
+#include "omng_board.h"
 #include "sfp_io.h"
 #include "sfp_rd.h"
 #include "gpon_keys.h"
@@ -167,6 +147,113 @@ static void journal_drop(void)
 		    SFP_CHIP_JOURNAL, r);
 }
 
+/* ------------------------------------------------------------------------------------ SFP-CHIP-BR / SFP-CHIP-ENV */
+/* byte 12 a write puts: an EXPLICIT sfp_eeprom.default.a0_br_nominal only — a number, or `factory` (the byte of the chip's first
+ * content, kept in SFP_CHIP_ORIGINAL; none kept = the module never wrote the chip, so nothing to restore). Empty (the default) or
+ * an invalid value = -1: the chip's byte as it is */
+static int chip_br(void)
+{
+	u8 ovr = 0;
+	int src = sfp_br_config(&ovr, false);
+	if (src == SFP_BR_SRC_OVERRIDE) return ovr;
+	if (src != SFP_BR_SRC_FACTORY) return -1;
+	static u8 o[257];
+	int v = io_read_file(SFP_CHIP_ORIGINAL, (char *)o, sizeof o) == 256 ? o[SFP_BR_OFF] : -1;
+	explicit_bzero(o, sizeof o);
+	return v;
+}
+
+/* the option names of a target's change mask: the fields' and a0_br_nominal for byte 12 */
+static void chip_names(char *out, u32 cap, u32 mask)
+{
+	out[0] = 0;
+	if (mask & (SFP_CHIP_BR_BIT - 1u)) sfp_a0v_names(out, cap, mask & (SFP_CHIP_BR_BIT - 1u));
+	if (mask & SFP_CHIP_BR_BIT) {
+		u32 n = (u32)strlen(out);
+		snprintf(out + n, cap - n, "%sa0_br_nominal", n ? ", " : "");
+	}
+}
+
+static bool env_ver(const char *name, char *out, size_t cap)
+{
+	static char v[ENV_V];
+	bool ok = env_get(name, v, sizeof v) == 0;
+	if (ok) strlcpy(out, v, cap);
+	return ok;
+}
+
+/* the board's boot loader copies env eeproma0_1/2 into the chip at every start (omng_board.h env_a0; by the U-Boot partition, else
+ * env `ver` — never a model name) */
+static bool board_env_a0(void)
+{
+	const struct omng_board_row *b = omng_board_get(env_ver, NULL);
+	return b && b->env_a0;
+}
+
+/* the two values' first content, once (an existing record is never replaced) */
+static int env_original_keep(const char *v1, const char *v2)
+{
+	struct stat st;
+	static char t[2 * (SFP_ENVA0_HEX + 16)];
+	if (!stat(SFP_CHIP_ENV_ORIGINAL, &st)) return 0;
+	mkdir(SFP_CHIP_DIR, 0755);
+	int n = snprintf(t, sizeof t, "eeproma0_1=%s\neeproma0_2=%s\n", v1, v2);
+	int r = n > 0 && (size_t)n < sizeof t ? io_replace_file(SFP_CHIP_ENV_ORIGINAL, t, (u32)n, 0600) : -EOVERFLOW;
+	explicit_bzero(t, sizeof t);
+	if (!r) r = dir_sync();
+	if (r) slog(LOG_ERR, "the first content of the boot loader's copy could not be kept in %s (error %d)", SFP_CHIP_ENV_ORIGINAL, r);
+	else slog(LOG_NOTICE, "the first content of the boot loader's copy (eeproma0_1, eeproma0_2) is kept in %s", SFP_CHIP_ENV_ORIGINAL);
+	return r;
+}
+
+/* the kept first content, back into o[2] (129 bytes each); false when none is kept or it is not the record's shape */
+static bool env_original(char o[2][SFP_ENVA0_HEX + 1])
+{
+	static char t[2 * (SFP_ENVA0_HEX + 16) + 1];
+	long n = io_read_file(SFP_CHIP_ENV_ORIGINAL, t, sizeof t);
+	bool ok = n == (long)(2 * (11 + SFP_ENVA0_HEX + 1)) && !memcmp(t, "eeproma0_1=", 11) && t[11 + SFP_ENVA0_HEX] == '\n' &&
+		  !memcmp(t + 12 + SFP_ENVA0_HEX, "eeproma0_2=", 11) && t[n - 1] == '\n';
+	if (ok) {
+		memcpy(o[0], t + 11, SFP_ENVA0_HEX);
+		memcpy(o[1], t + 23 + SFP_ENVA0_HEX, SFP_ENVA0_HEX);
+		o[0][SFP_ENVA0_HEX] = o[1][SFP_ENVA0_HEX] = 0;
+	}
+	explicit_bzero(t, sizeof t);
+	return ok;
+}
+
+static const char *enva0_put(const u8 *copy, const u8 *target, u32 *nbytes)
+{
+	static char v[2][ENV_V], o[2][SFP_ENVA0_HEX + 1], out[2][SFP_ENVA0_HEX + 1];
+	static u8 img[128];
+	const char *w = NULL;
+	*nbytes = 0;
+	env_invalidate();
+	int g1 = env_get("eeproma0_1", v[0], sizeof v[0]), g2 = env_get("eeproma0_2", v[1], sizeof v[1]);
+	if (g1 == ENV_UNREADABLE || g2 == ENV_UNREADABLE) { w = "env_read"; goto out; }
+	int p = sfp_enva0_parse(g1 == 0 ? v[0] : NULL, g2 == 0 ? v[1] : NULL, img);
+	if (p) { w = p == SFP_ENVA0_ABSENT ? "env_absent" : "env_shape"; goto out; }
+	if (sfp_enva0_differs(img, copy) >= 0) { w = "env_differs"; goto out; }
+	if (!memcmp(img, target, 128)) goto out;                 /* the copy already holds the target */
+	if (original_keep(copy) || env_original_keep(v[0], v[1])) { w = "journal"; goto out; }   /* both first contents, before a write */
+	const char *cur[2] = { v[0], v[1] }, *og[2] = { o[0], o[1] };
+	*nbytes = sfp_enva0_edit(cur, env_original(o) ? og : NULL, target, out);
+	const char *names[2] = { "eeproma0_1", "eeproma0_2" }, *vals[2] = { out[0], out[1] };
+	bool written = false;
+	if (env_set(names, vals, 2, "the boot loader's copy of the EEPROM chip", &written) < 0) { w = "env_write"; goto out; }
+	env_invalidate();
+	if (env_get(names[0], v[0], sizeof v[0]) || env_get(names[1], v[1], sizeof v[1]) || strcmp(v[0], out[0]) ||
+	    strcmp(v[1], out[1]))
+		w = "env_verify";
+out:
+	env_invalidate();
+	explicit_bzero(v, sizeof v);
+	explicit_bzero(o, sizeof o);
+	explicit_bzero(out, sizeof out);
+	explicit_bzero(img, sizeof img);
+	return w;
+}
+
 /* ------------------------------------------------------------------------------------ one write */
 struct cw_res { bool ok, kept; char word[20]; };
 
@@ -290,10 +377,12 @@ void sfp_chip_a0v(u8 want[SFP_A0V_N][SFP_A0V_MAXLEN], u32 set, bool at_start)
 {
 	static char txt[STATS_CAP];
 	static u8 copy[257], target[256];
-	char names[128];
+	char names[160];
+	int br = chip_br();
+	if (!set && br < 0) return;                         /* nothing configured for the chip */
 	if (at_start && !sfp_chip_armed()) return;          /* at the start only an armed write is an attempt (a0v_boot said the rest) */
 	if (at_start && journal_state() == SFP_CJ_PENDING) return;   /* the start's journal rule just ran and left it: said there */
-	sfp_a0v_names(names, sizeof names, set);
+	chip_names(names, sizeof names, set | (br >= 0 ? SFP_CHIP_BR_BIT : 0u));
 	/* a write that did not finish first (a power cut leaves a chip that may not even read as valid module data any more) */
 	if (journal_state() == SFP_CJ_PENDING && sfp_chip_armed() && roll(false) == SFP_CJ_PENDING) {
 		slog(LOG_ERR, "A0 vendor fields not written into the module's own EEPROM chip (%s): %s", names, sfp_chip_say("pending"));
@@ -311,12 +400,26 @@ void sfp_chip_a0v(u8 want[SFP_A0V_N][SFP_A0V_MAXLEN], u32 set, bool at_start)
 		stop_set("unreadable");
 		return;
 	}
-	u32 ch = sfp_chip_target(copy, want, set, target);
-	if (!ch) goto out;                                  /* the chip already holds every configured field */
-	sfp_a0v_names(names, sizeof names, ch);
+	u32 ch = sfp_chip_target(copy, want, set, br, target);
+	bool env = board_env_a0();
+	if (!ch && !env) goto out;                          /* the chip already holds every configured value */
+	if (ch) chip_names(names, sizeof names, ch);
 	if (!sfp_chip_armed()) {
-		slog(LOG_NOTICE, "A0 vendor fields not written into the module's own EEPROM chip (%s): %s", names, sfp_chip_say("not_armed"));
+		if (ch) slog(LOG_NOTICE, "A0 vendor fields not written into the module's own EEPROM chip (%s): %s", names,
+			     sfp_chip_say("not_armed"));
 		goto out;
+	}
+	if (env) {
+		u32 nb = 0;
+		const char *ew = enva0_put(copy, target, &nb);
+		if (ew) {
+			slog(LOG_ERR, "A0 vendor fields not written into the module's own EEPROM chip (%s): %s", names, sfp_chip_say(ew));
+			stop_set(ew);
+			goto out;
+		}
+		if (nb) slog(LOG_NOTICE, "the boot loader's copy of the module's EEPROM chip (U-Boot environment eeproma0_1, eeproma0_2) "
+			     "now holds the new values (%u byte(s) changed; the chip holds them from every power-on)", nb);
+		if (!ch) goto out;                          /* the chip already held them: only the copy was behind */
 	}
 	if (original_keep(copy) || journal_put(copy, target)) {
 		slog(LOG_ERR, "A0 vendor fields not written into the module's own EEPROM chip (%s): %s", names, sfp_chip_say("journal"));

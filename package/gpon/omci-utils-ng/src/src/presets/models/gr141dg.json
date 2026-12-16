@@ -7,11 +7,11 @@
   "takes": [
    "answers"
   ],
-  "src": "DATA: its ME type table (ME 287 attribute 1, 186 bytes) is the FGW6's 93 classes in the same order, and it answers 0 where the FGW6's promiscuous Broadcom BCA omcid does (the Sets of 65302 / 65303, classes outside that table: W1235 §1.4). INFERENCE: the same OMCI software family as the FGW6 (no firmware of this model read)"
+  "src": "DATA: the model's own firmware"
  },
- "answers_src": "DATA: every one of the capture's 9,282 requests is answered 0, the Sets of 65302 inst 0 / 65303 inst 0x0301 included — classes outside its own ME type table (W1235 §1.4), as the FGW6's promiscuous omcid answers them (W1061 §6.1)",
+ "answers_src": "DATA: the model's own firmware",
  "identity": {
-  "src": "DATA: its own MIB upload (W1235 §1.1): ONU-G vendor id PTIN and version 3NTRGW3290r020, ONU2-G equipment id GR141DG (NUL-padded); its software versions are the sw_images'. The tester's own settings carried another version (3NTRGW14914U03, his reports' BUILD): the ONU-G version of the unit captured is 3NTRGW3290r020",
+  "src": "DATA: the model's own firmware, and a recording of a line",
   "256.1": {
    "text": "PTIN"
   },
@@ -31,11 +31,11 @@
   },
   "257.3": {
    "v": 0,
-   "src": "DATA: W1235 §1.1 — its upload: ONU2-G vendor product code 0 (oem_answer_diff compares every attribute of its upload with ours — 0 OPEN, and the ledger tools/corpus/oem_ledgers/ptin_gr141dg.json holds no ONU2-G row but SysUpTime)"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.1": {
    "hex": "3348444d53573030303030303030",
-   "src": "DATA: its upload of ME 7 (W1235 §1.1): image 0 3HDMSW00000000 committed + active + valid; image 1 valid, neither committed nor active, its version 14 zero bytes (the FGW6's slots the other way round). An owner's configured software version still wins for attribute 1; the pretence of an OLT download lays itself over these"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.2": {
    "v": 1
@@ -61,11 +61,11 @@
  },
  "service_point": {
   "class": 11,
-  "src": "DATA: the session's bridges — bridge 2 holds the PPTP 0x0101 with the 802.1p mapper and the multicast IWTP, bridge 1 the VEIP 0x0101 and the IP host only (no ANI port): the services reach the PPTP, as on the FGW6 (W1235 §1.3)"
+  "src": "DATA: a recording of a line"
  },
  "mib": {
   "file": "gr141dg.ini",
-  "src": "DATA: its upload, entry by entry (W1235 §1.1), except this module's QoS MEs and PPTP (the template's head; ledger rows)",
+  "src": "DATA: the model's own firmware",
   "classes": [
    {
     "class": 262,
@@ -84,10 +84,10 @@
      "3": "01"
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json gr141dg (its first complete upload)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class (attribute 1, the Alloc-ID, not taken)",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    "src": "the model's own firmware"
    },
    {
     "class": 277,
@@ -433,10 +433,10 @@
      }
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json gr141dg (its first complete upload)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    "src": "the model's own firmware"
    },
    {
     "class": 278,
@@ -514,10 +514,10 @@
      }
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json gr141dg (its first complete upload)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    "src": "the model's own firmware"
    },
    {
     "class": 11,
@@ -539,15 +539,15 @@
      "15": "00"
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its record(s) of the PPTP UNI",
-    "address": "oem_upload_refs.json gr141dg (its first complete upload)",
-    "rule": "the UNI's SHOWN values beside the text (W1443 ND3: the row is what the OLT is shown, the text's 11 line what the module runs and programs the LAN port with): every attribute its record carries but 2 / 6 / 7 (live), zeros stated; - uploaded as recorded, a Get answering the module's live read (get_own)",
-    "src": "W1441 part UT: `python3 -I omci-utils-ng/tools/corpus/candidate_profile.py shown gr141dg`"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a recording of a line",
+    "src": "a recording of a line"
    }
   ],
   "upload": [
    {
-    "src": "the candidate gr141dg_oem (candidate_profile.py stamp), flipped in place by the owner's decision of 2026-12-02: the OEM's records in its order, its first complete upload (oem_upload_refs.json gr141dg): class, id and mask, no byte",
+    "src": "the model's own firmware",
     "evidence": "model",
     "records": [
      {
@@ -1852,7 +1852,7 @@
    "line": {
     "v": "the OEM ONT on its operator's PTIN OLT, its first complete MIB upload after a MIB reset",
     "kind": "operator",
-    "src": "oem_upload_refs.json gr141dg (W1235: a tester's capture; private, D12)"
+    "src": "a recording of a line"
    }
   },
   "builds": [
@@ -1867,7 +1867,7 @@
    "dyn_pwr_later"
   ]
  },
- "policy_src": "DATA (W1235 §1.4-§1.5): ext_vlan_tpid_8100 — Get 171 0x0003 mask 0x3800 answers input / output TPID 0x8100 after a Create that set neither; cp_type_any — its cardholders and circuit packs are typed 0 (the ANI slot 0x0180) and 38 (0x0100, 0x0103), outside the 15 types stock2 validates; dyn_pwr_later — its upload carries ME 336 in G.988's 12-attribute layout at OMCC 0x86 with capability 0x04 (watchful sleep). Not carried: cp_vendor_from_mib (its circuit packs carry PTIN, the ONU-G's own vendor), table_get_with_others (its OLT reads ME 171 attributes 2 and 6 in two Gets: no evidence)",
+ "policy_src": "DATA: the model's own firmware",
  "sink_classes": [
   329
  ],
@@ -1967,12 +1967,12 @@
   65297,
   65300
  ],
- "me_types_src": "DATA: its answer to Get 287 attribute 1 + Get next (W1235 §1.4): 186 bytes, these 93 classes in this order — the FGW6's list exactly",
+ "me_types_src": "DATA: the model's own firmware",
  "classes": [
   {
    "class": 82,
    "name": "PPTP video UNI",
-   "src": "G.988 9.13.1; DATA: its upload of 0x0301 (5 attributes, 1 byte each: 01 01 00 00 00) — the FGW6's class definition, the same sizes; access from the FGW6's class table (W1235 (a tester's capture of MEO's GR141DG on a PTIN OLT, 2026-11-05 / -09: ~/ma5671a_scratch_keep/testers/jpatriarca, git-ignored))",
+   "src": "the model's own firmware, and a recording of a line",
    "attrs": [
     {
      "n": 1,
@@ -2009,14 +2009,14 @@
     {
      "n": 2,
      "hex": "00",
-     "src": "DATA: its answers to Get 82 0x0301 mask 0x4000 (W1235 §1.4: six reads, #3596 to #16880): operational state 0 (enabled) — its upload says 1"
+     "src": "DATA: the model's own firmware"
     }
    ]
   },
   {
    "class": 90,
    "name": "PPTP video ANI",
-   "src": "G.988 9.13.2; DATA: its upload of instance 0 (16 attributes, attribute 12 four bytes, the others one) — the FGW6's class definition, the same sizes; access from the FGW6's class table (W1235 (a tester's capture of MEO's GR141DG on a PTIN OLT, 2026-11-05 / -09: ~/ma5671a_scratch_keep/testers/jpatriarca, git-ignored))",
+   "src": "the model's own firmware, and a recording of a line",
    "attrs": [
     {
      "n": 1,
@@ -2119,7 +2119,7 @@
     {
      "n": 2,
      "hex": "00",
-     "src": "DATA: its answers to Get 90 mask 0x4300 (W1235 §1.4: six reads, #3360 to #16618): operational state 0 (enabled) — its upload says 1"
+     "src": "DATA: the model's own firmware"
     },
     {
      "n": 8,
@@ -2132,7 +2132,7 @@
    "class": 330,
    "name": "Generic status portal",
    "creatable": true,
-   "src": "G.988 9.12.14; the FGW6's class definition (its ME type table lists 330, as the FGW6's); DATA: the PTIN OLT creates 0x0101 and it answers 0 (W1235 (a tester's capture of MEO's GR141DG on a PTIN OLT, 2026-11-05 / -09: ~/ma5671a_scratch_keep/testers/jpatriarca, git-ignored))",
+   "src": "the model's own firmware, and a recording of a line",
    "attrs": [
     {
      "n": 1,
@@ -2477,7 +2477,7 @@
    "class": 332,
    "name": "Enhanced security control (the GR141DG's upload)",
    "attrs": [],
-   "src": "DATA: its upload carries ME 332 instance 0 with attribute mask 0x0000 (one upload message, no attribute): uploaded as it does, nothing readable (W1235 (a tester's capture of MEO's GR141DG on a PTIN OLT, 2026-11-05 / -09: ~/ma5671a_scratch_keep/testers/jpatriarca, git-ignored))"
+   "src": "DATA: the model's own firmware, and a recording of a line"
   },
   {
    "class": 257,

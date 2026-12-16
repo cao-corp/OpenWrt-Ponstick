@@ -1,19 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ qh_main.c — the front end of `omng qos_hw` and `omng vlan_hw` (W1355, TASKS #792 X4: until then each applet carried its own
- * copy, byte for byte but the names): qh.h struct qh_tool says what differs — the name, the usage's second line, the section
- * when there is no device, the document buffer and the walk.
- *
- *   <tool>                      the whole walk
- *   <tool> --gem-ids 1,2,…      look up only these GEM port IDs (<= 64) instead of walking all 4096
- *   <tool> --gem-max N          walk GEM port IDs 0..N-1 only (0 = none)
- *
- * The driver CLI runs IN PROCESS on its own /dev/onu0 handle (no event mask: the driver keeps no FIFO for it). Read-only: every
- * command is one of the walk's getters (qh_cmd / vh_cmd refuse anything else). ON DEMAND only — the rpcd plugin runs it when its
- * panel opens and caches the answer 60 s; nothing runs it periodically.
- * Exit: 0 printed (a getter that failed is named in "errors") · 2 a usage error (W855: it was 1) or no ONU device (the document
- * says so) · 3 the document did not fit / was not written.
- * NGD_SANDBOX build (tests only): the device is ./dev/onu0.live, the live sampler sandbox's fake driver (src/omci_ngd/ngd_drv.c).
- */
 #include "qh.h"
 #include "ngd_drv.h"
 #include "omng_status.h"
@@ -31,14 +16,15 @@ _Static_assert(QH_REPLY_CAP == GPON_CLI_BUF, "the reply buffer is what gpon_cli 
 static char reply[QH_REPLY_CAP];
 static const struct qh_tool *g_tool;
 
-/*@ W855: --help on stdout (rc 0); a usage error names what was wrong, the usage on stderr, rc 2 (it was 1, unnamed) */
 static void usage_to(int fd)
 {
-	dprintf(fd, "usage: %s [--gem-ids ID[,ID…] | --gem-max N]\n"
+	dprintf(fd, "usage: %s [--gem-ids ID[,ID…] | --gem-max N]%s\n"
 		      "  %s\n"
 		      "  --gem-ids: only these GEM port IDs (0-%u); --gem-max N: the IDs below N\n"
-		      "  exit 0 ok, 2 a usage error or no ONU device, 3 output not written\n", g_tool->name, g_tool->what,
-		QH_GEM_IDS - 1u);
+		      "%s"
+		      "  exit 0 ok, 2 a usage error or no ONU device, 3 output not written\n", g_tool->name,
+		g_tool->empty_drops ? " | --drops" : "", g_tool->what, QH_GEM_IDS - 1u,
+		g_tool->empty_drops ? "  --drops: only each queue's discards (drops, and the queues that dropped), a small document\n" : "");
 }
 
 static int usage_bad(const char *what, const char *arg)
@@ -51,6 +37,12 @@ static int usage_bad(const char *what, const char *arg)
 static long call(void *ctx, const char *cmd, char *rep, u32 cap)
 {
 	return ngd_drv_cli(NGD_DEV_ONU, *(int *)ctx, cmd, rep, cap);
+}
+
+static long read_view(void *ctx, char *buf, u32 cap)
+{
+	(void)ctx;
+	return io_read_file(QH_US_PAUSE_VIEW, buf, cap);
 }
 
 static bool parse_ids(const char *s, u16 *ids, u32 *n, u32 max)
@@ -71,7 +63,7 @@ static bool parse_ids(const char *s, u16 *ids, u32 *n, u32 max)
 int qh_main(const struct qh_tool *t, int argc, char **argv)
 {
 	static u16 ids[64];
-	struct qh_opts o = { QH_GEM_IDS, NULL, 0 };
+	struct qh_opts o = { QH_GEM_IDS, NULL, 0, false };
 	struct qh_io io;
 	strbuf sb;
 	int fd, rc = 0;
@@ -84,6 +76,8 @@ int qh_main(const struct qh_tool *t, int argc, char **argv)
 		} else if (str_eq(argv[i], "--gem-max") && i + 1 < argc) {
 			if (parse_u32_full(argv[++i], 10, &o.gem_id_end) || o.gem_id_end > QH_GEM_IDS)
 				return usage_bad("--gem-max takes a number up to the GEM port ID count, not", argv[i]);
+		} else if (str_eq(argv[i], "--drops") && t->empty_drops) {
+			o.drops_only = true;                         /* (the GEM options then have nothing to walk) */
 		} else if (str_eq(argv[i], "--help") || str_eq(argv[i], "-h")) {
 			usage_to(1);
 			return 0;
@@ -98,14 +92,15 @@ int qh_main(const struct qh_tool *t, int argc, char **argv)
 	io.reply = reply;
 	io.cap = sizeof reply;
 	io.now_ms = mono_ms;
+	if (str_eq(t->name, "qos_hw")) io.read_view = read_view;   /* (vlan_hw's walk has no such member) */
 	sb_init(&sb, t->out, t->out_cap);
 	omng_env_open(&sb, t->name, t->version, getpid());
 	sb_printf(&sb, ",\"%s\":", t->name);
 	fd = ngd_drv_open_live(NGD_DEV_ONU);
 	if (fd < 0) {
-		sb_puts(&sb, t->empty);
+		sb_puts(&sb, o.drops_only ? t->empty_drops : t->empty);
 		rc = 2;
-		/* a failure is said on stderr too (the document carries no_device) */ /*@ W855 */
+		/* a failure is said on stderr too (the document carries no_device) */
 		dprintf(2, "%s: cannot open the GPON driver (/dev/onu0); the document says no_device\n", t->name);
 	} else {
 		io.ctx = &fd;

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* gh_pure.c — the GitHub issue backend's PURE half: the texts the module posts and the checks of what
- * GitHub answers. No syscalls: host-testable. gh_issue.h says what each function does. */ /*@ TASKS #764, W1274 */
+ * GitHub answers. No syscalls: host-testable. gh_issue.h says what each function does. */
 #include "gh_issue.h"
 #include "../common/omng_status.h"
 #include <string.h>
@@ -179,7 +179,7 @@ bool gh_device_ok(const char *d)
 	return d[0] && d[0] != '.' && all_in(d, "_.-", 1, 48);
 }
 
-/* the model reports' own members */ /*@ W1446 part RP (I4) */
+/* the model reports' own members */
 static const char *model_parse(struct jv d, struct gh_input *in)
 {
 	const char *bad = NULL;
@@ -226,7 +226,7 @@ const char *gh_input_parse(const char *doc, u32 n, struct gh_input *in)
 		return "kind must be bug, suggestion, model_works or model_data";
 	if (!get_text(d, "comment", in->comment, sizeof in->comment, &bad, "the comment is longer than 8000 bytes")) return bad;
 	if (gh_model_kind(in)) {
-		/* a model report: the comment is optional, the report is not the logger's (no archive: R695 I4) */
+		/* a model report: the comment is optional, the report is not the logger's (no archive) */
 		if ((bad = model_parse(d, in))) return bad;
 		if (!get_flag(d, "consent", &in->consent, NULL)) return "consent must be true or false";
 		return NULL;
@@ -298,7 +298,7 @@ void gh_issue_title(strbuf *sb, const struct gh_input *in, const struct gh_modul
 
 /* a model report's issue. model_works: the module's report IS the body (no archive, no gist) — doc NULL =
  * the by-hand form (the owner pastes the document the page shows); model_data: the gist holding the data, or (gist_url NULL) the
- * files to attach by hand */ /*@ W1446 part RP (I4) */
+ * files to attach by hand */
 /* the closing line of every issue the module writes (the line details are NEVER in a public issue: they go to the gist) */
 static void footer(strbuf *sb, const struct gh_input *in)
 {
@@ -332,25 +332,44 @@ static bool doc_number(struct jv r, const char *path, char *out, u32 cap)
 	return true;
 }
 
+/* the services the document lists as delivered (`services`: [{delivered:"yes"|…}, …]; 0 when it lists none) */
+static u32 delivered_count(struct jv r)
+{
+	struct jv v, e;
+	struct jit it;
+	u32 n = 0;
+	if (!r.n || !jv_get(r, "services", &v) || !jv_is(v, '[') || !jit_start(v, &it)) return 0;
+	while (jit_next(&it, NULL, &e)) {
+		char d[16];
+		if (jv_is(e, '{') && jv_get_str(e, "delivered", d, sizeof d) && !strcmp(d, "yes")) n++;
+	}
+	return n;
+}
+
+/* the same numbers as the report form's summary line: the services delivered and line.hours_o5 (0 when the document has none) */
 void gh_works_sentence(strbuf *sb, const struct gh_input *in)
 {
 	struct jv r = { in->model_report, in->model_report_n };
-	char label[96] = "", n[16], h[16];
+	char label[96] = "", h[16];
 	if (r.n && !jv_get_str(r, "model.label", label, sizeof label)) jv_get_str(r, "model.name", label, sizeof label);
 	gh_line(sb, label[0] ? label : in->device[0] ? in->device : "This model", 80);
 	sb_puts(sb, " works on this line: ");
-	if (r.n && doc_number(r, "services_delivered", n, sizeof n)) sb_printf(sb, "%s service%s delivered", n, strcmp(n, "1") ? "s" : "");
-	else sb_puts(sb, "the services delivered not reported");
-	sb_puts(sb, ", ");
-	if (r.n && doc_number(r, "hours_in_o5", h, sizeof h)) sb_printf(sb, "%s hour%s in service", h, strcmp(h, "1") ? "s" : "");
-	else sb_puts(sb, "the hours in service not reported");
+	u32 n = delivered_count(r);
+	sb_printf(sb, "%u service%s delivered, ", n, n == 1 ? "" : "s");
+	if (!r.n || !doc_number(r, "line.hours_o5", h, sizeof h)) strcpy(h, "0");
+	sb_printf(sb, "%s hour%s in service", h, strcmp(h, "1") ? "s" : "");
 	sb_puts(sb, ". The operator's own ONT is this model: ");
 	sb_puts(sb, !strcmp(in->original, "yes") ? "yes" : !strcmp(in->original, "no") ? "no" : "unknown");
 	sb_puts(sb, ".");
 }
 
+/* the line a by-hand issue carries where a part did not fit the new-issue address (the page copies that part on the click) */
+#define PASTE_MARK "(The module's page copied this part to the clipboard: paste it here, replacing this line.)"
+
+/* doc: model_works' document in the body; mark: the document is pasted by hand (PASTE_MARK in its place); hand: the by-hand
+ * route (NULL: the module posts it) */
 static void model_body(strbuf *sb, const struct gh_input *in, const struct gh_module *m, const char *gist_url, const char *doc,
-		       u32 docn, u32 cmax)
+		       u32 docn, u32 cmax, const struct gh_hand *hand, bool mark)
 {
 	if (works(in)) {                                     /* the reader's first line: one plain sentence from the document */
 		gh_works_sentence(sb, in);
@@ -370,7 +389,8 @@ static void model_body(strbuf *sb, const struct gh_input *in, const struct gh_mo
 	}
 	if (works(in)) {
 		sb_puts(sb, "\n### The module's report\n");
-		if (doc) { sb_puts(sb, "```json\n"); sb_putn(sb, doc, docn); sb_puts(sb, "\n```\n"); }
+		if (mark) sb_puts(sb, PASTE_MARK "\n");
+		else if (doc) { sb_puts(sb, "```json\n"); sb_putn(sb, doc, docn); sb_puts(sb, "\n```\n"); }
 		else sb_puts(sb, "(the report the module's page shows: paste it here)\n");
 	} else {
 		sb_puts(sb, "\n### Data from the original ONT\n");
@@ -378,6 +398,10 @@ static void model_body(strbuf *sb, const struct gh_input *in, const struct gh_mo
 			sb_puts(sb, "In a secret gist; anyone with the link can read it: ");
 			sb_puts(sb, gist_url);
 			sb_puts(sb, "\n");
+		} else if (hand && hand->file) {
+			sb_puts(sb, "Attached below: `");
+			gh_line(sb, hand->file, 60);
+			sb_puts(sb, "`.\n");
 		} else sb_puts(sb, "(the files the module's page offers: attach them here)\n");
 		if (in->session[0])
 			sb_puts(sb, "- " GH_F_SESSION ": the original ONT's OMCI session, exported by the module's logger without personal data "
@@ -389,32 +413,36 @@ static void model_body(strbuf *sb, const struct gh_input *in, const struct gh_mo
 	footer(sb, in);
 }
 
-static void body_text(strbuf *sb, const struct gh_input *in, const struct gh_module *m, const char *gist_url, u32 cmax)
+/* a bug / suggestion: gist_url = the gist the module posted (its link); hand = the by-hand route (the file the owner attaches);
+ * mark = the comment is pasted by hand (PASTE_MARK in its place) */
+static void body_text(strbuf *sb, const struct gh_input *in, const struct gh_module *m, const char *gist_url, u32 cmax,
+		      const struct gh_hand *hand, bool mark)
 {
-	if (gh_model_kind(in)) {
-		model_body(sb, in, m, gist_url, in->model_report_n ? in->model_report : NULL, in->model_report_n, cmax);
-		return;
-	}
 	sb_printf(sb, "**Kind:** %s  \n**Firmware:** ", bug(in) ? "bug report" : "suggestion");
 	firmware(sb, m);
 	sb_puts(sb, "  \n**Board:** ");
 	gh_line(sb, m->board[0] ? m->board : "unknown", 80);
 	sb_puts(sb, bug(in) ? "\n\n### What goes wrong\n" : "\n\n### What is wanted\n");
-	gh_text(sb, in->comment, cmax);
+	if (mark) sb_puts(sb, PASTE_MARK);
+	else gh_text(sb, in->comment, cmax);
 	sb_puts(sb, "\n");
 	if (gist_url) {
 		sb_puts(sb, "\n### Details\nThe module's report (no personal data) and the line details are in a secret gist; anyone with the "
 			"link can read it: ");
 		sb_puts(sb, gist_url);
 		sb_puts(sb, "\n");
-	} else if (in->report)
-		sb_puts(sb, "\n### Details\nThe module's report (no personal data): pon_report.tgz, attached below.\n");
+	} else if (hand && hand->file) {
+		sb_printf(sb, "\n### Details\nThe module's report (no personal data)%s: `", hand->details ? " with the line details" : "");
+		gh_line(sb, hand->file, 60);
+		sb_puts(sb, "`, attached below.\n");
+	}
 	footer(sb, in);
 }
 
 void gh_issue_body(strbuf *sb, const struct gh_input *in, const struct gh_module *m, const char *gist_url)
 {
-	body_text(sb, in, m, gist_url, 8000);
+	if (gh_model_kind(in)) model_body(sb, in, m, gist_url, in->model_report_n ? in->model_report : NULL, in->model_report_n, 8000, NULL, false);
+	else body_text(sb, in, m, gist_url, 8000, NULL, false);
 }
 
 bool gh_details_any(const struct gh_input *in)
@@ -497,36 +525,41 @@ void gh_gist_details(strbuf *sb, const struct gh_input *in, const struct gh_modu
 	sb_puts(sb, "}\n");
 }
 
-bool gh_fallback_url(strbuf *sb, const struct gh_input *in, const struct gh_module *m, bool *cut)
+/* the whole body in the address when it fits; else the big part (the comment, model_works' document) replaced by PASTE_MARK and
+ * written to paste, which the page copies to the clipboard as the owner opens the address */
+bool gh_fallback_url(strbuf *sb, strbuf *paste, const struct gh_input *in, const struct gh_module *m, const struct gh_hand *h)
 {
-	static char title[256], body[12 * 1024];
+	static char title[256], body[64 * 1024];
 	strbuf tb, bb;
-	u32 cmax = 8000, mark = sb->len;
-	*cut = false;
+	u32 at = sb->len, pat = paste->len;
+	bool works_doc = works(in) && in->model_report_n;
 	sb_init(&tb, title, sizeof title);
 	gh_issue_title(&tb, in, m);
-	for (int round = 0; round < 64; round++) {
+	for (int round = 0; round < 2; round++) {
+		bool mark = round == 1;
+		if (mark && gh_model_kind(in) && !works_doc) break;           /* nothing to move out: it does not fit at all */
 		sb_init(&bb, body, sizeof body);
-		if (gh_model_kind(in)) model_body(&bb, in, m, NULL, NULL, 0, cmax);   /* (the document: pasted by hand, never in a URL) */
-		else body_text(&bb, in, m, NULL, cmax);
-		sb->len = mark;
+		if (gh_model_kind(in)) model_body(&bb, in, m, h->gist_url, works_doc ? in->model_report : NULL, in->model_report_n, 8000, h, mark);
+		else body_text(&bb, in, m, h->gist_url, 8000, h, mark);
+		sb->len = at;
 		sb->overflow = false;
-		if (sb->cap > mark) sb->buf[mark] = 0;
+		if (sb->cap > at) sb->buf[at] = 0;
 		sb_printf(sb, "https://github.com/%s/issues/new?title=", m->repo);
 		gh_urlenc(sb, title, tb.len);
 		sb_puts(sb, "&body=");
 		gh_urlenc(sb, body, bb.len);
-		if (!sb->overflow && !bb.overflow && sb->len - mark <= GH_URL_MAX) return true;
-		u32 cl = (u32)strlen(in->comment);
-		if (cmax > cl) cmax = cl;
-		if (cmax == 0) break;
-		cmax = cmax * 3u / 4u;
-		*cut = true;
+		if (sb->overflow || bb.overflow || sb->len - at > GH_URL_MAX) continue;
+		if (mark) {
+			paste->len = pat;
+			if (works_doc) { sb_puts(paste, "```json\n"); sb_putn(paste, in->model_report, in->model_report_n); sb_puts(paste, "\n```\n"); }
+			else gh_text(paste, in->comment, 8000);
+			if (paste->overflow) return false;
+		}
+		return true;
 	}
 	return false;
 }
 
-/*@ ------------------------------------------------------------------------------------------- W1446 part RP: model data */
 static void part_line(strbuf *sb, const char *name, const struct gh_part *p)
 {
 	if (p->bytes < 0) return;
@@ -550,7 +583,7 @@ void gh_md_readme(strbuf *sb, const struct gh_input *in, const struct gh_module 
 	part_line(sb, GH_F_SEALED, x);
 	if (x->bytes >= 0)
 		sb_puts(sb, "  A sealed block: a file the module could not read, encrypted on the module to the project's public key "
-			"(" GH_SEAL_MAGIC "). Only the project can open it (omci-utils-ng/tools/unseal.py).\n");
+			"(" GH_SEAL_MAGIC "). Only the project can open it, with its private key.\n");
 }
 
 void gh_md_details(strbuf *sb, const struct gh_input *in, const struct gh_module *m, const struct gh_part *s, const struct gh_part *x)
@@ -592,7 +625,6 @@ bool gh_sealed_ok(const char *t, u32 n)
 	return true;
 }
 
-/*@ ------------------------------------------------------------------------------------------- W1446 part RP: the frames */
 static int hexv(char c)
 {
 	return (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;

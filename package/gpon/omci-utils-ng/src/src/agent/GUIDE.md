@@ -2,31 +2,30 @@ omng agent: API for an AI agent on this GPON ONT SFP module (a Lantiq FALC ON st
 RULE: change the module ONLY via `omng agent try` (a trial: reverts by itself unless `omng agent confirm`). A refusal that needs the owner's consent (rc 3: a one-way door, a re-registration limit) says what to ask the owner, the sentence to tell them, then the flag: pass it only after the owner agrees.
 Read topics: omng agent help TOPIC[,TOPIC...] (--all = all; --json). HTTP: omci.agent help {"args":["TOPIC"]}. Index (L: topic bytes scope):
 start 2662 the first calls and the last ones (workflow)
-actions 9015 every LuCI button and the agent's call that does the same: route, door, undo
-about 6451 what the module is: two sides, five stages, who does what
-inspect 5807 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
-verbs 27598 every verb: arguments, options, exit codes, reply codes, side effects
+actions 9032 every LuCI button and the agent's call that does the same: route, door, undo
+about 6635 what the module is: two sides, five stages, who does what
+inspect 5898 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
+verbs 27641 every verb: arguments, options, exit codes, reply codes, side effects
 exit 1655 exit codes and the reply envelope
-profile 21036 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
-reset 4270 identity settings an upgrade or restore reset or kept: names, where each is set now
-targets 4466 what get reads and try writes (TARGET grammar)
-safety 24016 the trial: what reverts it, verdicts, doors, attempt limit, privacy
-keys 11360 every option of the module's registry: effect of a change, owner, format
-keys.meaning 21028 what each option of the registry means (and its default)
-keys.guide 45487 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
-keys.rescue 7231 the last-resort settings: the ladder step, the two sentences, the findings that propose each
-docs 10267 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
+profile 20957 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
+targets 4606 what get reads and try writes (TARGET grammar)
+safety 23973 the trial: what reverts it, verdicts, doors, attempt limit, privacy
+keys 11301 every option of the module's registry: effect of a change, owner, format
+keys.meaning 21026 what each option of the registry means (and its default)
+keys.guide 47054 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
+keys.rescue 8075 the last-resort settings: the ladder step, the two sentences, the findings that propose each
+docs 10608 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
 events 4095 omng agent events: every kind and its fields
-assist 19385 the Connection assistant's codes: stages, findings, evidence, fixes, results
-diagnose 18274 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
-issue 3145 drafting a GitHub issue for the firmware's maintainers (omng agent issue)
+assist 19342 the Connection assistant's codes: stages, findings, evidence, fixes, results
+diagnose 18800 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
+issue 3434 drafting a GitHub issue for the firmware's maintainers (omng agent issue)
 http 3522 the same API over HTTP (no ssh): login, call, methods, the error codes you meet
 monitor 5557 the read-only monitoring key (Home Assistant, Prometheus): switch, login, the one call, examples
 model 3909 how well the module knows the ONT model in force (its fidelity), what it gathers by itself, and how the owner improves it
 files 2991 where things are on the module
-terms 2295 GPON / G.988 terms: O-states, PLOAM messages, OMCI actions and results, optic states
-me 3724 OMCI managed-entity class names (G.988) the recording decoder knows
-doc.NAME (bytes): doc.cred_change(695) doc.monitor(1248) doc.sfp_i2c(4492) doc.omci_ngd(927) doc.ngd_events(4228) doc.live(6818) doc.live_slow(5200) doc.live_inv(663) doc.qos_hw(1357) doc.vlan_hw(3164) doc.slot_inspect(775) doc.uboot_inspect(867) doc.mib(2783) doc.qos_prov(2041) doc.us_grant(1510) doc.mgmt_probe(1111) doc.flash_health(3528) doc.flash_test(1565) doc.flash_map(3230) doc.service_map(21997) doc.tv(6566) doc.slot_verify(1087) doc.omcid(8211) doc.persona(12822) doc.owner(941) doc.omci_stats(1868) doc.olt_requests(5905) doc.model_report(1698) doc.olt_asked(2367) doc.library(2517) doc.unit_env(754) doc.unit_env_vars(411) doc.unit_env_reset(754) doc.unit_env_envtest(776) doc.unit_env_calgate(395) doc.stick_id(4469) doc.boot(672) doc.assist(2696) doc.agent(2772) doc.drops(2816) doc.defs(7599)
+terms 2346 GPON / G.988 terms: O-states, PLOAM messages, OMCI actions and results, optic states
+me 8275 OMCI managed-entity class names (G.988) the recording decoder knows
+doc.NAME (bytes): doc.cred_change(695) doc.monitor(1248) doc.sfp_i2c(5244) doc.omci_ngd(927) doc.ngd_events(4228) doc.live(7655) doc.live_slow(5248) doc.live_inv(663) doc.qos_hw(2745) doc.vlan_hw(3157) doc.slot_inspect(775) doc.uboot_inspect(867) doc.mib(2778) doc.qos_prov(2041) doc.us_grant(1510) doc.mgmt_probe(1111) doc.flash_health(3528) doc.flash_test(1565) doc.flash_map(3230) doc.service_map(23007) doc.tv(6566) doc.slot_verify(1087) doc.omcid(8211) doc.persona(12822) doc.owner(941) doc.omci_stats(1868) doc.olt_requests(5905) doc.model_report(1698) doc.olt_asked(2367) doc.library(2517) doc.unit_env(754) doc.unit_env_vars(411) doc.unit_env_reset(754) doc.unit_env_envtest(776) doc.unit_env_calgate(395) doc.stick_id(4897) doc.boot(672) doc.assist(2696) doc.agent(2772) doc.drops(2816) doc.defs(7599)
 
 [start] the first calls and the last ones (workflow)
 L: n step cmd why
@@ -48,9 +47,9 @@ never leave a trial open | confirm what works, revert the rest
 never send the user elsewhere for an answer | this module replaces the operator's ONT: every answer is in the module
 
 [actions] every LuCI button and the agent's call that does the same: route, door, undo
-L: KEY | LuCI page > control | the agent's route | door | undo. KEY = the LuCI method (luci.gpon.M, omci.agent.M) or file grant it uses. door: trial = try (reverts by itself unless confirm; revert EID later) · accept:DOOR = a one-way door (help safety: ask the owner, then --accept-one-way=DOOR) · run = recorded; revertible when help safety run.save names it (revert EID) · action = do (recorded, not undoable) · read = no change · owner = the owner's own control (ask them). Settings: every LuCI option is try uci:CFG.SEC.OPT=V (help keys)
+L: KEY | LuCI page > control | the agent's route | door | undo. KEY = the LuCI method (luci.gpon.M) or file grant it uses. door: trial = try (reverts by itself unless confirm; revert EID later) · accept:DOOR = a one-way door (help safety: ask the owner, then --accept-one-way=DOOR) · run = recorded; revertible when help safety run.save names it (revert EID) · action = do (recorded, not undoable) · read = no change · owner = the owner's own control (ask them). Settings: every LuCI option is try uci:CFG.SEC.OPT=V (help keys)
 luci.gpon.goi_store | Optical Calibration > Save System Calibration to U-Boot | run --accept-one-way=goi_config -- /usr/libexec/omci-ng/goi_store_uboot.sh | accept:goi_config | - (it writes only where the boot loader holds no calibration)
-luci.gpon.slot_switch | Flash > Start this one | run --accept-one-way=slot -- config_onu switch | accept:slot | the same command again (what boots is never a trial)
+luci.gpon.slot_switch | Flash > Set as default boot image | run --accept-one-way=slot -- config_onu switch | accept:slot | the same command again (what boots is never a trial)
 luci.gpon.logger_control | PON Logger > Start / Stop, Start at boot | start / stop: try service:pon_watch=running|stopped (+ uci:pon_watch.main.enabled=1 when it reads 0); at boot: run -- /etc/init.d/pon_watch enable|disable | trial; run | revert EID (the start at boot: run.save.boot)
 luci.gpon.logger_pack | PON Logger > Download report | omng agent report | read | -
 luci.gpon.omcid_restart | ONU Configuration > Re-register Now | omng agent do reregister | action | - (a re-registration: attempt-counted)
@@ -63,7 +62,7 @@ luci.gpon.guard_set | Connection > the firmware guard on / off | try uci:gpon.on
 luci.gpon.uboot_apply | Boot loader > Apply | try env:NAME=V; a slot / wipe variable: run --accept-one-way=slot|wipe -- fw_setenv NAME V | trial; accept:slot / accept:wipe | revert EID (a run's fw_setenv too: run.save.env)
 luci.gpon.uboot_undo | Boot loader > Undo last change | revert EID (the agent's own change); LuCI's own undo: run --accept-one-way=slot -- config_onu uboot_undo | trial; accept:slot | -
 luci.gpon.ui_mode_set | Simple / Expert switch | the owner's: LuCI's switch also swaps the menu (try uci:gpon.ui.expert=0|1 changes only the option) | owner | -
-luci.gpon.mib_refresh | MIB > Refresh | inspect -- omci_mib --json | read | -
+luci.gpon.mib_refresh | MIB > Read again | inspect -- omci_mib --json | read | -
 luci.gpon.clock_sync | Overview > set the module's clock from the browser | run -- date -u -s 'YYYY-MM-DD hh:mm:ss' (when a reply's clock.synced is false) | run | - (time moves on; NTP corrects it)
 luci.gpon.olt_fw_forget | Connection > forget the OLT software-image pretence | run -- rm /etc/omci-ng/olt_fw.state, then omng agent do restart:omcid | run | revert EID (run.save.olt_fw), then do restart:omcid
 luci.gpon.olt_fw_image_delete | Connection, PON Logger > delete the captured OLT image | run -- rm /tmp/olt_fw/olt_image.bin | run | - (RAM only: the OLT sends it again)
@@ -72,36 +71,35 @@ luci.gpon.unit_env_reset_cancel | Perform reset > Cancel | revert EID of the res
 luci.gpon.unit_env_calgate_download | Flash > Boot settings test > download the calibration | run -- omng unit_env calgate download --out /tmp/goi_config.txt --json | run | run -- omng unit_env calgate clear
 luci.gpon.unit_env_calgate_verify | Flash > Boot settings test > verify the copy | run -- omng unit_env calgate verify FILE --json | run | run -- omng unit_env calgate clear
 luci.gpon.unit_env_envtest | Flash > Boot settings test / repair | run --accept-one-way=goi_config -- omng unit_env envtest|rebuild --go [--full] (after the calibration gate; plan: help inspect) | accept:goi_config | - (mtd1 rewritten block by block; the module stays startable)
-luci.gpon.flash_test_start | Flash > Erase test of the free slot | run --accept-one-way=slot -- omng flash_test run --go [--slot free|0|1] [--patterns quick|full] [--background] | accept:slot | - (the slot ends erased; a failing one is retired)
+luci.gpon.flash_test_start | Flash > Test this part of the flash (erases it) | run --accept-one-way=slot -- omng flash_test run --go [--slot free|0|1] [--patterns quick|full] [--background] | accept:slot | - (the slot ends erased; a failing one is retired)
 luci.gpon.flash_copy_start | Flash > Copy the running firmware here | run --accept-one-way=slot -- omng flash_map copy run --go [--no-settings] [--background] | accept:slot | -
 luci.gpon.flash_layout_start | Flash > Slot sizes / single slot | run --accept-one-way=slot -- omng flash_map layout run --go with one of --boundary KIB, --factory, --single | accept:slot | -
 luci.gpon.profile_import_try | ONT Profile > Upload | try profile:FILE (a file on the module), or try profile:- with the export's text on standard input (HTTP: the try method's "stdin") | trial (door identity for an answer row of ME 2 / 7 / 256 / 257) | revert EID
 luci.gpon.profile_remove | ONT Profile > Installed from a profile file > Remove | run -- omng profile remove NAME | run | revert EID (run.save.profiles)
 luci.gpon.profile_doc_put | ONT Profile > the profile editor's Check / Save | check: run -- omng profile import FILE --plan --json (nothing written); save: run -- omng profile import FILE --install-only --replace --json | run | revert EID (run.save.profiles)
 luci.gpon.profile_try | ONT Profile > Try it first / Use it now | try uci:gpon.onu.OPTION=V ... or try profile:NAME | trial | revert EID
-luci.gpon.identity_notice_dismiss | ONT Profile, ONU Configuration > the one-time notice's Dismiss | run -- omng config_onu notice --dismiss | run | - (the record of the reset values is removed; omng config_onu notice --json then shows nothing pending)
-luci.gpon.gh_send | Report a problem > Send to GitHub (action submit) / No internet: the prefilled link (action fallback) | submit: issue --submit --accept-one-way=github --symptom TEXT [--kind bug|feature] [--country --isp --ont --olt-maker] (help issue); fallback: issue (the draft's fallback.new_issue_url: the user opens it and attaches the report) | accept:github (submit) / read (fallback) | - (the owner deletes the issue / gist on GitHub)
-luci.gpon.gh_login_start | Report a problem > Log in to GitHub | run -- /usr/libexec/omci-ng/gh_issue login start (the owner enters the code at github.com/login/device) | run | gh_issue logout
-luci.gpon.gh_login_poll | Report a problem > (the login, while it waits for the code) | run -- /usr/libexec/omci-ng/gh_issue login poll, at its interval_s | run | gh_issue logout
-luci.gpon.gh_logout | Report a problem > Log out of GitHub | run -- /usr/libexec/omci-ng/gh_issue logout (and the owner revokes on GitHub: its revoke_url) | run | - (log in again)
-luci.gpon.foreign_put | Report form > Data from my original ONT (the file's frames, 256 a call) | run -- /usr/libexec/omci-ng/gh_issue foreign put --input FILE ({id, seq, frames, dir}; seq 0 starts a session) | run | - (/tmp only)
-luci.gpon.foreign_done | Report form > Data from my original ONT (the frames all sent) | run -- /usr/libexec/omci-ng/gh_issue foreign done --input FILE ({id}): the session scrubbed (help model: send) | run | - (/tmp only)
-luci.gpon.foreign_seal | Report form > Data from my original ONT > send sealed | run -- /usr/libexec/omci-ng/gh_issue seal --in FILE --out FILE (help model: sealed) | run | - (/tmp only)
-file:/tmp/omci-ng-foreign.upload | Report form > send sealed (the file's upload) | scp -O FILE root@MODULE:/tmp/omci-ng-foreign.upload | read | -
-omci.agent.confirm | the trial bar > Keep | omng agent confirm | trial | revert EID
-omci.agent.revert | the trial bar > Undo now | omng agent revert | trial | -
+luci.gpon.trial_confirm | the trial bar > Keep now; ONT Profile > Keep this profile | omng agent confirm EID | trial | revert EID
+luci.gpon.trial_revert | the trial bar > Undo now | omng agent revert EID | trial | -
+luci.gpon.gh_send | PON Logger > Report to the project > Send (action submit) / Continue in this browser (action fallback: when the module has no internet access, or its own way failed) | submit: issue --submit --accept-one-way=github --symptom TEXT [--kind bug|feature] [--country --isp --ont --olt-maker] (help issue); fallback: issue (the draft's fallback.new_issue_url, with fallback.paste where the text did not fit: the user opens it and attaches the report) | accept:github (submit) / read (fallback) | - (the owner deletes the issue / gist on GitHub)
+luci.gpon.gh_login_start | PON Logger > Report to the project > Log in to GitHub | run -- /usr/libexec/omci-ng/gh_issue login start (the owner enters the code at github.com/login/device) | run | gh_issue logout
+luci.gpon.gh_login_poll | PON Logger > Report to the project > (the login, while it waits for the code) | run -- /usr/libexec/omci-ng/gh_issue login poll, at its interval_s | run | gh_issue logout
+luci.gpon.gh_logout | PON Logger > Report to the project > Sign out | run -- /usr/libexec/omci-ng/gh_issue logout (and the owner revokes on GitHub: its revoke_url) | run | - (log in again)
+luci.gpon.foreign_put | Report to the project > Data from my original ONT (the file's frames, 256 a call) | run -- /usr/libexec/omci-ng/gh_issue foreign put --input FILE ({id, seq, frames, dir}; seq 0 starts a session) | run | - (/tmp only)
+luci.gpon.foreign_done | Report to the project > Data from my original ONT (the frames all sent) | run -- /usr/libexec/omci-ng/gh_issue foreign done --input FILE ({id}): the session scrubbed (help model: send) | run | - (/tmp only)
+luci.gpon.foreign_seal | Report to the project > Data from my original ONT > Send it sealed | run -- /usr/libexec/omci-ng/gh_issue seal --in FILE --out FILE (help model: sealed) | run | - (/tmp only)
+file:/tmp/omci-ng-foreign.upload | Report to the project > Send it sealed (the file's upload) | scp -O FILE root@MODULE:/tmp/omci-ng-foreign.upload | read | -
 exec:/usr/sbin/omng flash_map backup | Flash > Full backup, a partition's backup | ssh root@MODULE omng flash_map backup [--part P] > backup.tar (ssh only: an archive is megabytes, past an HTTP reply's bound); its plan / checksums: inspect -- flash_map backup --json --plan|--sums | read | -
 file:/tmp/pp_compare.bin | Flash > Verify > compare with an image (its upload) | the image put on the module over ssh (scp -O), then inspect -- slot_verify --compare /tmp/FILE | read | -
 cgi-io.upload | the uploads above | over ssh: scp -O FILE root@MODULE:/tmp/; a profile's text: try profile:- | read | -
 
 [about] what the module is: two sides, five stages, who does what
 L: k v
-what GPON ONT on an SFP stick (Lantiq FALC-ON SoC, MIPS 34Kc, 64 MB RAM, 16 MB SPI flash, 2 firmware slots image0/image1); replaces the operator's ONT; Linux (OpenWrt)
+what GPON ONT on an SFP stick (Lantiq FALC-ON SoC, MIPS 34Kc, 64 MB RAM; SPI flash and firmware slots by board: 16 MB with two slots image0/image1, or 8 MB with one; the owner can change a 16 MB layout: help doc.flash_map, map.layout.kind); replaces the operator's ONT; Linux (OpenWrt)
 board one image runs on several FALC ON sticks (Huawei MA5671A, Nokia G-010S-P, FS GPON-ONU-34-20BI, ...); which one: inspect -- stick_id --json (board.model, else board.name; help doc.stick_id)
 side.pon fibre to the operator's OLT (1490 nm down, 1310 nm up laser)
 side.host the router's SFP cage = the LAN you reach the module on (address: LuCI / network.lct.ipaddr); break it and you lose the module: use --heartbeat
 stage.1 light: the fibre carries signal (pon.los false, pon.rx_dbm about -8..-27)
-stage.2 registration: PLOAM states O1..O7 (help terms); O5 = registered and working; the OLT checks serial (gpon.onu.nSerial), PLOAM password, LOID pair
+stage.2 registration: PLOAM states O1..O7 (help terms); O5 = registered (stages 3 to 5 follow); the OLT checks serial (gpon.onu.nSerial), PLOAM password, LOID pair
 stage.3 OMCI: the OLT reads the module's identity (ONU-G, ONU2-G, software image) and writes its MIB (managed entities)
 stage.4 services: omcid compiles the OLT's MIB into the Service Map (GEM ports, T-CONTs, VLAN rules, the router point) and programs the packet engine
 stage.5 traffic: frames pass between fibre and router
@@ -116,8 +114,8 @@ store.uci /etc/config/{gpon,sfp_eeprom,network,omci_agent,pon_watch,...}: settin
 store.env U-Boot environment (fw_printenv): boot settings, the laser calibration goi_config (unique per module), credential anchors nSerial/nPassword
 store.run /var/run/omci-ng/*.json: status documents, RAM, die at reboot (help docs)
 reach status.reach = where ssh (22) and the web / HTTP door (80, 443) are accepted, per interface, off the LIVE firewall (source live: nft -j list ruleset, every input chain evaluated for a new TCP connection; firewall on|not-loaded) — source configuration (what fw4 loads: firewall on|disabled|unreadable) only when it cannot be read; each port open|some sources (an accept behind a condition: a source address, a family)|closed; configuration_differs = the configuration would make another port open or closed (it applies at the firewall's next reload); null: no network configuration; the PON side (host, mgmt) is never meant to reach it
-services state services.list = one row per service of omcid's Service Map: purpose internet|tv|voice|management|unknown; delivered yes|no|unknown + why (the set-up's, not the frames': a TV row's traffic seen|not_seen|unknown = TV frames counted towards the router); reason = why not delivered, as a code (null: delivered); delivery = how the router receives it: choice tagged|untagged|vlan|stacked|nested|any|none, by engine|owner, olt_vid = the operator VLAN an owner's choice keys on (null: not choosable) — values and the rest (decision, router.vid, ip_host{}, the filters): help doc.service_map. Every service the OLT sets up goes to the router (as the OLT set up the router's port, else as the operator sends it; the owner may change it); what stays on the module says why (reason needs_uni|needs_phone|needs_rf|module_ip_host, ip_host.kept); vlans = the router VID <-> OLT VID pairs it carries (a number, any, untagged; router null = not towards the router), dir both|up|down; gems = its GEM ports, each with its T-CONT's Alloc-ID (null: none) and its upload limit: up_limit = the OLT's PIR as sent (a number without a unit), up_limit_kbps = the limit as programmed (null: no limit sent); td_unit = the unit the OLT's limits are read in (unit kbit|bytes), who chose it (by owner|line|model|default) and why (why, text): a Huawei OLT sends kbit/s to an ONT presented as HWTC at OMCC 0x80 (no limit above 2,500,000) and bytes per second at 0x85 / 0xA0 and to its other vendors, so the module reads them so unless the owner's custom profile sets the compatibility switch rate_x125 (policy iop_mask bit 0x10) — a wrong unit holds the upload to 1/125 of the plan, or leaves it unlimited. Tie a VLAN to a GEM port only through its row (a multicast row may name the same T-CONT); router_point = the module's port the router's LAN is on, source plan (the OLT's own port there) | routed (the OLT's services on a port the module lacks: carried through this one) | module (none yet), held true = kept because traffic passed, plan[] = the OLT's UNI-side ports and services; cut true = rows / pairs left out (get doc:service_map has all)
-rules none: no rules engine, no rule file read (an older firmware's /etc/omci-ng/rules.d and /etc/config/omci_rules are removed at the first start after the upgrade, each in the system log); omcid answers the OLT as the profile in force (help profile), by its default policy and the MIB template
+services state services.list = one row per service of omcid's Service Map: purpose internet|tv|voice|management|unknown; delivered yes|no|unknown + why (the set-up's, not the frames': a TV row's traffic seen|not_seen|unknown = TV frames counted towards the router); reason = why not delivered, as a code (null: delivered); delivery = how the router receives it: choice tagged|untagged|vlan|stacked|nested|wrapped|any|mixed|none (mixed = a broadcast whose VLANs reach the router in different forms: read its vlans), by engine|owner, olt_vid = the operator VLAN an owner's choice keys on (null: not choosable) — values and the rest (decision, router.vid, ip_host{}, the filters): help doc.service_map. Every service the OLT sets up goes to the router (as the OLT set up the router's port, else as the operator sends it; the owner may change it); what stays on the module says why (reason needs_uni|needs_phone|needs_rf|module_ip_host, ip_host.kept); vlans = the router VID <-> OLT VID pairs it carries (a number, any, untagged; router null = not towards the router), dir both|up|down; gems = its GEM ports, each with its T-CONT's Alloc-ID (null: none) and its upload limit: up_limit = the OLT's PIR as sent (a number without a unit), up_limit_kbps = the limit as programmed (null: no limit sent); td_unit = the unit the OLT's limits are read in (unit kbit|bytes), who chose it (by owner|line|model|default) and why (why, text): a Huawei OLT sends kbit/s to an ONT presented as HWTC at OMCC 0x80 (no limit above 2,500,000) and bytes per second at 0x85 / 0xA0 and to its other vendors, so the module reads them so unless the owner's custom profile sets the compatibility switch rate_x125 (policy iop_mask bit 0x10) — a wrong unit holds the upload to 1/125 of the plan, or leaves it unlimited. Tie a VLAN to a GEM port only through its row (a multicast row may name the same T-CONT); router_point = the module's port the router's LAN is on, source plan (the OLT's own port there) | routed (the OLT's services on a port the module lacks: carried through this one) | module (none yet), held true = kept because traffic passed, plan[] = the OLT's UNI-side ports and services; cut true = rows / pairs left out (get doc:service_map has all)
+rules none: no rules engine, no rule file read (a rule file a configuration still carries is removed at the first start, each in the system log); omcid answers the OLT as the profile in force (help profile), by its default policy and the MIB template
 lang LuCI ships in English; another language is one package, luci-i18n-peterpon-LANG, the user installs in LuCI System > Software > Upload Package (an upgrade drops it). get uci:luci.main.lang = LuCI's language; try uci:luci.main.lang=LANG switches among installed ones; inspect -- apk info lists what is installed; run -- apk add FILE | apk del luci-i18n-peterpon-LANG (recorded, not a trial; FILE must be on the module)
 cli omng = one program, every tool an applet (`omng` alone lists them); each takes --help; the read-only ones: help inspect (run them with omng agent inspect -- PROGRAM ARGS)
 
@@ -128,7 +126,7 @@ omci_assist <e:rescue> [--json] | the last-resort settings (help keys.rescue): e
 omci_mib [--json] [--text] [--list] [--share] | the whole MIB decoded: each ME, its origin (template / OLT / omcid); --share masks credentials
 omci_trace [--json] [--assist] [--raw] [--mask] [--no-mask] [--since=u] [--last=u] | the OMCI recording decoded (both directions); live, as it grows: the owner over ssh, omng omci_trace --follow (it does not end, so never through inspect)
 vlan_hw [--gem-ids=w] [--gem-max=u] | what the packet engine does to VLAN tags: ext-VLAN rules, filters, bridge / LAN ports (JSON)
-qos_hw [--gem-ids=w] [--gem-max=u] | queues, T-CONTs, GEM ports in the chip (JSON)
+qos_hw [--gem-ids=w] [--gem-max=u] [--drops] | queues and each one's discards, T-CONTs, GEM ports in the chip (JSON); --drops: drops and the queues that dropped only (small)
 us_grant [--window=u] [--no-split] | the upstream the OLT really grants (measure during an upload; JSON)
 mgmt_probe [--window=u] [--vlan=u] [--json] | does the management-VLAN IP host work; if not, the OLT or the DHCP server
 goi_decode - | the laser calibration explained (JSON)
@@ -250,7 +248,7 @@ v issue r c -
  o --olt-maker s:64 - --submit: the OLT's maker (the gist only; get doc:omcid olt.vendor_id)
  rc 0 2 3 5 6
  c issue posted already-posted needs-ack not-logged-in login-expired unreachable consent-missing gist-refused issue-refused not-configured bad-input busy usage off failed internal
- out kind repo title labels[] body gist{public,bytes,files[],readme,details} report{bytes,sha256,fresh,parts,path,personal} report_note fallback{new_issue_url,url_bytes,body_cut,how} section; --submit: issue{url,number} gist{url,public} report{bytes,sha256,fresh,parts,path,personal}
+ out kind repo title labels[] body gist{public,bytes,files[],readme,details} report{bytes,sha256,fresh,parts,path,personal} report_note fallback{new_issue_url,url_bytes,paste,how} section; --submit: issue{url,number} gist{url,public,reused} report{bytes,sha256,fresh,parts,path,personal}
  fx runs /usr/libexec/omci-ng/gh_issue (the draft: submit --dry-run, no network; --submit: submit, which asks the logger for a fresh no-consent pack and posts to github.com / api.github.com only; the refusal without the door: consent) and omci_assist --json (bug); one send at a time on the module (LuCI's form included: busy); posting twice the same words within 10 min answers already-posted with the first issue
 v inspect r c -- PROGRAM ARGS...
  do runs one read-only program of help inspect with the arguments it accepts (no experiment, no door, nothing recorded); anything else is rc 2
@@ -304,7 +302,7 @@ v try w u CHANGE...
  rc 0 2 3 4 5 6 7 8
  c applied dry-run unchanged usage needs-ack attempt-limit busy off refused failed experiment-open nothing-open internal not-installed running
  out id changes[]{target,from,to,effect,class,owner,olt_visible,door,note,also} diff[] effects{} olt_before trial{revert_in_s,keep_if_held,across_reboot,heartbeat_s,bounded,collect_in_s,archive} verdict{line,reverted_at_s,archive,archive_bytes,settings_equal,differs[],collection} attempts_24h limit retry_in_s needs_reboot warning revert_costs costs{reregistrations,counted,verdict,host_link,why[]} needs[] ask errors[] preview{same,plan,checks[],changes[],cells[],suggest[],name,label,base,grade,overrides[],error,detail}
- fx writes uci (with a config change event: the owner applies it, help keys) / fw_setenv / starts-stops a service; journal on flash; starts the revert timer; a reregister effect or a credential change is a re-registration. changes[] has ONE shape in every reply, values in clear (a file's text, or a value over 1 KiB, by its size); class = what applying it costs: live (applied at once) | re-registration (the line re-registers with the OLT) | reboot (read at the next boot) | action | none (nothing reads it) | unknown (outside the registry); diff[] / effects{CLASS:[targets]} (dry-run); olt_before (applied) = what the OLT did in the trial's length before the apply (help safety: trial.olt); ask (dry-run): the real call's question for the owner; costs: reregistrations = how many the OLT will see (the apply, and the revert unless confirmed), counted = they count now (help safety: attempts), verdict possible|not-possible|unknown (not-possible: no light, the trial ends undecided), host_link null = not known, why[] = the reasons in words
+ fx writes uci (with a config change event: the owner applies it, help keys) / fw_setenv / starts-stops a service; journal on flash; starts the revert timer; a reregister effect or a credential change is a re-registration. changes[] has ONE shape in every reply, values in clear (a file's text, or a value over 1 KiB, by its size); class = what applying it costs: live (applied at once) | re-registration (the line re-registers with the OLT) | reboot (read at the next boot) | action | none (nothing reads it) | unknown (outside the registry); diff[] / effects{CLASS:[targets]} (dry-run); olt_before (applied) = what the OLT did in the trial's length before the apply (help safety: trial.olt); ask (dry-run): the real call's question for the owner; costs: reregistrations = how many the OLT will see (the apply, and the revert unless confirmed), counted = they count now (help safety: attempts), verdict possible|not-possible|unknown (not-possible: no light, the trial ends undecided), host_link true = the router link changes: only a confirm keeps it, why[] = the reasons in words
 v confirm w u [EID]
  do keep the open trial (its old values stay kept: revert EID undoes it later)
  rc 0 2 4 5 6 7 8
@@ -465,7 +463,7 @@ group profiles Custom profiles | A custom profile changes values of a model with
 group values Presented values | Values the OLT reads besides the label values. Each one here replaces the model's.
 group ports Ports and cards | How the MIB the OLT uploads is laid out.
 group answers Answers | How the module answers what the OLT requests.
-group iop Compatibility switches | Workarounds for particular OLTs, each off unless the chosen model sets it. Switch one on only for the symptom it names under "What each switch does", or when a setup guide for this line names it.
+group iop Compatibility switches | Workarounds for particular OLTs, each off unless the chosen model sets it. Switch one on only for the symptom it names under "What each switch does", or when a set-up guide for this line names it.
 group leave Leaving the line | What the module tells the OLT before it goes off the line.
 cell vendor_id attribute 256.1 values ident:4:1 common unit gpon.onu.vendor_id | Vendor ID
 cell equipment_id attribute 257.1 values ident:20:1 common unit gpon.onu.equipment_id | Equipment ID
@@ -473,7 +471,7 @@ cell ont_version attribute 256.2 values ident:14:1 common unit gpon.onu.ont_vers
 cell sw_version_0 attribute 7.0.1 values ident:14:1 common unit gpon.onu.omcid_version | Software version
 cell sw_version_1 attribute 7.1.1 values ident:14:1 common unit gpon.onu.omcid_version2 | Software version (image 1)
 cell omcc attribute 257.2 values omcc:128,129,130,131,132,133,134,150,160,161,162,163,164,176,177,178,179,180 common unit gpon.onu.omcc_version | OMCC version
-cell tm_option attribute 256.4 values enum:0|1|2 profile cell:256.4 | Traffic management option | The OLT reads this number to decide how to set up the module's upload queues. 0: each queue in priority order. 1: each queue gets a fixed share of the upload speed. 2: both. By default this module reports 2. A wrong value can leave uploads slow or not working. Change it only if a setup guide for this line names a value, or if uploads fail while everything else works. Known values: T&W firmware reports 2 to Huawei OLTs and 0 to others; Vivo and Movistar lines use 1.
+cell tm_option attribute 256.4 values enum:0|1|2 profile cell:256.4 | Traffic management option | The OLT uses this number to configure upload queues. With 0, queues run in priority order. With 1, each gets a fixed share of the upload speed. With 2 (default), both apply. A wrong value can slow or stop uploads. Change it only if a set-up guide for this line specifies a value or uploads fail while everything else works. T&W firmware reports 2 to Huawei OLTs and 0 to others. Vivo and Movistar lines use 1.
 cell product_code attribute 257.3 values num:0:65535 profile cell:257.3 | Vendor product code | The product code the OLT reads in ONU2-G. Where the model states none, the MIB's own value is sent.
 cell sw_committed_0 attribute 7.0.2 values enum:0|1 profile cell:7.0.2 | Image 0 committed | Whether software image 0 is the committed one, as the OLT reads it. The unit's own state is sent unless the model states both images.
 cell sw_active_0 attribute 7.0.3 values enum:0|1 profile cell:7.0.3 | Image 0 active | Whether software image 0 is the running one, as the OLT reads it. The unit's own state is sent unless the model states both images.
@@ -491,19 +489,19 @@ cell shape.uni_type shape - ports enumi:pptp|veip unit gpon.onu.uni_type | UNI t
 cell shape.veip_layout shape - ports enumi:stock|prx126 unit gpon.onu.veip_layout | VEIP layout
 cell shape.pon_slot shape - ports num:0:255 unit gpon.onu.pon_slot | PON slot
 cell shape.ip_hosts shape - ports uint:1:10 unit gpon.onu.ip_hosts | IP hosts
-cell unknown_class policy - answers enum:default|4|0 profile policy:unknown_class | Unknown class | What the module answers when the OLT asks about a class the stock ONT does not have. Done, with nothing: the module answers success, keeps nothing, carries nothing out and returns no values.
+cell unknown_class policy - answers enum:default|4|0 profile policy:unknown_class | Unknown class | What the module answers when the OLT addresses a class the stock ONT does not have. Done, with nothing: the module reports success, stores nothing, applies nothing and returns no values.
  words default=The module's own answer; 4=Unknown entity (result 4); 0=Done, with nothing (result 0)
 cell create_unknown_class policy - answers enum:unknown_class|default|4|0 profile policy:create_unknown_class | Create of an unknown class | What the module answers when the OLT creates an entity of a class the stock ONT does not have. As for an unknown class: the same answer as for any other request about that class.
  words unknown_class=As for an unknown class; default=The module's own answer; 4=Unknown entity (result 4); 0=Done, with nothing (result 0)
-cell absent_instance policy - answers enum:default|5 profile policy:absent_instance | Absent instance | What the module answers when the OLT asks about an instance the stock ONT does not have.
+cell absent_instance policy - answers enum:default|5 profile policy:absent_instance | Absent instance | What the module answers when the OLT addresses an instance the stock ONT does not have.
  words default=The module's own answer; 5=Unknown instance (result 5)
-cell absent_action policy - answers enum:default|2 profile policy:absent_action | Request the class does not take | What the module answers when the OLT creates or sets an entity whose class, in the stock ONT, does not take that request.
+cell absent_action policy - answers enum:default|2 profile policy:absent_action | Request unsupported by the class | What the module answers when the OLT creates or sets an entity whose class, in the stock ONT, does not take that request.
  words default=The module's own answer; 2=Command not supported (result 2)
 cell get_undefined policy - answers enum:default|1|3|9_bare|9_masks profile policy:get_undefined | Undefined attribute | What the module answers when the OLT reads a value the entity does not have.
  words default=The module's own answer; 1=Processing error (result 1); 3=Parameter error (result 3); 9_bare=Attribute failed (result 9) without masks; 9_masks=Attribute failed (result 9) with masks
 cell table_with_others policy - answers enum:stock|all profile policy:table_with_others | Table with other values | A read of a table together with other values answers all of them at once.
  words stock=As the stock ONT; all=All of them
-cell unsupported policy - answers enum:default|refuse|success profile policy:unsupported | What the module cannot carry out | What the module answers when the OLT requests something it cannot carry out. Accept and store: the module answers done and keeps the request; the Connection page lists it. Refuse: the module answers that it cannot do it. As the model: the rule of the operator's ONT model above.
+cell unsupported policy - answers enum:default|refuse|success profile policy:unsupported | What the module cannot carry out | For OLT requests the module cannot fulfil, "Accept and store" reports success and keeps the request. The Connection page lists it. "Refuse" reports that the module cannot fulfil the request. "Accept without storing" reports success and stores nothing. When this is not set, the module follows the rule of the operator's ONT model above.
  words default=Accept and store; refuse=Refuse; success=Accept without storing
 cell ext_vlan_tpid_8100 policy - answers enum:off|on profile policy:ext_vlan_tpid_8100 | VLAN rule tag type read as 0x8100 | The OLT reads the tag type 0x8100 in a new VLAN rule table, as this model reports it. Traffic uses 0x8100 either way until the OLT sets one.
  words off=Off; on=On
@@ -513,11 +511,11 @@ cell cp_type_any policy - answers enum:off|on profile policy:cp_type_any | Card 
  words off=Off; on=On
 cell dyn_pwr_later policy - answers enum:off|on profile policy:dyn_pwr_later | Power saving, newer layout | Power saving is reported in the newer layout; the module itself never sleeps.
  words off=Off; on=On
-cell ani_g_test_any_select policy - answers enum:off|on profile policy:ani_g_test_any_select | Optical test of any kind | Any optical test the OLT asks for runs the self test.
+cell ani_g_test_any_select policy - answers enum:off|on profile policy:ani_g_test_any_select | Optical test of any kind | Any optical test the OLT requests runs the self test.
  words off=Off; on=On
 cell activate_keeps_commit policy - answers enum:off|on profile policy:activate_keeps_commit | Activation keeps the commit | When the OLT activates the other software image, the module reports it running and keeps the committed one, as this model does. Until the OLT commits it, a restart of the module comes back on the committed image.
  words off=Off; on=On
-cell card_identity policy - values enum:0|1|all profile policy:card_identity | Card identity | The OLT reads a hardware version for the module and again for each of its cards. Some OLTs refuse the module when the two differ after the ONT Version was copied from the operator's ONT. "Version = ONT Version" copies the ONT Version to every card; the third choice also copies the vendor and equipment ID, when all three are set. Use it only if the OLT refuses the module after the identity was copied. It does nothing while the ONT Version is empty.
+cell card_identity policy - values enum:0|1|all profile policy:card_identity | Card identity | Use this only if the OLT rejects the module after you copy the identity from the operator's ONT. The OLT reads hardware versions for the module and each card. Some OLTs reject mismatches. The second choice copies the ONT Version to every card. The third choice also copies the vendor and equipment ID when all three are set. If ONT Version is empty, this setting has no effect.
  words 0=Off; 1=The ONT version on every card; all=The ONT version, vendor ID and equipment ID on every card
 cell iop_mask policy - iop num:0:4294967295 profile policy:iop_mask | Compatibility switches | One switch per bit of the compatibility mask the GPON service starts with; each switch shows its bit value.
 cell dying_gasp policy - leave enum:on|off profile policy:dying_gasp | Dying Gasp | A Dying Gasp tells the OLT that the module is about to go off the line, so the OLT does not report a fault.
@@ -532,31 +530,12 @@ fact classes Class facts | How the stock ONT lays out a class's attributes and w
 fact ext_lengths Extended lengths | The lengths of the stock ONT's extended answers.
 fact instances Instances | The instances the stock ONT makes by itself, and their values.
 
-[reset] identity settings an upgrade or restore reset or kept: names, where each is set now
-L: setting LABEL (its name on the earlier firmware's page) | was on PAGE | now on PLACE, or gone: WHY | its option or files (removed; a kept one: the cell it went to)
-note one value is kept: where the earlier firmware used the Traffic Management Option, the upgrade writes its value into a new custom profile 'Kept at the upgrade' (gpon.u_kept: base the model then in force, the cell 256.4) and gpon.onu.persona names it — the notice lists it as kept; a value it did not use is reset like the others
-note not carried over, no converter: an upgrade or a restore of an earlier backup removes each other option below and records its value for the owner ONCE — the unit's own page shows the notice, and `omng config_onu notice` in the owner's shell (--dismiss removes it); no status document, log line, report or reply of this API holds a value. To have one entered again, name the setting and its place to the owner
-setting Software family | was on GPON › ONT Profile › Model | gone: the family follows the model in force, or the serial's maker where the model names none — choose a model of that family | gpon.onu.persona_stack
-setting Traffic Management Option | was on GPON › ONT Profile › Presented values | now on ONT Profile › the custom profile — Traffic management option (the row cell:tm_option of config_onu keys) | gpon.onu.tm_option (its value kept as the custom profile's cell 256.4 when it was in use)
-setting Identity Padding | was on GPON › ONT Profile › Presented values | gone: a value is typed with its own padding (\0 or blanks); the model's padding applies to what is left unpadded | gpon.onu.ident_pad
-setting Card Identity | was on GPON › ONT Profile › Presented values | now on ONT Profile › the custom profile — Card identity (the row cell:card_identity of config_onu keys) | gpon.onu.cp_hw_ver_sync
-setting Answer Rule | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — What the module cannot carry out (the row cell:unsupported of config_onu keys) | gpon.onu.persona_accept
-setting Quirks | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers (the row group:answers of config_onu keys) | gpon.onu.persona_quirk
-setting Answer Rows | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers: its answer rows (the same row texts) (the row group:answers of config_onu keys) | gpon.onu.persona_answer
-setting Attribute Rows | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers: its attribute rows (the same row texts) (the row group:answers of config_onu keys) | gpon.onu.persona_attr
-setting Class Rows | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers: its class rows (the same row texts) (the row group:answers of config_onu keys) | gpon.onu.persona_class
-setting Fact Rows | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers: its evidence switches (the row group:answers of config_onu keys) | gpon.onu.persona_fact
-setting Compatibility switches | was on GPON › ONT Profile › Compatibility switches | now on ONT Profile › the custom profile — Compatibility switches (the row cell:iop_mask of config_onu keys) | gpon.onu.omci_iop_mask
-setting Dying Gasp | was on GPON › ONT Profile › Leaving the line | now on ONT Profile › the custom profile — Dying Gasp (the row cell:dying_gasp of config_onu keys) | gpon.onu.persona_dying_gasp
-setting Made on this module | was on GPON › ONT Profile › Share | now on ONT Profile — Custom profiles: make it again (on a model of this firmware, or import the model's document) (the row group:profiles of config_onu keys) | the files /etc/omci-ng/profiles/x_* (each profile an earlier firmware installed)
-setting The operator's ONT model | was on GPON › ONU Configuration › What the OLT sees | now on ONU Configuration › What the OLT sees — The operator's ONT model (the row option:gpon.onu.persona of config_onu keys) | gpon.onu.persona (only while it names a profile file the same upgrade removes)
-
 [targets] what get reads and try writes (TARGET grammar)
 L: target verbs reads/writes
 uci:CFG[.SEC[.OPT]] get,try a UCI package / section / option (/etc/config); reply exists, value, secret, key (the option's facts); try changes options, and of sections only a custom profile (uci:gpon.u_NAME=profile makes it, uci:gpon.u_NAME= removes it: help profile)
 key:CFG.SEC.OPT get the option's registry facts: effect owner trigger secret owner_only judge note format meaning default unchanged[] (the stored values that are its default; null = the option absent) also[] side detail (the text LuCI shows for it) when verify risk bits[]{bit,word,known,label,does,when,verify,risk} (help keys, keys.guide)
 env:NAME get,try one U-Boot variable (fw_printenv); env:* = all
-me:CLASS[.INST[.ATTR]] get omcid's MIB: one ME (me.get) or every instance of a class with values (mib.dump); numbers; ATTR 1-16
+me:CLASS[.INST[.ATTR]] get omcid's MIB: one ME (me.get) or every instance of a class with values (mib.dump), and the instances the module shows the OLT without holding them (shown true: their values as the OLT reads them, its kept writes included); numbers; ATTR 1-16
 service:NAME get,try a procd service: init_script, state (running|stopped|crash-loop or stopped), instances, running, procd
 driver:onu|optic VERB [ARGS] get a driver CLI GETTER (its name ends in g); the words after it up to the next option or target
 file:PATH get an absolute path, up to 64 KiB; a status document of omcid whole, up to its own bound (/var/run/omci-ng/omcid.json 16383 bytes, /var/run/omci-ng/persona.json 98303 bytes, /var/run/omci-ng/owner.json 65535 bytes, /var/run/omci-ng/library.json 131071 bytes): one larger is refused; /proc/driver/onu/{gtc,gtc_clear,merge} need --read-clears
@@ -644,7 +623,7 @@ revert.refused_credentials a trial that changes a credential (the serial, the PL
 ask.accepted the module has already re-registered with the operator several times today: each time cuts the connection for a moment, and a line that keeps doing it can look faulty to the operator
 ask.refused the operator has already refused this module more than once today, and some operators block a line after three refused attempts until a technician unblocks it
 ask.cooldown the operator has not finished with the last re-registration yet, and coming back before it has can make it hold the line for several more minutes
-credentials (value never in history / agent.json; shown (hidden); a change counts as an attempt, but env:goi_config / env:sfp_a2_info's — no registration reads them at once): env:goi_config env:nPassword env:nSerial env:omci_loid env:omci_lpwd env:sfp_a2_info uci:gpon.onu.nSerial uci:gpon.onu.omci_loid uci:gpon.onu.omci_lpwd uci:gpon.onu.omci_psk uci:gpon.onu.ploam_password uci:gpon.onu.pon_mac
+credentials (value never in history / agent.json; shown (hidden); a change counts as an attempt, but env:goi_config / env:sfp_a2_info's — no registration reads them at once): env:goi_config env:nPassword env:nSerial env:omci_loid env:omci_lpwd env:sfp_a2_info uci:gpon.onu.nSerial uci:gpon.onu.omci_loid uci:gpon.onu.omci_lpwd uci:gpon.onu.ploam_password
 trial.one one experiment at a time: another try while one is open = rc 6 experiment-open (use --join EID); the module's own trial (the Connection assistant's, a profile import) takes no --join from the API: rc 6 refused
 trial.order changes applied in order; a failure undoes this call's changes (reverse) and says which one
 trial.changed_since a value someone changed after the trial wrote it is kept at the revert (outcome partly, kept[]), unless revert --force
@@ -708,19 +687,11 @@ uci:gpon.@profile.policy reregister omcid - ppolicy olt
 uci:gpon.@profile.fact reregister omcid - row:fact<=16 olt
 uci:gpon.onu.omci_loid reregister omcid DSL safe<=24 olt
 uci:gpon.onu.omci_lpwd reregister omcid DSL safe<=12 olt
-uci:gpon.onu.omci_psk reregister omcid DS text<=63 olt
 uci:gpon.onu.omci_log_level live omcid DL u:0-4 module
 uci:gpon.onu.omci_log_to_console live omcid DL e:0|1 module
 uci:gpon.onu.failsafe_delay next_boot boot DL u:0-3600 module
 uci:gpon.onu.omci_record live omcid DL e:0|1|no|yes|off|on|false|true|disabled|enabled module
 uci:gpon.onu.mgmt_vlan live config_onu DL mgmt olt also=config_onu creates the network interface mgmt (device @host, a DHCP client, firewall zone wan); clearing the option removes it
-uci:gpon.onu.mgmt_mac live omcid DL mac olt
-uci:gpon.onu.pon_mac live netifd DL mac olt
-uci:gpon.onu.lct_vlan live netifd DL mgmt router
-uci:gpon.onu.lct_vlan_mode live netifd DL e:extra|replace router
-uci:gpon.onu.lct_vlan_proto live netifd DL e:dhcp|static router
-uci:gpon.onu.lct_vlan_ipaddr live netifd DL ipv4 router
-uci:gpon.onu.lct_vlan_gateway live netifd DL ipv4 router
 uci:sfp_eeprom.default.allow_host_boot_env live sfp_i2c DL e:0|1 router
 uci:sfp_eeprom.default.a0_vendor_name live sfp_i2c DL a0 router
 uci:sfp_eeprom.default.a0_vendor_oui live sfp_i2c DL a0 router
@@ -729,6 +700,8 @@ uci:sfp_eeprom.default.a0_vendor_rev live sfp_i2c DL a0 router
 uci:sfp_eeprom.default.a0_vendor_sn live sfp_i2c DL a0 router
 uci:sfp_eeprom.default.a0_date_code live sfp_i2c DL a0 router
 uci:sfp_eeprom.default.a0_br_nominal live sfp_i2c DL br router
+uci:gpon.onu.host_link live config_onu DL e:auto|1g|2g5 router also=the EEPROM's nominal bit rate (A0h byte 12) while sfp_eeprom.default.a0_br_nominal is empty: once the lane changed, config_onu asks the EEPROM monitor to read the choice again (co_knobs.c co_knob_host_link, sfp_daemon.c br_live)
+uci:sfp_eeprom.default.a0_enh_options live sfp_i2c DL a0byte router
 uci:sfp_eeprom.default.write_protect live sfp_i2c DL e:0|1 router
 uci:sfp_eeprom.default.a0_source live sfp_i2c DL e:auto|chip|emulated router
 uci:network.lct.device reregister omcid D e:lct0|lct1|lct2|lct3|lct8 olt
@@ -740,9 +713,6 @@ uci:network.lct.ifname live config_onu - text<=64 router
 uci:gpon.onu.uvlan live omcid DL uvlan router
 uci:gpon.onu.tvlan live omcid DL tvlan router
 uci:gpon.onu.mc_vlan live omcid DL mcvlan router
-uci:gpon.onu.mcast_vlan live omcid DL mcast router
-uci:gpon.onu.igmp_version live omcid DL e:1|2|3 router
-uci:gpon.onu.nto1_vlan live omcid DL e:auto|1|0 router
 uci:gpon.onu.vlandebug live config_onu L e:0|1 module
 uci:gpon.onu.disable_rx_los_status live config_onu L e:1 router
 uci:gpon.onu.ignore_rx_loss live config_onu L e:0|1 olt
@@ -755,6 +725,7 @@ uci:gpon.onu.sn_power_cycling live config_onu L e:0|1 olt
 uci:gpon.onu.start_offset live config_onu L e:off|auto|header|zero olt
 uci:gpon.onu.start_offset_learn next_boot config_onu L e:0|1 olt
 uci:gpon.onu.pon_load_sweep live config_onu L e:0|1 olt
+uci:gpon.onu.us_pause live config_onu L e:auto|on|off router also=the router lane's flow word (co_knobs.c co_knob_host_link): the link to the router goes down and up once
 uci:gpon.onu.host_shaper live config_onu L e:0|1 olt
 uci:gpon.onu.host_shaper_rate live config_onu L u:20-2500000 olt
 uci:gpon.onu.host_shaper_burst live config_onu L u:1-16777215 olt
@@ -862,19 +833,11 @@ uci:gpon.@profile.policy The answer policy and the settings that replace the mod
 uci:gpon.@profile.fact Evidence switches, one per item: +LAYER.KIND applies what the model or the family holds of a fact kind or a cell, not yet confirmed; -LAYER.KIND sets it aside; LAYER model or family, each pair at most once
 uci:gpon.onu.omci_loid The LOID (logical ONU id) for an OLT that authenticates by LOID: up to 24 letters, digits or . _ @ : + = % , / ^ -
 uci:gpon.onu.omci_lpwd The LOID password: up to 12 letters, digits or . _ @ : + = % , / ^ -
-uci:gpon.onu.omci_psk The G.988 ME 332 pre-shared key: auto, printable ASCII, or 32 hexadecimal digits; empty disables enhanced security control
 uci:gpon.onu.omci_log_level omcid's log level: 0 everything, 1 details, 2 warnings and errors, 3 errors only (the default), 4 off default=3
 uci:gpon.onu.omci_log_to_console 1 = omcid's log also goes to the serial console default=0
 uci:gpon.onu.failsafe_delay Seconds the boot waits before it starts omcid the first time (a recovery window) default=0
 uci:gpon.onu.omci_record Keep the recent OMCI messages in memory (on by default); 0, no, off, false or disabled = off default=1
 uci:gpon.onu.mgmt_vlan The management VLAN the module terminates itself (1-4094, an interface with a DHCP client); empty = none
-uci:gpon.onu.mgmt_mac MAC address for the module's management interface (pon_mgmt / TR-069, six hex pairs); empty = follows a cloned LCT MAC or derived from the module's base MAC
-uci:gpon.onu.pon_mac MAC address for the PRX300 PON interface pon0 (six hex pairs, for MAC-authenticated OLTs); empty = uses the module's U-Boot ethaddr
-uci:gpon.onu.lct_vlan Local management (LCT) VLAN ID on the router-side SFP+ port (1-4094); empty = untagged only
-uci:gpon.onu.lct_vlan_mode How LCT VLAN is attached: extra = add a separate lct_vlan interface and keep untagged lan; replace = switch br-lan port to lct.<vid> (tagged only)
-uci:gpon.onu.lct_vlan_proto Addressing protocol for the additional lct_vlan interface: dhcp (default) or static
-uci:gpon.onu.lct_vlan_ipaddr Static IPv4 address (with optional /prefix, e.g. 192.168.100.2/24) for the additional lct_vlan interface
-uci:gpon.onu.lct_vlan_gateway Optional IPv4 gateway address for the additional static lct_vlan interface
 uci:sfp_eeprom.default.allow_host_boot_env 1 = the router may change the module's boot settings through the EEPROM default=0
 uci:sfp_eeprom.default.a0_vendor_name The SFP vendor name the router reads (EEPROM A0h, up to 16 printable characters, not starting with a space); empty = keep the module's
 uci:sfp_eeprom.default.a0_vendor_oui The vendor's IEEE company id the router reads (three hex bytes, e.g. 00:E0:4C); empty = keep the module's
@@ -882,7 +845,9 @@ uci:sfp_eeprom.default.a0_vendor_pn The part number the router reads (up to 16 p
 uci:sfp_eeprom.default.a0_vendor_rev The part revision the router reads (up to 4 printable characters); empty = keep the module's
 uci:sfp_eeprom.default.a0_vendor_sn The module serial number the router reads (up to 16 printable characters); empty = keep the module's
 uci:sfp_eeprom.default.a0_date_code The manufacturing date code the router reads: YYMMDD and an optional 1-2 character lot code; empty = keep the module's
-uci:sfp_eeprom.default.a0_br_nominal The bit rate the module tells the router (A0h byte 12, units of 100 Mbit/s): 1-255, factory (the stored value) or empty (follow the host lane)
+uci:sfp_eeprom.default.a0_br_nominal The bit rate the module tells the router (A0h byte 12, units of 100 Mbit/s): 1-255, factory (the stored value) or empty (follow the host lane: the stored value when gpon.onu.host_link is 1g, else 2.5 Gbit/s); where the board's own EEPROM chip answers A0h, a number or factory is written into that chip while sfp_eeprom.default.chip_write is 1, and empty leaves it
+uci:gpon.onu.host_link The lane of the module's link to the router (LAN port 0): auto (or empty, the default) = the module tries 2.5 Gbit/s and 1 Gbit/s until the link holds; 1g = 1 Gbit/s only (1000BASE-X, or SGMII when the router sends SGMII pages); 2g5 = 2.5 Gbit/s only (2500BASE-X); applied at once (the lane taken down and brought up again), and the EEPROM's nominal bit rate follows it while sfp_eeprom.default.a0_br_nominal is empty (1g: the stored value, else 2.5 Gbit/s) default=auto
+uci:sfp_eeprom.default.a0_enh_options The enhanced options byte the module tells the router (A0h byte 93: bit 6 soft TX disable, bit 5 soft TX fault, bit 4 soft loss of signal): 0-255 or 0x00-0xff, factory or empty (the module's stored value); emulated EEPROM only
 uci:sfp_eeprom.default.write_protect 1 = the router cannot change what the module tells it (EEPROM write protection) default=0
 uci:sfp_eeprom.default.a0_source Who answers the router at EEPROM page A0h (the module's identity): auto (or empty) = what answers on the router's I2C bus at start decides, chip = the module's own EEPROM chip (the emulated A0h off; ignored when nothing else answers there), emulated = the emulated A0h (ignored beside a chip holding valid module data); applied at once default=auto
 uci:network.lct.device The LAN port of the local management interface (LCT); omcid puts the LCT ME on it
@@ -892,11 +857,8 @@ uci:gpon.onu.ploam_password The PLOAM password the module registers with (10 byt
 uci:gpon.onu.ploam_password_fmt How ploam_password is written: text (or empty) or hex
 uci:network.lct.ifname The older name of network.lct.device (a configuration from another firmware): read only when device is absent, its first word
 uci:gpon.onu.uvlan The VLAN the router's untagged frames are sent on to the operator (0-4094), or u (they pass untagged): the service on that VLAN reaches the router untagged, the owner's choice; empty = as the OLT set up the router's port (the module never picks one)
-uci:gpon.onu.tvlan VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it); S.V:V = the router gets it double-tagged, inside outer VLAN S (1-4094); R:V.R = the router sends and gets VLAN R (1-4094) alone and the module carries it inside operator VLAN V, adding V towards the operator and removing it towards the router; x:V = the service on operator VLAN V is not delivered
+uci:gpon.onu.tvlan VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it); S.V:V = the router gets it double-tagged, inside outer VLAN S (1-4094); R:V.R = the router sends and gets VLAN R (1-4094) alone and the module carries it inside operator VLAN V, adding V towards the operator and removing it towards the router; u:V.R = the router sends and gets untagged frames and the module carries them as VLAN R (1-4094) inside operator VLAN V, adding both towards the operator and removing both towards the router (one per router port, not with uvlan); x:V = the service on operator VLAN V is not delivered
 uci:gpon.onu.mc_vlan How the router gets the TV (multicast): u = untagged, 0-4094 = on that VLAN (its channel requests go back to the OLT as it expects them), x = not delivered (the router's channel requests are not passed on); empty = as the OLT set it up
-uci:gpon.onu.mcast_vlan The VLAN the router gets the operator's multicast (TV) on: A[@P] = every multicast VLAN as VLAN A (optional 802.1p priority P 0-7), A[@P]:M = the same, and the operator's multicast VLAN M admitted (router side first, as tvlan; VLAN 1-4094, e.g. 43@5:40); empty = as the OLT set it up
-uci:gpon.onu.igmp_version IGMP version for multicast (1, 2 or 3); empty = follow the OLT
-uci:gpon.onu.nto1_vlan N:1 VLAN mode (shared-VLAN MAC learning): auto = enable when tvlan maps multiple router VLANs to one OLT VLAN; 1 = force on; 0 = off (1:1)
 uci:gpon.onu.vlandebug 1 = config_onu and the monitor log the commands they run default=0
 uci:gpon.onu.disable_rx_los_status 1 = the LAN link stays up whatever the fibre does (the shipped default); remove the option to report loss of signal to the router (never 0) shipped=1
 uci:gpon.onu.ignore_rx_loss 1 = the driver ignores short PLOAM receive losses default=0
@@ -909,6 +871,7 @@ uci:gpon.onu.sn_power_cycling 1 = until the OLT assigns an ONU-ID, step the laun
 uci:gpon.onu.start_offset the upstream start offset (the OLT's BW-map scheme): auto = also changed in service when the OLT's grants are refused for 3 s; off = only when the OLT deactivates the module (the original firmware); header / zero = forced; empty = auto default=auto
 uci:gpon.onu.start_offset_learn 1 (the default) = start each boot with the upstream timing that worked last with this OLT (else its maker's usual one), then automatic; 0 = always start automatic from the original firmware's own starting point. Only while gpon.onu.start_offset is not set default=1
 uci:gpon.onu.pon_load_sweep 1 = measure how busy the whole fibre's downstream is, all homes on it together; empty or 0 = off default=0
+uci:gpon.onu.us_pause auto or empty (the default): the chip sends the router PAUSE frames while more than 6,144 of its 18,432 packet-memory segments are in use, only while the link to the router runs at 2.5 Gbit/s; on: at any speed; off: never. auto and on also ask for PAUSE in the link page (flow word 2: both pause bits offered, PAUSE sent when the router's page has the PAUSE bit, never obeyed; off: 4) and send it unasked on a link with no page default=auto
 uci:gpon.onu.host_shaper 1 = limit what the OLT sends the module's own IP host (its management VLAN, DHCP, TR-069) to host_shaper_rate / host_shaper_burst; empty or 0 = no limit default=0
 uci:gpon.onu.host_shaper_rate The host path limit's rate in kbit/s; empty = 512
 uci:gpon.onu.host_shaper_burst The host path limit's burst size in bytes; empty = 2048
@@ -997,7 +960,7 @@ uci:gpon.onu.veip_layout | uni_type veip, no mib_file, and the OLT addresses the
 uci:gpon.onu.ip_hosts | the OLT provisions several IP hosts (ZTE) and refuses or retries ME 134 instances (assistant me.ip_hosts) | get me:134; doc:olt_asked: no refusal of ME 134 | re-registration (an attempt); the added instances change the MIB the OLT uploads
 uci:gpon.onu.olt_fw_download | the OLT keeps pushing a firmware image (doc:olt_requests sw_download) | doc:olt_requests sw_download.mode | refuse: some operators then send it again and again; pretend (the default) reports it running so the OLT stops. Neither installs it
 uci:gpon.onu.olt_fw_version | the OLT pushed a firmware whose version the module could not read (doc:olt_requests sw_download.version_source null, version_why says why) | doc:olt_requests sw_download.version_source owner; get me:7 | a version the OLT does not expect makes it push the firmware again
-uci:gpon.onu.power_saving | the owner wants the module to doze or sleep as the OLT sets it; omcid's log says "The OLT set power saving (mode N)" at each Set of ME 336 | get me:336 (attribute 2: the OLT's mode, as written, unchanged by the switch); omcid's log says "Power saving switched to" at the Save & Apply, and each later Set of ME 336 names the value in force | olt: the module dozes or sleeps when the OLT sets a mode (1 doze, 2 cyclic sleep, 4 watchful sleep) — untested on our lines; a module that does not wake when the OLT expects it can lose the line. never changes nothing the OLT reads
+uci:gpon.onu.power_saving | the owner wants the module to doze or sleep as the OLT sets it; omcid's log says "The OLT set power saving (mode N)" at each Set of ME 336 | get me:336 (attribute 2: the OLT's mode, as written, unchanged by the switch); omcid's log says "Power saving switched to" at the Save & Apply, and each later Set of ME 336 names the value in force | olt: the module dozes or sleeps when the OLT sets a mode (1 doze, 2 cyclic sleep, 4 watchful sleep) — not yet tried on a line; a module that does not wake when the OLT expects it can lose the line. never changes nothing the OLT reads
 uci:gpon.onu.olt_image_sink | the owner wants a copy of every firmware the operator pushes, including ones larger than the module's memory | doc:olt_requests sw_download.sink (state waiting, then sending / done; error says why) | none on the line: the push is answered as before whatever happens to the copy; the target and any password are stored on the module
 uci:gpon.onu.vendor_id | OMCI stops right after the OLT reads the identity (trace --last 50: ONU-G 256, ONU2-G 257, software image 7), or the assistant reports id.olt_checks_identity | get profile: the cells[] row vendor_id (in_force) carries the value; doc:olt_asked shows the OLT going on past the identity reads | re-registration (an attempt); a value the OLT does not accept stops provisioning until it is corrected; it also takes part in choosing the device the module answers as
 uci:gpon.onu.equipment_id | OMCI stops right after the OLT reads the identity (trace --last 50: ONU-G 256, ONU2-G 257, software image 7), or the assistant reports id.olt_checks_identity | get profile: the cells[] row equipment_id (in_force) carries the value; doc:olt_asked shows the OLT going on past the identity reads | re-registration (an attempt); a value the OLT does not accept stops provisioning until it is corrected; it also takes part in choosing the device the module answers as
@@ -1008,7 +971,6 @@ uci:gpon.onu.persona | the OLT refuses the module with the automatic choice (doc
 uci:gpon.onu.unit_cell | the OLT reads the cards (ME 5 / ME 6: a Get or the MIB upload) and then refuses the module, and the operator's ONT's card values are known | omcid's log: "The unit's own card values: K of N shown" after the re-registration; doc:olt_asked shows the OLT going on past the card reads | re-registration (an attempt); the values are this unit's own and never leave it in an exported profile
 uci:gpon.onu.omci_loid | the OLT refuses the LOID: doc:olt_requests logical_id_check (assistant id.loid) | doc:olt_requests logical_id_check reports success and services are set up (doc:service_map) | counts as an attempt; a wrong LOID keeps the services from being set up
 uci:gpon.onu.omci_lpwd | the OLT refuses the LOID and its password: doc:olt_requests logical_id_check (assistant id.loid) | doc:olt_requests logical_id_check reports success | counts as an attempt; a wrong password keeps the services from being set up
-uci:gpon.onu.omci_psk | the OLT writes ME 332 during registration | ME 332 attribute 9 reports authentication success and provisioning continues | counts as an attempt; a wrong PSK fails mutual authentication and can cause deactivation
 uci:gpon.onu.omci_log_level | omcid's own messages are needed to explain a fault (3, the default, logs errors only); the owner sets it on the LuCI PON Logger page, card OMCI log (Expert mode) | doc:omcid log.level; get file:/tmp/log/omcid_debug | 0-1 fill the log in RAM fast: set 3 again after the trouble-shooting
 uci:gpon.onu.omci_log_to_console | only with a serial console attached, to read omcid's log there; the owner sets it on the LuCI PON Logger page, card OMCI log (shown while the serial console is on) | doc:omcid log.target | 1 sends the log to the console and none to the file: set 0 or remove the option to undo
 uci:gpon.onu.failsafe_delay | a setting may make the OLT reject or disconnect the module, and a window to undo it at boot is wanted | get uci:gpon.onu.failsafe_delay; it applies from the next boot | the module stays off the operator's network for that long after every boot
@@ -1021,11 +983,13 @@ uci:sfp_eeprom.default.a0_vendor_pn | the router accepts or sets up SFP modules 
 uci:sfp_eeprom.default.a0_vendor_rev | the router accepts or sets up SFP modules by part revision (doc:sfp_i2c identity.revision) and treats this one wrongly | doc:sfp_i2c identity.revision; host_reads.a0 shows the router read A0h again | the router reads it only at its next read of the module (re-plug, or restart its SFP port); on a board whose own EEPROM chip answers A0h it reaches the router only written into that chip (sfp_eeprom.default.chip_write 1: a lasting change); emptying the option keeps the value: set identity_original's (on the chip: /etc/omci-ng/chip_a0.original's) to undo
 uci:sfp_eeprom.default.a0_vendor_sn | the router keys a setting to the module's SFP serial (doc:sfp_i2c identity.vendor_sn), e.g. a replaced module | doc:sfp_i2c identity.vendor_sn; host_reads.a0 shows the router read A0h again | the router reads it only at its next read of the module (re-plug, or restart its SFP port); on a board whose own EEPROM chip answers A0h it reaches the router only written into that chip (sfp_eeprom.default.chip_write 1: a lasting change); emptying the option keeps the value: set identity_original's (on the chip: /etc/omci-ng/chip_a0.original's) to undo
 uci:sfp_eeprom.default.a0_date_code | the owner's preference; no symptom (doc:sfp_i2c identity.date_code) | doc:sfp_i2c identity.date_code; host_reads.a0 shows the router read A0h again | the router reads it only at its next read of the module (re-plug, or restart its SFP port); on a board whose own EEPROM chip answers A0h it reaches the router only written into that chip (sfp_eeprom.default.chip_write 1: a lasting change); emptying the option keeps the value: set identity_original's (on the chip: /etc/omci-ng/chip_a0.original's) to undo
-uci:sfp_eeprom.default.a0_br_nominal | the router links at 1 Gbit/s on a 2.5 Gbit/s port because it trusts the EEPROM's nominal rate | doc:sfp_i2c host_reads.a0 shows the router read A0h again; the router's own link speed | the router reads it only at its next read of the module (re-plug, or restart its SFP port); if it then does not link, restore the factory value
+uci:sfp_eeprom.default.a0_br_nominal | the router links at 1 Gbit/s on a 2.5 Gbit/s port because it trusts the EEPROM's nominal rate (on a board whose own chip answers A0h: doc:sfp_i2c chip_write.supported true) | doc:sfp_i2c host_reads.a0 shows the router read A0h again; the router's own link speed; on a chip board doc:sfp_i2c chip_write.state ok | the router reads it only at its next read of the module (re-plug, restart its SFP port, or the module's next power-on); if it then does not link, restore the factory value; on a board's own chip a number is a lasting write of that chip (and on the Zyxel of the U-Boot environment's copy of it), undone by factory
+uci:gpon.onu.host_link | the router's link to the module does not come up or settles at the wrong speed (get file:/proc/driver/onu/host_lane: in_sync, speed) | get file:/proc/driver/onu/host_lane: speed as chosen, in_sync yes; the router's link speed; then confirm over the new link | a speed the router does not run cuts the module off: the trial reverts at its deadline unless confirmed over the new link (no verdict keeps it)
+uci:sfp_eeprom.default.a0_enh_options | a router without the TX fault / loss of signal pins takes the module's link down at random (its log: module transmit fault indicated) while doc:sfp_i2c a2_110.tx_fault reads false | doc:sfp_i2c enh_options; host_reads.a0 shows the router read A0h again; the router stops polling A2h 110 | the router reads it only at its next read of the module (re-plug, or restart its SFP port); a router without the pins no longer sees a real TX fault or loss of signal whose bit is cleared
 uci:sfp_eeprom.default.write_protect | a router writes into the EEPROM and changes the identity or settings it reads back | doc:sfp_i2c | the router reads the new value only at its next read of the module (re-plug, or restart its SFP port)
 uci:sfp_eeprom.default.a0_source | the board has an EEPROM chip of its own and the router should (or should not) read the identity from it | doc:sfp_i2c | the router reads the identity only at its next read of the module (re-plug, or restart its SFP port)
 uci:network.lct.device | the LCT should be on another LAN port, or no LCT device is set (doc:omcid lct.device null) | doc:omcid lct.device, lct.port; status reach.interfaces[] | re-registration (an attempt: omcid moves the LCT ME); a device netifd does not have cuts LuCI, SSH and this API on the LAN: use --heartbeat
-uci:sfp_eeprom.default.chip_write | the router should read other vendor fields from the board's own chip (doc:sfp_i2c chip_write.supported) | doc:sfp_i2c chip_write.state, .reason | a lasting change of the chip; its first content stays in /etc/omci-ng/chip_a0.original. A trial's revert writes the chip again only with each restored a0_* value set and this switch still 1: an emptied field, or the switch back to 0, leaves the chip as written; run -- sfp_i2c --chip-test checks the write path (one unused byte, put back)
+uci:sfp_eeprom.default.chip_write | the router should read other vendor fields from the board's own chip (doc:sfp_i2c chip_write.supported) | doc:sfp_i2c chip_write.state, .reason | a lasting change of the chip; its first content stays in /etc/omci-ng/chip_a0.original. Where the boot loader copies the chip from the U-Boot environment at every power-on (the Zyxel: eeproma0_1 / eeproma0_2), that copy is written first and its first content kept in /etc/omci-ng/chip_a0.env_original. The environment there has a single copy: a power cut inside that write (under a second) loses it, the boot loader falls back to its built-in settings, which do not know this firmware's layout, and the module stops at the boot loader's prompt (the serial console and the recovery lines are the way back) — do not cut the power while it saves. A trial's revert writes the chip again only with each restored a0_* value set and this switch still 1: an emptied field, or the switch back to 0, leaves the chip as written; run -- sfp_i2c --chip-test checks the write path (one unused byte, put back)
 uci:gpon.onu.nSerial | stuck in O3 with no ONU-ID (events --kinds ploam,ploam_msg: O3, no Assign_ONU-ID; assistant reg.no_id / id.serial): the OLT does not know this serial | events --kinds ploam reaches O5 | counts as an attempt; two ONUs with the same serial on one OLT collide, and an OLT may disable the serial (O7)
 uci:gpon.onu.ploam_password | Request_Password followed by Deactivate_ONU-ID or Disable_Serial_Number (events --kinds ploam_msg; assistant id.password) | events --kinds ploam_msg: no Deactivate after Request_Password; the line reaches O5 | counts as an attempt; a wrong password keeps the line out of O5. With no password from the operator an empty value sends ten 0x00 bytes; some OLTs expect ten '0' characters or ten spaces instead
 uci:gpon.onu.ploam_password_fmt | the password the operator gave is in the other notation (text, or the 10 bytes as 20 hex digits) | as for gpon.onu.ploam_password: the line reaches O5 | changing the format alone changes the bytes sent: convert the password in the same change
@@ -1129,21 +1093,24 @@ policy:iop_mask bit=0x20 common_ip | effect=unknown at each extended-VLAN set-up
 [keys.rescue] the last-resort settings: the ladder step, the two sentences, the findings that propose each
 L: target stage [untested] [suggest=CODE|…] | helps | tech. Last resort = exists to reach O5 or a working service where the automation did not (every one set is a missed case: assist.json last_resort). stage: light registered olt service traffic router; untested: no line of ours has shown it works; suggest: the finding codes whose one fix proposes it (its value); helps: the owner's symptom; tech: what it changes. (suggested only): listed while a finding proposes it. An IOP bit whose effect is not decoded (effect=unknown) is none. Read: inspect -- omci_assist rescue --json; try: run -- omci_assist rescue try KEY=VALUE; back: run -- omci_assist rescue undo KEY
 uci:gpon.onu.uni_type olt suggest=me.uni_type | The line registers, but the OLT refuses the module's Ethernet port. | Presents the Ethernet port as a PPTP Ethernet UNI (ME 11) or as a VEIP (ME 329), each with its own MIB template.
-uci:gpon.onu.mib_file olt | The line registers, but the OLT keeps asking for parts this module does not have. | Loads another MIB template from /etc/mibs: another port numbering, other upstream schedulers or phone ports in the MIB the OLT uploads.
-uci:gpon.onu.omcc_version registered suggest=reg.deact_omcc | The OLT switches the module off again and again shortly after registering it. | Sets the OMCC version the module reports in ONU2-G (attribute 2) and runs, for example 128 (0x80) instead of the model's or the maker's own.
+uci:gpon.onu.mib_file olt | The line registers, but the OLT keeps requesting items this module does not have. | Loads another MIB template from /etc/mibs: another port numbering, other upstream schedulers or phone ports in the MIB the OLT uploads.
+uci:gpon.onu.omcc_version registered suggest=reg.deact_omcc | The OLT repeatedly switches the module off shortly after registering it. | Sets the OMCC version the module reports in ONU2-G (attribute 2) and runs, for example 128 (0x80) instead of the model's or the maker's own.
 uci:gpon.onu.pon_slot olt suggest=me.unknown_instance | The line registers, but the OLT looks for the Ethernet port in another place. | Moves the Ethernet port and the entities of its slot (ME 11, 329, 264 and the related ones) from slot 1 (0x01PP) to the given slot in the MIB the OLT uploads.
 uci:gpon.onu.veip_layout olt untested | The line registers, but the OLT looks for the virtual port at slot 14. | With a VEIP and the automatic template, numbers the VEIP (ME 329) 0x0E01 and sets its TCP/UDP config pointer to 0xFFFF.
 uci:gpon.onu.ip_hosts olt untested suggest=me.ip_hosts | The line registers, but the OLT keeps retrying settings for more internet connections than the module offers. | Adds IP host config data instances (ME 134) to the MIB the OLT uploads, up to 10; the module runs no interface on the added ones.
-uci:gpon.onu.olt_fw_version olt | The OLT pushes the same firmware to the module again and again. | Sets the version the software image (ME 7) reports for the image the OLT last pushed, where the version read from the image is missing or wrong.
+uci:gpon.onu.olt_fw_version olt | The OLT repeatedly pushes the same firmware image to the module. | Sets the version the software image (ME 7) reports for the image the OLT last pushed, where the version read from the image is missing or wrong.
 uci:gpon.onu.mgmt_vlan service | The line is registered, but no service starts until the module itself has an address on a management VLAN. | Terminates the given VLAN on the module with a DHCP client of its own, apart from the router's traffic.
-uci:sfp_eeprom.default.a0_br_nominal router | The router links at 1 Gbit/s on a 2.5 Gbit/s port. | Sets the nominal bit rate of EEPROM page A0h (byte 12, in units of 100 Mbit/s), which a router may trust to choose its link speed.
-uci:sfp_eeprom.default.a0_source router | The router does not recognise the module, or reads the wrong identity from it. | Chooses what answers the router at EEPROM page A0h, the board's own EEPROM chip or the emulated one, instead of the choice made at start.
+uci:sfp_eeprom.default.a0_br_nominal router untested | The router links at 1 Gbit/s on a 2.5 Gbit/s port. | Sets the nominal bit rate of EEPROM page A0h (byte 12, in units of 100 Mbit/s), which a router may trust to choose its link speed.
+uci:gpon.onu.host_link router untested | The link to the router does not come up, or comes up at the wrong speed. | Automatic follows the router: the module tries 2.5 Gbit/s and 1 Gbit/s until the link holds. A fixed speed ends that search and is also the speed the module shows the router in its EEPROM.
+uci:sfp_eeprom.default.a0_enh_options router | The router intermittently drops its link to the module on its own. | Sets the enhanced options of EEPROM page A0h (byte 93), which tell a router whose SFP cage lacks the TX fault and loss of signal pins to poll those states in page A2h instead.
+uci:sfp_eeprom.default.a0_source router | The router does not recognise the module, or reads the wrong identity from it. | Chooses what answers the router at EEPROM page A0h, the board's own EEPROM chip or the emulated one, instead of the choice made at boot.
 uci:gpon.onu.tvlan service untested suggest=svc.pbit_gap (suggested only) | A service is set up, but nothing it sends reaches the OLT. | Re-marks the service's upstream 802.1p priority (router:operator@priority) to one for which the OLT's 802.1p mapper (ME 130) has a GEM port.
-uci:gpon.onu.ignore_rx_loss registered | The line drops for a moment again and again, and the system log shows lost PLOAM messages. | Makes the driver ignore events of lost PLOAM messages instead of restarting the link.
+uci:gpon.onu.ignore_rx_loss registered | The line drops briefly and repeatedly, while the system log reports lost PLOAM messages. | Makes the driver ignore events of lost PLOAM messages instead of restarting the link.
 uci:gpon.onu.o1_watchdog registered | Light is present, but the module does not start registering until it is restarted. | Reboots the module after about 2 minutes in O1 (no downstream synchronisation) while light is present.
 uci:gpon.onu.lan_watchdog router | Traffic from the router stops after receive errors, and only a restart brings it back. | Reboots the module once when the driver finds the LAN upstream path stuck after receive errors.
-uci:gpon.onu.sn_power_cycling registered untested suggest=reg.power_stepping | The line never gets past Registered: the OLT asks for the serial number but never accepts the module. | Until an ONU-ID is assigned, steps the launch power full, -3 dB and -6 dB every 10 serial number responses.
+uci:gpon.onu.sn_power_cycling registered untested suggest=reg.power_stepping | The line stops at Registered: the OLT requests the serial number but never accepts the module. | Until an ONU-ID is assigned, steps the launch power full, -3 dB and -6 dB every 10 serial number responses.
 uci:gpon.onu.start_offset traffic | The upload is far below the plan, and the line does not drop. | Forces the BW-map start offset scheme (with the header offset, without an offset, or changed only on deactivation) instead of the automatic one.
+uci:gpon.onu.us_pause router | Uploads to far servers are much slower than to near ones. | The module's upload queue is short. When the module's packet memory fills, it sends the router Ethernet PAUSE frames, so the router holds the packets instead of the module dropping them.
 uci:gpon.onu.tryreboot registered | The line stays unregistered for long periods after the fibre is connected, and a restart brings it back. | Reboots the module when it stays out of O5 with the fibre connected, up to the number of attempts set on ONU Configuration.
 uci:gpon.onu.lct_restart_try router | The link to the router stops passing traffic, and only a link restart brings it back. | Switches the LAN port off for 5 seconds and on again when both track addresses set on ONU Configuration stop answering.
 uci:gpon.onu.cop_reboot traffic | Traffic stops while the packet engine keeps reporting a self-check error. | Reboots the module when the packet engine's COP check reports an error, instead of only logging it.
@@ -1152,24 +1119,24 @@ uci:gpon.onu.enable_txstatus registered | The line does not come back after the 
 policy:iop_mask bit=0x01 multicast service | TV is set up, but the channels the router asks for do not play. | Forwards multicast without regard to its VLAN and carries channel requests the multicast profile marks unauthorised.
 policy:iop_mask bit=0x02 tcont_keep traffic untested | The upload stops after a while although the line stays registered. | Keeps a T-CONT whose Alloc-ID the OLT sets to 0xFF or 0xFFFF instead of deleting it.
 policy:iop_mask bit=0x04 ds_discard service untested | The router receives traffic of VLANs no service uses. | Makes every downstream default rule of the extended VLAN tagging (ME 171) discard once an upstream rule changes tags, except on Huawei and Alcatel-Lucent OLTs.
-policy:iop_mask bit=0x08 ds_no_prio traffic untested | Some downstream traffic does not reach the router while the rest does. | Clears the priority match of every downstream extended VLAN rule (ME 171), so the rules no longer match on 802.1p.
+policy:iop_mask bit=0x08 ds_no_prio traffic untested | Some downstream traffic does not reach the router while the rest does. | Makes every downstream extended VLAN rule (ME 171) ignore 802.1p priority when matching.
 policy:iop_mask bit=0x10 rate_x125 traffic | A service runs at a small fraction of the plan, about 1/125 of it. | Reads the GEM traffic descriptor's CIR and PIR (ME 280) as kbit/s instead of bytes/s, multiplying them by 125.
 
 [docs] every status document: what it holds, source, writer, cadence (fields: doc.NAME)
 L: doc fields age=yes|no src | writer | cadence | what it holds. NAME (the first word) is the one name of a document: omng agent get doc:NAME reads it when src is a file under /var/run/omci-ng, and help doc.NAME lists its fields (legend below); another src = where it comes from (a command: omng agent inspect -- PROGRAM; the minute history: omng agent live). age=yes: the document carries updated_s (monotonic s when written) and pid (its envelope's, or a bare document's own), so get doc: answers age_s (seconds since written) and writer_running; age=no: both null.
 cred_change 16 age=yes /var/run/omci-ng/cred_change.json | config_onu | once per boot (omcid's first start) | did a GPON credential change since the previous boot (booleans only, no value)
 monitor 34 age=yes /var/run/omci-ng/monitor.json | monitor | 1 s tick, written on change; raw analog words at most every 5 s | the line watchdog: PLOAM state, LOS, laser TX check, reboot policy counters
-sfp_i2c 159 age=yes /var/run/omci-ng/sfp_i2c.json | omci_ngd (its EEPROM module) | on host writes, saves, alarm changes; DDM at most every 5 s | the SFP EEPROM the router reads (SFF-8472 A0h/A2h): identity, DDM, thresholds, host reads/writes
+sfp_i2c 163 age=yes /var/run/omci-ng/sfp_i2c.json | omci_ngd (its EEPROM module) | on host writes, saves, alarm changes; DDM at most every 5 s | the SFP EEPROM the router reads (SFF-8472 A0h/A2h): identity, DDM, thresholds, host reads/writes
 omci_ngd 24 age=yes /var/run/omci-ng/ngd.json | omci_ngd | at most every 5 s, on change; also ubus call omci_ngd status | the status daemon's own view: the omcid it follows, the OLT's identity, the OMCI recording, its link to omcid's events
 ngd_events 137 age=yes /var/run/omci-ng/events.json | omci_ngd | on a new ring entry at most every 5 s; counters within 60 s; also ubus call omci_ngd events | PLOAM / alarm / link / optic / Rx-dip event rings of this boot (omng agent events reads them)
-live 194 age=yes /var/run/omci-ng/live_now.json | omci_ngd (live sampler) | every second while a LuCI page polls; with none, the last such sample stays (its age: get doc:live sample_age_s) and the minute history is omng agent live | live samples: m["GROUP.METRIC"][] = a series, newest last
-live_slow 154 age=yes omng agent live (ubus call omci_ngd live, watch false) | omci_ngd | one sample a minute, always; the newest 1440 (24 h) kept | the minute history of the live sampler (not a file): traffic, light, PON state, errors, alarms; omng agent live reads it
+live 197 age=yes /var/run/omci-ng/live_now.json | omci_ngd (live sampler) | every second while a LuCI page polls; with none, the last such sample stays (its age: get doc:live sample_age_s) and the minute history is omng agent live | live samples: m["GROUP.METRIC"][] = a series, newest last
+live_slow 156 age=yes omng agent live (ubus call omci_ngd live, watch false) | omci_ngd | one sample a minute, always; the newest 1440 (24 h) kept | the minute history of the live sampler (not a file): traffic, light, PON state, errors, alarms; omng agent live reads it
 live_inv 22 age=yes /var/run/omci-ng/live_inv.json | omci_ngd | at start, then when it changed | what the live sampler can read (inventory)
-qos_hw 91 age=yes omng qos_hw --json | omng qos_hw | on demand | queues, T-CONTs, GEM ports as programmed in the chip
-vlan_hw 113 age=yes omng vlan_hw --json | omng vlan_hw | on demand | what the packet engine does to VLAN tags
+qos_hw 121 age=yes omng qos_hw | omng qos_hw | on demand; the logger's slow ticks (the whole document at a run's first slow tick and every 30th, --drops in the others) | queues, T-CONTs, GEM ports as programmed in the chip, and each queue's discards; omng qos_hw --drops prints a subset of the same document: drops, calls, errors, cost_ms and queues reduced to {idx, dir, dropped} of the queues whose discards are not all zero or could not be read (no other member)
+vlan_hw 113 age=yes omng vlan_hw | omng vlan_hw | on demand | what the packet engine does to VLAN tags
 slot_inspect 32 age=yes omng slot_inspect /dev/mtdN --json | omng slot_inspect | on demand | what a firmware slot holds
 uboot_inspect 41 age=yes omng uboot_inspect --json | omng uboot_inspect | on demand | the boot loader: version, built-in vs in-use settings
-mib 146 age=yes /var/run/omci-ng/mib.json | omci_mib --build | on demand (LuCI MIB page, the logger) | the whole MIB decoded with each ME's origin (omci_mib --json prints it)
+mib 145 age=yes /var/run/omci-ng/mib.json | omci_mib --build | on demand (LuCI MIB page, the logger) | the whole MIB decoded with each ME's origin (omci_mib --json prints it)
 qos_prov 86 age=yes omci_qos_prov --json | omci_qos_prov | on demand | QoS the OLT provisioned in OMCI
 us_grant 50 age=yes omng us_grant --json | omng us_grant | on demand (measure during an upload) | upstream bandwidth the OLT really grants
 mgmt_probe 32 age=yes omng mgmt_probe --json | omng mgmt_probe | on demand | does the management-VLAN IP host work
@@ -1192,7 +1159,7 @@ unit_env_vars 6 age=yes omng unit_env plan --json | omng unit_env | on demand | 
 unit_env_reset 32 age=yes /var/run/omci-ng/unit_env_reset.json | omng unit_env reset | while a reset is planned or runs | a U-Boot env reset (one-way door uboot)
 unit_env_envtest 32 age=yes /var/run/omci-ng/unit_env_envtest.json | omng unit_env envtest | while a test runs | a U-Boot env write test
 unit_env_calgate 6 age=yes omng unit_env calgate --json | omng unit_env | on demand | the calibration gate
-stick_id 63 age=yes omng stick_id --json | omng stick_id | on demand | which stick: board, flash, firmware images, boot loader
+stick_id 65 age=yes omng stick_id --json | omng stick_id | on demand | which stick: board, flash, firmware images, boot loader
 boot 15 age=yes /var/run/omci-ng/boot.json | config_onu boot | after every step of a start-up stage | the start-up's steps and results
 assist 82 age=no omci_assist --json | omci_assist | computed on demand | the Connection assistant's diagnosis (codes: help assist)
 agent 66 age=yes /var/run/omci-ng/agent.json | omng agent (write verbs) | after every journal change and at a boot with a journal | the agent API's experiment log
@@ -1230,7 +1197,7 @@ stage reg.o1o2 err | The module receives light, but the OLT does not respond.
 stage reg.no_id err | The OLT does not recognise this module's serial number.
 stage reg.loid err | 2: The OLT refused this module's LOID.
 stage reg.password err | The OLT refused this module's registration password.
-stage reg.disabled err | The OLT has switched this module off.
+stage reg.disabled err | The OLT has disabled this module.
 stage reg.ranging err | The OLT started to register this module but did not finish.
 stage reg.flap warn(atO5)/err | The connection to the OLT keeps dropping and coming back.
 stage reg.reset_loop warn(atO5)/err | The OLT accepts this module, then keeps restarting its set-up.
@@ -1268,7 +1235,7 @@ finding me.unknown_class warn omci | (other:) The module answered "unknown item"
 finding reg.deact_omcc err registered | The OLT switches this module off again and again shortly after it registers. | uci omcc_version=128, a journal trial · 2 · reconnects · fix.set_omcc · reregister
 finding reg.deact_loop err registered | The OLT switches this module off again and again shortly after it registers. | none
 finding me.unknown_instance warn omci | The OLT expects the Ethernet port in a different place on this module. | uci pon_slot=N, a journal trial · 2 · reconnects · fix.set_slot · reregister
-finding me.ip_hosts info omci | The OLT provisions more internet connections on this module than it offers. | uci ip_hosts=N, a journal trial · 2 · reconnects · fix.set_ip_hosts · reregister
+finding me.ip_hosts info omci | The OLT provisions more internet connections than this module provides. | uci ip_hosts=N, a journal trial · 2 · reconnects · fix.set_ip_hosts · reregister
 finding me.uni_type warn service | The OLT expects a different kind of port on this module. | uci uni_type, a journal trial · 2 · reconnects · fix.set_uni_type · reregister
 finding omci.reset_loop warn omci | The OLT keeps restarting this module's set-up because it rejects one of its answers. | none
 finding omci.other_refused info omci | (harmless:) The module refused %d request(s) the services do not use. | none
@@ -1278,8 +1245,8 @@ finding ploam.alloc_reorder info registered | The OLT re-registered this module 
 finding reg.ranging_loop info registered | The OLT keeps starting this module's registration without completing it. | none
 finding mgmt.vlan_local info service | The management VLAN stays on the module. | none
 finding svc.not_delivered_one warn service | A service the OLT set up does not reach the router. | none
-finding svc.pbit_gap warn service | The OLT gave this service no channel for the priority its upload carries. | uci gpon.onu.tvlan = the pairs in force with R:V@P · 1 · olt_sees · fix.remark_priority · live · trial: true. None when the router sends it untagged, no priority has a channel, vid is null or the pairs would pass 16
-finding svc.conflict by none | olt: The OLT set up a VLAN rule that the module cannot place exactly as sent. | none
+finding svc.pbit_gap warn service | The OLT assigned no upstream channel for this service's priority. | uci gpon.onu.tvlan = the pairs in force with R:V@P · 1 · olt_sees · fix.remark_priority · live · trial: true. None when the router sends it untagged, no priority has a channel, vid is null or the pairs would pass 16
+finding svc.conflict by owner | olt: The OLT set up a VLAN rule that the module cannot place exactly as sent. | none
 finding svc.vlans_passed info service | The operator's VLAN(s) %s reach(es) the router tagged, as they are. | none
 finding svc.absent_uni_duplicate info service | The OLT also set up a service / %d services for an Ethernet port this module does not have. | none
 finding svc.same_vlan info service | The OLT also set up a service / %d services for another port of its device, with a VLAN / VLANs the router already gets. | none
@@ -1299,8 +1266,8 @@ finding olt.remote_control warn omci | The OLT tried to take remote control of t
 evidence ev.deactivations - | The OLT switched the module off %d times in the last 10 minutes, each time after it had registered.
 evidence ev.omcc_version - | The module reports protocol version %d to a Huawei OLT while presenting itself as a Huawei device.
 evidence ev.auto_tried - | The module already tried protocol version 128 by itself on this line: the OLT kept switching it off then too.
-evidence ev.sn_no_id - | The module announced its serial number, but the OLT never gave it its number on the fibre (ONU-ID).
-evidence ev.loid_verdict - | The OLT checked the LOID and reported that it does not know it.
+evidence ev.sn_no_id - | The module sent its serial number, but the OLT never assigned it its number on the fibre (ONU-ID).
+evidence ev.loid_verdict - | The OLT checked the LOID and reported it as unknown.
 evidence ev.password_then_stop - | The OLT requested the password, then deregistered the module immediately after the response.
 evidence ev.stall - | The OLT stopped sending configuration and has been silent for over a minute.
 evidence ev.identity_reads - | Just before it stopped, it read this module's make, model and software version.
@@ -1313,8 +1280,8 @@ evidence ev.reset_resent - | The OLT sent that request %d times before giving up
 evidence ev.unknown_instance - | The module answered "unknown port" to requests for slot %d.
 evidence ev.ip_hosts - | The module answered "unknown" to %d requests for another internet connection.
 evidence ev.veip_pointer - | The module refused VLAN settings for a virtual port in slot %d (no such port here).
-evidence ev.veip_pointer_stored - | The module kept, without applying, VLAN settings for a virtual port in slot %d (no such port here).
-evidence ev.unknown_instance_stored - | The module kept, without applying, settings for a port in slot %d (no such port here).
+evidence ev.veip_pointer_stored - | The module stored the VLAN settings for a virtual port in slot %d.
+evidence ev.unknown_instance_stored - | The module stored the settings for a port in slot %d.
 evidence ev.services_lost - | %d service(s) the OLT set up there do(es) not reach the router.
 evidence ev.other_refused - | one refused class by its item NUMBER (not its G.988 name — jargon) and a plain kind, counted reads vs set-ups: A performance-monitoring counter (item %d) / Item %d / An item this module uses for something else (item %d): the module refused %d read(s) [and %d set-up request(s)].
 evidence ev.host_serial - | The serial number the router wrote is not 4 characters followed by 8 hex digits.
@@ -1348,10 +1315,10 @@ risk needs_info 2,kindask | Needs a value to be entered
 risk reconnects 2,kinduci | Visible to the OLT — the module re-registers
 risk launch_power 2,namedbythefix(reg.power_stepping) | Visible to the OLT — the module's launch power changes
 risk olt_sees 1,namedbythefix | Visible to the OLT — tried first, undone if the line goes down
-risk untested any,W1461LR1:thefixsetsalast-resortsettingtheregistrymarksuntestedANDnamesnoriskofitsown(itwouldbesafe);afixwithitsownriskkeepsit,fix.untestedtruebesideit | Untested on our lines
+risk untested any:thefixsetsalast-resortsettingtheregistrymarksuntestedANDnamesnoriskofitsown(itwouldbesafe);afixwithitsownriskkeepsit,fix.untestedtruebesideit | Not yet tried on a line
 result applied ok=yes | the fix is in place (committed and announced)
 result undone ok=yes | restored exactly
-result unchanged ok=yes | an ask fix whose EVERY value equals the one the unit holds (a serial number entered again; the PLOAM password compared in the unit's notation): nothing is written, recorded or counted as an attempt (nothing reaches the OLT) — changes [], effect null. Also when that ask is applied already (it stays applied; its undo is unchanged); a value that differs while it is applied is still already-applied (W_sn_same)
+result unchanged ok=yes | an ask fix whose EVERY value equals the one the unit holds (a serial number entered again; the PLOAM password compared in the unit's notation): nothing is written, recorded or counted as an attempt (nothing reaches the OLT) — changes [], effect null. Also when that ask is applied already (it stays applied; its undo is unchanged); a value that differs while it is applied is still already-applied
 result nothing ok=yes | omci_assist auto (the module's own repair,) found no repair to make: no line that qualifies, the owner's own setting in place, or its one try for this line state already made; nothing is written, recorded or counted
 result bad-id ok=no | not a finding id (a–z 0–9 _ . -, at most 44)
 result busy ok=no | another assistant action holds the lock
@@ -1372,7 +1339,7 @@ result bad-fix ok=no | a defect in the assistant itself
 result internal ok=no | a defect in the assistant itself (also: the option validator could not run)
 result bad-key ok=no | not a setting name (CFG.SEC.OPT or iop:0xNN)
 result unknown-setting ok=no | not a last-resort setting the module lists now (a row a finding proposes is listed only while it does)
-result no-model ok=no | an IOP bit: the model in force is not known or cannot be read as a profile; nothing was changed
+result no-model ok=no | an IOP bit: no model or custom profile is in force, the GPON service does not run, or the profile in force cannot be read as a profile document; nothing was changed
 refusal identity harmless=yes | The OLT requested this module's identity, and the module refused.
 refusal no_port harmless=yes | The module refused a filter for a port its services do not use.
 refusal vendor_probe harmless=yes | The module refused a query for an item of the OLT maker's own devices.
@@ -1399,18 +1366,18 @@ sym refused answers | get doc:olt_asked; events --kinds refused; get doc:omci_st
 sym what did the OLT ask, how was it answered | get doc:olt_asked | asked[]: answer + why per class/action; after.retried / after.reset = what the OLT insists on; expects[]: attributes it reads / writes
 sym services set up, no traffic | state services.list (per service: delivered, why, its VLAN pairs and GEM ports); get doc:service_map (purpose, decision, reason, router, delivery, the filters); get me:171 (ext VLAN); inspect -- vlan_hw; inspect -- qos_hw | a service not delivered: its reason / why (owner_off = the owner turned it off on purpose: a tvlan pair x:V, not a fault); the router expects another VLAN: the delivery choice below; local.untag / local.tvlan placed false or local.refused[]: an owner setting that cannot be applied (its reason code / why); svc.*
 sym a service on a second bridge is not delivered (the OLT set up two ports of its ONT model) | get doc:service_map (services[].reason, why; router_point.plan) | the router's port is in ONE bridge (router_point): reason same_vlan = the router gets that VLAN once, from the service `why` names (no action needed when both lead to the same network); other_bridge = a VLAN the router's bridge does not carry: it does not reach the router, and no setting joins the second bridge; needs_uni / no_router_point = the router has no port at all
-sym a service reaches the router the wrong way (tagged / untagged / another VLAN) | get doc:service_map (services[].delivery: choice tagged|untagged|vlan|stacked|nested|any|none, by engine|owner, olt_vid, outer; router.vid) | the owner's choice per service (LuCI GPON > Connection, the service's Change...) is two existing options keyed on delivery.olt_vid = V: untagged = try uci:gpon.onu.uvlan=V · tagged as the operator sends it = a pair V:V in uci:gpon.onu.tvlan · router VLAN R = a pair R:V · the router's VLAN R (1-4094, not V) carried INSIDE V (the operator expects [V, R], the router cannot tag twice) = a pair R:V.R (choice nested; refused beside another pair or uvlan of V, or when R is another pair's router VLAN) · automatic (as the OLT set up the router's port) = neither names V (remove V's pair; clear uvlan if it is V) · not delivered = a pair x:V (choice none, reason owner_off; refused beside a pair or uvlan that delivers V, local.refused[]; placed false + per_gem_rule = the OLT rewrites V per GEM port before the router's port, so the module cannot cut it there). Keep the other tvlan pairs; uvlan names ONE service; R must not carry another service (router.vid, a pair's router side). olt_vid null = not choosable. Effect live (omcid recompiles, no re-registration); the trial's verdict watches the router's DHCP / PPPoE requests (service_check)
+sym a service reaches the router the wrong way (tagged / untagged / another VLAN) | get doc:service_map (services[].delivery: choice tagged|untagged|vlan|stacked|nested|wrapped|any|mixed|none, by engine|owner, olt_vid, outer; router.vid — null on a broadcast that reaches the router on several VLANs: its ds pairs) | the owner's choice per service (LuCI GPON > Connection, the service's Change...) is two existing options keyed on delivery.olt_vid = V: untagged = try uci:gpon.onu.uvlan=V · tagged as the operator sends it = a pair V:V in uci:gpon.onu.tvlan · router VLAN R = a pair R:V · the router's VLAN R (1-4094, not V) carried INSIDE V (the operator expects [V, R], the router cannot tag twice) = a pair R:V.R (choice nested; refused beside another pair or uvlan of V, or when R is another pair's router VLAN) · the router's untagged frames carried as [V, R] (R 1-4094; a router port without VLANs) = a pair u:V.R (choice wrapped, router.vid untagged, R = stacked[0].inner; one per router port: refused beside uvlan or another u: pair, or another pair of V) · automatic (as the OLT set up the router's port) = neither names V (remove V's pair; clear uvlan if it is V) · not delivered = a pair x:V (choice none, reason owner_off; refused beside a pair or uvlan that delivers V, local.refused[]; placed false + per_gem_rule = the OLT rewrites V per GEM port before the router's port, so the module cannot cut it there). Keep the other tvlan pairs; uvlan names ONE service; R must not carry another service (router.vid, a pair's router side). olt_vid null = not choosable. Effect live (omcid recompiles, no re-registration); the trial's verdict watches the router's DHCP / PPPoE requests (service_check)
 sym a VLAN ends at the module, not the router (voice, management) | get doc:service_map (services[].ip_host, reason module_ip_host) | a VLAN the OLT ends at the module's own IP host also goes to the router, unless ip_host.kept: mgmt_vlan (the owner's gpon.onu.mgmt_vlan keeps it: clear that to give it to the router), olt_address (the OLT configured the address itself: the operator reaches the module there), two_services, router_filter, other_bridge. needs_phone = the operator's SIP voice: no phone port on the module
 sym TV does not play | get doc:tv (services[] the OLT's TV set-up, watching.groups[] the router's joins — tv false + not_tv link_local|protocol|outside_list = the router's own IPv6 / discovery groups or outside the OLT's list, not TV; watching.channels = HOW MANY held groups are TV channels (a number, not a list: the TV ones are the groups with tv true) —, traffic measured, igmp counts; the OLT's bandwidths there (imputed_bw, the monitor's cur_bw) are B/s, x 8 / 10^6 = Mbit/s; the measured traffic.rx_kbps is kbit/s) | present false = no TV set up; a channel but traffic.forwarded flat = stopped at the module; no channel = the router asked for none, or igmp.refused / rate_dropped; igmp.malformed_why says what the module could not take, igmp.failed_why the step a join stopped at, igmp.outside_table = joins outside the OLT's channel table (sent on, never opened to the router), igmp.own = its own frames (not a fault); the router expects TV on another VLAN or untagged: try uci:gpon.onu.mc_vlan=u|N; TV not wanted at the router: mc_vlan=x (doc:tv choosable.off says it can be put in force; the router's channel requests are then not passed on) (doc:service_map local.tv says whether it is in force; the trial is judged by TV reaching the router: keep a channel playing); TV reaches the module but the multicast GEM's bridge port discards it (doc:tv traffic): get file:/proc/driver/onu/gpe_shortfwdipv4mc = a row per joined IPv4 group (no row = the join made none); its fid is the TV VLAN's FID (get file:/proc/driver/onu/gpe_fidass) or 0 = VLAN-unaware, the mode while no ME 309 / 65531 holds a dynamic ACL row (and on ALCL, or iop_mask bit 0x01)
 sym the router's double-tagged (two-VLAN) frames do not pass | get doc:service_map (double_tagged; services[].stacked[]) | double_tagged dropped = the OLT's rules at the router's port drop two-tag frames of VLANs no rule names, as the operator's own ONT does (not the module's choice); passed = they go on unchanged; services[].stacked[] = the two-tag forms that do pass (router_outer -> olt_outer, inner kept, tpid): the router sends one of those, or single-tagged per router / delivery
 sym the router's untagged frames go nowhere / to the wrong service | get doc:service_map (untagged{source,olt_vid,why}) | never picked by the module: source olt = the OLT's own handling of the router's port (ME 171 rows, ME 78, or its VLAN filter: one admitting only VLAN V tagged drops untagged frames, as the operator's device does); none = nothing set there (frames cross unchanged); owner = uvlan. Fix: the router sends what the OLT expects (VLAN V tagged), or uvlan=V
 sym several VLANs fighting / no IP on the management VLAN | inspect -- omci_assist --json; get me:134 (IP host); inspect -- mgmt_probe --json | gpon.onu.mgmt_vlan, ip_hosts; mgmt.*
-sym slow upload | inspect -- us_grant during an upload; get file:/proc/driver/onu/gtc_alarm | load capped (lost_allocs 0) = the OLT's grant, not the module; load refused = the module refused some of the OLT's grants (lost_allocs, allocations_lost climbing): the rate is NOT the OLT's cap — gtc_alarm start_offset_mode / start_offset_last_* say whether the start offset was changed; uci:gpon.onu.start_offset (auto changes it after 3 s of refused grants with burst-timing evidence; header / zero force it)
+sym slow upload | inspect -- us_grant during an upload; get file:/proc/driver/onu/gtc_alarm; inspect -- qos_hw before and after it (drops.up) | drops.up.total grows by a few hundred during a saturated upload = the upstream queue doing its work (the bottleneck), a steady growth while idle is not (live tmu.us_drop_ps: the rate); load capped (lost_allocs 0) = the OLT's grant, not the module; load refused = the module refused some of the OLT's grants (lost_allocs, allocations_lost climbing): the rate is NOT the OLT's cap — gtc_alarm start_offset_mode / start_offset_last_* say whether the start offset was changed; uci:gpon.onu.start_offset (auto changes it after 3 s of refused grants with burst-timing evidence; header / zero force it)
 sym the router shows no link to the module until it is re-seated (often after the router restarts) | get file:/proc/driver/onu/host_lane (the router lane: poll, speed, an, in_sync, decision, counts since load); twice, a minute apart | an=off in_sync=yes decision=fallback = the module stopped auto-negotiating after 2.5 s without the router's pages and keeps a fixed link until the lane is dark 4.5 s or the port is set up again; a router that insists on negotiating then gets no link. fallback_resumes = times that fixed link came back at once after a loss (no new wait for pages; decision then reads pending ~2.5 s while they are re-checked). an_first_try = when the router's first page came since the port was set up: 0 none yet, N = at the Nth half-second poll after sync (an_first_look 1 = within 20 ms of sync, before poll N). sync_losses / rekicks / an_fallbacks growing = the lane drops and recovers. A loss of sync is confirmed before the router's link goes down: loss_gone_reread / loss_gone_<N>ms = over within N ms, absorbed (no outage); loss_down_1s / _10s / _longer = the link went down, by how long sync stayed away (loss_down_open 1 = still away); link = what the router is given, look confirming|down = a loss being judged / watched; rx_code_errors growing (8b/10b errors; rx_code_errors_full > 0 = a lower bound) = the electrical lane itself is poor (contacts, the cage, the router's port): the likely cause of the losses
 sym the whole-fibre downstream figure is empty, or pon.sweep_state 2 | live (pon.sweep_state, pon.tree_ds_pm); get file:/proc/driver/onu/pon_load (totals since load; read twice, a minute apart) | sweep_mode 0 = off (uci:gpon.onu.pon_load_sweep); sweep_latched 1 = a safety check switched it off: sweep_last_trip 0x001 the line left O5 or changed state while it measured · 0x004 the GEM receiver's faults · 0x008 packet buffers · 0x010 receive errors · 0x040 this module's own traffic fell · 0x080 open too long · 0x100 / 0x400 the Port-ID filter did not answer / read back wrong · 0x200 changed from an interrupt; the kernel log says it in one line; sweep_trip_clauses, sweep_trip_before / _after / _limit (the first counted check's numbers), sweep_trip_bits, sweep_trip_foreign_frames / _bytes, sweep_own_trip_* = its evidence. Re-arm: switch the option off and on (or a restart) — only when the line is fine. While it runs: sweep_own_short / sweep_own_judged and each sweep_err_<x>_against / _judged near 0.5 = no harm (each judged slice compares its open window with a closed one just before; a trip needs 58 of the last 64). Held off, never a fault: sweep_line_changes (60 s each, sweep_hold_rejoin), sweep_hold_signal, sweep_drop_signal / sweep_drop_fec (bad signal, uncorrectable FEC), sweep_deferred, sweep_aborts, sweep_fsqm_not_ours, sweep_budget_ends (looks ended early because they let in enough: a busy neighbour; sweep_intake_max = the most one look let in, in buffer segments — the 0x008 check needs more than max(256, free / 8))
 sym operator pushed firmware: its version unknown, its copy not kept, how to receive it | get doc:olt_requests (sw_download: outcome, image_format + first_bytes, version_source / version_why, kept_as, capture / capture_reason, path, stream, sink) | answered as the original ONT would and never installed (the firmware guard, gpon.onu.olt_fw_guard); outcome rejected = a push shorter than 64 bytes (version_why too_short), not firmware. Version unknown (version_source null; version_why says why): set uci:gpon.onu.olt_fw_version to the version the operator's own ONT reports. The RAM copy: kept_as ram|ram_and_stream = at sw_download.path until a reboot or the next push (copy it off: scp -O root@MODULE:PATH .); not kept = capture_reason (memory_admission: the image + 11,152 kB was more than the free memory at the push's start). Any size, as it arrives: the owner over ssh, ssh root@MODULE omng olt_image follow --wait > image.bin (rc 0 = whole, its own CRC = the OLT's; it waits for the next push, so never through inspect), or uci:gpon.onu.olt_image_sink (tcp / tftp / ftp: the module sends each push itself); a copy exists only of a push that starts after the reader; fw.*
 sym the router still reads the board chip's old vendor fields, or a chip write failed | get doc:sfp_i2c (chip_write: supported / why_not, armed, state, reason, journal); get file:/proc/driver/sfp_i2c/stats (chip_wp, chip_write); inspect -- stick_id --json (eeprom.chip_valid, chip_cc_ok, user_set.chip_*: what the chip holds now); inspect -- logread -e 'EEPROM chip' | armed false = the switch is off: try uci:sfp_eeprom.default.chip_write=1 with the a0_* values (written at the commit; help keys.guide: what a revert does to the chip); reason wp_control = the write protect does not follow its pin: read the pads (io34, below); nak / unchanged = protected in a way the module cannot lift (no fix); bus_busy = tried again at the next start; journal pending = a write cut short, completed at the next start while armed; chip_cc_ok false with chip_valid true = a write cut short, still the chip. The write path's check: run -- sfp_i2c --chip-test (needs chip_write 1; one unused byte written, read back, put back; four steps and the stats lines)
-sym a board's pin does not do its job (RX_LOS to the router, the chip's write protect, module-present, tx_fault) | get file:/sys/kernel/debug/pinctrl/pinctrl/pinconf-pins, .../pinmux-pins; get file:/sys/kernel/debug/gpio (help files) | a GPIO request switches its pad to GPIO (from r703; before, a pad kept its reset function): io5 = RX_LOS (mux 1 once its line is taken); io34 = the board chip's write protect (mux 0 = still SPI: chip_write wp_control); io32 = the serial console's TX (mux 0) unless the board takes it (G-010S-A module-present: mux 1); io45 = SLIC (mux 0) unless the board's tx_fault (Zyxel)
+sym a board's pin does not do its job (RX_LOS to the router, the chip's write protect, module-present, tx_fault) | get file:/sys/kernel/debug/pinctrl/pinctrl/pinconf-pins, .../pinmux-pins; get file:/sys/kernel/debug/gpio (help files) | a GPIO request switches its pad to GPIO: io5 = RX_LOS (mux 1 once its line is taken); io34 = the board chip's write protect (mux 0 = still SPI: chip_write wp_control); io32 = the serial console's TX (mux 0) unless the board takes it (G-010S-A module-present: mux 1); io45 = SLIC (mux 0) unless the board's tx_fault (Zyxel)
 sym which flash chip, is the flash healthy (a chip shown without a name, a slot check's limits read as errors) | inspect -- flash_health --json; inspect -- slot_verify --slot running --no-ecc --json | flash_health part / jedec name the chip (mx25l128xx = a Macronix c22018 part: several models share the id; unknown = the kernel's door does not know it, sysfs_part may); err_latch p_err / e_err true = a program / erase failed; sfdp.quad_enable.set false on a GigaDevice or S25FL129P = the kernel never writes that bit and reads with two lines (not a fault). slot_verify cannot_prove[] (multi_bit_errors, weak_cells) = what the check cannot see, never a finding; errors[] are the findings
 sym module rebooted | get doc:boot; inspect -- logread; get env:rebootcause; get file:/sys/fs/pstore/console-ramoops-0 (the previous boot's last kernel lines, kept across a reset; absent after a power cut; dmesg-ramoops-N after a crash) | monitor policy (gpon.onu.tryreboot ...) or watchdog
 sym memory short, a program missing or restarting | state memory.avail_kb; get proc: (every process: rss_kb, age_s, cmd); live --metrics mem. (the day by the minute); get service:NAME | a small age_s beside the uptime = it restarted (why: inspect -- logread -e NAME); the largest rss_kb holds the memory; avail_kb under 16416 = the logger deletes its history to give memory back; under 9104 = where a burst of work (LuCI pages, big reads at once) has ended in a watchdog reset: read less at a time
@@ -1426,11 +1393,11 @@ symptom --symptom = the user's own words; do not put a serial, password, LOID, M
 owner gh_issue (/usr/libexec/omci-ng/gh_issue) composes and posts — the issue (title, body, labels), the gist, the report rule, the repository (the firmware's own), the owner's sentence; this verb adds the agent's section and hands it the words
 body the issue (body: public) = the user's words, firmware, board and the gist's link; the gist (secret) = README.md, details.json (--country --isp --ont --olt-maker), INDEX.txt, the report, and the agent's section as agent_draft.md (section: the module, line state, the OLT's vendor / equipment / version, the assistant's stages + finding codes, the Service Map (counts, services not delivered + why), every experiment of this boot + the last N (old -> new only for options that hold no identity), what is still wrong)
 report a bug carries /tmp/pon_report.tgz only when the logger packed it WITHOUT personal data (report null + report_note otherwise: never a report with personal data on a public page); report.sha256 names the file: the logger re-packs every few minutes, the maintainer matches the two by the digest. The draft shows the last pack; --submit asks for a fresh one (--wait)
-draft the default posts nothing: gh_issue's dry run — exactly what --submit would post — plus fallback.new_issue_url (GitHub's new-issue form, prefilled): with no internet the USER opens it and drags the report file in
+draft the default posts nothing: gh_issue's dry run — exactly what --submit would post — plus fallback.new_issue_url (GitHub's new-issue form, prefilled; fallback.paste = the text it could not hold, pasted where the issue says): with no internet the USER opens it and drags the report file in
 post --submit --accept-one-way=github: the module posts it under the owner's GitHub login (parts .000... past 675 KB of report). Never the details in the issue text. One send at a time: busy = the owner's own send from LuCI runs, wait for it
 door ask the owner every time (the refusal's sentence: gh_issue's own, the same LuCI shows); the flag is the owner's consent for that one issue. Without it: rc 3 needs-ack, nothing sent
-login once per module, by the owner: LuCI GPON > Report, or over ssh `/usr/libexec/omci-ng/gh_issue login start` (a code the owner enters at github.com/login/device), then `gh_issue login poll` at its interval until logged-in. not-logged-in = do that first; login-expired = GitHub refused the login (revoked): the module forgot it, log in again
-offline unreachable (stage route|dns|connect|tls|cert|clock|timeout) = the module cannot reach GitHub (usually: no gateway on its LAN side): fall back to the draft's fallback.new_issue_url — the user opens it and attaches the file; LuCI's Report page builds the same (luci.gpon gh_send action fallback)
+login once per module, by the owner: LuCI GPON > PON Logger > Report to the project, or over ssh `/usr/libexec/omci-ng/gh_issue login start` (a code the owner enters at github.com/login/device), then `gh_issue login poll` at its interval until logged-in. not-logged-in = do that first; login-expired = GitHub refused the login (revoked): the module forgot it, log in again
+offline unreachable (stage route|dns|connect|tls|cert|clock|timeout; missing route|dns|answer) = the module cannot reach GitHub (usually: no gateway on its LAN side): fall back to the draft's fallback.new_issue_url — the user opens it and attaches the file; LuCI's Report page builds the same (luci.gpon gh_send action fallback). A refusal after the gist was posted names it (gist.kept): the gist stays and a second --submit of the same words within the hour reuses it (never posted twice)
 who the USER sends a draft by hand; you post only with --submit and the owner's go; the token stays in gh_issue's file (0600): no read verb returns it (get file: refuses it); never read it with run (a root shell: the owner's credential for every public repository of the account)
 
 [http] the same API over HTTP (no ssh): login, call, methods, the error codes you meet
@@ -1514,7 +1481,7 @@ ostate 1 O1 initial: waiting for downstream sync
 ostate 2 O2 standby: synced, waiting for Upstream_Overhead
 ostate 3 O3 serial number: answering the OLT's serial-number requests, waiting for Assign_ONU-ID
 ostate 4 O4 ranging: ONU-ID assigned, being ranged
-ostate 5 O5 operation: registered and working
+ostate 5 O5 operation: registered; OMCI, services and traffic follow (help about, stages 3 to 5)
 ostate 6 O6 intermittent loss (POPUP): downstream lost, waiting to resume
 ostate 7 O7 emergency stop: the OLT disabled this ONU (Disable_Serial_Number)
 ostate 0 O0 driver initial / unknown
@@ -1533,85 +1500,132 @@ L: class name
 6 Circuit pack
 7 Software image
 11 Physical path termination point Ethernet UNI
+12 Physical path termination point CES UNI
+14 Interworking VCC termination point
+16 AAL5 profile
+18 AAL5 performance monitoring history data
+21 CES service profile
 24 Ethernet performance monitoring history data
-43 Operator specific
-44 Vendor specific
 45 MAC bridge service profile
 46 MAC bridge configuration data
 47 MAC bridge port configuration data
 48 MAC bridge port designation data
 49 MAC bridge port filter table data
 50 MAC bridge port bridge table data
-51 MAC bridge PM history data
-52 MAC bridge port PM history data
+51 MAC bridge performance monitoring history data
+52 MAC bridge port performance monitoring history data
 53 Physical path termination point POTS UNI
+58 Voice service profile
+62 VP performance monitoring history data
 78 VLAN tagging operation configuration data
-79 MAC bridge port filter preassign table
+79 MAC bridge port filter pre-assign table
 82 Physical path termination point video UNI
 83 Physical path termination point LCT UNI
 84 VLAN tagging filter data
 89 Ethernet performance monitoring history data 2
 90 Physical path termination point video ANI
-128 Video return path service profile
-129 Video return path statistics
-130 802.1p mapper service profile
+98 Physical path termination point xDSL UNI part 1
+99 Physical path termination point xDSL UNI part 2
+100 xDSL line inventory and status data part 1
+101 xDSL line inventory and status data part 2
+102 xDSL channel downstream status data
+103 xDSL channel upstream status data
+105 xDSL line configuration profile part 2
+106 xDSL line configuration profile part 3
+107 xDSL channel configuration profile
+108 xDSL subcarrier masking downstream profile
+109 xDSL subcarrier masking upstream profile
+110 xDSL PSD mask profile
+111 xDSL downstream RFI bands profile
+112 xDSL xTU-C performance monitoring history data
+113 xDSL xTU-R performance monitoring history data
+114 xDSL xTU-C channel performance monitoring history data
+115 xDSL xTU-R channel performance monitoring history data
+116 TC adaptor performance monitoring history data xDSL
+130 IEEE 802.1p mapper service profile
 131 OLT-G
 133 ONU power shedding
 134 IP host config data
-135 IP host monitoring data
+135 IP host performance monitoring history data
 136 TCP/UDP config data
 137 Network address
 138 VoIP config data
-140 Call control PM history data
+139 VoIP voice CTP
+140 Call control performance monitoring history data
 141 VoIP line status
 142 VoIP media profile
 143 RTP profile data
-144 RTP monitoring data
+144 RTP performance monitoring history data
 145 Network dial plan table
 146 VoIP application service profile
+147 VoIP feature access codes
 148 Authentication security method
 149 SIP config portal
 150 SIP agent config data
-151 SIP agent monitoring data
+151 SIP agent performance monitoring history data
 152 SIP call initiation performance monitoring history data
 153 SIP user data
 154 MGC config portal
 155 MGC config data
-156 MGC monitoring data
+156 MGC performance monitoring history data
 157 Large string
 158 ONU remote debug
 159 Equipment protection profile
 160 Equipment extension package
-161 Port mapping package
-162 PPTP MoCA UNI
+162 Physical path termination point MoCA UNI
+163 MoCA Ethernet performance monitoring history data
+164 MoCA interface performance monitoring history data
+165 VDSL2 line configuration extensions
+168 VDSL2 line inventory and status data part 1
+169 VDSL2 line inventory and status data part 2
+170 VDSL2 line inventory and status data part 3
 171 Extended VLAN tagging operation configuration data
+240 Vendor-specific 240
+241 Vendor-specific 241
+242 Vendor-specific 242
+243 Vendor-specific 243
+244 Vendor-specific 244
+245 Vendor-specific 245
+246 Vendor-specific 246
+247 Vendor-specific 247
+248 Vendor-specific 248
+249 Vendor-specific 249
+250 Vendor-specific 250
+251 Vendor-specific 251
+252 Vendor-specific 252
+253 Vendor-specific 253
+254 Vendor-specific 254
+255 Vendor-specific 255
 256 ONU-G
 257 ONU2-G
-258 ONU-G (deprecated in G.988)
-259 ONU2-G (deprecated in G.988)
-261 PON TC adapter-G
 262 T-CONT
 263 ANI-G
 264 UNI-G
 266 GEM interworking termination point
-267 GEM port protocol monitoring history data
+267 GEM port performance monitoring history data
 268 GEM port network CTP
+269 VP network CTP
 272 GAL Ethernet profile
 273 Threshold data 1
 274 Threshold data 2
-276 GAL Ethernet protocol monitoring history data
+276 GAL Ethernet performance monitoring history data
 277 Priority queue
 278 Traffic scheduler
 279 Protection data
+280 Traffic descriptor
 281 Multicast GEM interworking termination point
+282 Pseudowire termination point
+283 RTP pseudowire parameters
+284 Pseudowire maintenance profile
+285 Pseudowire performance monitoring history data
 286 Ethernet flow termination point
 287 OMCI
-288 Managed Entity
+288 Managed entity
 289 Attribute
 290 Dot1X port extension package
 291 Dot1X configuration profile
 292 Dot1X performance monitoring history data
-293 Radius performance monitoring history data
+293 RADIUS performance monitoring history data
 296 Ethernet performance monitoring history data 3
 297 Port mapping package
 298 Dot1 rate limiter
@@ -1629,25 +1643,81 @@ L: class name
 310 Multicast subscriber config info
 311 Multicast subscriber monitor
 312 FEC performance monitoring history data
+313 RE ANI-G
+314 Physical path termination point RE UNI
+315 RE upstream amplifier
+316 RE downstream amplifier
 318 File transfer controller
-321 Ethernet frame PM history data downstream
-322 Ethernet frame PM history data upstream
+321 Ethernet frame performance monitoring history data downstream
+322 Ethernet frame performance monitoring history data upstream
+323 VDSL2 line configuration extensions 2
+324 xDSL impulse noise monitor performance monitoring history data
+325 xDSL line inventory and status data part 5
+328 RE common amplifier parameters
 329 Virtual Ethernet interface point
 332 Enhanced security control
+333 MPLS pseudowire termination point
 334 Ethernet frame extended PM
+335 SNMP configuration data
 336 ONU dynamic power management control
+337 PW ATM configuration data
+338 PW ATM performance monitoring history data
+339 PW Ethernet configuration data
 340 BBF TR-069 management server
-341 GEM port network CTP PM history data
-343 Energy consumption PM history data
+341 GEM port network CTP performance monitoring history data
+342 TCP/UDP performance monitoring history data
+343 Energy consumption performance monitoring history data
+344 XG-PON TC performance monitoring history data
+345 XG-PON downstream management performance monitoring history data
+346 XG-PON upstream management performance monitoring history data
 347 IPv6 host config data
+348 MAC bridge port ICMPv6 process pre-assign table
 349 PoE control
+400 Ethernet pseudowire parameters
+406 EPON downstream performance monitoring configuration
+407 SIP agent config data 2
+408 xDSL xTU-C performance monitoring history data part 2
+410 VDSL2 line configuration extensions 3
+412 xDSL channel configuration profile part 2
+413 xTU data gathering configuration
+414 xDSL line inventory and status data part 8
+415 VDSL2 line inventory and status data part 4
+418 EFM bonding group
+419 EFM bonding link
+420 EFM bonding group performance monitoring history data
+421 EFM bonding group performance monitoring history data part 2
+422 EFM bonding link performance monitoring history data
+423 EFM bonding port performance monitoring history data
+424 EFM bonding port performance monitoring history data part 2
 425 Ethernet frame extended PM 64-bit
+427 Physical path termination point xDSL UNI part 3
+432 FAST channel configuration profile
+433 FAST data path configuration profile
+434 FAST vectoring line configuration extensions
+436 FAST line inventory and status data part 2
+437 FAST xTU-C performance monitoring history data
+438 FAST xTU-R performance monitoring history data
+440 Time status message
 441 ONU3-G
-65282 ZTE extended multicast operations profile (vendor-specific)
-65528 ONU loop detection (vendor-specific)
-65529 vendor-specific ME 65529
-65530 CTC LOID authentication (vendor-specific)
-65531 Extended multicast operations profile (vendor-specific)
+443 TWDM channel
+444 TWDM channel PHY/LODS performance monitoring history data
+445 TWDM channel XGEM performance monitoring history data
+446 TWDM channel PLOAM performance monitoring history data part 1
+447 TWDM channel PLOAM performance monitoring history data part 2
+448 TWDM channel PLOAM performance monitoring history data part 3
+449 TWDM channel tuning performance monitoring history data part 1
+450 TWDM channel tuning performance monitoring history data part 2
+451 TWDM channel tuning performance monitoring history data part 3
+452 TWDM channel OMCI performance monitoring history data
+453 Enhanced FEC performance monitoring history data
+454 Enhanced TC performance monitoring history data
+456 ONU manufacturing data
+457 ONU time configuration
+65282 ZTE extended multicast operations profile
+65528 ONU loop detection
+65529 Vendor-specific 65529
+65530 LOID authentication
+65531 Extended multicast operations profile
 
 [doc.cred_change] fields
 L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
@@ -1712,7 +1782,10 @@ identity_original.<vendor|vendor_oui|part_number|revision|vendor_sn|date_code> s
 br_nominal o?
 br_nominal.<value|stored> i
 br_nominal.source s
-br_nominal.lane_mode i?
+br_nominal.host_link s?
+enh_options o? m=A0h byte 93 (SFF-8472 enhanced options) as the router reads it now and as stored; null where A0h was not loaded (the board's own chip answers)
+enh_options.<value|stored> i
+enh_options.source s v=factory | override (sfp_eeprom.default.a0_enh_options)
 tod o?
 tod.<enabled|pps> b
 dying_gasp o?
@@ -1736,7 +1809,7 @@ chip_write.supported b m=the module can write the board's own chip; armed = sfp_
 chip_write.why_not s? v=no_chip|second_device|engine|kernel m=engine = the module answers A0h itself; kernel = the driver has no write
 chip_write.armed b
 chip_write.state s? v=never|ok|refused|failed m=the driver's last write (refused: nothing was put on the bus)
-chip_write.reason s? v=target|no_chip|second_device|engine|router_unlocked|in_progress|bus_busy|wp_control|not_ready|nak|unchanged|verify|unread|journal|pending|unreadable m=why the last write was refused or failed (null: none, or ok): target = the new content changes more than the six vendor fields and the checksums; no_chip / second_device / engine as why_not; router_unlocked = the router unlocked the EEPROM with its password; in_progress = another write ran; bus_busy = the router kept the bus busy (tried again at the next start); wp_control = the write protect did not follow its pin (the pad io34: /sys/kernel/debug/pinctrl/pinctrl/pinconf-pins); not_ready = the chip stopped answering mid-write; nak / unchanged = the chip is protected in a way the module cannot lift (it cannot be written); verify = it holds other values than written; unread = not read back (checked at the next start); the module's own stops before the driver (state refused): journal = the record before a write not saved, pending = an unfinished write could not be completed first, unreadable = the chip could not be read; a newer driver's word passes through
+chip_write.reason s? v=target|no_chip|second_device|engine|router_unlocked|in_progress|bus_busy|wp_control|not_ready|nak|unchanged|verify|unread|journal|pending|unreadable|env_read|env_absent|env_shape|env_differs|env_write|env_verify m=why the last write was refused or failed (null: none, or ok): target = the new content changes more than the six vendor fields, byte 12 and the checksums; no_chip / second_device / engine as why_not; router_unlocked = the router unlocked the EEPROM with its password; in_progress = another write ran; bus_busy = the router kept the bus busy (tried again at the next start); wp_control = the write protect did not follow its pin (the pad io34: /sys/kernel/debug/pinctrl/pinctrl/pinconf-pins); not_ready = the chip stopped answering mid-write; nak / unchanged = the chip is protected in a way the module cannot lift (it cannot be written); verify = it holds other values than written; unread = not read back (checked at the next start); the module's own stops before the driver (state refused): journal = the record before a write not saved, pending = an unfinished write could not be completed first, unreadable = the chip could not be read; on a board whose boot loader copies the chip from the U-Boot environment at every start (the Zyxel), nothing written because that copy (eeproma0_1/2): env_read = the env could not be read, env_absent = is missing, env_shape = is not two values of 128 hex digits, env_differs = differs from the chip in a byte the module may not change, env_write = could not be written, env_verify = did not read back as written; a newer driver's word passes through
 chip_write.at i? u=s m=end of that write, on the updated_s clock
 chip_write.<pages|retries|lost> i?
 chip_write.away i? m=own thread held off mid-bit, counted as a loss
@@ -1917,6 +1990,9 @@ m["pon.us_refused_ps"][] i? u=0.001/s m=upstream allocations the module's GTC re
 m["lane.rx_err_ps"][] i? u=0.001/s m=8b/10b receive errors on the lane from the router (host_lane rx_code_errors); above 0 = a poor lane (contacts, cage, the router's port)
 m["lane.loss_absorbed"][] i? m=router-lane sync losses over before the link was taken down (host_lane loss_gone_*), since the driver loaded
 m["lane.loss_down"][] i? m=router-lane sync losses that took the link down (host_lane loss_down_*), since the driver loaded, counted when the sync returned
+m["lane.pause"][] i? m=the upstream pause (us_pause): 0 off · 1 on, the router accepts PAUSE · 2 on, sent unasked (no link page) · 3 the router declined · 4 not used at 1 Gbit/s · 5 waiting for the link · 6 its marks refused; null = no view
+m["tmu.us_drop_ps"][] i? u=0.001/s m=frames the upstream egress queues (those of the T-CONTs) discarded because they were full, all colours; read every 5 s (once a minute with no page); a few hundred during a saturated upload = the bottleneck doing its work, a steady rate while idle is not; tmu.drop_ps counts only the shared buffer's discards. Per queue: inspect -- qos_hw (queues[].dropped). null before the first queue scan (the first minute)
+m["tmu.ds_drop_ps"][] i? u=0.001/s m=frames the queues toward the router discarded because they were full, all colours; read as tmu.us_drop_ps
 peak.id[] s
 peak.<v|t_ms|win_ms>[] i
 
@@ -1958,6 +2034,7 @@ m["pon.tree_us_class"][] i? v=0-2 m=what the figure can say on this OLT: 0 = not
 m["pon.tree_us_mean_pm"][] i? u=permille m=the mean of the driver's short upstream samples since the previous sample (about 8 a second; in live_slow: the minute's mean): how far into the 125-us upstream frame the OLT's allocations to ALL ONUs on this fibre reached - the typical figure beside pon.tree_us_max_pm's busiest one; what the OLT hands out, not traffic (idle-filled grants count); null while pon.tree_us_class is 2, when no sample was taken (out of O5, power saving), or with a driver that has no shared-fibre view
 m["pon.own_ds_kbps"][] i? m=this module's own downstream: every GEM frame the OLT sent it (payload + its 5-byte header) less the shared multicast (pon.mc_ds_kbps) - about, the two are counted at two places; null for the first read, after a counter reset, or with a driver that has no shared-fibre view
 m["pon.tree_ds_pm"][] i? u=permille m=the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null
+m["tmu.<us_drop_ps|ds_drop_ps>"][] i? u=0.001/s
 peak.id[] s
 peak.<v|t_ms|win_ms>[] i
 shaper_state.<t_ms|scan_t_ms> i?
@@ -2009,7 +2086,7 @@ gem_in_use[] i
 
 [doc.qos_hw] fields
 L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
-src omng qos_hw --json | key qos_hw
+src omng qos_hw | key qos_hw
 tconts[].<idx|alloc_id> i
 tconts[].<egress_port|preempt_port> i?
 gem_ports[].<id|idx|is_omci|is_mc|direction|enable|encryption> i
@@ -2023,17 +2100,32 @@ gem_ports[].ds.<meter|ext_vlan> i?
 queues[].<idx|sbin|scheduler|input|weight|mode|sbin_enable|wred|avg_weight|size|reservation|thr_red|thr_green_max|thr_green_min|thr_yellow_max|thr_yellow_min|p_green|p_yellow> i
 queues[].<egress_port|tcont|shaper> i?
 queues[].path[] i
+queues[].dir s? v=up|down m=up = on a T-CONT's egress port, down = on the router port's; null = neither (a CPU port, a queue of no T-CONT)
+queues[].dropped o? m=frames this queue discarded because its own threshold was exceeded, per colour (green = the usual one), cumulative since the driver started (a read does not clear it): compare two reads; null = the read failed
+queues[].dropped.<unassigned|green|yellow|red> i
 schedulers[].<idx|weight|level|use_tcont|scheduler_id|port_idx|connected|use_regular|policy|priority_weight> i
 shapers[].<idx|mode|cir|pir|cbs|pbs|sbin|scheduler|input> i
 meters[].<idx|cir|pir|cbs|pbs|color_aware|mode> i
 egress_ports[].<epn|enable|thr_unassigned|thr_green|thr_yellow|thr_red> i
+drops o? m=queues[].dropped summed per direction: up / down {queues, unread (reads that failed), total, busiest {queue, dropped} or null when none dropped}; null = no device
+drops.<up|down>.<queues|unread|total> i
+drops.<up|down>.busiest o?
+drops.<up|down>.busiest.<queue|dropped> i
+us_pause o? m=the upstream pause (gpon.onu.us_pause; /proc/driver/onu/us_pause): the chip sends the router PAUSE while more than assert_used segments are in use, until fewer than release_used; null = no view
+us_pause.mode s
+us_pause.<in_force|assert_used|release_used|used_now> i
+us_pause.why s? v=off|1g|marks|no_memory m=why in_force is 0; null = in force
+us_pause.link s v=negotiated|router_declined|not_negotiated|none m=the router's page has the PAUSE bit / has not (switch PAUSE reception on at the router) / no page (sent unasked)
+us_pause.partner_pause i? m=the router page's PAUSE and asymmetric bits (partner_asym); null without a page
+us_pause.partner_asym i?
+us_pause.flow_mac s?
 calls i
 errors[] s
 cost_ms i
 
 [doc.vlan_hw] fields
 L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
-src omng vlan_hw --json | key vlan_hw
+src omng vlan_hw | key vlan_hw
 gem_ports[].<id|idx|is_omci|is_mc> i
 gem_ports[].direction i m=1 up, 2 down, 3 both; us / ds = the port's upstream / downstream table row (null: void or not read)
 gem_ports[].<us|ds> o?
@@ -2168,7 +2260,7 @@ secret_rule.attrs{}[] i
 classes{}.<name|g988> s?
 classes{}.flags i?
 classes{}.attrs[].<n|size> i
-classes{}.attrs[].<name|g988|props|fmt> s
+classes{}.attrs[].<name|props|fmt> s
 classes{}.attrs[].printed b
 mes[].<class|inst|history_total> i
 mes[].origin s v=template|olt|ours|onu|unknown m=who made the ME: the MIB template, the OLT's Create, the module's own placement (never uploaded), omcid itself (onu)
@@ -2452,7 +2544,7 @@ lan o?
 lan.<bridge|port> i?
 lan.rule s?
 untagged o? m=how the router's untagged frames are handled at the router point: the OLT's rule or the owner's PVID (the module never chooses a VLAN for them)
-untagged.source s v=none|olt|owner m=olt = as the OLT set up the router's port (its VLAN rule, its filter, or no VLAN operation: unchanged), whether or not a service takes them; owner = the PVID setting (uvlan); none = no bridge at the router's port yet
+untagged.source s v=none|olt|owner m=olt = as the OLT set up the router's port (its VLAN rule, its filter, or no VLAN operation: unchanged), whether or not a service takes them; owner = the PVID setting (uvlan), or a tvlan pair u:V.R (olt_vid V, the outer of the two tags); none = no bridge at the router's port yet
 untagged.olt_vid x? m=what the OLT receives for them: a VLAN id, untagged, null (dropped or not known)
 untagged.pcp i?
 untagged.why s
@@ -2505,7 +2597,7 @@ services[].us[].pcp i?
 services[].us[].ethertype s v=ipv4|pppoe|arp|ipv6|eapol|code N m=the Ethertype the VLAN rule filters on (eapol = 0x888E, IEEE 802.1X; code N = another G.988 filter code)
 services[].us[].router_pcp i m=the router-side priority the VLAN rule filters on (present only when it keys on one)
 services[].ds[].router_vid x?
-services[].stacked o m=the service's TWO-TAG forms at the router port: a router frame in that form reaches the operator with two tags whose outer is the service's VLAN, its own innermost tag kept as the inner, and the operator's frame comes back to the router in the same form (the router port's rules walked both ways, first match); [] = none. The OLT's forms are described, not chosen; the owner's outer tag (delivery.choice stacked, by owner) is listed first, olt_outer null; the owner's R:V.R (delivery.choice nested, by owner) is listed first too, router_outer null
+services[].stacked o m=the service's TWO-TAG forms at the router port: a router frame in that form reaches the operator with two tags whose outer is the service's VLAN, its own innermost tag kept as the inner, and the operator's frame comes back to the router in the same form (the router port's rules walked both ways, first match); [] = none. The OLT's forms are described, not chosen; the owner's outer tag (delivery.choice stacked, by owner) is listed first, olt_outer null; the owner's R:V.R (delivery.choice nested, by owner) is listed first too, router_outer null; so is the owner's u:V.R (delivery.choice wrapped, by owner), router_outer null, inner R: a tag the module adds, the router's frame being untagged
 services[].stacked[].router_outer i? m=the outer VLAN the router's frame carries, which becomes olt_outer; null = the router's frame has no outer tag of its own: its tag rides inside olt_outer (the operator's VLAN is added over it)
 services[].stacked[].olt_outer i? m=the outer VLAN the operator receives and sends; null = the owner's outer tag (tvlan outer.V:V, delivery.choice stacked by the owner): router_outer is taken off and the operator receives the inner tag alone
 services[].stacked[].inner x m=the inner tag, kept unchanged both ways: a VLAN id, or any (every VLAN no other rule names)
@@ -2539,12 +2631,12 @@ services[].decision s? v=passed|translated|routed|admitted|stored_only|owner_ove
 services[].reason s? v=needs_uni|needs_phone|needs_rf|module_ip_host|mgmt_vlan|router_filter|same_vlan|other_bridge|no_bridge|no_router_point|no_gem_port|olt_incomplete|owner_setting|owner_off|no_vlan_match|duplicate_upstream|pbit_gap|not_realised|unknown m=why a service is not delivered (null when it is): needs_uni = a UNI the module lacks, and the router has no port at all; same_vlan = it is in a bridge the router is not in, and the router gets every VLAN of it from the service named in why; other_bridge = it is in a bridge the router is not in, with a VLAN the router's bridge does not carry; needs_phone = the operator's VoIP kept at the module's IP host (no phone port); needs_rf = RF video (no RF output); module_ip_host = it ends at the module's own IP host and stays there (ip_host.kept says why); mgmt_vlan = its VLAN is the owner's management VLAN, which the module ends (a uvlan / tvlan naming it lifts that); owner_off = the owner turned it off (tvlan x:V, mc_vlan x; decision owner_override, delivery.choice none); router_filter = the router port's VLAN filter cannot take its VLAN (not by the VLAN alone, or full); duplicate_upstream = two services take its VLAN; pbit_gap = the router's upload reaches the service's 802.1p mapper with a priority whose slot names no upstream GEM port, so the OLT never receives it (pbit_gap says which; a tvlan R:V@P re-marking to a slot with one lifts it)
 services[].purpose s v=internet|tv|voice|management|unknown m=what the service is for, only as far as the OLT's set-up states it (purpose_src says how): tv, voice and management by an item the OLT created; internet only for the line's ONE delivered unicast service nothing else names; with two or more such services each stays unknown (which one takes the router's untagged frames names none)
 services[].purpose_src s? v=multicast|rf_video|sip|mgmt_vlan|only_service m=how the purpose was decided: multicast / rf_video (tv), sip (voice), mgmt_vlan (management), only_service (internet: the line's one unnamed service); null with unknown
-services[].router o? m=what the router sends and receives for the service: vid (a VLAN id, untagged, any) and pcp (the priority a rule keys on); null when not delivered
+services[].router o? m=what the router sends and receives for the service: vid (a VLAN id, untagged, any) and pcp (the priority a rule keys on); null when not delivered. A downstream-only service (role broadcast): vid is the form the router receives its VLANs in when they all arrive in one, and null when they arrive on several VLANs (its ds pairs list them)
 services[].router.vid x?
 services[].router.pcp i?
-services[].delivery.choice s? v=tagged|untagged|vlan|stacked|nested|any|none m=how the service reaches the router now, as the router RECEIVES it (the router port's VLAN rules walked, first match; a priority tag counts as untagged): tagged = with the operator's VLAN; untagged; vlan = with another VLAN (router.vid); stacked = with two tags: the operator's VLAN inside the owner's outer VLAN (delivery.outer, tvlan outer.V:V), the outer removed towards the operator; nested = with the router's own VLAN (router.vid), which the module carries inside the operator's VLAN (delivery.olt_vid, tvlan R:V.R): the operator's VLAN added outside it towards the operator and removed towards the router; any = every VLAN crosses; none = not delivered; null = not known (delivered unknown)
+services[].delivery.choice s? v=tagged|untagged|vlan|stacked|nested|wrapped|any|mixed|none m=how the service reaches the router now, as the router RECEIVES it (the router port's VLAN rules walked, first match; a priority tag counts as untagged): tagged = with the operator's VLAN; untagged; vlan = with another VLAN (router.vid); stacked = with two tags: the operator's VLAN inside the owner's outer VLAN (delivery.outer, tvlan outer.V:V), the outer removed towards the operator; nested = with the router's own VLAN (router.vid), which the module carries inside the operator's VLAN (delivery.olt_vid, tvlan R:V.R): the operator's VLAN added outside it towards the operator and removed towards the router; wrapped = untagged (router.vid untagged), the module carrying it inside the operator's VLAN (delivery.olt_vid) as the inner VLAN of stacked[0] (tvlan u:V.R): both tags added towards the operator and removed towards the router; any = every VLAN crosses; mixed = a downstream-only service whose VLANs reach the router in different ones of these forms (its ds pairs say each; router.vid null); none = not delivered; null = not known (delivered unknown). A downstream-only service (role broadcast) is walked per VLAN of its ds pairs; a VLAN the walk cannot follow is read off its first pair
 services[].delivery.by s v=engine|owner m=whose choice that is: the module's own (engine), or a uvlan / tvlan setting of the owner's naming the service's VLAN that is in force and is what the router receives (owner)
-services[].delivery.olt_vid i? m=the operator VLAN an owner's choice for this service keys on (uvlan N / tvlan R:N or R:N.R with N = it); null = the service has no VLAN of its own (none, several, every VLAN, or one another service also takes): not choosable
+services[].delivery.olt_vid i? m=the operator VLAN an owner's choice for this service keys on (uvlan N / tvlan R:N, R:N.R or u:N.R with N = it); null = the service has no VLAN of its own (none, several, every VLAN, or one another service also takes): not choosable
 services[].delivery.outer i? m=with choice stacked: the owner's outer VLAN (tvlan outer.V:V) the router receives and sends the service inside (TPID 0x8100), taken off towards the operator; null = none
 services[].ip_host o? m=the OLT ends one of the service's VLANs at the module's own IP host (null: it does not): port = that IP-host bridge port (ME 47), class.inst = the IP host (ME 134 / 347), vid = the VLAN; such a VLAN goes to the router too unless kept
 services[].ip_host.<port|class|inst> i
@@ -2576,8 +2668,8 @@ local.tvlan[].<router_pcp|olt_pcp> i?
 local.tvlan[].placed b m=this translation pair's rule is in force (false: why says what stops it); a pair x:V (router_vid none) is in force when the router port's VLAN handling drops VLAN V both ways
 local.<tvlan|refused>[].why s?
 local.tvlan[].reason s? v=local.untag.reason's, pair_replaced m=why as a code
-local.tvlan[].carried s? v=yes|no|unknown m=a service of the OLT passes the operator-side VLAN of the pair (for R:V.R: olt_outer, the VLAN outside; null while not in force)
-local.tvlan[].olt_outer i? m=the operator's outer VLAN of a pair R:V.R: the router's VLAN R (router_vid, and olt_vid: the inner tag the operator gets) travels inside it, added towards the operator and removed towards the router; null = none
+local.tvlan[].carried s? v=yes|no|unknown m=a service of the OLT passes the operator-side VLAN of the pair (for R:V.R and u:V.R: olt_outer, the VLAN outside; null while not in force)
+local.tvlan[].olt_outer i? m=the operator's outer VLAN of a pair R:V.R or u:V.R: the inner tag the operator gets (olt_vid: for R:V.R the router's VLAN R, router_vid too; for u:V.R the tag R the module adds, router_vid untagged) travels inside it, added towards the operator and removed towards the router; null = none
 local.mgmt_vid i?
 local.mgmt_delivered b?
 local.mgmt_placed b? m=the management VLAN's port on the module is in force (null: no management VLAN set)
@@ -3293,8 +3385,10 @@ board.flash_map.source s
 board.flash_map.<mtdparts|match> s?
 board.flash_map.sizes_k[] i?
 board.converted b m=true = this board's U-Boot with the flash map and boot settings of its layout conversion (the G-010S-A after g010sa.sh): the map is that conversion's, never another board's
-board.model s? m=the one name to call this unit by: the board's model whose maker the factory marks name, else the only model its EEPROM fits; null = not decided (board.name stands)
-board.model_basis s? v=maker|eeprom
+board.model s? m=the one name to call this unit by: the board's model whose maker the factory marks name, else the one whose maker's MAC prefix the board's factory record holds, else the only model its EEPROM fits; null = not decided (board.name stands)
+board.model_basis s? v=maker|factory_oui|eeprom
+board.factory_record s? v=read|crc_bad|wrong_size|not_read m=the board's factory record (a partition its boot loader keeps: the T&W board's SECTION_EGIS), read-only: read = whole and its own checksum right; null = the board has none
+board.factory_oui s? m=the MAC prefix (XX:XX:XX, a registry prefix) of the MAC in that record; null = not read
 eeprom.verdict s v=chip|emulated|undecided|not_measured m=from the EEPROM driver's check of the router's own I2C bus at start, before the emulation answered: chip = another device answers at 0x50, emulated = nothing does, undecided = no clear answer, not_measured = no check, or one that could not drive the bus (in both the emulation listens and decides on the router's first read)
 eeprom.basis s v=census|none
 eeprom.census o? m=what answered the router's I2C bus at start: a0 = address 0x50, a2 = 0x51, each free|occupied|unknown; null = the driver measured nothing

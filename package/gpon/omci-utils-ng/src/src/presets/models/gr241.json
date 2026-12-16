@@ -7,11 +7,11 @@
   "takes": [
    "answers"
   ],
-  "src": "DATA: its omcid is Broadcom CMS's — the log's functions omci_msg_handler, cmsLck_*, rutGpon_*, mdm_*; its firmware's bin/omcid ('Broadcom GPON OMCI Stack'), libcms_core.so and libmdm.so, Broadcom SDK 5.02L.02A on a BCM6838 (W1201 §1) — the FGW6's family one SDK generation older. Unlike the FGW6 it runs PTIN's OMCI proxy (libaltice_labs.so al_omci_proxy) in front of it: answers_src"
+  "src": "DATA: the model's own firmware"
  },
- "answers_src": "DATA, its firmware (W1201 §2) with its log agreeing. PTIN'S PROXY (libaltice_labs.so al_omci_proxy @0x3f40, in front of omcid's omci_msg_handler @0x4124f8) answers every Create / Set / Delete with result 0 AT ONCE and runs it later in a worker, at least 6 s after the OLT's last write: a Create / Set / Delete result never reflects its outcome (an existing instance, an unknown class, a bad value: 0). Get / upload / alarms run synchronously. Its omcid's own notes in the log: Get of 171 / 321 / 322 ('Promiscuous mode: Unknown ME class' — MEs the OLT had just created, still queued), Create of 330, Set of 65302 / 65303 ('Invalid ME Class (max 65301)'). PROMISCUOUS GET (omcid @0x40d54c, on by default: data-model PromiscMode 1, MEO's config does not override it): an unknown class or instance answers result 0 with the request's mask echoed and zero attribute bytes; a known instance drops the attributes outside its supported masks, no error. WHAT THIS ENTRY COPIES: the ANSWERS — accept promiscuous (a failing Create / Delete / Set / Get / Set table answered 0, the content zero) and the fixed_answers. WHAT IT DOES NOT COPY (decided): the deferred apply, the MIB data sync that counts only executed writes, the silent slow MIB reset (al_omci_proxy @0x42a8: a reset slower than 1 s is not answered and the PON is switched off for 5 s); and what the library cannot state today: the promiscuous Get's echoed mask (this module's promiscuous answer carries mask 0), a Set table answer for a class outside the ten listed",
+ "answers_src": "DATA: the model's own firmware",
  "identity": {
-  "src": "DATA: its upload — ONU-G attribute 1 PTIN, attribute 2 3NTRGW74E0r020; ONU2-G attribute 1 GR241AG (then NUL); its software versions are sw_images'. THE ONU-G VERSION IS PER RELEASE (its firmware, omcid @0x4062e8, on MEO's profile): '3' + characters 1-5 and 13 of the unit's 14-character hardware version + characters 5, 7, 9 and 10-13 of the firmware image name compiled into omcid — 3RGW040E00r020 on the tester's hardware gives exactly 3NTRGW74E0r020; another release of the same gateway presents another string (INFERENCE from the rule), so this sample is this release's",
+  "src": "DATA: the model's own firmware",
   "256.1": {
    "text": "PTIN"
   },
@@ -20,7 +20,7 @@
   },
   "256.4": {
    "v": 1,
-   "src": "DATA: its ONU-G upload, traffic management option 1 — its firmware sets 1 unconditionally at start (libcms_core @0x606ec). Presented; omcid's QoS runs on 2: the template"
+   "src": "DATA: the model's own firmware"
   },
   "257.1": {
    "text": "GR241AG"
@@ -31,11 +31,11 @@
   },
   "257.3": {
    "v": 0,
-   "src": "DATA: W1201 — its firmware's default MIB: ONU2-G product code 0; its upload agrees (oem_answer_diff compares every attribute of its upload with ours — 0 OPEN, and the ledger tools/corpus/oem_ledgers/ptin_gr241.json holds no ONU2-G row but SysUpTime)"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.1": {
    "hex": "3352475730343043303272303034",
-   "src": "DATA: its upload of ME 7 — image 0 3RGW040C02r004 valid, neither committed nor active; image 1 3HDMSW00000000 committed + active. Its firmware's rule (libcms_core @0x5fe94..0x5ffe4, MEO's profile): each image presents its slot's image name, except the ACTIVE image, which always presents the constant 3HDMSW00000000 — so these two are a unit running from slot 1 whose other slot holds release 3RGW040C02r004. An owner's configured software version still wins for attribute 1"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.2": {
    "v": 0
@@ -61,11 +61,11 @@
  },
  "service_point": {
   "class": 11,
-  "src": "DATA: the session's bridges — bridge 2 holds the PPTP 0x0101 with the GEM mappers and the multicast IWTP, bridge 1 the VEIP 0x0401 and the IP host only (no ANI port): the services reach the PPTP, as on the FGW6. Its firmware agrees: on MEO's profile the rule builder takes the PPTP Ethernet UNI as its own router's WAN (libcms_core @0x117cbc)"
+  "src": "DATA: the model's own firmware"
  },
  "mib": {
   "file": "gr241.ini",
-  "src": "DATA: its upload, entry by entry; what the log cannot show comes from its firmware's default MIB (W1201 §3.3: libcms_core addDefaultGponObjects @0x60518 and its builder @0x5d378, on MEO's profile). INSTANCE IDS: cardholders / circuit packs 0x0101 0x0104 0x0180 0x0100 0x0103, created in that order (the video pair because the board has an RF interface; no POTS slot on MEO); PPTP Ethernet UNI 0x0101 (one port on MEO); VEIP 0x0401; video ANI 0; video UNI 0x0301; T-CONTs 0x8000-0x8007; ANI-G 0x8001; IP host 1; IPv6 host 2; TR-069 management server at the VEIP's 0x0401; the one-instance classes 133, 332, 350, 367, 373, 65296 at 0 and 65297 at 0x0101 (data-model defaults); ONE UNI-G PER UNI with that UNI's id — 0x0101, 0x0401 (management capability 2, non-OMCI management id 0x0401), 0x0000, 0x0301 (addDefaultGponUniGObject @0x5cc10), the four value sets the session's upload carries. The OLT's own addressing in the session agrees wherever it names one (PPTP, video UNI, VEIP, IP host, T-CONTs). UPLOAD ORDER: ascending class, each class's instances in creation order (omcid @0x40f8d8; the log's '/N' after an ME's name is a countdown, not an instance number) — the model's upload plan (mib.upload, W1443 part GD) lays this module's upload in that order, record for record. BYTES PAST A NUL: the FGW6's at the same attribute (the ONU2-G equipment id, the circuit packs' version 13 NUL + 0x0c, the VEIP's interdomain name); the OLT-G time of day and 65296 attribute 10 are zeros, the firmware's data-model defaults. ONU-G attributes 10-13: logical ONU id and password NUL, credentials status 0, extended TC-layer options 0x0003 (the data-model default, a constant: no code writes it) — loaded from the template because classes 256 declares them present. SHOWN BESIDE THE TEXT (W1443 part GD, the rule of W1441 part TX / W1443 part ND3): the rows of 262 / 277 / 278 are the gateway's own recorded eight T-CONTs, 80 queues and 64 schedulers and the UNI 11 row its PPTP's values — what the OLT is shown; the text's QoS and UNI lines are what the module runs",
+  "src": "DATA: the model's own firmware",
   "classes": [
    {
     "class": 11,
@@ -87,10 +87,10 @@
      "15": "00"
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json gr241 (its first complete upload)",
-    "rule": "the UNI's SHOWN values beside the text (W1443 part ND3's ruling: the row is what the OLT is shown, the text's 11 line what the module runs and programs the LAN port with): every attribute its record carries but 2 (sensed type), 6 (operational state) and 7 (configuration indication), the live ones; zeros stated (an unstated attribute of an instance the module holds goes out as the module's own value)",
-    "src": "W1443 part GD: the gateway's own recorded MIB upload (oem_upload_refs.json gr241, its 11 #0x0101 record, mask fffe; private, D12), read through oem_upload_diff.bcmlog_upload: max frame size 0x05ee (1518), pause time 0, bridged (11 = 0), the rest 0. Attributes 2 and 7 are live on the gateway (libcms_core stl_pptpEthernetUniObject @0x748c writes the sensed type and the configuration indication from the port's link at every read), 6 is the port's state: not stated, the module's own"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 262,
@@ -109,10 +109,10 @@
      "3": "01"
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json gr241 (its first complete upload)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class (attribute 1, the Alloc-ID, not taken). Attribute 1 is not stated: the gateway uploads 0x00ff on all eight (unassigned)",
-    "src": "W1443 part GD: candidate_profile.py stamp over the gateway's OWN recorded MIB upload (oem_upload_refs.json gr241: its omcid debug log of its PTIN OLT session, private, D12; each ME's id the firmware's creation order, port_scoping/a4_specs/W1443_data/gr241_upload_ids.json) — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    "src": "a recording of a line"
    },
    {
     "class": 277,
@@ -616,10 +616,10 @@
      }
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json gr241 (its first complete upload)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "W1443 part GD: candidate_profile.py stamp over the gateway's OWN recorded MIB upload (oem_upload_refs.json gr241: its omcid debug log of its PTIN OLT session, private, D12; each ME's id the firmware's creation order, port_scoping/a4_specs/W1443_data/gr241_upload_ids.json) — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE). TWO STATEMENTS ARE THE FIRMWARE'S (3RGW040E00r020, read statically), where the log could not show the bytes: attribute 13 (packet drop queue thresholds) of every queue — the log prints it as a C string, its first byte unprintable and its second NUL (all 79 printed queues alike); the data model's default, 0x0200 four times (libmdm priorityQueueGParamArray, parameter 13 PacketDropQueueThresholds), which neither queue builder sets (libcms_core addDefaultDsGponPriorityQueueGObject @0x5d2a8..0x5d2e4, the upstream loop @0x5e900..0x5e938: ME id, related port, sizes, weight and scheduler pointer only), agreeing with the two bytes the log shows; and queue 0x8002 — the syslog lost both of its upload answers (commands 101 / 102) — whose id and related port 0x80000002 are the upstream loop's rule (the 3rd queue of T-CONT 0x8000, between 0x8001 = 0x80000001 and 0x8003 = 0x80000003 of the log), sizes 0x0100 as the loop's and its 63 printed siblings', the rest the common values"
+    "src": "the model's own firmware"
    },
    {
     "class": 278,
@@ -889,15 +889,15 @@
      }
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json gr241 (its first complete upload)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "W1443 part GD: candidate_profile.py stamp over the gateway's OWN recorded MIB upload (oem_upload_refs.json gr241: its omcid debug log of its PTIN OLT session, private, D12; each ME's id the firmware's creation order, port_scoping/a4_specs/W1443_data/gr241_upload_ids.json) — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE). Every one of the 64 is the scheduler builder's (libcms_core @0x5eb10..0x5eb48: T-CONT pointer the T-CONT, policy 2)"
+    "src": "the model's own firmware"
    }
   ],
   "upload": [
    {
-    "src": "W1443 part GD: candidate_profile.py stamp over the gateway's OWN recorded MIB upload (oem_upload_refs.json gr241): its records in its order, class, id and mask, no byte; the ids the firmware's creation order (W1443_data/gr241_upload_ids.json); queue 0x8002's two records, whose answers the syslog lost, take the masks of the other 79 queues' two fragments (fff0, 000f)",
+    "src": "a recording of a line",
     "evidence": "model",
     "records": [
      {
@@ -2452,7 +2452,7 @@
    "line": {
     "v": "the OEM ONT on its operator's PTIN OLT, its first complete MIB upload after a MIB reset",
     "kind": "operator",
-    "src": "oem_upload_refs.json gr241 (W1189 package G: the gateway's own omcid debug log; private, D12)"
+    "src": "the model's own firmware"
    }
   },
   "builds": [
@@ -2461,13 +2461,13 @@
   "evidence": "model"
  },
  "dying_gasp": true,
- "dying_gasp_src": "DATA: its kernel registers a dying-gasp handler on its GPON interface at start (the log: dgasp: kerSysRegisterDyingGaspHandler: gpon0); its firmware's bcmgpon.ko bcm_ploamDyingGaspHandler sends the PLOAM Dying_Gasp, only in the operation state, and has no OMCI dying-gasp alarm (W1201 §2.5)",
+ "dying_gasp_src": "DATA: the model's own firmware",
  "policy": {
   "behaviours": [
    "cp_type_any"
   ]
  },
- "policy_src": "DATA: cp_type_any — two of its cardholders and circuit packs are typed 38 (video), outside the 15 types stock2 validates (as the FGW6's). The FGW6's other words are not carried: cp_vendor_from_mib (its circuit packs carry PTIN, the ONU-G's own vendor), dyn_pwr_later (it uploads no ME 336), ext_vlan_tpid_8100 / table_get_with_others (its answers to those Gets are not in the log)",
+ "policy_src": "DATA: the model's own firmware",
  "sink_classes": [
   329
  ],
@@ -2642,7 +2642,7 @@
      "access": "RW"
     }
    ],
-   "src": "G.988 9.12.16 (names, access); DATA: its upload (AdministrativeState 1 byte, AcsNetworkAddress 2, AssociatedTag 2: 0, 0xffff, 0xffff)"
+   "src": "the model's own firmware"
   },
   {
    "class": 350,
@@ -2848,7 +2848,7 @@
   {
    "class": 65296,
    "name": "ALU ONT generic V2 (the GR241's layout)",
-   "src": "DATA: its upload (10 attributes: 1 1 4 1 1 1 4 1 1 bytes, and attribute 10 YpSerialNumber 12 bytes as its omcid prints the size); its firmware's table agrees — libmdm's YpSerialNumber limit 24 counted in hex characters in this build = 12 bytes (cross-check: the ONU2-G equipment id's limit 40 = 20 bytes). The FGW6's 24 stands on its own evidence: its build counts bytes in that table. Access from the FGW6's class table",
+   "src": "DATA: the model's own firmware",
    "attrs": [
     {
      "n": 1,
@@ -2970,7 +2970,7 @@
     12,
     13
    ],
-   "src": "DATA: its ONU-G upload (attribute masks 0xfff8, then 0x1ff8 ...) carries attributes 10-13 (logical ONU id, logical password, credentials status, extended TC-layer options) at OMCC 0x86, where stock2's record leaves them out; attribute 13 = 0x0003 is its firmware's data-model default (libmdm ontG ExtendedTCLayerOptions 3). REFUSE: its firmware answers a Set of ONU-G with attribute mask exactly 0x0400 (attribute 6, battery backup) with result 2, nothing carried out (MEO's profile: al_omci_proxy @0x4104..0x41cc declines it, omci_msg_handler_NotSupported @0x40a4bc answers 2; the queued Set handler @0x409430 refuses any ONU-G Set carrying that bit too). The library keys a refusal on the attribute, not the whole mask: here a Set carrying attribute 6 beside others is refused 2 as well, where the gateway answers 0 (its proxy) and then refuses it unseen — no OLT write is lost either way",
+   "src": "DATA: the model's own firmware",
    "refuse": [
     {
      "n": 6,
@@ -3090,5 +3090,5 @@
    "result": 3
   }
  ],
- "fixed_answers_src": "DATA, its firmware on MEO's profile (W1201 §2.3, §2.1). (a) Set / Delete of ME 84 instance 0xffff (the multicast bridge port's VLAN filter; its Create runs), Set / Delete of ME 49 (MAC bridge port filter table data) and a Set of ME 281 with attribute mask exactly 0x0080 (attribute 9, the IPv4 multicast address table: the OLT's table Set is acknowledged and ignored): al_omci_proxy @0x4104..0x41cc declines them and omci_msg_handler_NotSupported @0x40a4bc answers 0 — never executed (the ME 281 row names its mask: a Set of ME 281 with another mask is not this path). (b) Create / Set / Delete of class 426: the proxy answers 4 without queuing (a second answer from the default path is INFERENCE, not seen on a wire: only the first is copied). (c) Set table (message type 29): omci_msg_handler_InvalidCmd @0x40a16c answers 3 for every class; stated here for the ten classes its class table gives table handlers (49, 50, 158, 171, 281, 287, 309, 311, 332, 347) — the library has no every-class row, so a Set table of another class keeps the promiscuous 0. The ONU-G Set of mask 0x0400 (result 2) is the class 256 refuse. MIB DATA SYNC: the gateway increments it at once for a request this path answers 0 (W1201 §2.3, the log after the ME 281 Set); this module's fixed answer does too (a Create / Delete / Set / Set table answered 0 counts as one carried out, W1208) and carries nothing out. Of these requests only a Set of ME 281 occurs in the logged session, printed without its values and so not replayable (tools/corpus/oem_ledgers/ptin_gr241.json, the MIB data sync row: the gateway counts it)"
+ "fixed_answers_src": "DATA: the model's own firmware"
 }

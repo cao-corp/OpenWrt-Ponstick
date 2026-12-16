@@ -37,8 +37,8 @@ enum optic_errorcode optic_rx_init ( const enum optic_manage_mode mode,
 				     int32_t *p_rx_offset );
 
 enum optic_errorcode optic_rx_pma_rx_data_reset ( void );
-/* EXPORTED to mod_sfp_i2c (#6) — see the bodies in drv_optic_rx.c for why neither has a
-   bench probe.  optic_rx_enable's argument is deliberately uint32_t, not bool. */
+/* EXPORTED, as the vendor's 7.5.1 driver exports them (no module of its set imports them) — see the
+   bodies in drv_optic_rx.c.  optic_rx_enable's argument is deliberately uint32_t, not bool. */
 enum optic_errorcode optic_rx_enable ( const uint32_t enable );
 enum optic_errorcode optic_rx_status_get ( uint8_t *p_status );
 

@@ -1,26 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ug.h — `omng us_grant`: the upstream the OLT GRANTS this ONU, measured from OCTRLG's free-running counters (TASKS #593,
- * port_scoping/a4_specs/W769_593_bwmap_upstream_grant.md; document: port_scoping/omci_utils/STATUS_SCHEMA.md §21).
- *
- * PURE tier (host + MIPS): parsing the three driver views and turning counter samples into rates. The program (us_grant.c)
- * only reads files and the clock.
- *
- * Why counters and not the BW-map trace (W769 §2): arming the trace writes the GTC upstream block of the household's ONU,
- * may stop its upstream bursts, and an armed trace parks the PLOAM state machine in O0 on any reset (7.5.1 @0x698cc). The
- * counters are exact and need no write:
- *   txtcnt   (OCTRLG 0x9810)  every byte sent inside this ONU's allocations, idle fill included  => granted bytes
- *   txtbcntl (0x9804)         data bytes (low word of the 64-bit pair)                           => payload bytes
- *   txticnt  (0x980c)         idle GEM frames, UG_IDLE_FRAME_BYTES each (7.5.1 idle_len, W688)  => idle bytes
- *   txttcnt  (0x9814)         allocations served (= GTC ALL_TC on fibre, W769 §3.1)
- * All 32-bit and free-running: deltas are taken modulo 2^32 between samples UG_INTERVAL_MS apart (txtcnt wraps in 27.6 s at
- * the full line rate).
- * ⚠ OCTRLG counts only the allocations the module SERVED. A grant the GTC framer refused (W1437 part SO: an OLT whose dynamic
- * grants start at SStart 0 while the module's start offset is 0 — BWMSTAT TCOVLP+PLOGAP) never reaches OCTRLG, so a plateau
- * there is what the module accepted, not what the OLT granted. The driver counts the refused ones (GTC_REJ_TC, as the 1 s
- * sweep accumulates it): /proc/driver/onu/gtc_alarm `allocations_lost`, read at both ends of the window (lost_allocs). Any
- * refused during an O5 window with load => load "refused" (cap_kbps null: no OLT cap was measured). DATA for the threshold 0:
- * the household Huawei line reads 0 refused in service (DEVIATIONS B50's live read), a tester's line climbs every second.
- */
 #ifndef UG_H
 #define UG_H
 
@@ -32,18 +10,13 @@
 #define UG_LINE_BYTES_PS      155520000u   /* GPON upstream 1.24416 Gbit/s in bytes per second */
 #define UG_LINE_KBPS          1244160u
 #define UG_FRAMES_PS          8000u        /* one 125 us frame */
-#define UG_IDLE_FRAME_BYTES   5u           /*@ an idle GEM frame = a bare GEM header (7.5.1 octrlg_idle_len_get, W688 §1.5) */
+#define UG_IDLE_FRAME_BYTES   5u
 #define UG_INTERVAL_MS        200u
-#define UG_WINDOW_DEF_MS      10000u       /*@ a speed test's upload phase lasts ~15 s (live MEO capture, W769 §3.6) */
+#define UG_WINDOW_DEF_MS      10000u
 #define UG_WINDOW_MIN_MS      3000u        /* shorter cannot hold UG_PLATEAU_MIN_BUCKETS one-second buckets */
 #define UG_WINDOW_MAX_MS      20000u
 #define UG_STALL_US           20000000u    /* an interval longer than this may hide a second txtcnt wrap: never summed */
 #define UG_FULL_IDLE_PM       50u          /* the STRICT tier: an interval is FULL when idle fill <= 5 % of the grant */
-/*@ THE CAP = A PLATEAU (W769 §4.2, thresholds from the live MEO capture + the W638/W688 fixtures):
- * the valid intervals are merged into buckets of >= 1 s; a bucket is LOADED when data >= 85 % of its grant; the cap is the
- * longest run of >= 3 consecutive loaded buckets (no dropped interval inside) whose grant rates stay within 5 % of the run's
- * highest. Live MEO speed test (DATA): 15 buckets at 495.0-508.0 Mbit/s (spread 25.6 per mille), data 888-985 per mille, idle
- * fill ~10 % — the ≤5 % FULL rule took 3 of them; the idle baseline's buckets carried 554-786 per mille data. */
 #define UG_BUCKET_US          1000000u
 #define UG_LOADED_DATA_PM     850u
 #define UG_PLATEAU_SPREAD_PM  50u
@@ -93,15 +66,12 @@ int ug_acc_add(struct ug_acc *a, const struct ug_ctr *prev, const struct ug_ctr 
 /* bytes over dt_us -> kbit/s, rounded */
 u64 ug_kbps(u64 bytes, u64 dt_us);
 
-/*@ /proc/driver/onu/tcont_grant (DEVIATIONS B41): one row per Alloc-ID */
 struct ug_id {
 	u32 alloc, slot, omcc, hits;
 	u64 bytes;
 };
 /* 0 parsed (n rows, possibly 0) · -1 not the view's shape */
 int ug_parse_tcont_grant(const char *text, struct ug_id *ids, u32 cap, u32 *n);
-/*@ /proc/driver/onu/gtc_alarm's `allocations_lost=` line (the refused-allocation count of the current counter interval,
- * DEVIATIONS B64): 0 parsed · -1 absent (a driver without the line) or not a number */
 int ug_parse_lost(const char *text, u64 *v);
 
 /* what the program saw, besides the counters */
@@ -135,7 +105,7 @@ struct ug_run {
 };
 /* the load verdict of a window (a static string), or NULL when there is none to give */
 const char *ug_load(const struct ug_acc *a, const struct ug_run *r);
-/* the section's value: {"version":1,…} */ /*@ STATUS_SCHEMA §21 */
+/* the section's value: {"version":1,…} */
 void ug_render(strbuf *sb, const struct ug_acc *a, const struct ug_run *r);
 
 #endif

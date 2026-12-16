@@ -1,37 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// trial_collect.uc — a BOUNDED TRIAL's evidence (W1440 part TU; agent.uc's header "THE BOUNDED TRIAL"). Loaded by agent.uc only
-// (loadfile, on the bounded paths): `collect E<n>` — the verb the revert timer starts COLLECT_S before the deadline, in a session of
-// its own — calls collect(); a bounded trial's close calls pack() when the collector did not finish (killed at the revert, never
-// started, or the module restarted during the trial). Installed beside agent.uc (/usr/share/omci-ng/agent/trial_collect.uc).
-//
-// WHAT IT KEEPS (THE ITEMS, in this order — the brief's; when the time before the revert or the archive's bound runs short the list
-// is cut from the BOTTOM, and the manifest says what was left out and why):
-//   omci           the OMCI round as omcid keeps it: omci_first.log, omci_latest.log, omci_refused.log and the recording ring
-//                  omci.log — BINARY, as written (format 3, self-describing: `omci_trace --file FILE`, also on a host build,
-//                  decodes each with nothing else). An in-process re-registration's round is a LATER provisioning: omci_latest.log
-//   service_map    the Service Map (service_map.json, its service-level check included) and omcid's document (omcid.json: the
-//                  re-registrations, the MIB state)
-//   vlan_hw        `omng vlan_hw`  (the packet engine's VLAN tables, getters only)
-//   qos_hw         `omng qos_hw`   (the QoS configuration as the hardware holds it, getters only)
-//   us_grant       `omng us_grant --window 3000`  (the upstream the OLT grants: OCTRLG's counters over 3 s + the per-Alloc-ID split)
-//   counters       the logger's own snapshot (`pon_watch --once`): the GTC and per-GEM counters, the driver's /proc tier, the
-//                  status documents (stripped), under a plan made from the logger's own plan by an ALLOW rule (below)
-//   service_check  the service-level check's counters again (service_map.json service_check), read last
-//   syslog         the system log from the trial's own start line (agent.uc logs `experiment E<n> started:` before its timer)
-// THE READS IT NEVER MAKES, by construction: this file names no /proc/driver path and runs no driver verb of its own. The items
-// are a fixed table: copies of files of /var/run/omci-ng named here (a link or a path elsewhere refused), three omng tools whose
-// walks are getter tables of their own (vh_verbs, qh_verbs; us_grant opens four driver views read-only), logread, and pon_watch.
-// The logger's plan reaches pon_watch only through plan_allow(): core and slow lines, kinds onu / optic / reg / proc-onu /
-// proc-optic, and NOT the change tier (where ictrlg_table is), NOT the latch tier (gtcag CLEARS alarm latches), NOT GTC_REJ_TC
-// (0xBDC002F8: the driver's 1-s sweep accumulates it), NOT /proc/driver/onu/gtc (it prints the AES key), gtc_clear, ictrlg_table,
-// gtcag, usstat / usestat (0xBDC0010C / 0xBDC00110, clear-on-read) — a plan that still names one of those after the filter is not
-// run at all (fail closed). pon_watch then refuses an unsafe plan itself (rc 3: its PROC_NEVER, CLEAR_ON_READ, NEVER_REGS,
-// NEVER_VERBS, LATCH_ONLY), and is never given --latch or --collect-personal.
-// TIME: each item has an estimate and a bound; it starts only while the estimate fits before the deadline minus PACK_RESERVE_S, and
-// its bound is cut to what is left. Every item's milliseconds go into the manifest (the measurement on the unit).
-// THE ARCHIVE: <root>/etc/omci-ng/agent/evidence/E<n>.tgz (0600 in a 0700 directory), top directory E<n>/, MANIFEST.txt first;
-// at most archive_max_kb (the journal's), else the items are left out from the bottom until it fits. Staged in RAM
-// (<root>/tmp/agent_evidence.E<n>), removed once packed.
 'use strict';
 
 const fs = require('fs');

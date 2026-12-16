@@ -1,6 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ sid_read.c — the stick's board and maker inputs read from the unit (sid_read.h). Moved out of stick_id.c by W1244 so sfp_i2c reads
- * them the same way (one reader); the code is stick_id.c's, with the tree's root passed in. */
 #include "sid_read.h"
 #include "ui.h"
 #include "mtd/mtd.h"
@@ -26,7 +24,7 @@ long sid_read_small(const char *root, const char *p, char *buf, u32 cap)
 	char full[256];
 	if (!path(full, sizeof full, root, p)) return -1;
 	long n = io_read_file(full, buf, cap);   /* it keeps the terminator byte itself: cap - 1 here cut a 256-byte chip_a0 read */
-	return n < 0 ? -1 : n;                  /* into a 255-byte one, -EFBIG — the chip's A0h never read on a unit */ /*@ W1298 §9 */
+	return n < 0 ? -1 : n;                  /* into a 255-byte one, -EFBIG — the chip's A0h never read on a unit */
 }
 
 void sid_uboot_dev(const char *root, char *out, u32 cap)
@@ -75,6 +73,37 @@ void sid_read_uboot(struct sid_in *in, u8 *m, const char *dev, char *rel, u32 re
 		memcpy(rel, u.buf + u.banners[0].release.off, u.banners[0].release.len);
 		rel[u.banners[0].release.len] = 0;
 		in->uboot_release = rel;
+	}
+}
+
+void sid_read_frec(struct sid_in *in, const char *root, u8 *buf, u32 cap)
+{
+	static char mtd[4096];
+	const char *names[4];
+	u32 nn = sid_frec_parts(names, ARRAY_LEN(names));
+	long n = nn ? sid_read_small(root, "/proc/mtd", mtd, sizeof mtd) : -1;
+	if (n <= 0) return;
+	struct mtd_row r[32];
+	u32 k = mtd_rows(mtd, (size_t)n, r, ARRAY_LEN(r));
+	for (u32 j = 0; j < nn; j++) {
+		int i = k <= ARRAY_LEN(r) ? mtd_row_find(r, k, names[j]) : -1;
+		if (i < 0) continue;
+		char p[32], dev[256];
+		strbuf sb;
+		sb_init(&sb, p, sizeof p);
+		sb_printf(&sb, "/dev/mtd%u", r[i].idx);
+		if (!path(dev, sizeof dev, root, p)) return;
+		int fd = open(dev, O_RDONLY | O_CLOEXEC, 0);
+		if (fd < 0) { in->errs[in->nerrs++] = "factory_record_open_failed"; return; }
+		s64 sz = lseek(fd, 0, SEEK_END);
+		if (sz > 0 && (u64)sz <= cap && io_pread_full(fd, buf, (size_t)sz, 0) == (long)sz) {
+			in->frec = buf;
+			in->frec_len = (u32)sz;
+			in->frec_part = names[j];
+		} else
+			in->errs[in->nerrs++] = "factory_record_read_failed";
+		close(fd);
+		return;
 	}
 }
 

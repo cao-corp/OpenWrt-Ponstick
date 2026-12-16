@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require view';
 'require tools.gpon as gpon';
@@ -9,26 +10,6 @@
 'require tools.pp_pages as ppg';
 'require tools.pp_qos as ppq';
 
-/*
- * Realtime — Peter-Pon's charts (TASKS #498 phase 3c; DESIGN_LIVE_PAGES_498.md §14.4, §4). Organised by TIME: boards as tabs —
- * Traffic · Optics · Temperatures · System · Errors · Custom — each 1-3 tools/pp_chart canvases; ONE top bar sets the window
- * (5 min from the FAST ring, 1 h / 24 h from the SLOW one), pauses every chart, and downloads the board as one CSV. PLOAM state
- * changes are markers on every chart (pp_chart's pon.state events); the O-state strip runs under the Traffic chart. Custom = any
- * registry metrics, picked as chips, remembered per browser (tools/pp_pages.js store(): localStorage in try/catch, so a browser that
- * refuses storage still gets a working board for the session). Links: #board=<id> opens a board, #m=<id>,<id>… opens Custom with
- * those metrics (Under the hood's "Open in Realtime" and its tiles) and remembers them.
- * Lives at admin/status/realtime: it IS Status → Realtime Graphs (#531, user 2026-10-03: OpenWrt's own graphs draw only the
- * management port's traffic here, the data path never crosses Linux) — menu.d/luci-peterpon-realtime.json, shipped; stock's tabs are not
- * shipped (package/luci-overrides/modules/luci-mod-status).
- * DATA: one tools.pp_live poller for every chart (one `luci.gpon live_get` per tick), SLOW asked once a minute. The Traffic board's
- * "Per service" chart: one series per service and direction from gem.<i>.rx_kbps (↓) / .tx_kbps (↑), named through `luci.gpon
- * qos_hw_get` (GEM index ↔ port ID) and `services` (omcid's Service Map: the service names) — both asked ONCE, and only when the inventory's gem_in_use
- * lists an index (a unit with no GEM traffic, like the bench, asks neither); 1 h / 24 h come from the SLOW ring (null where it has none).
- * ⚠ LIMITATIONS: the per-service chart shows at most 4 services (8 series) of the sampler's 16 GEM indices; a service added
- *   while the page is open appears after a reload; a Custom chart carries at most two axes (left, right): metrics of a third kind of unit start another chart; 8
- *   metrics at most; the board's CSV joins its charts' samples by time (the same ring, so the same times), and like each chart's
- *   own CSV it holds the SHOWN window only; the menu-state notice ("also Status → Realtime Graphs") reads LuCI's cached menu.
- */
 
 const BOARDS = [
 	{ id: 'traffic', icon: 'traffic', title: _('Traffic'), strip: true, charts: [
@@ -45,8 +26,8 @@ const BOARDS = [
 		{ title: _('Memory'), series: [ [ 'mem.avail_kb', 'left' ], [ 'mem.cached_kb', 'left' ], [ 'mem.free_kb', 'left' ], [ 'mem.shmem_kb', 'left' ] ] },
 		{ title: _('Interrupts and task switches'), series: [ [ 'cpu.irq_hz', 'left' ], [ 'irq.gtc_ds_hz', 'left' ], [ 'irq.tmu_hz', 'left' ], [ 'cpu.ctxt_hz', 'right' ] ] } ] },
 	{ id: 'errors', icon: 'cross', title: _('Errors'), charts: [
-		{ title: _('Repaired on the line'), series: [ [ 'gtc.fec_corr_ps', 'left' ], [ 'gtc.hec_corr_ps', 'left' ], [ 'gtc.bip_ps', 'left' ] ] },
-		{ title: _('Lost'), series: [ [ 'gtc.fec_uncorr_ps', 'left' ], [ 'gtc.hec_uncorr_ps', 'left' ], [ 'gtc.drop_ps', 'left' ], [ 'iqm.drop_ps', 'left' ], [ 'tmu.drop_ps', 'left' ] ] } ] },
+		{ title: _('Corrected and detected errors'), series: [ [ 'gtc.fec_corr_ps', 'left' ], [ 'gtc.hec_corr_ps', 'left' ], [ 'gtc.bip_ps', 'left' ] ] },
+		{ title: _('Uncorrectable errors and drops'), series: [ [ 'gtc.fec_uncorr_ps', 'left' ], [ 'gtc.hec_uncorr_ps', 'left' ], [ 'gtc.drop_ps', 'left' ], [ 'iqm.drop_ps', 'left' ], [ 'tmu.drop_ps', 'left' ] ] } ] },
 	{ id: 'custom', icon: 'sliders', title: _('Custom'), charts: [] }
 ];
 const WINDOWS = [ [ '5m', _('5 min') ], [ '1h', _('1 hour') ], [ '24h', _('24 hours') ] ];
@@ -78,7 +59,7 @@ function injectStyle() {
 			'color:inherit; min-height:0; height:auto; box-shadow:none; text-transform:none; letter-spacing:normal; white-space:nowrap }',
 		'.pprt-seg button + button { border-left:1px solid var(--border-color-medium, rgba(127,127,127,.35)) }',
 		'.pprt-seg button[aria-pressed="true"] { background:var(--primary-color-high, #1976d2); color:var(--on-primary-color, #fff); font-weight:600 }',
-		'.pprt-btn { display:inline-flex; align-items:center; gap:.4em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12) }',
+		'.pprt-btn { display:inline-flex; align-items:center; gap:.4em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12)}',
 		'.pprt-btn .gpa-icon { width:14px; height:14px }',
 		'.pprt-btn[aria-pressed="true"] { background:color-mix(in srgb, var(--warn-color-high, #ef6c00) 16%, transparent); border-color:var(--warn-color-high, #ef6c00) }',
 		/* each chart's own window / pause / CSV give way to the one top bar */
@@ -272,9 +253,8 @@ return view.extend({
 		if (b.id === 'custom')
 			kids.push(this.picker());
 		specs.forEach(function(s, i) {
-			const c = chart.create({ live: P, title: s.title, window: self.win, height: i === 0 ? 280 : 220,
+			const c = chart.create({ live: P, title: s.title, window: self.win, height: i === 0 ? 280 : 220, paused: self.paused,
 				series: s.series.map(function(x) { return { id: x[0], axis: x[1] }; }) });
-			if (self.paused) c.pause(true);
 			self.charts.push(c);
 			kids.push(c.node);
 			if (i === 0 && b.strip) {
@@ -305,7 +285,7 @@ return view.extend({
 		if (!inUse.length)
 			return E('div', { 'class': 'pprt-empty', 'data-svc': 'none' }, [ _('Per service: no GEM port has carried traffic since the module started.') ]);
 		if (!this.svcAsk) {
-			this.svcAsk = Promise.all([ L.resolveDefault(gpon.callServices(), { error: 'rpc' }), L.resolveDefault(ppq.callHw(), { error: 'rpc' }) ]).then(function(r) {
+			this.svcAsk = Promise.all([ L.resolveDefault(gpon.callServices(), { error: 'rpc' }), L.resolveDefault(ppq.callHwOnly(), { error: 'rpc' }) ]).then(function(r) {
 				self.svcMap = ppq.gemMap(r[0], r[1], inUse).filter(function(x) { return !x.omci; });
 				if (self.board.id === 'traffic') self.build();
 			});
@@ -321,8 +301,7 @@ return view.extend({
 			series.push({ id: 'gem.' + m.idx + '.rx_kbps', axis: 'left', colour: (i * 2) % 8, label: m.label + ' ↓' });
 			series.push({ id: 'gem.' + m.idx + '.tx_kbps', axis: 'left', colour: (i * 2 + 1) % 8, label: m.label + ' ↑' });
 		});
-		const c = chart.create({ live: this.P, title: _('Per service'), window: this.win, height: 220, series: series });
-		if (this.paused) c.pause(true);
+		const c = chart.create({ live: this.P, title: _('Per service'), window: this.win, height: 220, series: series, paused: this.paused });
 		this.charts.push(c);
 		return c.node;
 	},

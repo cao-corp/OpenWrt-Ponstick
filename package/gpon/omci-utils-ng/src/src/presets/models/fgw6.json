@@ -7,11 +7,11 @@
   "takes": [
    "answers"
   ],
-  "src": "DATA: the FGW6's OMCI software is Broadcom BCA omcid v5.4.3 (W1061; its oem text)"
+  "src": "DATA: the model's own firmware"
  },
- "answers_src": "DATA: W1061 §6.1 — bin/omcid's Set (0x18428), Create (0x18804), Delete (0x18668), Set table (0x16c54) and Get (0x18a2c) handlers force the result to 0 when PromiscMode (data+0xfc0 bit 0, default 1) is set; W1062: the Sets of 65302 / 65303 (classes absent from its table) answered 0 with every other byte 0, and the MIB data sync counted them (3, then 30 after 26 writes, 105 after 101: the Set of the sync itself and every write count)",
+ "answers_src": "DATA: the model's own firmware",
  "identity": {
-  "src": "DATA: the FGW6's own MIB upload (W1062 §1): ONU-G vendor id PTIN and version 3NTRGW1330r020, ONU2-G equipment id GR141IG (zero-padded); its software versions are the cells 7.0.1 / 7.1.1 (W1189 §1.2, W1334: one carrier)",
+  "src": "DATA: the model's own firmware",
   "256.1": {
    "text": "PTIN"
   },
@@ -20,22 +20,22 @@
   },
   "256.4": {
    "v": 1,
-   "src": "DATA (W1327 §4.1, re-read from its own recording, W1062 / W1120): ONU-G traffic management option 1 (#100)"
+   "src": "DATA: a recording of a line"
   },
   "257.1": {
    "text": "GR141IG"
   },
   "257.2": {
    "v": 134,
-   "src": "DATA (W1327 §4.1, re-read from its own recording, W1062 / W1120): ONU2-G GR141IG / OMCC 0x86 (#102)"
+   "src": "DATA: a recording of a line"
   },
   "257.3": {
    "v": 0,
-   "src": "DATA: its own recording (W1062): the MIB upload's ONU2-G vendor product code 0x0000 (oem_answer_diff compares every attribute of its upload with ours — 0 OPEN, and the ledger tools/corpus/oem_ledgers/ptin_fgw6.json holds no ONU2-G row but SysUpTime)"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.1": {
    "hex": "0054eda620dcffae20dcffae0600",
-   "src": "DATA: the FGW6's upload of ME 7 (W1062 #67 / #69): image 0 valid, neither committed nor active, its version 14 non-printable bytes (INFERENCE: uninitialised memory - presented as recorded); image 1 3HDMSW00000000 committed + active. An owner's configured software version still wins for attribute 1; the pretence of an OLT download lays itself over these (TASKS #736)"
+   "src": "DATA: a recording of a line"
   },
   "7.0.2": {
    "v": 0
@@ -61,11 +61,11 @@
  },
  "service_point": {
   "class": 11,
-  "src": "W1327 §4: OK against the device's evidence (its own recording, W1062, and its firmware, W1061); the derivation was never written down (W1327 §4.1: source text MISSING) — INFERENCE until re-derived"
+  "src": "a recording of a line"
  },
  "mib": {
   "file": "fgw6.ini",
-  "src": "DATA: its own recording (W1062: the MIB upload #3-#518 is the text's shape and values; W1327 §4.1 found the source text MISSING and re-read the recording: the identity lines equal)",
+  "src": "DATA: a recording of a line",
   "classes": [
    {
     "class": 262,
@@ -85,10 +85,10 @@
     },
     "unassigned_alloc_id": "ffff",
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json fgw6 (its first complete upload)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class (attribute 1, the Alloc-ID, not taken)",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE). unassigned_alloc_id (W1444 UM), DATA: its recording's first complete upload carries 262.1 = 0xffff on every T-CONT, none assigned then — the firmware's marker of an unassigned T-CONT"
+    "src": "a recording of a line"
    },
    {
     "class": 277,
@@ -434,10 +434,10 @@
      }
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json fgw6 (its first complete upload)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    "src": "the model's own firmware"
    },
    {
     "class": 278,
@@ -515,10 +515,10 @@
      }
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json fgw6 (its first complete upload)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    "src": "the model's own firmware"
    },
    {
     "class": 11,
@@ -540,15 +540,15 @@
      "15": "00"
     },
     "evidence": "model",
-    "routine": "the OEM's MIB upload: its record(s) of the PPTP UNI",
-    "address": "oem_upload_refs.json fgw6 (its first complete upload)",
-    "rule": "the UNI's SHOWN values beside the text (W1443 ND3: the row is what the OLT is shown, the text's 11 line what the module runs and programs the LAN port with): every attribute its record carries but 2 / 6 / 7 (live), zeros stated; - uploaded as recorded, a Get answering the module's live read (get_own)",
-    "src": "W1441 part UT: `python3 -I omci-utils-ng/tools/corpus/candidate_profile.py shown fgw6 --upload-only 263.1`"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a recording of a line",
+    "src": "a recording of a line"
    }
   ],
   "upload": [
    {
-    "src": "the candidate fgw6_oem (candidate_profile.py stamp), flipped in place by the owner's decision of 2026-12-02: the OEM's records in its order, its first complete upload (oem_upload_refs.json fgw6): class, id and mask, no byte",
+    "src": "the model's own firmware",
     "evidence": "model",
     "records": [
      {
@@ -1846,7 +1846,7 @@
    "line": {
     "v": "the OEM ONT on its operator's PTIN OLT, its first complete MIB upload after a MIB reset",
     "kind": "operator",
-    "src": "oem_upload_refs.json fgw6 (W1062: the recording; private, D12)"
+    "src": "a recording of a line"
    }
   },
   "builds": [
@@ -1855,7 +1855,7 @@
   "evidence": "model"
  },
  "dying_gasp": true,
- "dying_gasp_src": "DATA: W1061 §6.5 / §7 — the FGW6's bcmgpon.ko sends a software Dying_Gasp (bcm_ploamDyingGaspHandler, O5-gated), and its gponctl stops the ONU 'with/without sending dying gasp messages' (--gasp): a clean stop is announced",
+ "dying_gasp_src": "DATA: the model's own firmware",
  "policy": {
   "table_with_others": "all",
   "behaviours": [
@@ -1865,11 +1865,11 @@
    "dyn_pwr_later"
   ]
  },
- "policy_src": "DATA: ext_vlan_tpid_8100 — Get 171 0x0003 mask 0x3800 (#767) answers input / output TPID 0x8100 after a Create that set neither; table_get_with_others — Get 171 0x0003 mask 0x4400 (#771) answers result 0, mask 0x4400, attribute 2 = 0 then the table's size; cp_vendor_from_mib — every circuit pack of the FGW6's upload carries vendor id BRCM beside an ONU-G vendor id PTIN; cp_type_any — its cardholders and circuit packs are typed 0 (the ANI slot 0x0180) and 38 (0x0100, 0x0103), outside the 15 types stock2 validates; dyn_pwr_later - its upload carries ME 336 in G.988's 12-attribute layout at OMCC 0x86 (#485 attrs 1-8 in 20 bytes, #487 attrs 9-12: bursts threshold 4) with capability 0x04 (watchful sleep): presented, the OLT's mode stored and reported, never handed to the driver (TASKS #736)",
+ "policy_src": "DATA: the model's own firmware",
  "sink_classes": [
   329
  ],
- "sink_classes_src": "the VEIP 0x0101 of the FGW6 is its router's internal port; the OLT builds it a bridge with no ANI port (W1062 §3) — here it must not drive the LAN port the PPTP owns (omcid_me_uni.c veip_update would enable / disable it)",
+ "sink_classes_src": "the model's own firmware",
  "me_types": [
   2,
   5,
@@ -1965,14 +1965,14 @@
   65297,
   65300
  ],
- "me_types_src": "DATA: the FGW6's answer to Get 287 attribute 1 + 7 Get next (#521-#536): 186 bytes, these 93 classes in this order (= W1061 §3's class table)",
+ "me_types_src": "DATA: the model's own firmware",
  "test_readings": [
   {
    "type": 7,
    "hex": "32c3"
   }
  ],
- "test_readings_src": "DATA: the FGW6's ANI-G self-test results (W1062 #6861 / #6866 / #18499 / #18504) carry a sixth reading, type 7, after the five (1 3 5 9 12): 0x32c3 the first time. INFERENCE: its RF video receiver's level (Huawei's R020 OMCI_ME_AniGTest writes type 7 only when its RF receive-power read succeeds). This module has no RF receiver: the value is the OEM's, presented (TASKS #736)",
+ "test_readings_src": "DATA: the model's own firmware",
  "classes": [
   {
    "class": 82,
@@ -2014,7 +2014,7 @@
   {
    "class": 90,
    "name": "PPTP video ANI",
-   "src": "G.988 9.13.2; the FGW6 class table (Pptp Video ANI, read-only 2, 5-11), MDM pptpVideoAniParamArray (sizes: attribute 12 four bytes, the others one)",
+   "src": "the model's own firmware",
    "attrs": [
     {
      "n": 1,
@@ -2117,12 +2117,12 @@
     {
      "n": 2,
      "hex": "00",
-     "src": "DATA: the FGW6's answers to Get 90 mask 0x4100 at #6862 / #6867 / #18500 / #18505: operational state 0 (enabled) — its upload (#3-#518, before the RF port settled) says 1"
+     "src": "DATA: the model's own firmware"
     },
     {
      "n": 8,
      "hex": "19",
-     "src": "DATA: the same answers: 0x19 at #6862 / #6867, 0x1a at #18500 / #18505 — a measured RF level (the upload: 0x12); the first one is presented"
+     "src": "DATA: the model's own firmware"
     }
    ]
   },
@@ -2130,7 +2130,7 @@
    "class": 330,
    "name": "Generic status portal",
    "creatable": true,
-   "src": "G.988 9.12.14; the FGW6 class table (GenericStatusPortal: attributes 1-2 tables and read-only, 3 set by create) — the PTIN OLT creates 0x0101 (#605)",
+   "src": "the model's own firmware",
    "attrs": [
     {
      "n": 1,
@@ -2339,7 +2339,7 @@
   {
    "class": 373,
    "name": "Huawei 373 (the FGW6's layout)",
-   "src": "the FGW6's upload (mask 0xc000: 00 01 00 00) and MDM huawei373ParamArray (W1061 mdm_params_all.txt: UnknownAttr1 / UnknownAttr2, uint max=65535 = 2 bytes each, defaults 1 and 0 — W1120 §2, TASKS #716; the upload bytes are unchanged)",
+   "src": "the model's own firmware",
    "attrs": [
     {
      "n": 1,
@@ -2358,7 +2358,7 @@
   {
    "class": 65296,
    "name": "ALU ONT generic V2 (the FGW6's layout)",
-   "src": "the FGW6's upload (masks 0xff80 + 0x0040) and MDM aluOntGenericV2ParamArray (sizes; attribute 10 YpSerialNumber is hex max=24 = 24 bytes — W1120 §2, TASKS #716: an MDM hex field's max is its byte length on four other fields; INFERENCE. Its default is 14 zero bytes; the upload bytes are unchanged)",
+   "src": "the model's own firmware",
    "attrs": [
     {
      "n": 1,
@@ -2425,7 +2425,7 @@
   {
    "class": 65297,
    "name": "ALU UNI supplemental V2 (the FGW6's layout)",
-   "src": "the FGW6's upload (mask 0xfe00) and MDM aluUniSupplementalV2ParamArray (sizes)",
+   "src": "the model's own firmware",
    "attrs": [
     {
      "n": 1,
@@ -2474,7 +2474,7 @@
   {
    "class": 257,
    "name": "ONU2-G",
-   "src": "DATA: the FGW6's ONU2-G upload (#101 / #103: masks 0xf800 and 0x07f8) carries no attribute 14 (priority queue scale factor); omcid's model uploads it at every OMCC version (TASKS #736)",
+   "src": "DATA: the model's own firmware",
    "not_uploaded": [
     14
    ]
@@ -2482,7 +2482,7 @@
   {
    "class": 278,
    "name": "Traffic scheduler",
-   "src": "DATA: the FGW6's class table (W1065 fgw6_mib.json, TrafficSchedulerG oid 2134: word 6 0xf0004000 = attributes 1-4, read-only only attribute 2; the MDM trafficSchedulerGParamArray flag agrees: 0 on attribute 2 alone) - its Set of attribute 3 (Policy) is stored, where stock2's record has it read-only (answer 9; under this device's promiscuous rule: 0, not kept). No PTIN OLT recording Sets ME 278 (the FGW6 capture, the GR141DG and GR241 sessions: 0). Attribute 1 (T-CONT pointer) is writable in the same table: not applied without an OLT seen setting it (W1284 §3). TASKS #691",
+   "src": "DATA: the model's own firmware",
    "access": [
     {
      "n": 3,

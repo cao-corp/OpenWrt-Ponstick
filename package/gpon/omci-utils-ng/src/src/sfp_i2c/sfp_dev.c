@@ -2,7 +2,7 @@
 /* sfp_dev.c — see sfp_dev.h. */
 #include "sfp_dev.h"
 #include "sfp_io.h"
-#include "sfp_i2c.h"            /*@ ERR (W933: the daemon thread's console) */
+#include "sfp_i2c.h"
 #include "base/base.h"
 #include <string.h>
 #include <stdio.h>
@@ -39,8 +39,8 @@ static int sfp_ioctl(int minor, u32 cmd, void *buf, u32 len)
 }
 
 /* ONE static 648-byte buffer, never cleared: the driver uses only `count` data bytes, and bytes past them are what
- * stock's uninitialised stack buffer carried too — so no 652-byte memset per call (bench: memset/memcpy were the
- * largest item of the daemon's idle cost). Single-threaded, so one buffer is safe. */
+ * stock's uninitialised stack buffer carried too — so no 652-byte memset per call (memset/memcpy were the largest
+ * item of the daemon's idle cost). Single-threaded, so one buffer is safe. */
 static struct sfp_buf g_b;
 int dev_set(int minor, const u8 *data, u32 len, u32 start)
 {
@@ -111,9 +111,6 @@ int dev_rd_get(int minor, u8 flags[256])
 	if (c.rc == 0) memcpy(flags, g_b.data, 256);
 	return (int)c.rc;
 }
-/*@ TASKS #624 (SFP-WP): the write-protect verbs. The driver bounds start + count to wp[]'s 256 (#FAITHFUL-DEVIATION(sfp_i2c
- * bound)) and answers -3 past it; ctrl.len = the row's size_in (4 for 4/5 — the dead stock2 wrapper @0x403a18 passes 4 too —,
- * 644 for 9 and 10, like the data verbs). */
 int dev_wp_range(int minor, bool set, u32 start, u32 count)
 {
 	u8 p[4];
@@ -166,10 +163,6 @@ void sfp_print_values(const char *name, bool raw, const u16 v[5])
 		OUT("RX Power:\t0x%04X\n", v[4]);
 		return;
 	}
-	/*@ stock's float path: t = (s16)raw * 2^-8f, vcc = raw / 10000.0f, bias = raw / 500.0f, mW = raw / 10000.0f, each printed
-	 * "% 3.Nf"; dBm = (float)(log10((double)mW) * 10.0), "%.2f". TASKS #617: the first four print through sfp_fmt_tval, the
-	 * integer formatters that give uClibc's exact text of the same raw word (test/fp_diff.py, all 65 536 inputs against stock2's
-	 * own libc); the dBm is sfp_fmt_dbm, musl's log10 + "%.2f" (SFP-MUSL-FLOAT, sfp_flt.h). */
 	char a[32], b[32];
 	sfp_fmt_tval(a, sizeof a, 0, v[0]);
 	OUT("Temperature:\t%sC\n", a);
@@ -185,7 +178,7 @@ void sfp_print_values(const char *name, bool raw, const u16 v[5])
 	OUT("RX Power:\t%smW (%sdBm)\n", a, b);
 }
 
-/* fn_403860: A2[0..39] de-interleaved into thr[4][5] (HA, LA, HW, LW) x (temp, vcc, bias, txp, rxp) */
+/* A2[0..39] de-interleaved into thr[4][5] (HA, LA, HW, LW) x (temp, vcc, bias, txp, rxp) */
 int sfp_read_thresholds(u16 thr[4][5])
 {
 	u8 b[40];

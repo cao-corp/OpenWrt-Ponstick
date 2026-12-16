@@ -1,80 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omci_ngd.c — the companion daemon of OUR omcid. W478, 2026-09-25; TASKS #632 N2.3 (W821, 2026-10-19); N2.7 (W828, 2026-10-20).
- *
- *   omci_ngd              run in the foreground (procd supervises it; never daemonises)
- *   omci_ngd --prepare    create /var/run/omci-ng/ (the directory every omci-ng document lives in), exit. The init script runs
- *                         this synchronously BEFORE procd starts the daemon and omcid. (TASKS #632 N2.6: the OMCI recording is
- *                         omcid's own log; W832: the OMCI counters are omcid's own memory — lib_hook's stats page, which this
- *                         created, is gone.)
- *
- * TASKS #632 N2.7 (DESIGN_N2 §2.9 / §3.8, DESIGN_N1 §7.1): ITS OWN DYNAMIC musl PROGRAM, linking OpenWrt's libubus / libubox
- * (ngd_ubus.c) — out of the static `omng` multicall (a daemon pays the dynamic start once: DESIGN_OMNG_492 §1's reason for one
- * static program holds for the tools exec'd per call, not for this). It is a SUBSCRIBER of omcid's ubus object: its MIB
- * resets and the OLT's identity arrive as notifications.
- *
- * What it does (IMPL_OMCI_NGD.md has the measurements and the difference table):
- *   · omcid as its ubus object `omcid` shows it (ngd_ubus.h): libubus's auto-subscription follows the object (a new object = a
- *     new omcid process: its pid read once from omcid.json); the events — mib.reset (by the OLT), olt.identity (from the OLT) —
- *     feed ngd.json's state / olt (TASKS #672: the five that fed the deleted compatibility engine are not subscribed). The
- *     connection is retried every NGD_UB_RETRY_MS while ubusd is not there; a lost one is shut down and retried.
- *   · the OMCI recording: omcid's own log (/var/run/omci-ng/omci.log, src/common/omci_log.h) — read here, never written:
- *     ngd.json's `trace` section shows its header (present, records written, recording on).
- *   · /var/run/omci-ng/ngd.json (STATUS_SCHEMA.md §7): what it knows of omcid + the OLT-G identity + the recording's header + the
- *     ubus connection, at most every NGD_PUB_MIN_MS and only when its content changed; SIGUSR1 writes it at once. (W1224: the
- *     members whose data moved to omcid or went with the engine are removed, no longer written as constants.)
- *   · driver events (task #452 step 2d): its OWN handles on /dev/onu0 and /dev/optic0 with its own event masks
- *     (ngd_drv.c; omcid's handle, mask and FIFO are untouched — each open() has its own FIFO). ONU FIFO drained at once
- *     on POLLIN (<= NGD_EV_DRAIN_MAX per wake-up), the optic one at most every NGD_EV_OPTIC_MIN_MS (its BOSA servo tick
- *     arrives ~18 times a second). Decoded into bounded rings (ngd_ev.c) and published in
- *     /var/run/omci-ng/events.json with the same rules as ngd.json. A missing device or a failed ioctl = "not
- *     subscribed", one log line, a silent retry every NGD_EV_RETRY_MS.
- *   · the overflow guard (W490 X1): an overflow of OUR ONU handle makes the 7.5.1 driver print the line stock's monitor
- *     reboots on. A separate process (the stall guardian: since W892 the static omng applet ngd_guard, exec'd with the two
- *     handles — before, a fork of this daemon) suspends them when the daemon stops reading; an overflow the daemon sees
- *     pauses the ONU events, and the second one in a boot gives them up.
- *   · the "live" sampler (TASKS #498 phases 1 + 1b, ngd_live.h): /proc, typed getters and oracle-classed CLI verbs on its
- *     OWN device handles, sampled in process — FAST (1 s) while the object's `live` method is called (a page polling rpcd's
- *     live_get), SLOW (60 s) always — into rings the `live` method renders at the call; live_now.json (the newest FAST
- *     sample) and live_inv.json stay files for rpcd's status() and the logger (W900: the tail / ring / SLOW JSONs, their index
- *     and the live.want heartbeat are retired). It runs at the END of a wake-up, after the driver drains. omcid's
- *     mib.reset by the OLT rescans the shapers (W650).
- *   · TASKS #657 C1 + C3 (W895, STATUS_SCHEMA §34): its OWN ubus object `omci_ngd` on the same connection (ngd_ubus.c, ngd_api.c):
- *     `status` / `events` / `inventory` hand out ngd.json / events.json / live_inv.json's text byte for byte with a version,
- *     `live` the samples a caller lacks rendered from the rings at the call (paged; the call is the FAST heartbeat), `publish`
- *     = SIGUSR2; each new entry of events.json's rings is an event. Every file above is still written as before.
- *   · (the engine — E5, W685: ticks of the compatibility engine on events — is deleted, TASKS #672, and its ngd.json object with
- *     it, W1224.)
- *   · TASKS #701 (W1097, ngd_drop.h): THE DROP RECORDER — on every exit from O5 and every drop of the host link, one record of the
- *     rings (the timeline, PLOAM both ways, alarms, link, optic states), omcid's OMCI log and the 5-s / minute samples from 60 s
- *     before to 120 s after, frozen apart from every ring (/var/run/omci-ng/drops.bin, NGD_DROP_N records, the oldest replaced)
- *     and published as drops.json (STATUS_SCHEMA §40). The scan runs after every drained element (a ring cannot lap it); the
- *     OMCI pull and the document come after the drains of a wake-up (W490 X1).
- *
- *   · THE SUPERVISOR (TASKS #657 C6, W933; DESIGN_657 §2 "Consolidation", W885 §7.5): two former daemons run here as MODULES,
- *     each on its own thread with its own state and loop (ngd_mod.h) — the EEPROM monitor (`sfp_i2c -a` until then:
- *     src/sfp_i2c/sfp_daemon.c; it keeps its 1-s DDM deadline whatever this loop does) and ocal's pipe server (src/ocal). They
- *     start right after this daemon's lock (never two monitors); what were their signals are the methods sfp_reload /
- *     sfp_debug / sfp_peek of the object (SIGHUP / SIGUSR1 / SIGUSR2 to the old process), this daemon's SIGTERM stops the
- *     monitor first (its pending env saves are flushed, NGD_MOD_STOP_MS; the init script's stop waits for this process to
- *     exit and the shutdown runs it at K05 — W1038), and a monitor that ended is started again after NGD_MOD_RESPAWN_MS,
- *     procd's rule for the old instance (more than NGD_MOD_RESPAWN_MAX ends each within NGD_MOD_RESPAWN_WINDOW_MS: given
- *     up for the boot, logged). ocal has no restart (its procd instance had none): a client's `quit` ends it alone, as it
- *     ended the vendor's ocal process — never this daemon (W1436). A module's detached children are its loop's
- *     to reap — and this loop's while the module is not running (ngd_mod_reap_idle, W1038). Children are reaped by pid (reap()), never
- *     waitpid(-1): a module's own children are its own (the monitor's hand-over and reboot, ocal's fw_setenv).
- *
- * Build variants (tool.mk): the drop-in (absolute paths, NGD_MODULES: the supervisor), and NGD_SANDBOX (tests only), which
- * chdir()s to $OMCI_NGD_ROOT and uses every path relative to it (its ubusd socket ./var/run/ubus/ubus.sock included) and hosts
- * no module (each has its own sandbox on the same module host).
- */
 #include "ngd.h"
 #include "ngd_ev.h"
 #include "ngd_drv.h"
 #include "ngd_live.h"
-#include "ngd_ubus.h"              /*@ TASKS #632 N2.7: omcid's events (libubus) */
-#include "ngd_api.h"               /*@ TASKS #657 C1 + C3 (W895): the object omci_ngd — versions and events */
-#include "ngd_drop.h"              /* the drop recorder (drops.json, drops.bin) */ /*@ TASKS #701 (W1097) */
-#include "omci_log.h"              /*@ TASKS #632 N2.6: omcid's log, read for ngd.json `trace` */
+#include "ngd_ubus.h"
+#include "ngd_api.h"
+#include "ngd_drop.h"              /* the drop recorder (drops.json, drops.bin) */
+#include "omci_log.h"
 #include "str/str.h"
 #include "parse/parse.h"
 #include "io/io.h"
@@ -97,10 +29,10 @@
 #include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/types.h>
-#include <sys/syscall.h>              /* memfd_create (the guardian page) */ /*@ W892 */
-#include <time.h>                     /* CLOCK_REALTIME for the drop records' wall times */ /*@ TASKS #701 */
+#include <sys/syscall.h>              /* memfd_create (the guardian page) */
+#include <time.h>                     /* CLOCK_REALTIME for the drop records' wall times */
 extern char **environ;                 /* POSIX: the program declares it (musl: <unistd.h> only with _GNU_SOURCE) */
-#include "ngd_mod.h"                   /*@ TASKS #657 C6 (W933): the module host */
+#include "ngd_mod.h"
 
 /* ---- paths ---- */
 #ifdef NGD_SANDBOX
@@ -112,13 +44,11 @@ static const char P_dir[] = ROOT NGD_DIR;
 static const char P_state[] = ROOT NGD_STATE_PATH;
 static const char P_lock[] = ROOT NGD_LOCK_PATH;
 static const char P_gpon[] = ROOT NGD_GPON_PATH;
-static const char P_trace[] = ROOT OLOG_PATH;      /*@ TASKS #632 N2.6: omcid's log, READ only (ngd.json `trace`) */
+static const char P_trace[] = ROOT OLOG_PATH;
 static const char P_json[] = ROOT NGD_JSON_PATH;
 static const char P_events[] = ROOT NGD_EVENTS_PATH;
 static const char P_ovf[] = ROOT NGD_OVF_PATH;
-/*@ TASKS #632 N2.7: omcid's status document — read once per new omcid object (its pid, its detect.down_seen) — and ubusd's
- * socket (NULL: libubus's default /var/run/ubus/ubus.sock; the sandbox's is under its root) */
-static const char P_omcid_doc[] = ROOT OMNG_OMCID_DOC;   /*@ TASKS #632 N2.3: omcid's status document — its pid and its `olt` (omng_status.h: its path and bound) */
+static const char P_omcid_doc[] = ROOT OMNG_OMCID_DOC;
 #ifdef NGD_SANDBOX
 static const char P_ubus[] = "./var/run/ubus/ubus.sock";
 #define UBUS_SOCK P_ubus
@@ -148,29 +78,25 @@ static u64 optic_next_ms;                 /* the optic fd is not polled before t
 static u8 onu_buf[NGD_ONU_READ_BUF] __attribute__((aligned(8)));
 static u8 opt_buf[NGD_OPTIC_READ_BUF] __attribute__((aligned(8)));
 static char ev_doc[NGD_EV_JSON_CAP + 64];
-/*@ no copy kept: a rendering always differs (daemon.wakes). ROOT-ONLY (W1038, omng_status.h): the PLOAM ring's `credential`
- * holds the PLOAM password and the Encryption_Key fragments (class secret) */
 static struct omng_pub ev_pub = { .path = P_events, .mode = OMNG_STATUS_MODE_SECRET };
 static u64 ev_pub_next_ms;
-static u64 ev_last_ms;                    /* r626: the last rendering (a counters-only change waits NGD_EV_LAZY_MS from it) */
+static u64 ev_last_ms;
 /* what the `status` / `events` methods hand out — the newest rendering's body (still in json_doc /
  * ev_doc: nothing else writes them) + the envelope tail its write closed it with (omng_pub.tail) = the file's bytes (after a
- * write that failed: what the file would hold); seq = ngd_api_seq of that text. ok false: the rendering overflowed */ /*@ W895 (TASKS #657 C1 + C3) */
+ * write that failed: what the file would hold); seq = ngd_api_seq of that text. ok false: the rendering overflowed */
 struct srv_doc { u64 seq; u32 len; bool ok; };
 static struct srv_doc srv_ngd, srv_ev;
 static struct ngd_api_ann ann;            /* the material-change events (ngd_api.h) */
-/*@ the stall guardian (W892: the omng applet ngd_guard, exec'd — ngd.h "The stall guardian"): the page shared with it, its
- * descriptor (CLOEXEC: only the guardian receives it), and the guardian's pid */
 static struct ngd_guard *guard;
 static int guard_fd = -1;
 static int guard_pid;
 static const char P_guard[] = ROOT NGD_GUARD_PROG;
-/* the drop recorder — its store (drops.bin, mapped MAP_SHARED: a restart keeps the records), its document */ /*@ TASKS #701 (W1097) */
+/* the drop recorder — its store (drops.bin, mapped MAP_SHARED: a restart keeps the records), its document */
 static const char P_drops[] = ROOT NGD_DROP_PATH;
 static const char P_dropbin[] = ROOT NGD_DROP_BIN;
 static struct ngd_drop drop;
 static struct ngd_drop_store drop_mem;    /* only when drops.bin cannot be mapped (then a restart loses the records; logged) */
-static char drop_doc[NGD_DROP_JSON_CAP + 64];
+#define DROP_DOC_SIZE (NGD_DROP_JSON_CAP + 64u)   /* drops.json's text at its bound + the envelope's tail: taken per publish */
 static struct omng_pub drop_pub = { .path = P_drops };   /* 0644: no field of it is secret (no serial, no credential) */
 static u64 drop_pub_next_ms;
 static const char P_guard_page[] = ROOT NGD_DIR "/.ngd_guard.page";   /* a kernel without memfd: an unlinked tmpfs file */
@@ -178,10 +104,8 @@ static void guard_kill(void);
 /* the daemon's own overflow trip: episodes this boot (NGD_OVF_PATH), and the ONU re-enable time after a trip */
 static u32 ovf_count;
 static u64 ovf_resume_ms;                 /* 0 = not tripped */
-/* the moment of the previous ONU drain (its reads): an overflow flag on a read says elements were dropped since then */ /*@ W1288 */
+/* the moment of the previous ONU drain (its reads): an overflow flag on a read says elements were dropped since then */
 static u64 onu_drain_ms;
-/*@ TASKS #632 N2.7: the ubus connection (ngd_ubus.h) — retried every NGD_UB_RETRY_MS while down; a new omcid object's pid is read
- * from omcid.json at the loop's next step (omcid_pending), and the first look only learns what is there (nothing is logged) */
 #ifdef NGD_SANDBOX
 #define NGD_UB_RETRY_MS 500u
 #else
@@ -226,11 +150,7 @@ static void ngd_log(int pri, const char *fmt, ...)
 	va_end(ap);
 }
 
-/*@ ================================================================================== the modules (TASKS #657 C6, W933) */
-#define NGD_MOD_STOP_MS 10000u              /*@ the monitor's stop: its flush — the env lock waited up to SFP_STOP_LOCK_MS (3 s), the
-                                               write (a 64-KiB erase + program, 1-3 s), a hand-over waited up to 3 s — inside
-                                               the init script's term_timeout (12 s), which its service_stopped waits out (13 s,
-                                               omci_ngd.init: the stop is synchronous since W1038) */
+#define NGD_MOD_STOP_MS 10000u
 #define NGD_MOD_RESPAWN_MS 5000u            /* procd's respawn_timeout for the old instance (procd.sh: 3600 / 5 / 5) */
 #define NGD_MOD_RESPAWN_MAX 5u              /* procd's respawn_retry */
 #define NGD_MOD_RESPAWN_WINDOW_MS 3600000u  /* procd's respawn_threshold: a run shorter than this counts as a crash */
@@ -296,7 +216,7 @@ static void mods_check(u64 now)
 		modst.restart_ms = 0;
 		mod_start(MOD_SFP);
 	}
-	for (int i = 0; i < MOD__N; i++) ngd_mod_reap_idle(&mods[i]);   /* a stopped module's children (ngd_mod.h) */ /*@ W1038 */
+	for (int i = 0; i < MOD__N; i++) ngd_mod_reap_idle(&mods[i]);   /* a stopped module's children (ngd_mod.h) */
 }
 
 /* the monitor first at the stop: its flush of pending env saves is the part that must not be lost */
@@ -348,11 +268,6 @@ static u32 mono_s(void)
 	return (u32)(mono_ms() / 1000u);
 }
 
-/*@ ================================================================================== the OMCI recording (TASKS #632 N2.6)
- * omcid's own log: its header as the writer left it (a read of 64 bytes, once per look at ngd.json: every wake-up once
- * NGD_PUB_MIN_MS has passed since the last write — the header is part of what decides whether the document changed, so a look
- * that skipped it would publish a recording's progress later; W1218 kept it, W1215 P5); 0 = read, < 0 = none (missing, short,
- * not a format-3 log) */
 static int log_peek(u32 *records, u32 *enabled)
 {
 	struct olog_hdr h;
@@ -422,7 +337,7 @@ static void json_publish(bool force)
 	ngd_json_body(&sb, &in);
 	evm.dmn.renders[NGD_DOC_NGD]++;
 	r = omng_publish(&pub, &sb, force);
-	srv_update(&srv_ngd, &sb, &pub, r);                 /*@ W895 */
+	srv_update(&srv_ngd, &sb, &pub, r);
 	if (r == 1) evm.dmn.writes[NGD_DOC_NGD]++;
 	if (r == 1) pub_next_ms = mono_ms() + NGD_PUB_MIN_MS;
 	else if (r < 0) {
@@ -448,7 +363,7 @@ static void dev_down(int d, int err, const char *what)
 		ngd_drv_close(dev_fd[d]);
 		dev_fd[d] = -1;
 	}
-	if (was) ngd_ev_gap_open(&evm, (u32)d, NGD_GAP_UNSUBSCRIBED, mono_ms());   /* until the next subscription */ /*@ W1288 */
+	if (was) ngd_ev_gap_open(&evm, (u32)d, NGD_GAP_UNSUBSCRIBED, mono_ms());   /* until the next subscription */
 	s->subscribed = false;
 	s->error = err;
 	s->has_error = true;
@@ -465,7 +380,7 @@ static void guard_ensure(void);
 
 /* the optic getters, ONCE per subscription (on this handle, after the enable: an event queued meanwhile is drained
  * after the seed and wins). A healthy laser posts no state / TX event after start-up, so without this the optics rows
- * stay null for the whole boot. */ /*@ W629 */
+ * stay null for the whole boot. */
 static void optic_seed(int fd, u64 now)
 {
 	static struct ngd_opt_seed sd;
@@ -507,7 +422,7 @@ static void subscribe(u64 now)
 		s->subscribed = true;
 		s->has_error = false;
 		s->since_ms = now;
-		ngd_ev_gap_close(&evm, (u32)d, now);       /* an unsubscribed (or given-up) window ends here */ /*@ W1288 */
+		ngd_ev_gap_close(&evm, (u32)d, now);       /* an unsubscribed (or given-up) window ends here */
 		if (d == NGD_DEV_ONU) onu_drain_ms = now;
 		s->mask = got;
 		s->last_overflow = false;
@@ -528,26 +443,11 @@ static void subscribe(u64 now)
 	}
 }
 
-/*@ ================================================================================== the stall guardian (W490 X1)
- * An overflow of OUR ONU handle makes the 7.5.1 driver print "FIFO[device] overflow" once per lost event (oracle
- * onu_worker_thread @0x1fb74-0x1fbc8), and stock's monitor (ours too) reboots the unit above 25 such lines. A live
- * daemon drains at once (rate x latency: IMPL_STATUS_HUB.md §9.3); a daemon that does not read (SIGSTOP, a blocked
- * syscall, a bug) cannot. So a SEPARATE PROCESS, holding the handles and nothing else, watches the daemon's heartbeat and,
- * after NGD_EV_STALL_MS without one, stops the drivers cloning into our handles (ngd_drv_suspend: ONU mask 0 deletes
- * the handle's FIFO; optic disable). The daemon, back, re-enables them and counts the suspension. The guardian dies with
- * the daemon (PR_SET_PDEATHSIG), and every path that closes a handle kills it first. No guardian = no subscription.
- * W892 (TASKS #657 C4, W885 §7.3): the guardian is the static omng applet `ngd_guard` (ngd_guard.c: its loop is the one this
- * file forked until then, line for line), started with posix_spawn — the handles and the guardian page passed as numbered
- * descriptors whose FD_CLOEXEC is cleared in the child only (musl: a dup2 file action onto the same descriptor). posix_spawn
- * returns once the child has exec'd, and reports an exec failure (a missing program) as its error: guard_ensure then gives
- * the handles up, as a failed fork did. A guardian that EXITS before it set `ready` could not start either (reap()). */
 static int guard_page(void)
 {
 	void *p;
 	int fd = (int)syscall(SYS_memfd_create, "omci_ngd_guard", 1u /* MFD_CLOEXEC */);
 	if (fd < 0) {
-		/*@ a kernel without memfd_create (< 3.17: stock2's 3.10, where IMPL_STATUS_HUB §9.8's bench procedure runs this
-		 * daemon): an unlinked file in the tmpfs document directory */
 		fd = open(P_guard_page, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
 		if (fd < 0) return -errno;
 		unlink(P_guard_page);
@@ -600,7 +500,7 @@ static int guard_start(void)
 	}
 	argv[n] = NULL;
 	/* through proc_spawn, the one start — the guardian begins with no signal blocked and every signal at its
-	 * default, whatever this process ignores (until then a direct posix_spawn without attributes) */ /*@ TASKS #673 */
+	 * default, whatever this process ignores (until then a direct posix_spawn without attributes) */
 	struct proc_opt opt = { .keep = keep, .nkeep = nk };
 	int pid = proc_spawn(argv, (const char *const *)environ, NULL, &opt);
 	if (pid < 0) return pid;
@@ -641,7 +541,7 @@ static void guard_beat(u64 now)
 	__atomic_store_n(&guard->beat_ms, (u32)now, __ATOMIC_RELAXED);
 	if (!__atomic_load_n(&guard->suspended, __ATOMIC_ACQUIRE)) return;
 	u32 gone = (u32)now - __atomic_load_n(&guard->suspended_at, __ATOMIC_RELAXED);
-	/* the suspension is a gap of every handle it held (before the re-enable: one that fails then opens its own) */ /*@ W1288 */
+	/* the suspension is a gap of every handle it held (before the re-enable: one that fails then opens its own) */
 	for (int d = 0; d < 2; d++)
 		if (dev_fd[d] >= 0) ngd_ev_gap_add(&evm, (u32)d, NGD_GAP_STALL, now > gone ? now - gone : 0, now);
 	for (int d = 0; d < 2; d++) {
@@ -705,13 +605,13 @@ static void ovf_tick(u64 now)
 	int r = ngd_drv_enable(NGD_DEV_ONU, dev_fd[NGD_DEV_ONU], NGD_ONU_EV_MASK);
 	if (r) { dev_down(NGD_DEV_ONU, r, "re-enable after an overflow"); return; }
 	evm.onu.last_overflow = false;
-	ngd_ev_gap_close(&evm, NGD_DEV_ONU, now);       /* the overflow's window ends with the pause */ /*@ W1288 */
+	ngd_ev_gap_close(&evm, NGD_DEV_ONU, now);       /* the overflow's window ends with the pause */
 	onu_drain_ms = now;
 	ngd_log(LOG_NOTICE, "onu events resumed after the overflow pause");
 }
 
 /* ================================================================================== the drop recorder
- * CLOCK_REALTIME - CLOCK_MONOTONIC in ms: a drop record's wall times (ngd_drop.h) */ /*@ TASKS #701, W1097 */
+ * CLOCK_REALTIME - CLOCK_MONOTONIC in ms: a drop record's wall times (ngd_drop.h) */
 static s64 drop_wall_off(void)
 {
 	struct timespec r, m;
@@ -723,7 +623,7 @@ static s64 drop_wall_off(void)
 /* the neighbours' pseudonym table (ngd_ev.h struct ngd_nb) — the one an earlier omci_ngd of this boot left in
  * NGD_NB_PATH (tmpfs: per boot), else a fresh one with a random key; written back (0600) whenever it named a new neighbour, so
  * that a restart keeps every letter of the boot. Without a random key the table still works (letters by order; its tags are
- * only ever compared on the unit) and the daemon says so. */ /*@ TASKS #786 */
+ * only ever compared on the unit) and the daemon says so. */
 static const char P_nb[] = ROOT NGD_NB_PATH;
 static u32 nb_saved = ~0u;                /* the count NGD_NB_PATH holds (~0 = not written yet) */
 static void nb_save(void)
@@ -816,16 +716,35 @@ static void drop_pull(u64 now, bool force)
 }
 
 /* drops.json: rendered when a record changed (at most every NGD_PUB_MIN_MS), never while MemAvailable is under the floor (the
- * record waits in the store: omng_mem.h); force (SIGUSR1, the start, the stop): now, the floor included */
+ * record waits in the store: omng_mem.h); force (SIGUSR1, the start, the stop): now, the floor included. The text is rendered
+ * into memory taken for this publish and given back after it (drop_pub keeps no pointer to it: it remembers no body); memory
+ * that cannot be taken fails the publish as a failed write does — the record stays changed, so the next tick tries again */
 static void drops_publish(bool force)
 {
 	strbuf sb;
 	u64 now = mono_ms();
+	char *doc;
 	int r;
 	if (!force && (!drop.changed || drop.mem_low || now < drop_pub_next_ms)) return;
-	sb_init(&sb, drop_doc, sizeof drop_doc);
-	ngd_drop_json_body(&sb, &drop, NGD_VERSION, my_pid, now, drop_wall_off());
-	r = omng_publish(&drop_pub, &sb, true);
+	doc = malloc(DROP_DOC_SIZE);
+#ifdef NGD_SANDBOX
+	{
+		struct stat st_;
+		if (doc && stat("./drops.nomem", &st_) == 0) {
+			free(doc);
+			doc = NULL;
+		}
+	}
+#endif
+	if (doc) {
+		sb_init(&sb, doc, DROP_DOC_SIZE);
+		ngd_drop_json_body(&sb, &drop, NGD_VERSION, my_pid, now, drop_wall_off());
+		r = omng_publish(&drop_pub, &sb, true);
+		free(doc);
+	} else {
+		drop_pub.failures++;
+		r = -ENOMEM;
+	}
 	drop_pub_next_ms = now + NGD_PUB_MIN_MS;
 	if (r >= 0) drop.changed = false;
 	else if (drop_pub.failures == 1) ngd_log(LOG_ERR, "cannot write %s (%d)", P_drops, r);
@@ -848,7 +767,7 @@ static void drop_sample(u32 kind, u64 t_ms, const s32 *v)
 }
 
 /* after every SLOW sample, the Rx-dip rule over the 24-h ring (ngd_ev.h "THE RX DIP") — an observation:
- * events.json rx_dips[] and one log line, nothing else */ /*@ TASKS #878 (W1460 H2) */
+ * events.json rx_dips[] and one log line, nothing else */
 static void slow_sample(const struct ngd_live_ring *R, u32 c_rx, u32 c_state)
 {
 	const struct ngd_ev_dip *e;
@@ -858,9 +777,6 @@ static void slow_sample(const struct ngd_live_ring *R, u32 c_rx, u32 c_state)
 		e->rx_nw, e->mean_nw, e->samples);
 }
 
-/*@ Drain one device: at most NGD_EV_DRAIN_MAX elements (a longer backlog wakes poll again at once). Every element is
- * wiped after its decode: no FIFO byte outlives the call — a PLOAM Password / Encryption_Key is kept only in its ring
- * entry, marked secret (ngd_ev.h, TASKS #521). */
 static void drain_dev(int d, u64 now)
 {
 	struct ngd_ev_dev *s = dev_model(d);
@@ -876,11 +792,11 @@ static void drain_dev(int d, u64 now)
 		if (d == NGD_DEV_ONU) ngd_ev_onu(&evm, now, buf, (u32)n, ovf);
 		else ngd_ev_optic(&evm, now, buf, (u32)n);
 		explicit_bzero(buf, (size_t)n);
-		ngd_drop_scan(&drop, &evm, now, drop_wall_off());   /* before the next element can lap a ring */ /*@ TASKS #701 */
-		if (evm.nb.n != nb_saved) nb_save();               /* a neighbour named for the first time */ /*@ TASKS #786 */
+		ngd_drop_scan(&drop, &evm, now, drop_wall_off());   /* before the next element can lap a ring */
+		if (evm.nb.n != nb_saved) nb_save();               /* a neighbour named for the first time */
 		if (s->overflows != eps) {                /* stop the clones (and the driver's lines) before anything else */
 			/* the driver dropped elements between the previous drain and this read (its flag counts none);
-			 * the window stays open through the pause ovf_trip starts — closed by ovf_tick's re-enable */ /*@ W1288 */
+			 * the window stays open through the pause ovf_trip starts — closed by ovf_tick's re-enable */
 			ngd_ev_gap_open(&evm, NGD_DEV_ONU, NGD_GAP_OVERFLOW, onu_drain_ms ? onu_drain_ms : s->since_ms);
 			ovf_trip(now);
 			break;
@@ -888,12 +804,10 @@ static void drain_dev(int d, u64 now)
 	}
 	if (d == NGD_DEV_ONU && dev_fd[d] >= 0 && !ovf_resume_ms) onu_drain_ms = now;
 	if (d == NGD_DEV_OPTIC) optic_next_ms = now + NGD_EV_OPTIC_MIN_MS;
-	else if (guard)                               /* after the reads — the guardian's evidence that we READ */ /*@ W1144 */
+	else if (guard)                               /* after the reads — the guardian's evidence that we READ */
 		__atomic_store_n(&guard->drained, __atomic_load_n(&guard->drained, __ATOMIC_RELAXED) + 1u, __ATOMIC_RELEASE);
 }
 
-/*@ The live sampler's yield (TASKS #498, ngd_live_set_yield): between two 8 KiB chunks of a live file, the heartbeat and a
- * pending ONU FIFO — the same two steps a wake-up starts with — so a long write never holds a driver element. */
 static void live_yield(void)
 {
 	u64 now = mono_ms();
@@ -902,14 +816,6 @@ static void live_yield(void)
 	if (dev_fd[NGD_DEV_ONU] >= 0 && poll(&p, 1, 0) > 0 && (p.revents & POLLIN)) drain_dev(NGD_DEV_ONU, now);
 }
 
-/*@ ================================================================================== the wake-up's parts (r626, W713 F6/P6)
- * r621 (fibre, UP kernel): ONE wake-up took 4,147 ms during the boot storm and the guardian suspended the event handles for
- * 647 ms — the heartbeat was taken only at the START of a wake-up, and nothing recorded where the time went. Now every part of
- * a wake-up ends in wake_phase(): its time is measured (the longest part is the wake-up's attribution), and once
- * NGD_YIELD_MS have passed since the last heartbeat the loop yields as the live writer does between 8 KiB chunks — the
- * heartbeat and a pending ONU element — so a long wake-up made of parts never reads as a stall. wake_end() publishes the
- * duration (events.json daemon: wake_last_ms, wake_max_ms + its part and time, wake_slow) and logs one NGD_WAKE_SLOW_MS or
- * longer. */
 #define NGD_YIELD_MS 20u
 static u64 wk_t0, ph_t0, yield_t;
 static u32 ph_max_ms;
@@ -917,9 +823,7 @@ static const char *ph_max;
 
 #ifdef NGD_SANDBOX
 static u32 sbx_phase_ms;                  /* TEST BUILD ONLY: ./wake.delay (ms) makes every part of a wake-up that slow */
-static u32 sbx_react_ms;                  /* TEST BUILD ONLY:./react.delay (ms, read once at start) between poll's
-                                           * return and the heartbeat of every wake-up — a daemon that reads every element that
-                                           * late, inside the grace (events_sbx.py ev_guard_race) */ /*@ W1144 */
+static u32 sbx_react_ms;
 static u32 sbx_ms(const char *path)
 {
 	char b[16];
@@ -939,9 +843,7 @@ static void wake_begin(u64 now)
 	ph_max = "drain";
 #ifdef NGD_SANDBOX
 	sbx_phase_ms = sbx_ms("./wake.delay");
-	{	/* TEST BUILD ONLY:./block.delay (ms) blocks THIS wake-up once, in one system call, before the drains — the
-		 * daemon alive but not reading (events_sbx.py ev_blocked: the guardian must suspend as for a SIGSTOP); the file is
-		 * removed first, so it acts once */ /*@ W892 */
+	{
 		u32 b = sbx_ms("./block.delay");
 		if (b) {
 			unlink("./block.delay");
@@ -990,15 +892,7 @@ static void wake_end(void)
 	}
 }
 
-/*@ (r626's spawn worker thread — W713 F6/P6b: a child's exec on its own thread, the loop beating and draining meanwhile — and the
- * children's nice value started only the engine tick: both are gone with the engine, TASKS #672, and events.json's daemon.spawn*
- * / child_nice with them, W1224.) */
 
-/*@ events.json: rendered only when the model changed (or forced), and then written — r626 (W713 P5): the rendering carries
- * daemon.wakes, which moves at every wake-up, so two renderings always differ and the CRC-32 compare that used to decide
- * "unchanged" (a quarter of a rendering's cost) found nothing any more. WHEN is the caller's: a material change at most every NGD_PUB_MIN_MS, a
- * counters-only one (evm.lazy, r626 W713 P3) NGD_EV_LAZY_MS after the last rendering (NGD_PUB_MIN_MS while a page watches),
- * and at once (docs_flush) on SIGUSR2; SIGUSR1 forces. */
 static void events_publish(bool force)
 {
 	strbuf sb;
@@ -1010,7 +904,7 @@ static void events_publish(bool force)
 	evm.dirty = evm.lazy = false;
 	ev_last_ms = mono_ms();
 	r = omng_publish(&ev_pub, &sb, true);
-	srv_update(&srv_ev, &sb, &ev_pub, r);               /*@ W895 */
+	srv_update(&srv_ev, &sb, &ev_pub, r);
 	ev_pub_next_ms = mono_ms() + NGD_PUB_MIN_MS;
 	if (r == 1) {
 		evm.dmn.writes[NGD_DOC_EVENTS]++;
@@ -1020,7 +914,6 @@ static void events_publish(bool force)
 	}
 }
 
-/*@ r626 (W713 P3): when a counters-only change of events.json is due */
 static u64 ev_lazy_due(void)
 {
 	return ev_last_ms + (ngd_live_watched() ? NGD_PUB_MIN_MS : NGD_EV_LAZY_MS);
@@ -1036,12 +929,6 @@ static void docs_flush(void)
 	drops_publish(false);
 }
 
-/*@ ================================================================================== the object omci_ngd (W895)
- * TASKS #657 C1 + C3 (W886 §4.2-§4.3; ngd_ubus.h, ngd_api.h; STATUS_SCHEMA §34). Every answer is made at the call from what
- * the daemon holds — no file is read. `status` hands out ngd.json's last publication; `events` first takes the step the loop
- * would take for events.json at this moment (its own dirty / lazy rule: the write the loop makes later in this wake-up, made
- * now — never one more), then hands out its text; both with R1's version; `publish` = SIGUSR2 (both documents now, each
- * written only when it differs); `live` / `inventory` are the sampler's (ngd_live_sys.c). */
 static bool events_due(u64 now)
 {
 	return (evm.dirty && now >= ev_pub_next_ms) || (evm.lazy && now >= MAX(ev_lazy_due(), ev_pub_next_ms));
@@ -1110,7 +997,7 @@ static int api_call(const struct ngd_ub_call *c, const struct ngd_ub_rb *rb)
 	case NGD_UB_M_SFP_DEBUG:
 	case NGD_UB_M_SFP_PEEK: {
 		/* the EEPROM monitor's old process signals — SIGHUP (an sfp_eeprom commit: re-read its settings, apply the A0
-		 * fields), SIGUSR1 (debug output on / off), SIGUSR2 (one debug dump, then ten host-write passes) */ /*@ W933 */
+		 * fields), SIGUSR1 (debug output on / off), SIGUSR2 (one debug dump, then ten host-write passes) */
 		int sig = c->method == NGD_UB_M_SFP_RELOAD ? SIGHUP : c->method == NGD_UB_M_SFP_DEBUG ? SIGUSR1 : SIGUSR2;
 		int r = ngd_mod_signal(&mods[MOD_SFP], sig);
 		rb->boolean(rb->u, "ok", r == 0);
@@ -1161,8 +1048,6 @@ static void key_store(const struct stat *s)
 	gkey.mt_ns = s->st_mtim.tv_nsec;
 }
 
-/*@ Returns true when the config was (re)parsed. A missing or unreadable file keeps the last config (Wake did too:
- * his stat() failure skipped the reload). */
 static bool gpon_check(bool force)
 {
 	struct stat s;
@@ -1191,8 +1076,6 @@ static void cfg_refresh(bool force)
 }
 
 /* ================================================================================== children */
-/*@ W933: by pid — the guardian is this daemon's only child (the engine tick was the other until TASKS #672); a module's children
- * (the EEPROM monitor's hand-over and reboot sequence, ocal's fw_setenv) are waited for by the module itself */
 static long reap_one(int *status)
 {
 	long w;
@@ -1213,10 +1096,6 @@ static void reap(void)
 			evm.guard_running = false;
 			evm.dirty = true;
 			if (guard && !__atomic_load_n(&guard->ready, __ATOMIC_ACQUIRE)) {
-				/*@ W892: it ended before it was set up (a usage error, an unmappable or foreign page; W1436: or a signal —
-				 * a crash at its start, the OOM killer; our own kills never come here, guard_kill waits for them):
-				 * restarting it at once could fail the same way at every wake-up — give the handles up, as a failed
-				 * start does; the subscription is retried every NGD_EV_RETRY_MS, a new guardian with it */
 				if (WIFSIGNALED(status))
 					ngd_log(LOG_ERR, "cannot start the event guardian (it was killed by signal %d): events not subscribed",
 						WTERMSIG(status));
@@ -1236,14 +1115,6 @@ static void reap(void)
 }
 
 /* ================================================================================== omcid, as its events show it */
-/*@ TASKS #632 N2.7 (W828; DESIGN_N2 §2.9): what omcid's documents and the stats page told this daemon at its 2-s look (N2.3-N2.6) —
- * and lib_hook's datagrams before — comes as the events of omcid's ubus object (ngd_ubus.h), each at its moment:
- *   · a new omcid process — a new `omcid` object (UP): its pid from omcid.json, once (the instance count; the provider has
- *     talked to it when its `detect.down_seen` says so);
- *   · the OLT's MIB reset — mib.reset by "olt": ngd.json state.resets, the shaper rescan (W650);
- *   · the OLT's identity — olt.identity from the OLT (origin "olt"): ngd.json olt.
- * (TASKS #672: omci.provisioned / omci.refused / omci.stall / recipe.run / policy.loaded fed the deleted engine; not subscribed.)
- * The handler only records (it runs inside libubus's dispatch); nothing here calls libubus. */
 static void on_omcid(const struct ngd_ub_ev *e)
 {
 	u32 r = ngd_omcid_event(&st, e, mono_s());
@@ -1253,7 +1124,7 @@ static void on_omcid(const struct ngd_ub_ev *e)
 		ngd_log(LOG_INFO, "omcid's ubus object went away (omcid ended); waiting for the next one");
 	if (r & NGD_OE_RESET) {
 		st_lazy = true;
-		ngd_live_shaper_rescan();                /* the OLT provisions the queues / shapers after a MIB reset */ /*@ W650 */
+		ngd_live_shaper_rescan();                /* the OLT provisions the queues / shapers after a MIB reset */
 	}
 	if (r & NGD_OE_STATE)
 		st_dirty = true;
@@ -1332,34 +1203,32 @@ static int run(void)
 		ngd_log(LOG_ERR, "another omci_ngd holds %s; exiting", P_lock);
 		return 1;
 	}
-	mods_start();                                     /* the EEPROM monitor and ocal, at once (never two of them: the lock) */ /*@ W933 */
+	mods_start();                                     /* the EEPROM monitor and ocal, at once (never two of them: the lock) */
 	state_restore();
 	ngd_log(LOG_INFO, "ready: omcid instances seen %u, MIB resets %u", st.instances, st.resets);
 	state_write();
 	pub.t0_ms = mono_ms();
 	my_pid = getpid();
-	/*@ TASKS #632 N2.7: omcid's events — after the signal handlers (uloop_init installs its own only where none is set), before
-	 * the first document (it shows the connection) */
 	ngd_ub_setup(UBUS_SOCK, on_omcid, ub_log);
 	ub_tick(mono_ms());
 	omcid_look();                                     /* the omcid there now (no log line at this first look) */
 	omcid_looked = true;                              /* from here a new omcid process is news (logged) */
 	json_publish(true);                               /* the document exists from the start */
 	ngd_ev_init(&evm);
-	nb_open();                                        /* before the first PLOAM can name a neighbour */ /*@ TASKS #786 */
+	nb_open();                                        /* before the first PLOAM can name a neighbour */
 	ovf_restore();
-	/* an ONU handle an earlier omci_ngd of this boot gave up (the overflow cap) is not read for the rest of the boot */ /*@ W1288 */
+	/* an ONU handle an earlier omci_ngd of this boot gave up (the overflow cap) is not read for the rest of the boot */
 	if (evm.ovf_blocked) ngd_ev_gap_open(&evm, NGD_DEV_ONU, NGD_GAP_OVERFLOW, mono_ms());
 	subscribe(mono_ms());
 	events_publish(true);
-	drop_open(mono_ms());                             /* after the subscription (its cursors start at the rings' counts) */ /*@ TASKS #701 */
+	drop_open(mono_ms());                             /* after the subscription (its cursors start at the rings' counts) */
 	drops_publish(true);
 	ngd_live_set_drop(drop_sample);                   /* before begin: the 5-s read's first sample goes to the recorder */
-	ngd_live_set_slow(slow_sample);                   /* the Rx-dip rule at every SLOW sample */ /*@ TASKS #878 */
+	ngd_live_set_slow(slow_sample);                   /* the Rx-dip rule at every SLOW sample */
 	ngd_live_begin(mono_ms(), my_pid, ngd_log);
 	ngd_live_set_yield(live_yield);                   /* after begin: its first writes run before the loop's first drain */
 	/* the object omci_ngd — now that every document it hands out exists; the events start from
-	 * the rings as they are now (the first look only takes the marks) */ /*@ W895 (TASKS #657 C1 + C3) */
+	 * the rings as they are now (the first look only takes the marks) */
 	ngd_ub_serve(api_call);
 	ngd_api_announce(&ann, &evm, ngd_live_inv_seq(), &ev_sink);
 	next_check = mono_ms() + NGD_CHECK_MS;
@@ -1373,7 +1242,7 @@ static int run(void)
 		u32 npf = 1;
 		int ix_dev[2] = { -1, -1 }, ix_ub = -1;
 		pf[0].fd = selfpipe_fd(); pf[0].events = POLLIN; pf[0].revents = 0;
-		if (ngd_mod_done_fd(&mods[MOD_SFP]) >= 0) {   /* the monitor's end wakes this loop (no poll of it otherwise) */ /*@ W933 */
+		if (ngd_mod_done_fd(&mods[MOD_SFP]) >= 0) {   /* the monitor's end wakes this loop (no poll of it otherwise) */
 			pf[npf].fd = ngd_mod_done_fd(&mods[MOD_SFP]); pf[npf].events = POLLIN; pf[npf].revents = 0;
 			npf++;
 		}
@@ -1391,7 +1260,7 @@ static int run(void)
 			pf[npf].fd = dev_fd[d]; pf[npf].events = POLLIN; pf[npf].revents = 0;
 			npf++;
 		}
-		if (ngd_ub_fd() >= 0) {                       /*@ TASKS #632 N2.7: omcid's events */
+		if (ngd_ub_fd() >= 0) {
 			ix_ub = (int)npf;
 			pf[npf].fd = ngd_ub_fd(); pf[npf].events = POLLIN; pf[npf].revents = 0;
 			npf++;
@@ -1399,15 +1268,15 @@ static int run(void)
 			wake = ub_next_ms;                        /* the next connection attempt */
 		}
 		if (evm.dirty && ev_pub_next_ms < wake) wake = ev_pub_next_ms;
-		if (evm.lazy && !evm.dirty) {                 /* r626: counters only */
+		if (evm.lazy && !evm.dirty) {
 			u64 lz = MAX(ev_lazy_due(), ev_pub_next_ms);
 			if (lz < wake) wake = lz;
 		}
 		if (ovf_resume_ms && ovf_resume_ms < wake) wake = ovf_resume_ms;
-		if (ngd_drop_next(&drop) < wake) wake = ngd_drop_next(&drop);   /* the open record's end */ /*@ TASKS #701 */
+		if (ngd_drop_next(&drop) < wake) wake = ngd_drop_next(&drop);   /* the open record's end */
 		if (drop.changed && !drop.mem_low && drop_pub_next_ms < wake) wake = drop_pub_next_ms;
 		{
-			u64 ld = ngd_live_next();                 /* the sampler's next FAST / SLOW tick */ /*@ TASKS #498 */
+			u64 ld = ngd_live_next();                 /* the sampler's next FAST / SLOW tick */
 			if (ld < wake) wake = ld;
 		}
 		r = poll(pf, npf, wake > now ? (int)MIN(wake - now, 0x7fffffffu) : 0);
@@ -1416,13 +1285,11 @@ static int run(void)
 		if (sbx_react_ms) mono_sleep_ms(sbx_react_ms);
 #endif
 		evm.dmn.wakes++;
-		/*@ ⛔ FIRST, before any other work (W490 X1): the heartbeat (and the re-enable after a stall), then the driver
-		 * FIFOs. Nothing that can take time runs between the wake-up and the ONU drain. */
 		now = mono_ms();
 		guard_beat(now);
 		wake_begin(now);
 		drop_close_check(now);                            /* a due close before the drains (no slow work: a pull of
-		                                                   * the mapped log, once per record) */ /*@ TASKS #701 */
+		                                                   * the mapped log, once per record) */
 		for (int d = 0; d < 2; d++) {
 			short ev = ix_dev[d] >= 0 ? pf[ix_dev[d]].revents : 0;
 			if (ev & POLLIN) drain_dev(d, now);
@@ -1439,15 +1306,13 @@ static int run(void)
 			if (sig == SIGTERM || sig == SIGINT || sig == SIGQUIT) quit = true;
 			else if (sig == SIGHUP) force = true;
 			else if (sig == SIGUSR1) dump = true;
-			else if (sig == SIGUSR2) flush = true;   /* r626: the documents now, no live dump */
+			else if (sig == SIGUSR2) flush = true;
 		}
 		wake_phase("drain");
 		reap();                                           /* every wake-up: a lost SIGCHLD never leaves a zombie */
 		wake_phase("reap");
 		if (quit) break;
-		mods_check(mono_ms());                            /* a module that ended; the monitor's due restart */ /*@ W933 */
-		/*@ TASKS #632 N2.7: omcid's events (after the drains: nothing slow before the ONU FIFO), then a connection attempt when
-		 * there is none (bounded: ngd_ubus.h NGD_UB_SYNC_MS) */
+		mods_check(mono_ms());                            /* a module that ended; the monitor's due restart */
 		if (ix_ub >= 0 && (pf[ix_ub].revents || ngd_ub_fd() >= 0) &&
 		    ngd_ub_service(pf[ix_ub].revents & (POLLIN | POLLERR | POLLHUP)) < 0) {
 			ub_next_ms = mono_ms() + NGD_UB_RETRY_MS;
@@ -1460,13 +1325,12 @@ static int run(void)
 		now = mono_ms();
 		if (force || now >= next_check) {
 			cfg_refresh(force);
-			ngd_ub_retry_obj();                       /* the object, when this connection could not add it */ /*@ W895 */
+			ngd_ub_retry_obj();                       /* the object, when this connection could not add it */
 			next_check = now + NGD_CHECK_MS;
 			if (st_lazy) st_dirty = true;
 			ngd_ev_tick(&evm, now);
 #ifdef NGD_SANDBOX
-			{	/*@ TEST BUILD ONLY: ./looks counts the 2-s looks (integ.py looks_after; the stats page's clock word,
-				 * which this look rewrote until TASKS #632 W832, was the sandbox's marker) */
+			{
 				static u32 looks;
 				char lb[16];
 				int ln = snprintf(lb, sizeof lb, "%u\n", ++looks);
@@ -1487,23 +1351,21 @@ static int run(void)
 		else if (evm.lazy && mono_ms() >= MAX(ev_lazy_due(), ev_pub_next_ms)) events_publish(false);
 		if (flush && !dump) docs_flush();
 		wake_phase("events.json");
-		drop_pull(mono_ms(), false);                      /* the open record's OMCI, then its document */ /*@ TASKS #701 */
+		drop_pull(mono_ms(), false);                      /* the open record's OMCI, then its document */
 		drops_publish(dump);
 		wake_phase("drops");
-		/*@ TASKS #498: the live sampler LAST — every drain of this wake-up is done (W490 X1). A driver element that
-		 * arrives while it samples wakes the next poll at once (POLLIN is level-triggered). */
 		ngd_live_tick(mono_ms(), dump);
 		/* the material changes of this wake-up (the drains' ring entries, the SLOW tick's inventory)
-		 * as the object's events — nothing is built while nobody subscribes */ /*@ W895 (TASKS #657 C3) */
+		 * as the object's events — nothing is built while nobody subscribes */
 		ngd_api_announce(&ann, &evm, ngd_live_inv_seq(), &ev_sink);
 		wake_phase("live");
 		wake_end();
 	}
-	mods_stop();                                      /* first — the EEPROM monitor's pending env saves */ /*@ W933 */
+	mods_stop();                                      /* first — the EEPROM monitor's pending env saves */
 	if (st_dirty || st_lazy) state_write();
 	json_publish(false);
 	events_publish(false);
-	drops_publish(true);                              /* the store keeps the records; the document says so too */ /*@ TASKS #701 */
+	drops_publish(true);                              /* the store keeps the records; the document says so too */
 	guard_kill();
 	for (int d = 0; d < 2; d++) ngd_drv_close(dev_fd[d]);
 	ngd_log(LOG_INFO, "exiting");
@@ -1529,8 +1391,6 @@ int main(int argc, char **argv, char **envp)
 	log_refill_ms = mono_ms();
 	if (argc == 1) return run();
 	if (argc == 2 && str_eq(argv[1], "--prepare")) return prepare();
-	/*@ TASKS #663 (W938): an omng applet again, so omng's command-line convention (W855, tools/cli_convention.py): --help / -h
-	 * on stdout with rc 0; anything else is a usage error, named on stderr, rc 2 */
 	bool help = argc == 2 && (str_eq(argv[1], "--help") || str_eq(argv[1], "-h"));
 	int fd = help ? 1 : 2;
 	if (!help) {

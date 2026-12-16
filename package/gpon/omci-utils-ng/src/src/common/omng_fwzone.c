@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* omng_fwzone.c — the module's interfaces in the firewall zones' network lists, and the input reachability of its ssh / web
- * ports. PURE: the ucf model in, ops / verdicts out. Contract and rules: omng_fwzone.h. */ /*@ W1005 */
+ * ports. PURE: the ucf model in, ops / verdicts out. Contract and rules: omng_fwzone.h. */
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,7 +10,6 @@
 
 const struct omng_fw_home omng_fw_homes[] = {
 	{ "lct", "lan" },        /* device lct0: the link to the host router — the only interface in an input-ACCEPT zone */
-	{ "lct_vlan", "lan" },   /* device lct.<vid>: optional router-side LCT management VLAN in extra mode */
 	{ "host", "wan" },       /* device host: the OMCI IP host on the PON side (omcid configures it) */
 	{ "host6", "wan" },      /* @host: its IPv6 alias (omcid's IPv6 host ME) */
 	{ "mgmt", "wan" },       /* @host: the operator management VLAN's DHCP client, while config_onu has it */
@@ -229,7 +228,6 @@ int omng_fw_plan(const ucf_pkg *fw, const ucf_pkg *net, const char *only, struct
 			continue;
 		}
 		if (zl_has(&want[k], h->iface)) continue;
-		/*@ listed by another zone (the owner's choice — our writers never listed an interface before W1005): kept */
 		if (any_zone_lists(fw, h->iface)) continue;
 		zl_add(&want[k], h->iface, (u32)strlen(h->iface));
 		sb_printf(&done, "zone %s lists %s. ", h->zone, h->iface);

@@ -1,25 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ag_monitor.c — the MONITORING KEY (TASKS #739 item 7, W1162; the user, 2026-11-07: "a very good way of getting telemetry out
- * and important for some users"): a read-only login for Home Assistant / Prometheus, apart from the agent's full-access one.
- *
- *   omng agent telemetry [--json]   one snapshot for a monitoring tool, from the status documents (no driver call, no state
- *                                   change): the PON state, the optical levels (the EEPROM's DDM), the router link and the
- *                                   module's counters (omci_ngd's newest minute sample), the services the OLT set up and whether
- *                                   each reaches the router, the profile in force (persona.json persona, version 2); since W1184 (telemetry_version 2, Network
- *                                   Optimizer's provider asked root for these) also the boot id and build date, the laser and
- *                                   die temperatures, the GTC error counters as totals since boot (omci_ngd's gtc_totals, in
- *                                   the same `live` answer), the OLT's version and equipment id, and the serial's 4-letter
- *                                   vendor code — never the serial itself. It answers while the agent API is OFF and
- *                                   touches no heartbeat (a tool polling every minute never keeps the API from switching itself
- *                                   off). Over HTTP: the object omci.monitor, method telemetry — the ONE method the monitoring
- *                                   login (user omci-monitor, ACL group omci-monitor-token) may call; also omci.agent telemetry.
- *   omng agent monitor_key [status|on|off|rotate|token] [--json]
- *                                   the switch (omci_agent.main.monitor, off by default) and the key: on = the login made and its
- *                                   key printed; off = the login, the key and its sessions gone (revoked); rotate = a new key
- *                                   (whoever holds the old one is logged out); token = the key (while on). The OWNER's verb: ssh
- *                                   or the LuCI page (rpcd omci.agent `page` carries the key) — never the HTTP door: an agent's
- *                                   login may not grant anyone access to the module.
- * Reachable like the rest of the HTTP API: ports 80 / 443 from the router link only (the firewall zones, gate 2ku). */
 #define _GNU_SOURCE
 #include "ag.h"
 #include "io/io.h"
@@ -83,10 +62,6 @@ static bool metric_at(struct jv m, const char *id, u32 idx, s64 *out)
 	return false;
 }
 
-/*@ the reply's shape version: members are ADDED, never removed, and renamed only where a name stopped saying what the member
- * carries; every change moves it (2: W1184 — unit.boot / build_date / die_temp_c / serial_vendor, optic.laser_temp_c, errors{},
- * omcid.olt_version / olt_equipment_id; 3: W1334 part R1 — persona.stack renamed persona.family: its value has been the family
- * layer's name since the families replaced the stacks, W1372) */
 #define AG_TELEMETRY_VERSION 3u
 
 /* the errors{} members: omci_ngd's gtc_totals names (ngd_live.c ngd_gtot_fields), the same words */
@@ -159,7 +134,7 @@ int ag_telemetry(int argc, char **argv)
 	/* the GPON serial's 4-letter vendor code ONLY (omcid's own cut of it): never the serial, the PLOAM password, the LOID or a
 	 * MAC — the monitoring key is a third-party tool's login */
 	sb_puts(&sb, ",\"serial_vendor\":");
-	put_vendor_code(&sb, ped, "persona.serial_maker_code");   /*@ (W1195: persona version 2; W1334 §5.5.2 F2: the unit's, at the top) */
+	put_vendor_code(&sb, ped, "persona.serial_maker_code");
 	sb_puts(&sb, "}");
 
 	/* the PON line (the readings `state` gives) */
@@ -287,14 +262,12 @@ int ag_telemetry(int argc, char **argv)
 	put_at(&sb, ped, "persona.name");
 	sb_puts(&sb, ",\"label\":");
 	put_at(&sb, ped, "persona.label");
-	/*@ chosen_by keeps version 1's words (telemetry members never change meaning): owner = the owner named the base
-	 * (persona version 2 base.by owner), auto = the identity chose it or none applies (identity | none) — W1195 */
 	sb_puts(&sb, ",\"chosen_by\":");
 	char by[16];
 	if (ped.n && jv_get_str(ped, "persona.base.by", by, sizeof by)) omng_json_str(&sb, str_eq(by, "owner") ? "owner" : "auto");
 	else sb_puts(&sb, "null");
 	sb_puts(&sb, ",\"family\":");
-	put_at(&sb, ped, "persona.family.name");   /*@ (W1372, W1334 §5.5: the family layer's name; W1334 part R1: named so) */
+	put_at(&sb, ped, "persona.family.name");
 	sb_puts(&sb, "}}\n");
 	ag_live_release();                                /* (md and m point into the minute reader's memory: read no further) */
 	if (!sb_ok(&sb)) return ag_fail(AG_REFUSED, json, "internal", "the snapshot does not fit its buffer");
@@ -365,8 +338,6 @@ int ag_monitor_key(int argc, char **argv)
 	     tk = str_eq(act, "token");
 	if (!(st || on || off || rot || tk))
 		return ag_fail(AG_USAGE, json, "usage", "monitor_key: %s is not an action (status, on, off, rotate, token)", act);
-	/*@ never through the HTTP door: an agent's login may not hand anyone a way into the module (the owner's own shell or the
-	 * LuCI page switch it) */
 	if (ag_door())
 		return ag_fail(AG_REFUSED, json, "owner-only", "the monitoring key is the owner's to switch: on the LuCI PON Logger "
 			       "page, or over ssh (omng agent monitor_key on)");

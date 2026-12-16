@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require baseclass';
 'require rpc';
@@ -6,38 +7,6 @@
 'require tools.pp_metrics as ppm';
 'require tools.pp_theme as ppt';
 
-/*
- * Peter-Pon live pages — the building blocks the three phase-3 pages share (TASKS #498; DESIGN_LIVE_PAGES_498.md §14.3-§14.5):
- * Status → Under the hood (view/gpon/hood.js), Realtime (view/gpon/realtime.js), System → About (view/gpon/about.js).
- *
- *   livePill(P)                 -> { node, update() }   "Live · every 1 s" / "Paused" / "Waiting for data" / "No sampler": a button that
- *                                                      pauses and resumes the page's poller (tools.pp_live)
- *   chipBar(items, o)           -> { node, select(id) } a sticky row of section chips [{ id, label, icon }] that scrolls sideways on a phone;
- *                                                      a click scrolls to section #ppg-<id>; the chip of the section in view is marked
- *                                                      (aria-current) and scrolled into the bar's view
- *   section(o)                  -> node   a card: { id, icon, title, lead, rt: [ids] ("Open in Realtime"), actions: [nodes] (at the
- *                                                      header's right: "+ Add"), body: [nodes] }
- *   split(main, aside, o)       -> node   two columns (aside sticky) while the container is at least 60em wide, else one column with
- *                                                      the aside after main's child o.asideAfter (W1234; the ONT Profile page)
- *   kvDiff(rows)                -> node   kv's table comparing two states: [ label, now, then, tip? ] — "now → then" + the word "changes"
- *   folds(key, bar, sections)   -> { isFolded(id), onChange(fn) }   every section card gets a fold button in its header: a folded
- *                                                      card shows its header only (and how many readings in it are out of range),
- *                                                      its chip is dimmed (a click unfolds it), "Show all" ends the bar while one
- *                                                      is folded; the set is remembered per browser (store(key))
- *   kv(rows)                    -> node   a static details table: [ label, value (text | node | null = '—'), tip? ]
- *   barList({ live, rows: [{ id, label, sub? }], empty? }) -> { node, update() }   live horizontal bars, widths relative to the largest
- *   dbmWindow({ live, id })     -> { node, update() }   a dBm reading on the ITU-T class B+ window (−28 … −8 dBm) with its zones
- *   stack({ parts: [{ label, raw, colour }], total, fmt: id }) -> node   one stacked bar + legend (memory, the buffer pool)
- *   realtimeLink(ids, label?)   -> <a>    (this file's own: the live pill uses it) to the Realtime page (Status → Realtime Graphs, #531) with these metrics on its Custom board
- *   realtimePath()              -> Promise<'admin/status/realtime'>
- *   callSoftware                the rpcd method these pages add (luci.gpon software_get)
- *   store(key, value?)          -> the value   localStorage wrapped in try/catch (a browser that refuses storage reads null, writes nothing)
- *   readJson(path)              -> Promise<object | null>   fs.read + JSON.parse, null on any error (events.json, sfp_i2c.json)
- * Colours: every CSS colour goes through bootstrap's tokens (with the theme adapter's --pp-* text-safe ones first); canvases and SVG
- * take tools.pp_theme.tokens().
- * ⚠ LIMITATIONS: the chip bar marks the section whose top is nearest the top third of the window, so two short sections in view mark
- *   the upper one.
- */
 
 const callSoftware = rpc.declare({ object: 'luci.gpon', method: 'software_get' });
 
@@ -57,7 +26,7 @@ function injectStyle() {
 		'.ppg-bar { position:sticky; top:0; z-index:20; display:flex; gap:.4em; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; ' +
 			'padding:.55em .1em; margin:0 0 1.1em; background:var(--pp-bg, var(--background-color-high, #fff)); ' +
 			'border-bottom:1px solid var(--border-color-low, rgba(127,127,127,.2)) }',
-		/* #531 (Daniil's r604 screenshot: a horizontal scrollbar under the top bar): in footstrap's top-bar layout the DOCUMENT scrolls
+		/* in footstrap's top-bar layout the DOCUMENT scrolls
 		   under the theme's own sticky bar, so this bar stuck at 0 slid BEHIND it and only its scrollbar showed. It sticks below the
 		   theme's bar there (the height footstrap publishes, as its own table headings do) */
 		':root[data-layout="top"] .ppg-bar, :root[data-narrow] .ppg-bar { top:var(--fs-bar-live, var(--fs-bar-h, 0px)) }',
@@ -125,7 +94,7 @@ function injectStyle() {
 		'.ppg-tag.ok { color:var(--pp-ok-fg, var(--success-color-high, #2e7d32)); border-color:currentColor }',
 		'.ppg-tag.warn { color:var(--pp-warn-fg, #b45309); border-color:currentColor }',
 		'.ppg-tag.err { color:var(--pp-err-fg, var(--error-color-high, #c62828)); border-color:currentColor }',
-		/* W1234: a section header's actions, split(), kvDiff() */
+		/* a section header's actions, split(), kvDiff() */
 		'.ppg-sec-acts { display:flex; flex-wrap:wrap; gap:.4em; align-items:center; margin-left:auto }',
 		'.ppg-split { container-type:inline-size; container-name:ppg-split }',
 		'.ppg-split-in { display:flex; flex-direction:column }',
@@ -139,7 +108,7 @@ function injectStyle() {
 		'.ppg-kvd .ppg-was { text-decoration:line-through; text-decoration-thickness:1px }',
 		'.ppg-kvd .ppg-tag { margin-left:.2em }',
 		'@media (prefers-reduced-motion: reduce) { .ppg-pill.live i { animation:none } .ppg-bl-f, .ppg-dw-m, .ppg-stack span { transition:none } }',
-		'@media (max-width: 600px) { .ppg-sec { padding:.9em .8em .8em; border-radius:calc(var(--fs-radius-base, 12px) * 14 / 12) } .ppg-bl-r { grid-template-columns:minmax(0, 7em) minmax(0, 1fr) auto } ' +
+		'@media (max-width: 600px) { .ppg-sec { padding:.9em .8em .8em; border-radius:calc(var(--fs-radius-base, 12px) * 14 / 12)} .ppg-bl-r { grid-template-columns:minmax(0, 7em) minmax(0, 1fr) auto } ' +
 			'.ppg-kv td:first-child { width:46% } }'
 	]);
 }
@@ -173,7 +142,7 @@ function readJson(path) {
 	});
 }
 
-/* #531 (user, 2026-10-03): Peter-Pon's Realtime IS Status → Realtime Graphs (menu.d/luci-peterpon-realtime.json, shipped); the
+/* Peter-Pon's Realtime IS Status → Realtime Graphs (menu.d/luci-peterpon-realtime.json, shipped); the
    GPON → Realtime entry and the About page's takeover switch are gone */
 const RT_PATH = 'admin/status/realtime';
 
@@ -267,7 +236,7 @@ function chipBar(items, o) {
 		if (!bar.isConnected)
 			return;
 		/* at the bottom of the page the last sections can never reach the top third: the lowest one whose top is in view wins.
-		 * W1410: of the element that scrolls the page — footstrap's side-menu layout scrolls its content column, not the window */
+		 * of the element that scrolls the page — footstrap's side-menu layout scrolls its content column, not the window */
 		const sc = ppt.scroller(), top = sc ? sc.getBoundingClientRect().top : 0, vh = sc ? sc.clientHeight : window.innerHeight;
 		const bottom = sc ? sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2
 			: window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
@@ -302,7 +271,7 @@ function section(o) {
 	].concat(o.body || []));
 }
 
-/* ---------------------------------------------------------------- two columns, a details table that compares (W1234)
+/* ---------------------------------------------------------------- two columns, a details table that compares
  * split(main, aside, { asideAfter }): main = [nodes], aside = node. Two columns with the aside sticky while the CONTAINER is at
  * least 60em wide (a container query: footstrap's side menu changes the room, so the window's width is not the measure — and a
  * container query takes no variable, so the width is this one); one column under it, the aside placed after main's child
@@ -334,10 +303,6 @@ function kvDiff(rows) {
 	}));
 }
 
-/* folds(key, bar, sections): the reader hides the sections he does not follow (the user, 2026-11-11). Each card's header gets
- * a fold button; the folded set is store(key) — a per-browser convenience, so it starts empty wherever storage is refused. A
- * folded card keeps its header and says how many readings in it are out of range (its tiles' ppw-warn / ppw-err: health is
- * never hidden by a fold). bar = chipBar()'s result or null. */
 function folds(key, bar, sections) {
 	injectStyle();
 	const byId = {}, listeners = [];
@@ -366,6 +331,8 @@ function folds(key, bar, sections) {
 		if (!!folded[id] === f) return;
 		folded[id] = f;
 		apply(id);
+		if (!f && byId[id])
+			ppt.unfolded(byId[id].node);           /* its drawings, kept while it was folded (ppt.shown), from the data of now */
 		save();
 		if (all) all.hidden = !Object.keys(folded).some(function(k) { return folded[k]; });
 		listeners.forEach(function(fn) { fn(id, f); });
@@ -391,7 +358,8 @@ function folds(key, bar, sections) {
 		all.addEventListener('click', function() { Object.keys(byId).forEach(function(id) { set(id, false); }); });
 		bar.node.appendChild(all);
 	}
-	/* the out-of-range count follows the tiles while a card is folded (the tiles keep painting: one request per tick either way) */
+	/* the out-of-range count follows the tiles while a card is folded (a folded tile keeps its health edge up to date, and draws
+	 * nothing else until it is shown) */
 	const tick = window.setInterval(function() {
 		if (sections.length && !sections[0].isConnected) { window.clearInterval(tick); return; }   /* the page was left (an SPA theme) */
 		Object.keys(byId).forEach(function(id) { if (folded[id]) alerts(byId[id]); });
@@ -451,14 +419,15 @@ function barList(o) {
 			r.f.style.background = t.series[((ppm.get(r.id) || {}).colour || i) % 8];
 		});
 	}
-	o.live.subscribe(o.rows.map(function(r) { return r.id; }), function(P, ev) { if (ev.type === 'data') update(); });
-	ppt.watch(update);
+	const later = ppt.shown(node, update);
+	o.live.subscribe(o.rows.map(function(r) { return r.id; }), function(P, ev) { if (ev.type === 'data') later(); });
+	ppt.watch(later);
 	update();
 	return { node: node, update: update, rows: rows };
 }
 
 /* ---------------------------------------------------------------- a dBm reading on the receiver window */
-const DW_LO = -36, DW_HI = -4;   /* −36: the stick's own loss-of-signal level fits (#545) */
+const DW_LO = -36, DW_HI = -4;   /* −36: the stick's own loss-of-signal level fits */
 
 function dbmWindow(o) {
 	injectStyle();
@@ -485,10 +454,10 @@ function dbmWindow(o) {
 			mk.style.color = col[lvl] || t.fg;
 		}
 	}
-	o.live.subscribe([ o.id ], function(P, ev) { if (ev.type === 'data') update(); });
-	ppt.watch(update);
+	const later = ppt.shown(node, update);
+	o.live.subscribe([ o.id ], function(P, ev) { if (ev.type === 'data') later(); });
+	ppt.watch(later);
 	update();
-	/* bar/pos/geo: for a caller that adds marks (hood.js: the unit's own levels, gpon.lightMarks, #545) */
 	return { node: node, update: update, bar: node.querySelector('.ppg-dw'), pos: pos, geo: { lo: DW_LO, hi: DW_HI, top: 10, h: 10 } };
 }
 

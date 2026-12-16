@@ -1,19 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ otop_range.c — the FORMATTED `otop -b -g r` range settings group (TASKS #589, W761 §12.5), OUR musl re-derivation
- * of the vendor otop's range fetch (table_get @0x401ba8) + formatter (entry_get @0x401bdc). NO live caller reads it
- * (only `gtop -b`/`otop -b` dump every group to /tmp/gtop.txt for `debug`); it is ported for parity so the vendor ELF
- * can be dropped (W761 §12 Done-when). Byte-identity with the shipped uClibc otop (ioctl stream + stdout) is proven by
- * omci-utils-ng/tools/vendor_exec_diff (otop range controls). This group has NO %f fields — every line is an integer
- * or a %d.%02d fixed-point value — so the stdout comparison is EXACT.
- *
- * DATA (MIPS16e via port_scoping/scripts/mips16_dis.py on unpacked/stock2/rootfs/opt/lantiq/bin/otop; range is rows[1]
- * of the 11-row table @0x40530c, entry_get @0x401bdc, table_get @0x401ba8):
- *   table_get issues ONE optic _IOR ioctl req=0x4028c904 (size 40) into the result struct at offset 304 (the RANGE_IOCS
- *   below). (On a negative ioctl return the vendor memset(base+304,0,40); the harness/driver always succeed, a residual.)
- *   entry_get formats 11 body lines (index -1..9). The two currents/voltages lines use the optic fxp helper (shift 8
- *   and 9, scale 100); the optical-power line scales the raw by 1000 at shift 17. Every value is integer or %d.%02d.
- * Faithful bounds: none needed (no index-into-table reads here); all fields are fixed offsets within [304,344).
- */
 #include "base/base.h"
 #include <string.h>
 #include "top.h"
@@ -22,7 +7,6 @@
 
 #define RG_BUF 512u
 
-/*@ the fetch ioctl map (DATA: table_get @0x401ba8 — one read, size 40, at offset 304) */
 static const struct otop_ioc RANGE_IOCS[] = {
 	{ 0x4028c904u, 304, 40 },   /* range block (min/max temps, currents, DCDC, optical power) */
 };

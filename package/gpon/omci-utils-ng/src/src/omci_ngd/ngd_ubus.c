@@ -1,18 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ngd_ubus.c — TASKS #632 N2.7 (W828): omci_ngd's libubus client (ngd_ubus.h has the contract). A plain musl translation unit
- * (libubus / libubox headers, never rt.h); omci_ngd.c is its rt-side caller. Driven from omci_ngd's own poll loop, as omcid's
- * sysglue/ubus_glue.c is from omcid's (DATA: the same libubus — ubus-2026.09.25 — and the same rules, re-read for this file):
- *   - libubus.h's own comment on ubus_handle_event: "call this for read events on ctx->sock.fd when not using uloop" — the socket
- *     is ours to poll; ubus_add_uloop is never called (ctx->sock.registered stays false);
- *   - a message that arrives while libubus is inside a synchronous request (the subscriber's registration, its lookup, a
- *     subscription made from the lookup's callback) is queued on ctx->pending, which only uloop's timer would drain: drain_pending()
- *     runs that timer's callback after every synchronous step and every ubus_handle_event;
- *   - the default connection_lost handler calls uloop_end(); ours only marks the connection down;
- *   - __ubus_ctx_init calls uloop_init(): signal handlers ONLY where still SIG_DFL — omci_ngd installs SIGTERM / SIGINT / SIGCHLD
- *     first (selfpipe_install), and uloop_handle_sigchld is switched off here anyway.
- * THE OBJECT `omcid`: libubus's auto-subscription (ubus_register_subscriber with new_obj_cb — libubus-sub.c: an event handler for
- * "ubus.object.add" and a lookup of every object now, ubus_subscribe for each one new_obj_cb accepts), so omcid's restart (a new
- * object) is followed without a poll; remove_cb = the object went. */
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -182,7 +168,7 @@ static int notify_cb(struct ubus_context *ctx, struct ubus_object *obj, struct u
 		e.mono_ms = num(tb[F6]);
 		word(tb[F7], e.word, sizeof e.word);
 		e.known = flag(tb[F8]);
-		if (!tb[F7] || !tb[F8]) {        /* an omcid before N2.7 (no origin / known): the Set's vendor id stands for both */
+		if (!tb[F7] || !tb[F8]) {        /* an omcid without origin / known: the Set's vendor id stands for both */
 			snprintf(e.word, sizeof e.word, "olt");
 			e.known = e.have_vendor && (e.mask & 0x8000u);
 		}
@@ -286,7 +272,7 @@ int ngd_ub_connect(void)
 	C.up = true;
 	C.connects++;
 	flush_up();
-	obj_add();                           /* the object omci_ngd, once the daemon serves it (ngd_ub_serve) */ /*@ W895 */
+	obj_add();                           /* the object omci_ngd, once the daemon serves it (ngd_ub_serve) */
 	return 0;
 }
 
@@ -317,10 +303,6 @@ void ngd_ub_counts(struct ngd_ub_counts *out)
 	*out = C;
 }
 
-/*@ ============================================================================ TASKS #657 C1 + C3 (W895): the object omci_ngd
- * (ngd_ubus.h has the contract). The reply builder backs struct ngd_ub_rb with a blob_buf (omcid's sysglue/ubus_glue.c `bb`
- * pattern); a document is ONE blobmsg string built in place with libubox's string buffer (alloc / realloc / add): no second
- * copy of the text is made here. */
 struct bb {
 	struct blob_buf b;
 	void *ck[8];
@@ -448,9 +430,6 @@ static void bb_done(struct bb *x)
 		blob_buf_free(&x->b);
 }
 
-/*@ omcid's R1 (DESIGN_N1 §7.1): the bytes the socket still takes before a send blocks — SO_SNDBUF minus SIOCOUTQ (for an
- * AF_UNIX stream the queued skbs' memory, the measure the kernel blocks on); a send needs twice its size plus 4 KiB of it.
- * A socket that cannot be asked is counted and sent (as omcid). */
 static bool headroom_ok(uint32_t need)
 {
 	int outq = 0, sndbuf = 0;
@@ -535,7 +514,7 @@ static int parse_call(int k, struct blob_attr *msg, struct ngd_ub_call *c)
 	uint64_t v;
 	memset(c, 0, sizeof *c);
 	c->method = k;
-	c->watch = true;                                  /* live: a call is the heartbeat unless it says watch: false */ /*@ W900 */
+	c->watch = true;                                  /* live: a call is the heartbeat unless it says watch: false */
 	memset(tb, 0, sizeof tb);
 	if (n && msg && blob_len(msg) && blobmsg_parse(pol, n, tb, blob_data(msg), blob_len(msg)) != 0)   /* ({} = no argument) */
 		return UBUS_STATUS_INVALID_ARGUMENT;

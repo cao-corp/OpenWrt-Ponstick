@@ -958,6 +958,12 @@ function keyCheck(spec, value, rel) {
 			return null;
 		return (/^[0-9]{1,3}$/.test(v) && +v >= +a[0] && +v <= +a[1]) ? null : no('br');
 	}
+	case 'a0byte': {
+		if (v === 'factory')
+			return null;
+		const n = /^[0-9]{1,3}$/.test(v) ? +v : /^0x[0-9A-Fa-f]{1,2}$/.test(v) ? parseInt(v.substr(2), 16) : -1;
+		return (n >= +a[0] && n <= +a[1]) ? null : no('a0byte');
+	}
 	case 'prow':                            /* the custom profile's rows (gpon.@profile.class / attr / answer / fact) */
 		return kRows(a, v);
 	case 'pcell':                           /* W1334 §5.6: a custom profile's cells, COORD=VALUE (GK_PCELL_ITEM_MAX 127) */
@@ -1004,6 +1010,7 @@ function keyRefusal(spec, r) {
 	case 'a0_oui': return _('Three hex bytes, e.g. 00:E0:4C.');
 	case 'a0_date': return _('YYMMDD, optionally followed by a 1-2 character lot code.');
 	case 'br': return _('Empty, "factory", or a number from 1 to 255 (units of 100 Mbit/s).');
+	case 'a0byte': return _('Empty, "factory", or a number from 0 to 255 (or 0x00 to 0xff).');
 	/* W1153: gpon.onu.persona — a device this module's persona library does not have */
 	case 'enum': return _('Choose one of the values in the list.');
 	/* W1189: a list of the owner's identity rows (the shapes are the grammar's notation, omng_prof_rows.h) */
@@ -1183,7 +1190,7 @@ function spoofNav(active, onSelect) {
 	return E('div', {
 		'class': 'gpon-spoof-nav',
 		'style': 'display:flex; flex-wrap:wrap; align-items:center; gap:.5em; margin:.4em 0 1em; padding:.55em .8em; ' +
-			'border:1px solid var(--border-color-medium,#d0d7de); border-radius:var(--pp-radius,8px); ' +
+			'border:1px solid var(--border-color-medium,#d0d7de); border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12); ' +
 			'background:var(--background-color-low,rgba(127,127,127,.06))'
 	}, [
 		E('span', { 'style': 'font-size:88%; opacity:.78; margin-right:.35em' }, [ _('Device Spoofing:') ])

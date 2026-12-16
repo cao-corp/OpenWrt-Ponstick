@@ -1,38 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// agent.uc — the agent API's WRITE verbs (TASKS #669; design port_scoping/a4_specs/W947_agent_api_design.md §3-§4, §8 its
-// decisions). Run by the C applet only: `omng agent try|confirm|revert|extend|do|run …` execs `ucode agent.uc <verb> …`
-// (src/agent/agent.c checks the switch first); `boot` and `doc` are the system's (config_onu boot's step A, the renderer).
-// Installed as /usr/share/omci-ng/agent/agent.uc (package omci-utils-ng-assist: it acts through the Connection assistant's
-// fixes.uc — ONE copy of each rail: the lock, the uci transaction and its config.change event, the attempt ledger).
-// TASKS #672: the `rules:` target is gone with the rules language (the ISP rule files, omcid's rules check and load); a
-// journal written by an older image that holds one is restored as `revert-failed`, never touched.
-// W1195 (W1189 §2 G1, G2): `persona:` / `persona=` / `answer:` are gone with the persona overlay and the answer file (the
-// owner's identity rows are gpon.onu options: `try uci:`, `try profile:`); an older journal's such change is kept, never written.
-//
-// THE JOURNAL (/etc/omci-ng/agent, 0700; files 0600; flash, kept across sysupgrade with /etc/omci-ng):
-//   open.json        the open experiment: every change with its OLD and NEW value in clear (a credential too: it must be
-//                    restorable), its state (applying -> trial -> reverting), the module's fingerprint, the deadline
-//   old/E<n>.json    a confirmed (or --permanent) experiment's record, or a `run`'s saved state: `revert E<n>` still restores
-//                    it; pruned oldest first beyond 32 KiB (never the one just written, never one holding goi_config's old value)
-//   history.jsonl    one line per closed experiment / action / command; NO credential value, ever; rotated at 16 KiB
-//   seq              the last experiment number
-// CRASH ORDER (W947 §4.2): checks and old values first; open.json `applying` (atomic rename) BEFORE the first change; the
-// changes; `trial` + the timer. A revert writes `reverting` first, restores ABSOLUTE old values (idempotent), then the history
-// line, then removes open.json. A power cut anywhere leaves a state config_onu boot's step A resolves (agent.c cmd_boot).
-// A value is restored only while it still holds what the experiment wrote (or, after a crash during the apply, the old value):
-// a value the user changed since is KEPT and reported `changed-since` (--force overrides on a manual revert). A value that cannot
-// be READ (the U-Boot env unreadable) is never written over: UNKNOWN is never "absent" (W1032 F4). Every write verb holds the
-// shared lock for its whole run (`run` its command too) and no signal ends one half-done (main).
-//
-// Exit codes (ag.h): 0 done · 2 usage · 3 needs an acknowledgement · 4 busy · 6 refused / failed · 7 nothing to act on.
-// Every --json reply: { ok, code, error? (one plain sentence when ok is false), … }.
 'use strict';
 
 const fs = require('fs');
 const ROOT = getenv('OMNG_AGENT_ROOT') ?? '';
 const ALIB = getenv('OMCI_ASSIST_LIB') ?? '/usr/share/omci-ng/assist';
 const SELF = getenv('OMNG_AGENT_SELF') ?? '/usr/sbin/omng';
-// WHO OPENED AN EXPERIMENT (W1334 part R4): 'api' when this process came through the API's door (`omng agent`: agent.c sets
+// WHO OPENED AN EXPERIMENT: 'api' when this process came through the API's door (`omng agent`: agent.c sets
 // OMNG_AGENT_VIA itself, after the switch's check — never a caller's word), else 'module' — the module's own programs (the
 // Connection assistant's identity fixes, `omng profile import`) run this journal directly. The switch going off reverts an
 // experiment of the API only (revert_open): the switch gates the API's callers, never the module's own programs. A trial keeps its
@@ -41,54 +14,10 @@ const VIA = (getenv('OMNG_AGENT_VIA') == 'api') ? 'api' : 'module';
 const VERSION = 'omci-utils-ng agent 1';
 
 const DEFAULT_REVERT_S = 300, MAX_REVERT_S = 3600;
-// THE BOUNDED TRIAL (W1440 part TU; the owner's rule of 2026-12-01: a trial that can cut the line reverts ON THE UNIT within
-// 120 s, saves its own evidence BEFORE reverting, and reverts ONCE). `try --bounded`: the changes are ONE experiment, applied
-// together (one config change event per package: ONE re-registration), and the revert timer (ag_timer.c) reverts it at its
-// deadline ALWAYS — no confirm, no extend, no join, no keep-if-held, no other trigger first, no cool-down. COLLECT_S before the
-// deadline the timer starts the evidence collector (trial_collect.uc, its own process and session): one archive on the overlay
-// (A.evidence/E<n>.tgz, 0600, at most ARCHIVE_MAX_KB), refused before anything is written when the overlay has less than
-// ARCHIVE_MAX_KB + FREE_RESERVE_KB free. The revert never waits for the collector: a collector still running at the revert is
-// killed (its session) and what it had gathered is packed after the restore. The verdict line goes beside the archive
-// (E<n>.verdict), to the system log and to the closing reply. Both are deleted by: rm /etc/omci-ng/agent/evidence/E<n>.*
 const BOUNDED_MAX_S = 120, BOUNDED_MIN_S = 30, COLLECT_S = 25, ARCHIVE_MAX_KB = 192, FREE_RESERVE_KB = 64;
-// DOC_MAX: agent.json's bound — the logger packs a status document only up to 64 KiB (pon_watch.c OMNG_MAX_BYTES), and the
-// document carries EVERY experiment the journal holds (W1032 F11: the user's decision, every try / confirm / revert in the report;
-// it carried the last 20). Only past this bound do the oldest entries stay out (the journal's two generations stay far below it).
 const HISTORY_MAX = 16384, OLD_MAX = 32768, DOC_MAX = 60 * 1024;
 const RUN_TAIL = 4096;          // the bytes of a run's stdout and of its stderr the reply carries: all the run keeps (cmd_run)
-// <door table: gen_ref.py renders it into the reference's safety topic — edit HERE, then run the generator>
-// THE ONE-WAY DOORS, BY EFFECT (W1037). The user's principle (2026-10-28): every ONE-WAY action passes only with
-// --accept-one-way=DOOR, never refused once acknowledged. A door is WHAT AN ACTION DOES to the module — the calibration, the boot
-// loader itself, what boots (the slot, or whether U-Boot starts a firmware at all), the overlay — and every route this API offers
-// to that effect is a row of that door, whichever verb, variable, option or command takes it (W1032 F1-F3: a negative bootdelay,
-// the reset's marker pp_reset, `unit_env reset --go` and the calibration import through gpon.goi.* / `config_onu update` each
-// reached an effect past rows that named it by one name). ONE table: try's plan and its dry run (env_route, uci_routes) and run's
-// scan (door_scan) read it; nothing else decides a door. Each door:
-//   what   the effect, in plain words (the reference's door line)
-//   trial  true = a trial can hold it (the old value stored and read back first: --accept-one-way=DOOR on try). false = never a
-//          trial: a power cut before the revert boots the other choice, or the module never starts a firmware to run a revert, or
-//          the overlay goes with the journal and its saved values — try refuses it and names the run command (the agent API has
-//          no slot features, user 2026-10-28)
-//   env    U-Boot variables (anchored POSIX patterns), any change of one. Beside these, every SCRIPT the boot command runs (`run
-//          NAME`, followed from bootcmd / preboot / altbootcmd in the module's own settings) is a slot variable (boot_scripts)
-//   value  [ VARIABLE, [ FINDING... ], WHAT ]: a change of VARIABLE that the boot loader checker (config_onu uboot_check: the
-//          finding codes of co_uboot.h cu_validate) judges with one of FINDINGS; a checker that cannot judge it counts as the
-//          door (unknown is never "safe")
-//   uci    [ GATE, OPTION, VARIABLE, WHAT ]: with GATE '1' the options' owner writes OPTION's value into VARIABLE when their
-//          package is committed (gpon_keys.h: effect uboot, owner config_onu). A change of either option is the door when the
-//          variable would get ANOTHER value — from the import it arms, or from the import its revert re-arms (an import of the
-//          value in place writes nothing: no door); so is, while such an import is PENDING, any try that commits their package
-//          and any run (it may commit it). The trial keeps VARIABLE's old value too, and its revert restores it
-//   item   [ OPTION, PATTERN, WHAT ]: a change of the UCI list OPTION that adds or removes an item matching PATTERN (anchored
-//          POSIX) — the item's own value, whichever route writes the list (a try uci: change, a profile: trial's list)
-//   write  [ GATE, [ OPTION... ], DOC, MEMBER, WHAT ]: with GATE '1' the options' owner writes each SET OPTION's value into a
-//          device whose status document DOC (/var/run/omci-ng/DOC) says by MEMBER (a dotted path) that it can be written. The
-//          door: GATE switched to '1' (from anything else), or an OPTION given a non-empty new value while GATE is '1' (before
-//          the call or by it), when MEMBER reads true — or cannot be read (unknown is never "safe"); MEMBER false = nothing can
-//          be written there, the options are ordinary settings. Switching GATE off and emptying an OPTION write nothing: no door.
-//          The trial keeps the options' old values and its revert restores them; the device keeps what was written
-//   run    [ PATTERN, WHAT ]: a command line (BEST EFFORT: a script, an alias or an indirection hides it — W947 §4.4); a
-//          `fw_setenv NAME VALUE` in it is judged by env / value above, as try judges env:NAME=VALUE
+// <door table
 const DOORS = {
 	goi_config: {
 		what: 'the laser calibration (U-Boot variable goi_config, in the boot loader settings partition mtd1): unique per module, without it the laser never fires',
@@ -206,20 +135,7 @@ const DOORS = {
 		]
 	}
 };
-// what is NEVER an agent's to change, whatever the route: the owner's switch for this API (the user, 2026-11-01 via W1037: the agent
-// cannot change its own access — enabled, the idle switch-off, the trial times; the owner changes them on the PON Logger page)
 const OWNER_ONLY = 'omci_agent';
-// (W1264 / W1280: single options outside it that are the owner's to change whatever the route — the logger's personal-data consent —
-// are the option table's GK_OWNER rows: OWNER_KEYS in the generated block below, OPTION -> the sentence try / run answer with; a run
-// is refused when it names the option's last word, best effort as for the switch)
-// THE RAIL for `run` (the user's decision 2026-10-28: "the API saves the previous value of everything it changes, so any change
-// can be undone" — doors are the one-way actions, everything else is undoable). EVERY `run` reads the state below before its
-// command and again after it; what the command changed is kept (old and new) and `revert E<n>` restores it, whatever the
-// command's spelling (W1283, TASKS #777 R4: until then a table of patterns over the command line chose what to read, so a writer
-// it did not name — an editor, cp, sed -i, a script — was answered "nothing to revert"; W1024: before any rail, `run --
-// config_onu factoryreset` erased the GPON identity and the LCT address with nothing kept). A boot loader settings read that fails
-// before the command runs nothing (W1032 F4: unknown is never "absent"). RUN_KEEP: CLASS -> what is read (the safety topic's
-// run.save.CLASS lines; keep_read below reads each)
 const RUN_KEEP = {
 	env: 'every boot loader variable (fw_printenv): the ones the command changed, created or deleted, with their old and new values',
 	config: 'every file of /etc/config: the ones the command changed, created or removed (text and mode); the revert announces each file it restores to its package, as a Save does',
@@ -227,29 +143,10 @@ const RUN_KEEP = {
 	olt_fw: 'the file /etc/omci-ng/olt_fw.state (the OLT software-image pretence): changed, created or removed',
 	boot: 'every link of /etc/rc.d (which services start at boot: /etc/init.d/NAME enable / disable, or any other way): the ones the command made, changed or removed'
 };
-// A PROGRAM'S OWN UNDO (RUN_UNDO): two programs keep the record of what they did in their OWN state and take it back themselves,
-// where a snapshot cannot — `omng unit_env reset --go` commits a reset that runs at the next start (its env marker pp_reset; with
-// --other-slot it also erases the other slot and marks it invalid, which no restore of the env may take back: the env would then
-// call an erased slot valid), and `omci_assist apply ID` records the fix in the assistant's ledger (/etc/omci-ng/assistant.state:
-// a restore of the configuration alone would leave the ledger saying "applied" and its attempt rule counting wrong — W1264). The
-// agent reads each program's record before and after the command, never the command's words (run_undos below): a record the
-// command made means the run IS that program's — the revert runs the program's undo and restores nothing else the snapshot saw
-// (that undo takes back the configuration and the env the program wrote, and the procd triggers their restore causes). A record
-// the command REMOVED (omci_assist undo ID, unit_env reset --cancel) makes the run the program's too, with nothing to revert: a
-// snapshot restore would put a fix back behind the assistant's record, or re-arm a reset to defaults no one acknowledged (the wipe
-// door is never passed by a revert); the reply's warning says so. CLASS -> what the record is and what the revert runs (the safety
-// topic's run.undo.CLASS lines)
 const RUN_UNDO = {
 	unit_env_reset: 'a reset to defaults left pending (omng unit_env reset --go: the boot loader settings gained its marker pp_reset): the revert runs omng unit_env reset --cancel, which refuses once the reset has begun',
 	assist: 'a fix of the Connection assistant (omci_assist apply ID: the assistant\'s record of applied fixes gained ID): the revert runs omci_assist undo ID'
 };
-// WHAT THE OWNER IS TOLD (TASKS #678, user 2026-11-02): every refusal that needs the owner's consent answers, in this order, "ask the
-// owner" (ask_owner below), then ONE plain sentence for the owner from this table — what will happen, and why it cannot be undone or
-// why the operator may lock the line — and only then the flag that passes it. A row per door (goi_config, uboot, slot, wipe: the
-// --accept-one-way doors of try, its dry run and run) and per limit of the attempt rule (fixes.uc attempt_gate: accepted,
-// refused, cooldown — the --i-understand of try, do and revert). The copy-paste prompt carries no rule: the API says it when it
-// matters. Plain words for a person who knows nothing of GPON (the agent repeats them). The github door's sentence is not here: it
-// is gh_issue's own (`gh_issue consent`, TASKS #777 R2 — LuCI's form and `omng agent issue --submit` say the same), read by ask_text
 const ASK = {
 	goi_config: 'this rewrites the laser calibration, which exists only on this module: a wrong value stops the laser, and only the old value kept by this trial can bring it back',
 	uboot: 'this rewrites the boot loader itself: if the write fails or the new one does not start, the module never starts again until someone connects a serial cable to it',
@@ -262,15 +159,6 @@ const ASK = {
 	cooldown: 'the operator has not finished with the last re-registration yet, and coming back before it has can make it hold the line for several more minutes'
 };
 // </door table>
-// A CHANGE'S CLASS (W1280, TASKS #777 R3): how a trial of it is judged and whether its value is a credential come from the option's
-// row of the option table (gpon_keys.h judge / GK_SECRET, through `get key:` — key_facts): judge line (the line state) · credential
-// (a GPON credential the OLT reads at registration: reverted at the OLT's first refusal, ag_timer.c) · router (what the router's own
-// frames meet: judged by the service too — TASKS #692, W1090) · tv (the TV delivery: judged by TV reaching the router — tv.json's
-// services[].traffic.to_router_packets, omcid_tv.c, read at the apply as the journal's before.tv and by the timer after it; W1264)
-// · reboot (the option's only effect is a reboot: try refuses switching it on and names the verb that reboots announced — W1264).
-// A credential's VALUE never reaches history.jsonl or agent.json. The U-Boot variables have no row of the option table: ENV_CRED
-// is their class here — VARIABLE -> its judge class (the credentials the OLT reads: credential; the calibration and the EEPROM
-// image: hidden values no registration reads at once — W1037: they spent re-registration attempts — so judged as the line)
 const ENV_CRED = { 'env:nSerial': 'credential', 'env:nPassword': 'credential', 'env:omci_loid': 'credential',
 	'env:omci_lpwd': 'credential', 'env:goi_config': 'line', 'env:sfp_a2_info': 'line' };
 // c.judge and c.credential from the option's facts f (a uci change: key_facts' answer). FAIL CLOSED (R5, the second reader's R-2):
@@ -302,7 +190,7 @@ function rereg(c) {
 // services a trial may not stop: the timer's own (a trial would take its revert with it)
 const NO_STOP = { omci_agent: true };
 
-// <generated verbs: src/agent/ref/gen_ref.py writes this block from src/agent/ref/agent_ref.in — edit the source, run it>
+// <generated verbs: written from the agent reference's source — do not edit>
 // each write verb's options for opts_parse: flags (no value), values (one value), accept (the doors --accept-one-way=DOOR names)
 const OPTS = {
 	try: { accept: [ 'goi_config', 'identity', 'chip' ], flags: [ 'dry-run', 'bounded', 'wait', 'permanent', 'keep-if-held', 'across-reboot', 'i-understand' ], values: [ 'revert-after', 'heartbeat', 'join', 'note' ] },
@@ -328,17 +216,17 @@ const OUT = {
 	collect: { bytes: true, id: true },
 	doc: {  },
 };
-// W1230: every identity option (PROFILE_FIELDS' label, model, family and change homes = gpon_keys.h GK_OLT): what a dry run's
+// every identity option (PROFILE_FIELDS' label, model, family and change homes = gpon_keys.h GK_OLT): what a dry run's
 // preview hands omcid's profile_resolve
 const PROFILE_KEYS = [ 'gpon.onu.vendor_id', 'gpon.onu.equipment_id', 'gpon.onu.ont_version', 'gpon.onu.omcid_version', 'gpon.onu.omcid_version2', 'gpon.onu.omcc_version', 'gpon.onu.mib_file', 'gpon.onu.uni_type', 'gpon.onu.veip_layout', 'gpon.onu.pon_slot', 'gpon.onu.ip_hosts', 'gpon.onu.persona' ];
-// W1280: the options the owner alone changes (gpon_keys.h GK_OWNER) outside OWNER_ONLY's configuration -> the sentence try
+// the options the owner alone changes (gpon_keys.h GK_OWNER) outside OWNER_ONLY's configuration -> the sentence try
 // and run answer with (a run is refused when it names the option's last word)
 const OWNER_KEYS = {
 	'pon_watch.main.collect_personal': 'pon_watch.main.collect_personal: the owner\'s (try refuses it, rc 6): the owner\'s consent, on the PON Logger page — an agent never changes it; read it with get uci:pon_watch.main.collect_personal',
 };
-// W1283: the option table's credential rows (judge credential): a run masks their values, as found before or after its
+// the option table's credential rows (judge credential): a run masks their values, as found before or after its
 // command, in the command line it stores
-const CRED_KEYS = [ 'gpon.onu.nSerial', 'gpon.onu.omci_loid', 'gpon.onu.omci_lpwd', 'gpon.onu.omci_psk', 'gpon.onu.ploam_password', 'gpon.onu.pon_mac' ];
+const CRED_KEYS = [ 'gpon.onu.nSerial', 'gpon.onu.omci_loid', 'gpon.onu.omci_lpwd', 'gpon.onu.ploam_password' ];
 // </generated verbs>
 
 const A = {
@@ -348,7 +236,7 @@ const A = {
 	hist1: ROOT + '/etc/omci-ng/agent/history.1.jsonl',
 	old: ROOT + '/etc/omci-ng/agent/old',
 	seq: ROOT + '/etc/omci-ng/agent/seq',
-	// W1440 part TU: a bounded trial's evidence (the archive and its verdict line; the owner's private data: 0700 / 0600, read by
+	// a bounded trial's evidence (the archive and its verdict line; the owner's private data: 0700 / 0600, read by
 	// no export — the logger packs its own tree and two named /etc/omci-ng files only) and its collector's pid file (RAM)
 	evidence: ROOT + '/etc/omci-ng/agent/evidence',
 	collect_pid: ROOT + '/var/run/omci-ng/agent.collect.pid',
@@ -366,7 +254,7 @@ const A = {
 	proc: ROOT + '/proc',
 	config_onu: ROOT + '/usr/sbin/config_onu',
 	fw_setenv: ROOT + '/usr/sbin/fw_setenv',
-	// W1195 (W1189 §1.7): the models installed from profile files (omcid reads /etc/omci-ng/models/x_NAME.json beside the shipped library),
+	// the models installed from profile files (omcid reads /etc/omci-ng/models/x_NAME.json beside the shipped library),
 	// installed and removed ONLY by the one installer, `omng profile` (OMNG_AGENT_PROFILE: a test's stand-in for `omng profile`)
 	profiles: ROOT + '/etc/omci-ng/models',
 	profile: getenv('OMNG_AGENT_PROFILE'),
@@ -375,14 +263,9 @@ const A = {
 	// stand-in — a sandbox must never reach the real env writer)
 	assist: ROOT + '/usr/bin/omci_assist',
 	unit_env: getenv('OMNG_AGENT_UNIT_ENV') ? [ getenv('OMNG_AGENT_UNIT_ENV') ] : [ SELF, 'unit_env' ],
-	// the reboot (omng reboot_unit, the ONE reboot mechanism); OMNG_AGENT_REBOOT: a test's stand-in (a sandbox must never reach
-	// a real reboot — qemu-user falls back to the HOST for a program missing from the box, 2026-10-14)
 	reboot_unit: getenv('OMNG_AGENT_REBOOT') ?? SELF
 };
 
-// TEST SEAM: OMNG_AGENT_TEST_STOP=<point> ends the process at that journal step (exit 99), as a power cut or kill -9 would —
-// agent_test.py group `crash` then runs the boot step on what is left. Points: after-applying, after-change-<n>, after-trial,
-// after-reverting. Unset on the unit: never stops.
 const TEST_STOP = getenv('OMNG_AGENT_TEST_STOP');
 function test_stop(point) {
 	if (TEST_STOP != null && TEST_STOP == point)
@@ -512,7 +395,7 @@ function snapshot() {
 	return { ploam: ploam, los: los, omcid_running: opid != null, omcid_pid: opid, resets_olt: res };
 }
 
-// W1264 (TASKS #766 item 2): does TV reach the router now — the running omcid's tv.json (STATUS_SCHEMA: services[].traffic, the
+// does TV reach the router now — the running omcid's tv.json (its services[].traffic: the
 // router's LAN port's multicast frames; counters read every 60 s, every 10 s while LuCI watches). base = the apply's reading (the
 // journal's before.tv): the frames since it are the after side's. -> { reached_router (true | false | null: not known),
 // to_router_packets, to_router_pps, read_s, channels, since_apply (frames since base, null without one) }
@@ -567,7 +450,13 @@ function costs_of(changes, line, permanent) {
 		push(why, 'a TV delivery change is judged by TV reaching the router (TV frames at its port, doc:tv): held or better only once ' +
 			'TV reached the router after the change, so keep a channel playing during the trial; TV that stops while the router still ' +
 			'holds a channel reverts it');
-	return { reregistrations: rr ? (permanent ? 1 : 2) : 0, counted: rr && sees, verdict: verdict, host_link: null, why: why };
+	const host = length(filter(changes, (c) => c.judge == 'host')) > 0;
+	if (host)
+		push(why, 'a change of the link to the router: the module takes the lane down and brings the new one up, and cannot be ' +
+			'reached from the router until the router runs the same speed. No verdict keeps it (the line says nothing of it): ' +
+			(permanent ? 'a permanent change is not taken back by the module' : 'confirm it once you reach the module over the new ' +
+			'link, else it reverts by itself at its deadline'));
+	return { reregistrations: rr ? (permanent ? 1 : 2) : 0, counted: rr && sees, verdict: verdict, host_link: host, why: why };
 }
 
 function fingerprint() {
@@ -579,14 +468,10 @@ function fingerprint() {
 
 // ---------------------------------------------------------------------------------------------- replies
 let JSON_OUT = false;
-let AT_EXIT = [];                 // functions every reply runs first (a try's private files of profile:-, W1264)
+let AT_EXIT = [];
 let HELD = false;                 // the shared lock is ours (locked()): every exit below gives it back first
 let VERB = null;                  // the verb this process runs (main): the reply's members are checked against OUT[VERB]
 
-// THE REPLY'S MEMBERS against the reference (OUT, generated from agent_ref.in's `out` lines; W1022 12: revert's `restarted` and
-// the refused changes[] shape were in no reference row). A member it lacks is a defect of OURS: agent_test.py runs every write
-// verb with OMNG_AGENT_STRICT_REPLY=1, where such a reply becomes rc 6 internal naming the member; on the unit the reply is
-// left as it is (an action already made is never reported failed for a documentation gap). The static half is gate 2kt.
 const ENVELOPE = { ok: true, code: true, error: true, rc: true };
 function undocumented(res) {
 	const spec = OUT[VERB];
@@ -754,12 +639,7 @@ function history_append(entry) {
 	return write_atomic(A.hist, cur + line, 0600);
 }
 
-// R5 (the second reader's R-2, the upgrade): a `run` line written by an older firmware may hold a credential typed in its command —
-// r682's run stored its command line as it was typed (`argv: substr(cmdline, 0, 400)`; masking by value came after it, W1283) —
-// and the history goes on into agent.json and a report. ONCE per journal (the marker), at the boot step: every run line's argv
-// becomes a sentence, and a line that is no JSON (nothing can show it) is dropped. Nothing an undo needs is touched: an open trial
-// (open.json) and a kept record (old/E<n>.json) restore from their own files, never from the history.
-const HISTORY_ARGV_OLD = '(not kept: recorded by an older firmware, which did not hide passwords in a command line)';
+const HISTORY_ARGV_OLD = '(not kept: this command line was recorded without its passwords hidden)';
 function history_clean_once() {
 	const mark = A.dir + '/history.masked';
 	if (fs.stat(mark) || !fs.stat(A.dir))
@@ -796,9 +676,6 @@ function change_view(c, outcome) {
 	return v;
 }
 
-// a value as a REPLY shows it (TASKS #739, the user 2026-11-07: "credentials don't need to be masked and should not be masked on
-// the api" — the API is the owner's full access; masking is the logger's export, by the owner's choice): in clear, a list as its
-// JSON text; a file's text, and any value over 1 KiB, by its size. history.jsonl and agent.json keep shown()
 function api_value(target, v) {
 	if (v == null)
 		return null;
@@ -808,10 +685,6 @@ function api_value(target, v) {
 	return t;
 }
 
-// TASKS #739 item 5: what applying a change COSTS, in the owner's three words: live (its reader applies it at once),
-// re-registration (the line re-registers with the OLT: the option registry's reregister, or a credential the OLT reads), reboot
-// (read at the next boot: next_boot / uboot); otherwise action (an option that IS an action), none (nothing reads it: effect none
-// or a page's own state) or unknown (an option outside the registry). From the registry's effect (gpon_keys.h through get key:)
 function class_of(c) {
 	if (c.effect == 'next_boot' || c.effect == 'uboot')
 		return 'reboot';
@@ -826,9 +699,6 @@ function class_of(c) {
 	return 'unknown';
 }
 
-// a change as every try reply shows it (dry run, applied, unchanged, refused, needs-ack: ONE shape — W1022 12): values in clear
-// (api_value); class = its effect class; door null = an ordinary trial; note = a sentence about this change (the registry's, the
-// door's, the checker's)
 function view_of(c) {
 	return { target: c.target, from: api_value(c.target, c.old), to: api_value(c.target, c.new), effect: c.effect ?? null,
 		class: class_of(c), owner: c.owner ?? null, olt_visible: !!c.olt_visible, door: c.door ?? null, note: c.note ?? null,
@@ -848,10 +718,6 @@ function effects_of(view) {
 	return e;
 }
 
-// the verdict a CLOSED experiment keeps: the timer's last one; `pending` (or none: the timer never judged) becomes `undecided` —
-// the trial ended before the line showed a result —, `settling` becomes `too-short` (TASKS #712: it ended while the change's
-// re-registration was still settling: too short to judge, never worse), and a trial whose every change has effect `none` (an
-// option no program reads) is `no-effect`. `pending` and `settling` are words for an open trial only.
 function final_verdict(e) {
 	if (e.kind == 'run')
 		return null;                                    // (a command is no trial: the timer never judged it)
@@ -867,9 +733,6 @@ function boot8() {
 	return substr(boot_id(), 0, 8);
 }
 
-// a history line. Its times are stamped twice, once per clock: started_s / closed_s (wall, for a person) and started_up_ms /
-// closed_up_ms with started_boot / closed_boot (/proc/uptime ms of that boot — the clock `omng agent events` places events on:
-// an event's t_ms is read from here, never re-computed from the wall clock, so it never moves between reads)
 function entry_of(e, outcome, why, extra) {
 	const h = { id: e.id, kind: e.kind ?? 'experiment', by: e.by, note: e.note, started_s: e.started_s, closed_s: time(),
 		started_up_ms: e.started_up_ms, started_boot: e.started_boot, closed_up_ms: uptime_ms(), closed_boot: boot8(),
@@ -879,9 +742,6 @@ function entry_of(e, outcome, why, extra) {
 	return h;
 }
 
-// keep old/ within its bound: the oldest kept records go first — never the one just written (keep: its reply says it is
-// revertible; W1032 F10: a record over the bound was pruned the moment it was written) and never one holding goi_config's old
-// value. The newest record alone may exceed the bound.
 function prune_old(keep) {
 	const files = filter(fs.lsdir(A.old) ?? [], (f) => match(f, /^E[0-9]+\.json$/));
 	sort(files, (a, b) => int(substr(a, 1)) - int(substr(b, 1)));
@@ -902,15 +762,12 @@ function prune_old(keep) {
 
 // ---------------------------------------------------------------------------------------------- the timer
 // start: the service (its instances: the timer while a trial is open, the idle switch-off); stop: the TIMER instance only —
-// a bare `stop` would end the idle switch-off too (W1007)
+// a bare `stop` would end the idle switch-off too
 function timer(action) {
 	if (fs.stat(A.init))
 		sh(argv_cmd((action == 'stop') ? [ A.init, 'stop', 'timer' ] : [ A.init, action ]), 30);
 }
 
-// ---------------------------------------------------------------------------------------------- agent.json (the logger's input)
-// tool `agent` of the status schema (src/common/status_schema_v1.json; STATUS_SCHEMA §37): EXACTLY its keys, every one present
-// (null when unknown). No credential value: the journal's views already say "(hidden)" for one (shown()).
 function doc_change(c) {
 	return { target: '' + (c.target ?? ''), kind: '' + (c.kind ?? ''), effect: c.effect ?? null, credential: !!c.credential,
 		old: (c.old == null) ? null : '' + c.old, new: (c.new == null) ? null : '' + c.new, text: (c.text == null) ? null : '' + c.text,
@@ -978,15 +835,11 @@ function render_doc() {
 
 // ---------------------------------------------------------------------------------------------- changes: parse
 function parse_change(s, k) {
-	// W1195 (W1189 §1.7, §1.8): `profile:FILE` (an absolute path; no `=`: a path may hold one) = an exported profile, installed by
-	// the one installer and tried as the model; `profile:NAME` = a device of the library in force (shipped or an installed x_NAME)
-	// tried as the model — both expanded into ONE uci: change, gpon.onu.persona set to that name, in the lock (profile_expand; W1334
-	// §5.6 "Writers": no other option is written)
 	if (substr(s, 0, 8) == 'profile:') {
 		const v = substr(s, 8);
 		if (substr(v, 0, 1) == '/')
 			return { k: k, target: 'profile:' + v, kind: 'profile', src: v };
-		// W1264 (TASKS #768 item 4): profile:- = the export's TEXT on standard input (the HTTP door's `stdin`, or a pipe over ssh):
+		// profile:- = the export's TEXT on standard input (the HTTP door's `stdin`, or a pipe over ssh):
 		// written to a private file, then exactly what profile:FILE is (stdin_profile)
 		if (v == '-')
 			return { k: k, target: 'profile:-', kind: 'profile', src: '-' };
@@ -1008,7 +861,7 @@ function parse_change(s, k) {
 		refuse(2, 'usage', sprintf('"%s": a change targets uci:, env:, service: or profile:', s));
 	const c = { k: k, target: lhs, kind: m[1], op: (op == 'set' && val == '') ? 'delete' : op };
 	if (c.kind == 'uci') {
-		// W1334 part R2b: a CUSTOM PROFILE ITSELF — the section gpon.u_NAME of type profile (the ONT Profile page's New / Delete):
+		// a CUSTOM PROFILE ITSELF — the section gpon.u_NAME of type profile (the ONT Profile page's New / Delete):
 		// uci:gpon.u_NAME=profile makes it (empty: its items are changes of their own), uci:gpon.u_NAME= removes it with every
 		// item. Its value is the whole section (section_get); no other section is made or removed by a trial
 		const ps = match(m[2], /^gpon\.(u_[a-z0-9_]+)$/);
@@ -1052,7 +905,7 @@ function parse_change(s, k) {
 }
 
 // ---------------------------------------------------------------------------------------------- changes: read, check
-// W1334 part R2b: a custom profile's section as ONE value — { '.type': TYPE, OPTION: value | [ items ], … } in the file's order,
+// a custom profile's section as ONE value — { '.type': TYPE, OPTION: value | [ items ], … } in the file's order,
 // null when absent (uci's own '.name' / '.anonymous' left out: its place in the file is section_index's)
 function section_get(cu, cfg, sec) {
 	const a = cu.c.get_all(cfg, sec);
@@ -1077,11 +930,6 @@ function uci_get(cu, c) {
 	return c.section ? section_get(cu, c.cfg, c.sec) : cu.c.get(c.cfg, c.sec, c.opt);
 }
 
-// ONE SERVICE AS PROCD SEES IT: { ok, service, running } | { ok: false, error } — ok false = NOT READ (never a state: W1334 part
-// R4b). Read from `config_onu service_state NAME` — src/common/omng_service.c, the reader `omng agent get service:` answers with
-// — NEVER through the API's door: the journal is the module's own program, and the switch going off and the boot step revert a
-// service change while that door is closed (a refused read was taken as "stopped": a service a trial had started was left running
-// and the record said it was restored)
 function service_of(name) {
 	const r = sh(argv_cmd([ A.config_onu, 'service_state', name ]) + ' 2>/dev/null', 30);    // (the answer carries its error)
 	let v = null;
@@ -1095,11 +943,6 @@ function service_of(name) {
 	return { ok: true, service: v.value.service ?? name, running: v.value.state == 'running' };
 }
 
-// THE U-BOOT ENVIRONMENT, read WHOLE (fw_printenv): { ok, vars } — ok false when the read failed (fw_printenv's exit status, or no
-// NAME=VALUE line: a module's env always holds its boot command). A failed read is UNKNOWN, never "absent" (W1032 F4: a read cut by
-// a timeout saved every variable as created by the command, and the revert then deleted each one, goi_config included): every
-// reader below goes through this one and refuses — nothing written, nothing restored — on !ok. ONE read answers every variable of
-// a call (a missing NAME is absent only in a whole read that succeeded).
 function env_read() {
 	const vars = {};
 	let n = 0;
@@ -1147,7 +990,7 @@ function env_check(name, value) {
 
 // THE OPTION FACTS of every uci change (its row of the option table: effect, owner, judge class, credential flag, the stored
 // forms of its default, what else it changes) -> { facts: { 'cfg.sec.opt': facts }, unread: [ 'cfg.sec.opt'… ] }.
-// W1334 part R4: read from the option table's own program, `config_onu key_facts` — the printer `omng agent get key:` answers
+// read from the option table's own program, `config_onu key_facts` — the printer `omng agent get key:` answers
 // with (src/common/gpon_keys_facts.c) — NEVER through the API's door: the journal is the module's own program (the Connection
 // assistant's identity fixes and `omng profile import` run their trials through it) and the API's switch closes that door.
 // R5 (the second reader's R-2): asked in batches of at most KEY_FACTS_MAX names (config_onu's KF_MAX: one call of 65 names was
@@ -1270,24 +1113,24 @@ function cred_values(env) {
 	return out;
 }
 
-// A COMMAND LINE AS THE HISTORY KEEPS IT (W1433 part AU1): no credential's value, typed or stored, landed or not.
+// A COMMAND LINE AS THE HISTORY KEEPS IT: no credential's value, typed or stored, landed or not.
 // (1) BY ITS KEY: a credential's option or U-Boot variable (CRED_KEYS' option names, ENV_CRED's credential variables) written
-//     with a value — NAME=VALUE (uci's gpon.onu.NAME=VALUE, a shell's NAME='VALUE') or fw_setenv [-OPT [ARG]…] NAME VALUE… (to the end of
-//     that command) — whatever the value: a command that did not land, a typo, a value no setting holds;
+// with a value — NAME=VALUE (uci's gpon.onu.NAME=VALUE, a shell's NAME='VALUE') or fw_setenv [-OPT [ARG]…] NAME VALUE… (to the end of
+// that command) — whatever the value: a command that did not land, a typo, a value no setting holds;
 // (2) BY ITS VALUE, in every notation: each value present before or after the command (vals = cred_values), as written, as the
-//     text a hex of ASCII spells (a U-Boot nPassword is stored as "0x5a 0x51 …") and as the hex of its ASCII (bare in either case,
-//     or 0x items, separated by blanks, commas, colons or dashes) — the longest value first (one that contains another is masked
-//     whole). -> the line masked
+// text a hex of ASCII spells (a U-Boot nPassword is stored as "0x5a 0x51 …") and as the hex of its ASCII (bare in either case,
+// or 0x items, separated by blanks, commas, colons or dashes) — the longest value first (one that contains another is masked
+// whole). -> the line masked
 function cred_line(line, vals) {
 	const names = uniq([ ...map(CRED_KEYS, (k) => split(k, '.')[2]),
 		...map(filter(keys(ENV_CRED), (k) => ENV_CRED[k] == 'credential'), (k) => substr(k, 4)) ]);
 	const alt = join('|', names);
 	line = replace(line, regexp('(^|[^A-Za-z0-9_])(' + alt + ')([\'"]?=)(\'[^\']*\'?|"[^"]*"?|[^ \t;&|)\'"]*)', 'g'),
-		(m, pre, name, eq) => (pre ?? '') + name + eq + '(hidden)');   // agent-mutant:cred_key_eq
+		(m, pre, name, eq) => (pre ?? '') + name + eq + '(hidden)');
 	// (an option may carry an argument — fw_setenv -c FILE nPassword … — so each option is skipped with the word after it when
 	// that word is no option: the name is then whichever word the line's own reading leaves)
 	line = replace(line, regexp('(fw_setenv([ \t]+-[^ \t;&|]*([ \t]+[^- \t;&|][^ \t;&|]*)?)*[ \t]+[\'"]?(' + alt + ')[\'"]?)[ \t]+[^;&|\n]*', 'g'),
-		(m, head) => head + ' (hidden)');                      // agent-mutant:cred_key_setenv
+		(m, head) => head + ' (hidden)');
 	const forms = [];
 	for (let v in vals) {
 		push(forms, v, { hex: map(split(v, ''), (c) => ord(c)) });
@@ -1297,7 +1140,7 @@ function cred_line(line, vals) {
 		if (length(hx) >= 4) {
 			push(forms, { hex: hx });
 			if (!length(filter(hx, (x) => x < 0x20 || x > 0x7e)))
-				push(forms, join('', map(hx, (x) => chr(x))));   // agent-mutant:cred_ascii_twin
+				push(forms, join('', map(hx, (x) => chr(x))));
 		}
 	}
 	const text = filter(forms, (f) => type(f) == 'string');
@@ -1306,7 +1149,7 @@ function cred_line(line, vals) {
 	for (let f in sort(filter(forms, (f) => type(f) == 'object'), (p, n) => length(n.hex) - length(p.hex)))
 		if (length(f.hex) >= 4)
 			line = replace(line, regexp(join('[ \t,:-]*', map(f.hex, (x) => sprintf('(0[xX])?%02x', x))), 'gi'),
-				'(hidden)');                                   // agent-mutant:cred_hex_twin
+				'(hidden)');
 	return line;
 }
 
@@ -1351,11 +1194,9 @@ function boot_scripts() {
 					push(todo, w);
 					continue;
 				}
-				// (W1433 part AU1: a ${NAME} matched WHOLE — a word holding a stray $, { or } (an unclosed ${) stands for every
-				//  name it could be (.*: more scripts, never fewer — the safe side); the regexp is built from these pieces only)
 				const re = regexp('^' + join('', map(match(w, /\$\{[A-Za-z0-9_]*\}|\$[A-Za-z0-9_]+|[A-Za-z0-9_]+|./g), (x) =>
 					(length(x[0]) > 1 && substr(x[0], 0, 1) == '$') ? '[A-Za-z0-9_]*' :
-					match(x[0], /^[A-Za-z0-9_]+$/) ? x[0] : '.*')) + '$');   // agent-mutant:boot_word
+					match(x[0], /^[A-Za-z0-9_]+$/) ? x[0] : '.*')) + '$');
 				for (let k in keys(env))
 					if (match(k, re))
 						push(todo, k);
@@ -1400,13 +1241,6 @@ function uci_now(key) {
 	return v;
 }
 
-// THE UCI ROUTES of the door table — by EFFECT: a route is a door only when its variable would be written with ANOTHER value,
-// by the change itself (the import it arms) or by its revert (an import that was pending before, re-armed). An import of the
-// value already in place changes nothing — config_onu takes its "unchanged" path, no env write (W1042 8h: the user's principle,
-// a door for a ONE-WAY action). -> one entry per route the change list reaches: { door, gate, option, variable, what, writes (the
-// value the owner will write: null = none, or the value already in place), pending (an import that would write was pending
-// before), unknown (the variable cannot be read: treated as the door) }. changes: the planned uci changes (c.cfg/.sec/.opt/.new);
-// null = none (run's view: only a pending import counts)
 function uci_routes(changes) {
 	rails();
 	const out = [];
@@ -1482,9 +1316,6 @@ function write_routes(changes) {
 	return out;
 }
 
-// the one-way doors a raw command line touches (BEST EFFORT: a script, an alias or an indirection hides it — W947 §4.4): every
-// door's run patterns; for `fw_setenv NAME [VALUE]` the variable's own route (env_route, the checker on that value), as `try
-// env:NAME=VALUE` would judge it; and a pending calibration import (any command may commit it). -> { doors: [], why: [] }
 function door_scan(words) {
 	const s = ' ' + join(' ', words) + ' ';
 	const d = {}, why = [];
@@ -1523,8 +1354,6 @@ function door_scan(words) {
 
 const OWNER_SENTENCE = 'the agent API\'s own settings (omci_agent: the switch, the idle switch-off, the trial times) are the owner\'s to change, ' +
 	'on the PON Logger page — an agent cannot change its own access; read them with omng agent status or get uci:omci_agent.main.OPTION';
-// a command line naming the agent's own switch (OWNER_ONLY: its configuration, its service) or an owner's option (OWNER_KEYS, the
-// option table's GK_OWNER rows: by its option name): refused -> the sentence, or null
 function owner_only(words) {
 	const s = ' ' + join(' ', words) + ' ';
 	if (match(s, regexp('(^|[^A-Za-z0-9_])' + OWNER_ONLY + '([^A-Za-z0-9_]|$)')) != null)
@@ -1536,8 +1365,8 @@ function owner_only(words) {
 }
 
 // ---------------------------------------------------------------------------------------------- the profile trials
-// W1195 (W1189 §1.7, §1.8): a profile is tried as PLAIN uci: changes — the owner's options are the profile's one writable home
-// (§1.1), so the journal, the revert and the boot step need nothing new; a profile:FILE adds ONE change of its own, the file's
+// a profile is tried as PLAIN uci: changes — the owner's options are the profile's one writable home
+//, so the journal, the revert and the boot step need nothing new; a profile:FILE adds ONE change of its own, the file's
 // installation through the one installer (`omng profile`), which its revert takes back.
 
 // installed (the installed model NAME's file is there) | null
@@ -1557,11 +1386,6 @@ function profile_cmd(words) {
 // a file. Kept here, never in the change: the journal records what changed, the plan holds the owner's values
 let PLANS = {};
 
-// the change set of one profile change (profile:FILE or profile:NAME), as parse_change makes changes from try's words:
-// { changes } or { error }. W1334 §5.6 "Writers": choosing a model writes gpon.onu.persona and NOTHING ELSE — every value the
-// owner set stays his and wins. FILE: `omng profile import FILE --plan` (its loader, its credential scan; the plan's name) + the
-// installation, then the base; NAME: the base alone. NAME itself is judged where every value of gpon.onu.persona is, by THE
-// option validator (plan's key_refusals: the installed library's devices, auto, generic)
 function profile_expand(c) {
 	const out = [];
 	let name = c.name;
@@ -1584,7 +1408,7 @@ function profile_expand(c) {
 	return { changes: out };
 }
 
-// W1264 (TASKS #768 item 4): profile:- — the text on standard input, at most PROFILE_STDIN_MAX bytes (omng profile's own bound of
+// profile:- — the text on standard input, at most PROFILE_STDIN_MAX bytes (omng profile's own bound of
 // an export document, src/profile/pf.h PF_FILE_MAX), written into a private directory (0700, the file 0600) that the try removes
 // when it ends; from there the change is a profile:FILE: the same plan, loader and credential scan (`omng profile import FILE
 // --plan`), the same installation. -> null, or the refusal
@@ -1645,11 +1469,6 @@ function profiles_expand(changes) {
 	return { changes: out };
 }
 
-// ONE CHANGE PER OPTION (W1195, found by package X: two `+=` items of one list option in one call each started from the same old
-// value, so only the last item landed — today a custom profile's lists, `uci:gpon.u_NAME.fact+=…` twice): the
-// changes of one call to one uci option or one U-Boot variable are COMPOSED, in order, into one change — its old value read
-// once (the revert restores it), its new value every change applied in sequence (a list's items in their order). A single change
-// stays as it is. -> { changes } or { error } (a list item removed that the composed list does not hold)
 function compose(changes) {
 	const groups = {}, out = [];
 	for (let c in changes)
@@ -1699,9 +1518,6 @@ function compose(changes) {
 	return { changes: out };
 }
 
-// THE DOOR OF A LIST ITEM (the door table's item rows): a change of OPTION whose added or removed items (old vs new) match a
-// row's pattern -> { door, what } | null. A custom profile's option (gpon.u_NAME.OPTION, W1334 §5.6) is judged by its TYPE key,
-// gpon.@profile.OPTION, as the option registry judges it
 function item_route(key, old, nv) {
 	const as_list = (v) => (v == null) ? [] : (type(v) == 'array') ? v : [ v ];
 	const a = as_list(old), b = as_list(nv);
@@ -1714,11 +1530,6 @@ function item_route(key, old, nv) {
 	return null;
 }
 
-// THE OPTION VALIDATOR (W1023: gpon_keys.c gk_check over the registry's format table, through `config_onu key_check`): fixes.uc
-// key_check, the ONE caller of it in ucode (W1026: the assistant's asks use it too). Every uci change of this call goes in ONE
-// batch, so a related option (ploam_password's format) is judged with the batch's own value. -> { KEY: why } for every refused
-// value (W1022 50, 51: uvlan=99999 / banana passed the dry run and were refused only after the apply, inside omcid); '' = the
-// validator could not run. An option without a row is not judged here (its effect says so).
 function key_refusals(changes) {
 	const pairs = [];
 	for (let c in changes)
@@ -1732,10 +1543,6 @@ function key_refusals(changes) {
 	return r.refused;
 }
 
-// THE OWNER'S CONSENT, in the order TASKS #678 fixed: ask the owner; the owner's sentence (the door table's ASK, a row per door or
-// limit; detail = what this call found, in a parenthesis); only then the flag (how: the words after "Only if they agree, "). keys:
-// one or more ASK rows. Every refusal needing consent (try / dry run / run doors, the attempt rule's limits) is worded here
-// a door's sentence: the table's row, or the github door's from gh_issue (the program that posts owns what the owner agrees to)
 function ask_text(k) {
 	if (k != 'github')
 		return ASK[k];
@@ -1772,7 +1579,7 @@ function not_trial(c, why) {
 		'%s — a trial cannot hold it: no revert would run after it%s', how, (c.door == 'slot') ? ', and the agent API has no slot features' : ''));
 }
 
-// W1334 part R2b: the plan of a custom profile's section change. Made: old = what is there (the same section: unchanged), a
+// the plan of a custom profile's section change. Made: old = what is there (the same section: unchanged), a
 // section of another type refused. Removed: old = the whole section (its revert makes it again, in its place); refused while
 // gpon.onu.persona names it after this call (the page's Delete sets it to another in the same Save), or beside a change of its
 // own items; its answer list removed is the identity door's, item by item, as a change of that list would be
@@ -1871,9 +1678,6 @@ function plan(changes, accept) {
 				if (c.op == 'list-add') c.new = cur;
 				if (type(c.new) == 'array' && !length(c.new)) c.new = null;
 			}
-			// W1264 (TASKS #766 item 4): an option that only reboots the module (Save & Apply reboots it once) is no trial — its
-			// reboot is unannounced, so the boot step reverts the trial it belongs to; the verb reboots announced. W1280: the
-			// option table's judge class reboot; switching it on = a new value that is not one of its default forms
 			const rf = facts[c.cfg + '.' + c.sec + '.' + c.opt];
 			if (rf?.judge == 'reboot' && c.new != null && index(rf.unchanged ?? [ null ], '' + c.new) < 0) {
 				push(errors, sprintf('%s: this option only reboots the module once; reboot with omng agent do reboot (announced: a ' +
@@ -1930,7 +1734,7 @@ function plan(changes, accept) {
 			}
 		}
 		else if (c.kind == 'profile') {
-			// W1195: the profile's installation (profile_expand made it: a profile:FILE trial) — the file alone changes nothing on
+			// the profile's installation (profile_expand made it: a profile:FILE trial) — the file alone changes nothing on
 			// the line (its uci changes, beside it, do); its revert removes what it installed. Presence is the value
 			c.old = profile_now(c.name);
 			c.effect = 'none';
@@ -1992,16 +1796,6 @@ function plan(changes, accept) {
 	return { needs: keys(needs), errors: errors, warning: warning };
 }
 
-// ---------------------------------------------------------------------------------------------- what the OLT did: before / after
-// TASKS #739 item 4: a trial's report says what the OLT did before and after it, from the module's own documents — the OMCI
-// recording counted over a window (`omng agent trace --summary`: the OLT's MIB resets, uploads and writes, the module's refused
-// answers) and the line as `omng agent wait` reads it (the PLOAM state, an internet service set up, the services delivered).
-// before = the window ending at the apply, as long as the trial's time (at most OLT_WIN_MAX_S; never before this boot); after =
-// the apply to the close, read at the close (a close by the boot step or after a reboot has no after: the recording is gone).
-// These reads go through the API's own door (`omng agent trace` / `wait`: the only readers of these counts and of the line as
-// `wait` reads it): with agent access off they are refused, the side holds nulls and `says` says why (W1334 part R4: the switch
-// gates the API's callers, and these are the module's own reads — a known gap, the reader outside the door is not built). Their
-// stderr is no line for this program's caller (the Connection page, omci_assist): the record says what was not read.
 const OLT_WIN_MAX_S = 1800, OLT_TOP = 5;
 function internal_json(args) {
 	const r = sh(argv_cmd([ SELF, 'agent', ...args, '--json' ]) + ' 2>/dev/null', 30);
@@ -2010,8 +1804,6 @@ function internal_json(args) {
 	return d;
 }
 
-// one side: the window's counts + the line's readings (null members: not readable). tv (a TV delivery trial, W1264): the apply's
-// TV reading for the after side (true for the before side) — the side then carries tv{} (tv_reading)
 function olt_side(from_ms, to_ms, tv) {
 	const out = { from_ms: from_ms, to_ms: to_ms, window_s: (from_ms != null && to_ms != null) ? int((to_ms - from_ms) / 1000) : null,
 		mib_resets: null, mib_uploads: null, writes: null, answers: null, refused: null, top_refused: [],
@@ -2070,15 +1862,13 @@ function olt_says(b, a) {
 		'' + (a.window_s ?? '?')) : 'nothing could be read (no OMCI recording and no line state)';
 }
 
-// the report at the close: { before, after, says } — null for a record that kept no before (an older journal, a command)
+// the report at the close: { before, after, says } — null for a record that kept no before (a command)
 function olt_report(e, by) {
 	if ((e.kind ?? 'experiment') != 'experiment' || type(e.olt_before) != 'object')
 		return null;
 	if (by == 'boot' || e.started_boot != boot8())
 		return { before: e.olt_before, after: null, says: 'a reboot came between the change and its close: the OLT\'s side after ' +
 			'it is not recorded' };
-	// (what happened, never the switch's state alone: a trial of the module's own — the Connection assistant's — closes with agent
-	// access off by its timer or the owner's undo, and the switch closed nothing; W1334 part R4)
 	if (by == 'switch')
 		return { before: e.olt_before, after: null, says: 'closed by switching agent access off: the OLT\'s side after it was not read' };
 	if (conf('enabled', '0') != '1')
@@ -2104,9 +1894,9 @@ function now_value(c) {
 	}
 	if (c.kind == 'file') return { ok: true, v: fs.readfile(ROOT + c.path) };
 	if (c.kind == 'link') return { ok: true, v: fs.readlink(ROOT + c.path) };
-	if (c.kind == 'profile') return { ok: true, v: profile_now(c.name) };   // W1195: installed | null
+	if (c.kind == 'profile') return { ok: true, v: profile_now(c.name) };   // installed | null
 	if (c.kind == 'cancel') return { ok: true, v: c.new };      // (the pending action: nothing reads it back; the revert cancels it)
-	// a service: procd's view (service_of), its state only when it was READ — a failed read is never "stopped" (W1334 part R4b)
+	// a service: procd's view (service_of), its state only when it was READ — a failed read is never "stopped"
 	const sv = service_of(c.name);
 	return sv.ok ? { ok: true, v: sv.running ? 'running' : 'stopped' } : { ok: false, why: sv.error };
 }
@@ -2115,12 +1905,6 @@ function same(a, b) {
 	return sprintf('%J', a) == sprintf('%J', b);
 }
 
-// THE CONFIG CHANGE EVENTS OF ONE WRITE, ONE PER PACKAGE (W1440 part TU): a write (an apply, a revert) collects the packages it
-// committed (put's `ann`, a set) and announces each ONCE, after its last commit — procd's config trigger then runs `config_onu
-// reload` once, and omcid re-reads the configuration once: every change of the write in ONE in-process re-registration. (Until
-// W1440 each change announced its package as it was written: several changes of one package were one re-registration only
-// while procd's one-second trigger delay folded their events; a write slower than that re-registered more than once.)
-// OMNG_AGENT_TEST_EVENTS (a sandbox's: honoured only with OMNG_AGENT_ROOT): each announcement also appended to that file.
 const TEST_EVENTS = (ROOT != '') ? getenv('OMNG_AGENT_TEST_EVENTS') : null;
 function announce(ann) {
 	for (let pkg in sort(keys(ann ?? {}))) {
@@ -2139,7 +1923,7 @@ function announce(ann) {
 // nothing runs yet to read the event). -> null, or the error
 function put(c, v, ann) {
 	if (c.kind == 'profile') {
-		// W1195 (W1189 §1.7): the ONE installer both ways — `omng profile import FILE --install-only` (its loader and its
+		// the ONE installer both ways — `omng profile import FILE --install-only` (its loader and its
 		// credential scan again: what it refuses is the error) and `omng profile remove NAME`; omcid reads the directory at its
 		// next configuration load, which the uci changes beside this one cause
 		const r = (v == null) ? profile_cmd([ 'remove', c.name ]) : profile_cmd([ 'import', c.src, '--install-only' ]);
@@ -2177,7 +1961,7 @@ function put(c, v, ann) {
 		return (r.rc == 0) ? null : sprintf('%s failed (exit %d)', join(' ', c.argv), r.rc);
 	}
 	if (c.kind == 'uci' && c.section) {
-		// W1334 part R2b: the custom profile made (its type, then each option of the value: a revert of a removal makes it
+		// the custom profile made (its type, then each option of the value: a revert of a removal makes it
 		// again whole, at its old place) or removed with its items
 		const cu = F.uci_cursor(P);
 		let ok = true;
@@ -2204,7 +1988,6 @@ function put(c, v, ann) {
 	}
 	if (c.kind == 'uci') {
 		const cu = F.uci_cursor(P);
-		// (one statement per call: `x ? (cu.c.delete(…) ?? true) : …` crashes this ucode's compiler — SIGSEGV, 2026-10-28)
 		let ok = true;
 		if (v == null)
 			cu.c.delete(c.cfg, c.sec, c.opt);
@@ -2231,6 +2014,8 @@ function put(c, v, ann) {
 
 // ---------------------------------------------------------------------------------------------- revert one experiment
 // e: the experiment record; by: person / timer / boot / switch. -> { restored, kept, failed }
+// the kinds of change this firmware makes (now_value / put read and write each)
+const CHANGE_KINDS = [ 'uci', 'env', 'file', 'link', 'profile', 'cancel', 'service' ];
 function restore_all(e, by, force) {
 	const res = { restored: [], kept: [], failed: [] };
 	const live = by != 'boot';
@@ -2238,18 +2023,11 @@ function restore_all(e, by, force) {
 	const chs = e.changes ?? [];
 	for (let i = length(chs) - 1; i >= 0; i--) {
 		const c = chs[i];
-		// TASKS #672: a rules file an older image's journal holds — the rules language is gone, nothing here can restore it
-		if (c.kind == 'rules') {
-			c.outcome = 'revert-failed';
-			push(res.failed, { target: c.target, why: 'the rule files were removed with the rules language: nothing to restore' });
-			continue;
-		}
-		// W1195 (W1189 §2 G1, G2): a persona overlay or an answer table an older image's journal holds — this firmware reads
-		// neither file (its upgrade removed both): nothing is restored and nothing blocks the close (the owner's identity is
-		// gpon.onu's, unchanged by such a trial)
-		if (c.kind == 'persona' || c.kind == 'answer') {
+		// a change of a kind this firmware does not make: nothing here reads or writes it — nothing is restored and nothing
+		// blocks the close
+		if (index(CHANGE_KINDS, c.kind) < 0) {
 			c.outcome = 'changed-since';
-			push(res.kept, { target: c.target, why: 'this firmware no longer reads the persona overlay or the answer file: nothing to restore' });
+			push(res.kept, { target: c.target, why: 'not a change this firmware makes: nothing to restore' });
 			continue;
 		}
 		const old = c.old;
@@ -2263,7 +2041,7 @@ function restore_all(e, by, force) {
 		}
 		const nv = now_value(c);
 		if (!nv.ok && c.kind == 'service') {
-			// W1334 part R4b: a service whose state could not be read is put back to the state the trial RECORDED before it (start
+			// a service whose state could not be read is put back to the state the trial RECORDED before it (start
 			// / stop are the same whatever it is now), and the reply and the record say so — never decided on a state not read
 			// (a refused read taken as "stopped" left a service the trial had started running, recorded as restored)
 			const err = put(c, old, ann);
@@ -2277,7 +2055,6 @@ function restore_all(e, by, force) {
 			continue;
 		}
 		if (!nv.ok) {
-			// W1032 F4: unknown is never "absent" — nothing is written over a value that could not be read
 			c.outcome = 'revert-failed';
 			push(res.failed, { target: c.target, why: ENV_UNREADABLE + ': nothing restored' });
 			continue;
@@ -2323,7 +2100,7 @@ function close_open(e, outcome, why, by, extra) {
 }
 
 // ---------------------------------------------------------------------------------------------- the bounded trial's evidence
-// THE COLLECTOR (W1440 part TU): src/agent/trial_collect.uc beside this file, loaded on the bounded paths only (the collect verb
+// THE COLLECTOR: src/agent/trial_collect.uc beside this file, loaded on the bounded paths only (the collect verb
 // the timer starts, a bounded trial's close, its try). -> its functions, or null (not installed: a bounded trial is refused)
 let COLL = null;
 function collector() {
@@ -2453,13 +2230,8 @@ function bounded_close(e, by, outcome, was_running, t_up) {
 		settings_equal: !length(differs), differs: differs, collection: how };
 }
 
-// THE REVERT ITSELF (no reply: the callers build theirs — do_revert for the verbs; cmd_try's own refusal when a bounded trial's timer
-// did not start, W1440 part TU). -> { r (restore_all's), outcome, rep (the OLT report), bv (a bounded trial's verdict) }; a revert
-// that could not restore everything closes NOTHING (outcome revert-failed): the open journal stays (the boot step retries) and a
-// kept record stays where it is, revertible again (W1037: a kept record's failed revert deleted it, so nothing was left to restore
-// from — what was restored reads `restored` at the next try)
 function revert_core(e, by, why, force, from_old) {
-	// W1440 part TU: a bounded trial's collector first — killed, never waited for
+	// a bounded trial's collector first — killed, never waited for
 	const bnd = !from_old && type(e.bounded) == 'object';
 	const was_running = bnd ? collector_stop(e) : false;
 	if (!from_old) {
@@ -2518,11 +2290,6 @@ function attempts_check(counted, ack, what, undo_of, dry) {
 	return g;
 }
 
-// THE ATTEMPT RULE is fixes.uc's (line_state / olt_sees / attempt_apply / attempt_undo — one copy, the assistant's too): a
-// re-registration counts only where the OLT sees it; an unseen apply is marked on the record and counted at its undo.
-// WHO made it (the attempt list's `by`, W1334 part R4b): the Connection assistant when the MODULE opened the experiment for one of
-// its fixes (via module + the assistant's note: diagnose.uc assistant_trial), else the agent — a note alone never makes an API
-// trial the assistant's. (omng profile import's trial is the owner's: the list has no word for it yet and says agent, as before)
 function attempt_by(e) {
 	return D.assistant_trial(e) ? 'assistant' : 'agent';
 }
@@ -2546,18 +2313,6 @@ function locked(fn) {
 	return r;
 }
 
-// ---------------------------------------------------------------------------------------------- try
-// W1230: what the OLT would see with this call's identity changes — omcid's own resolver (its ubus method profile_resolve: the
-// profile builder's preview, src/omcid/omcid_profile.h omcid_profile_draft_render): every identity option the call changes
-// (PROFILE_KEYS, and — W1334 §5.6, part O5b — a custom profile's options gpon.u_NAME.OPTION: omcid takes those of the section the
-// call's own, else the saved, gpon.onu.persona names and refuses another, named) at its planned value ('' = unset) laid over the
-// saved settings; nothing written. -> null (the call changes no identity option) | { same, plan, checks (per option, a list's
-// per item), changes (the answer's owner.changes[]), cells (the draft's persona.cells[], as doc:persona renders them), suggest }
-// | { error, detail }.
-// W1334 part R2b: a profile:FILE is previewed by its import plan (`omng profile import FILE --plan`, which profile_expand asked:
-// THE resolver's one-shot with the file as the model chosen over the saved settings — W1432 P1b) — { name, label, base, grade,
-// overrides (the cells[] rows with same false), checks (owner.changes[]' rows, the members of the draft's checks) }. That plan
-// judges the SAVED settings, so a call that also changes another identity option has no preview (error combined)
 function profile_preview(changes) {
 	const set = {};
 	let n = 0, file = null;
@@ -2594,17 +2349,11 @@ function profile_preview(changes) {
 	if (d.ok !== true)
 		return { error: d.error ?? 'failed', detail: d.detail ?? null };
 	const p = (type(d.persona) == 'object') ? d.persona : {};
-	const ow = (type(d.owner) == 'object') ? d.owner : {};   // W1419 P1: the owner's settings as read are the draft's `owner`
+	const ow = (type(d.owner) == 'object') ? d.owner : {};
 	return { same: d.same, plan: d.plan, checks: d.checks, changes: ow.changes ?? [], suggest: d.suggest ?? [],
 		cells: p.cells ?? [] };
 }
 
-// `try --bounded --wait` (W1440 part TU: the one command a person runs for a line trial): the apply's reply at once (text), then,
-// OUTSIDE the lock (the timer's revert takes it), the closing history line of the experiment polled once a second until its
-// verdict is there — then the verdict line (text) or the reply with `verdict` (--json). Nothing here takes part in the revert: a
-// caller whose session drops (the module's line is often its route) loses this output only; the verdict line stays in the
-// system log and beside the archive (E<n>.verdict). Waits at most the trial's time + WAIT_GRACE_S (a busy lock, a failed revert's
-// retries: ag_timer.c), then answers rc 6 with no verdict
 const WAIT_GRACE_S = 180;
 function bounded_wait(r) {
 	for (let fn in AT_EXIT)
@@ -2643,7 +2392,7 @@ function cmd_try(args) {
 	if (!length(o.words))
 		refuse(2, 'usage', 'try needs at least one CHANGE (TARGET=VALUE)');
 	const max_s = int(conf('max_revert_after', '' + MAX_REVERT_S)) || MAX_REVERT_S;
-	// W1440 part TU: --bounded (the header's THE BOUNDED TRIAL) — BOUNDED_MIN_S..BOUNDED_MAX_S s, default the maximum, alone
+	// --bounded (the header's THE BOUNDED TRIAL) — BOUNDED_MIN_S..BOUNDED_MAX_S s, default the maximum, alone
 	const bounded = !!o.bounded;
 	if (o.wait && !bounded)
 		refuse(2, 'usage', '--wait waits for a bounded trial\'s revert: it goes with --bounded');
@@ -2687,7 +2436,7 @@ function cmd_try(args) {
 				id: open.id, rc: 6 };
 		if (o.join && type(open) != 'object')
 			return { ok: false, code: 'nothing-open', error: sprintf('no open experiment %s to join', o.join), rc: 7 };
-		// W1195: a profile: change becomes its plain changes (and a profile:FILE its installation), and the changes of one option
+		// a profile: change becomes its plain changes (and a profile:FILE its installation), and the changes of one option
 		// become one, before anything is planned
 		const px = profiles_expand(changes);
 		if (px.error)
@@ -2704,15 +2453,12 @@ function cmd_try(args) {
 		const counted = costs.counted;
 		const view = map(changes, view_of);
 		const needs_reboot = length(filter(changes, (c) => c.effect == 'next_boot' || c.effect == 'uboot')) > 0;
-		// W1440 part TU: a bounded trial reverts without a reboot, and its evidence needs room and its collector
+		// a bounded trial reverts without a reboot, and its evidence needs room and its collector
 		if (bounded) {
 			const why = bounded_refusal(changes, needs_reboot);
 			if (why)
 				return { ok: false, code: 'refused', error: why, errors: [ why ], rc: 6, changes: view };
 		}
-		// A DRY RUN NEVER REFUSES what an acknowledgement would pass (W1042 8h: a dry run of the calibration import answered rc 3):
-		// it writes nothing, so it REPORTS the flags the real call would need — needs[]: each door's --accept-one-way, and
-		// --i-understand when the attempt limit would ask for it
 		if (o.dry_run) {
 			const at = attempts_check(counted, o.i_understand, 'apply', null, true);
 			const need = map(p.needs, (d) => '--accept-one-way=' + d);
@@ -2736,14 +2482,14 @@ function cmd_try(args) {
 		if (!length(filter(changes, (c) => !same(c.old, c.new))))
 			return { ok: true, code: 'unchanged', changes: view, attempts_24h: at.n, rc: 0 };
 		const now = uptime_ms() ?? 0;
-		// W1264 (TASKS #766 item 2): a TV delivery change: does TV reach the router at the apply (the timer's before.tv)
+		// a TV delivery change: does TV reach the router at the apply (the timer's before.tv)
 		const tv = length(filter(changes, (c) => c.judge == 'tv' && !same(c.old, c.new))) > 0;
 		if (tv)
 			line.tv = tv_reading(null);
 		let e = open;
 		if (!e) {
 			const unit = fingerprint();
-			// W1440 part TU: a bounded trial must come back at a power cut — the boot step reverts only a journal it can prove this
+			// a bounded trial must come back at a power cut — the boot step reverts only a journal it can prove this
 			// module's (its flash unique ID or its calibration): neither readable = refused, nothing written
 			if (bounded && type(unit) == 'object' && unit.uid == null && unit.calibration == null)
 				return { ok: false, code: 'refused', rc: 6, error: 'a bounded trial needs this module\'s flash unique ID or its ' +
@@ -2769,8 +2515,6 @@ function cmd_try(args) {
 			if (tv && type(e.olt_before) == 'object' && e.olt_before.tv == null)
 				e.olt_before.tv = line.tv;
 		}
-		// W1032 F7: a module whose journal cannot be proven its own (no flash unique ID and no calibration to fingerprint) gets no
-		// revert from a reboot nobody announced — said here, not only in a syslog line at that boot
 		const unproven = (type(e.unit) == 'object' && e.unit.uid == null && e.unit.calibration == null) ?
 			'this module has neither a readable flash unique ID nor a calibration to fingerprint its journal with: a reboot nobody ' +
 			'announced moves this trial aside instead of reverting it (the timer, revert and the switch still revert it)' : null;
@@ -2780,13 +2524,6 @@ function cmd_try(args) {
 				op: c.op, old: c.old, new: c.new, effect: c.effect, owner: c.owner, door: c.door, derived: c.derived, judge: c.judge,
 				credential: c.credential, section: c.section, index: c.index });
 		}
-		// W1280 (TASKS #777 R3): the trial's judge classes — those of its changed options (classify), the line's aside — which the
-		// revert timer dispatches on (ag_timer.c): credential = reverted at the OLT's FIRST refusal, not on the timer's later
-		// triggers (TASKS #679 c: every discovery window repeats a refused credential, and only taking it back stops it, W1050
-		// §4.3); router = judged by the service as well, omcid's service-level check (service_map.json service_check: the router's
-		// own DHCP / PPPoE requests answered = better, asked and never answered = revert; the PLOAM state alone always read
-		// "held" — TASKS #692, W1090); tv = judged by TV reaching the router (before.tv: TV that stops while the router holds a
-		// channel reverts it; held / better need TV frames at the router since — W1264)
 		const jc = {};
 		for (let c in e.changes)
 			if (c.judge && c.judge != 'line' && !same(c.old, c.new))
@@ -2822,8 +2559,6 @@ function cmd_try(args) {
 					fs.unlink(A.open);
 				}
 				else {
-					// back to the trial it was, WITH its timer (W1032 F6: the timer stopped at the join's `applying` and this path
-					// never started it again) — every write of `trial` is followed by timer('start')
 					e.changes = slice(e.changes, 0, base);
 					e.state = 'trial';
 					jwrite(A.open, e);
@@ -2860,7 +2595,7 @@ function cmd_try(args) {
 		// (the syslog line FIRST for a bounded trial: its collector takes the system log from it on — e.bounded.mark)
 		logline(sprintf('experiment %s %s: %s', e.id, open ? 'joined' : 'started', join(', ', map(changes, (c) => c.target))));
 		timer('start');
-		// W1440 part TU: a bounded trial never stays applied without its revert timer — none running within TIMER_WAIT_S of the start:
+		// a bounded trial never stays applied without its revert timer — none running within TIMER_WAIT_S of the start:
 		// reverted now, refused
 		if (bounded && !timer_running(TIMER_WAIT_S)) {
 			revert_core(e, 'person', 'the revert timer did not start', true, false);
@@ -2892,11 +2627,6 @@ function pick_id(want) {
 	return { open: (type(open) == 'object') ? open : null, want: want };
 }
 
-// WHO CLOSED IT is never a caller's word (W1022 98-100: `--by timer` / `--by switch` were accepted from the agent's HTTP login
-// and the history then named a forged closer). A person's confirm / revert (`omng agent confirm|revert`, the rpcd methods) is
-// always `person`; the system's closes come from WHO runs them: the revert timer (ag_timer.c) and the switch going off
-// (`omng agent off`, agent.c) execute this program's `close` verb directly — no `omng agent` verb and no rpcd method reaches
-// it — and the boot step is `boot` (agent.c cmd_boot, once per boot).
 
 // keep the open trial; by: person | timer (the timer's --keep-if-held verdict)
 function keep_open(want, by) {
@@ -2929,13 +2659,8 @@ function count_undo(e) {
 		F.state_save(P, st);
 }
 
-// MAY THIS REVERT RE-REGISTER NOW (TASKS #679 b): a revert that the OLT will see is an automated attempt — the agent's own revert,
-// and the timer's at the trial's DEADLINE — so it waits for the apply's outcome (the cool-down: accepted, or 10 min), unless the
-// OLT REFUSED the change it takes back (then at once). Never held back: the timer's other triggers (the line or omcid broken, the
-// heartbeat, the OLT refusing new credentials — trigger refused, which first stores that verdict on the apply's attempt: the
-// timer saw it from the driver), the switch going off (the owner), the boot. -> null = go, else the refusal object (rc 3)
 function undo_gate(e, by, trigger, ack) {
-	// W1440 part TU: a bounded trial's revert is never held — it reverts at its deadline whatever the OLT has said (its apply was
+	// a bounded trial's revert is never held — it reverts at its deadline whatever the OLT has said (its apply was
 	// counted; count_undo still counts this one)
 	if (type(e.bounded) == 'object')
 		return null;
@@ -2985,9 +2710,6 @@ function closed_why(id) {
 		last.outcome ?? 'closed', last.by_close ? ' by ' + last.by_close : '', id) };
 }
 
-// a PERSON's --why is free text: it joins the record's note (class personal — in a report only with the user's consent, never in
-// an issue, never in a log line; W1032 F8: as `why`, class diagnostic, it reached the no-consent report and the public issue body).
-// `why` holds the system's own reasons only (the timer's, the boot's, the switch's: fixed texts of this tree)
 function person_note(e, text) {
 	if (text != null && text != '')
 		e.note = (e.note != null && e.note != '') ? e.note + ' | revert: ' + text : 'revert: ' + text;
@@ -3095,8 +2817,6 @@ function started_now() {
 	return { s: time(), up_ms: uptime_ms(), boot: boot8() };
 }
 
-// a history line of an action / a command: `start` = started_now() taken BEFORE it ran — its close is now (W1044 O2: both were
-// stamped at the write, so a run answered `running` over HTTP showed no duration in history)
 function action_entry(kind, id, by, why, extra, start) {
 	const up = uptime_ms();
 	const h = { id: id, kind: kind, by: by, note: why, started_s: start.s, closed_s: time(), started_up_ms: start.up_ms,
@@ -3107,8 +2827,6 @@ function action_entry(kind, id, by, why, extra, start) {
 }
 
 function cmd_do(args) {
-	// no door here: booting or flashing another slot is not an action (TASKS #670 removed the boot-once trial and these stubs);
-	// a slot write goes through `run`, behind the slot door
 	const o = opts_parse(args, OPTS.do);
 	const act = o.words[0];
 	if (length(o.words) != 1 || !act)
@@ -3150,8 +2868,6 @@ function cmd_do(args) {
 			}
 			history_append(action_entry('action', id, 'person', o.why, { action: act, rc: 0 }, start));
 			render_doc();
-			// (the caller's --why stays in the history's note: reboot_unit's reason reaches syslog and the reboot record, both in a
-			// report without consent — W1032 F8)
 			const rr = sh(argv_cmd([ A.reboot_unit, 'reboot_unit', '--why', 'the agent API (omng agent do reboot, ' + id + ')' ]), 30);
 			return { ok: rr.rc == 0, code: rr.rc == 0 ? 'done' : 'failed', id: id, action: act, rc: rr.rc == 0 ? 0 : 6,
 				error: rr.rc == 0 ? null : 'the reboot could not be started', attempts_24h: at.n + 1,
@@ -3187,11 +2903,8 @@ function cmd_run(args) {
 	if (own)
 		refuse(6, 'refused', own);
 	rails();
-	// THE LOCK (W1032 F9: run took none — two at once could take one id, overwrite each other's record and lose a history line):
-	// held from the doors to the record, the command included, so a concurrent try / confirm / revert answers busy and the
-	// revert timer waits for it (ag_timer.c: busy is no failure)
 	const r = locked(() => {
-		// W1440 part TU: a run holds the lock for its whole command — a bounded trial's revert would wait for it
+		// a run holds the lock for its whole command — a bounded trial's revert would wait for it
 		const bo = bounded_open();
 		if (bo)
 			return { ok: false, code: 'refused', error: bounded_busy(bo, 'wait for its revert'), rc: 6 };
@@ -3202,8 +2915,6 @@ function cmd_run(args) {
 			return { ok: false, code: 'needs-ack', rc: 3, needs: map(missing, (d) => '--accept-one-way=' + d),
 				error: ask_owner(missing, 'the command: ' + join('; ', scan.why), 'pass ' + join(' ', map(missing,
 					(d) => '--accept-one-way=' + d))) };
-		// THE RAIL (RUN_KEEP): every class read before the command — a boot loader settings read that fails runs nothing (W1032
-		// F4: unknown is never "absent"); the programs' own pending undos (RUN_UNDO) likewise
 		const before = {};
 		for (let cls in keys(RUN_KEEP)) {
 			const x = keep_read(cls);
@@ -3220,13 +2931,13 @@ function cmd_run(args) {
 		const start = started_now();
 		const t0 = start.up_ms ?? 0;
 		const started_s = start.s;
-		// THE CAPTURE IS BOUNDED (W1433 part AU1): the reply keeps the last RUN_TAIL bytes of each stream, so that is all that is
+		// THE CAPTURE IS BOUNDED: the reply keeps the last RUN_TAIL bytes of each stream, so that is all that is
 		// kept — each stream through `tail -c` (a buffer of that size), never the whole output in a file in /tmp (RAM) read back
 		// whole. The command under its OWN timeout: in a pipeline the shell no longer execs it, and the outer one (a backstop)
 		// would stop the shell alone; pipefail = the command's status. A process the command leaves running with its output
 		// open is waited for (until the timeout), as a pipe is
 		const x = sh(sprintf('set -o pipefail; { timeout %d %s 2>&1 >&3 3>&- </dev/null | tail -c %d >%s 3>&-; } 3>&1 | ' +
-			'tail -c %d >%s', tmo, argv_cmd(words), RUN_TAIL, q(dir + '/err'), RUN_TAIL, q(dir + '/out')), tmo + 10);   // agent-mutant:run_tail
+			'tail -c %d >%s', tmo, argv_cmd(words), RUN_TAIL, q(dir + '/err'), RUN_TAIL, q(dir + '/out')), tmo + 10);
 		const out = fs.readfile(dir + '/out') ?? '', err = fs.readfile(dir + '/err') ?? '';
 		fs.unlink(dir + '/out');
 		fs.unlink(dir + '/err');
@@ -3248,7 +2959,6 @@ function cmd_run(args) {
 				env1 = a.v;
 			snap = [ ...snap, ...keep_diff(cls, before[cls], a.v) ];
 		}
-		// (W1280: each saved change's class — a U-Boot credential's value never reaches the history: ENV_CRED)
 		for (let c in snap)
 			classify(c, null);
 		// no credential's value reaches the history through the command line either, changed or not, typed or stored (cred_line)
@@ -3298,7 +3008,7 @@ function cmd_run(args) {
 // ---------------------------------------------------------------------------------------------- boot (step A)
 function cmd_boot(args) {
 	opts_parse(args, {});
-	history_clean_once();                   // (R5: an older firmware's run lines, once)
+	history_clean_once();                   // (the history's run lines recorded unmasked: once)
 	const e = readjson(A.open);
 	if (type(e) == 'object') {
 		rails();
@@ -3325,7 +3035,7 @@ function cmd_boot(args) {
 }
 
 // ---------------------------------------------------------------------------------------------- collect (the timer's)
-// `collect E<n>`: a bounded trial's evidence, while it is still in force (W1440 part TU). Started by the revert timer alone
+// `collect E<n>`: a bounded trial's evidence, while it is still in force. Started by the revert timer alone
 // (ag_timer.c: COLLECT_S before the deadline, in a session of its own, its pid in A.collect_pid) — no `omng agent` verb and no
 // rpcd method reaches it. Takes no lock and writes no journal: the revert never waits for it (collector_stop kills it). The work
 // is trial_collect.uc's; in_force() is asked before each item. Exit 0 packed · 7 nothing to collect (no such bounded trial on
@@ -3352,12 +3062,6 @@ function cmd_collect(args) {
 			'what it gathered)' });
 }
 
-// ---------------------------------------------------------------------------------------------- main
-// NO WRITE IS LEFT HALF-DONE BY A SIGNAL (W1032 F5: the HTTP door's 28-s kill left a change written with no record, no timer and
-// the lock held): TERM, HUP, INT and PIPE are noted and the verb runs to its end — its journal, its timer, the lock given back —
-// then exits as it would have. A handler (never "ignore") so the commands this program starts get the default actions back at
-// exec, and run's command still stops at its --timeout / a Ctrl-C. Only SIGKILL or a power cut can stop it mid-way: the boot step
-// resolves the journal then (agent.c cmd_boot).
 let SIGNALED = null;
 function on_signal(n) {
 	SIGNALED = n;

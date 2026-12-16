@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sfp_getopt.h — stock2 uClibc 0.9.33's GNU getopt_long, re-entrant (state in the struct). See sfp_getopt.c. */
 #ifndef SFP_GETOPT_H
 #define SFP_GETOPT_H
 

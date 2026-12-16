@@ -1,43 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require baseclass';
 'require tools.gpon as gpon';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_theme as ppt';
 
-/*
- * Peter-Pon — the MIB viewer's library (TASKS #520; spec port_scoping/LUCI_MIB_VIEWER_SPEC_2026-10-01.md). The page is
- * view/gpon/mib.js (GPON → MIB, an expert page); its data is omci-utils-ng's mib.json (port_scoping/omci_utils/MIB_JSON_SCHEMA.md:
- * every ME omcid holds, every attribute it prints, the origin of each ME, the G.988 links between them, the OLT's refusals, the
- * recording's history per ME), served by luci.gpon mib_get as text.
- *
- * PURE (the PP-MIB-PURE block; port_scoping/scripts/luci_mib_check.py runs it in headless Chromium on every fixture MIB):
- *   meIndex(doc)                 -> idx { s, byKey, from, to, refused, classes }   the document, indexed (keys "class/inst")
- *   attrView(idx, me, n)         -> { n, name, size, props, fmt, cls, secret, printed, raw, rows, text, kind, link, rowsText }
- *                                   one attribute decoded: enums named, pointers as links (from the document's links), ME 171 rows in
- *                                   words, ME 84's VID list, MAC / IP addresses, tables row by row
- *   meAttrs(idx, me)             -> [ attrView ]   every attribute of the class: the printed ones, then those omcid does not print
- *   rule171(hex) · ruleWords(r)  -> one received-frame VLAN tagging row (G.988 9.3.13) decoded / as { match, action, dflt } words
- *   vtfd(me)                     -> { vids, tcis, op, words }   a VLAN tagging filter (G.988 9.3.11)
- *   meLabel(idx, me)             -> { short, title, sub }   the translated short label + the key value (the graph's box)
- *   meSummary(idx, me)           -> one line decoded for the class (the list)
- *   graphModel(idx, o)           -> { nodes, edges, ghosts }   the provider's set-up as a graph: fibre (ANI-G) → T-CONTs → queues →
- *                                   GEM ports → interworking → 802.1p mappers → bridge ports → the MAC bridge → bridge ports → UNIs,
- *                                   VLAN filters / VLAN rules / multicast as chips on what they attach to; a pointer to a missing ME
- *                                   or a refused create = a GHOST node (dashed red), its edge dangling
- *   graphLayout(model, width)    -> { vertical, width, height, pos, paths }   columns left → right (rows on a phone)
- *   searchKeys(idx, q)           -> Set of keys whose class, instance, names or any attribute value matches
- *   parseMeHash(hash) · meHash(c, i)   the deep link "#me=<class>.<inst>" (inst 0x… hex or decimal)
- *   snapshotOf(doc) · snapshotDiff(snap, idx) · templateChanges(idx)   what changed since a snapshot / differs from the template
- * DRAWING: graphView(idx, o) -> { node, update(o), select(key), destroy() } (our SVG: pan, zoom, keyboard, hover card) ·
- *   listView(idx, o) · detailView(idx, key, o) — the view composes them.
- * Colours: every TEXT colour is CSS (the page's own text colour or the theme adapter's --pp-*-fg; tools/pp_theme.js as fixed in r603);
- * an ORIGIN is a colour (a stripe, a chip's border) AND a word (the chip's text), never colour alone.
- * ⚠ LIMITATIONS: the graph draws the classes of a bridged/mapped service (ANI-G, T-CONT, priority queue, traffic scheduler, GEM port
- *   network CTP, GEM / multicast GEM interworking TP, 802.1p mapper, MAC bridge (+ ports), PPTP Ethernet UNI, VEIP, IP host, and as
- *   chips VLAN tagging filter data, extended VLAN tagging operation, multicast subscriber/operations profile); every other ME is in the
- *   list only. Unused T-CONTs and the queues of a T-CONT are folded into one box each. Ordering is a two-pass barycentre heuristic, not
- *   a crossing-minimal layout. The ME 171 words decode the G.988 fields; how 7.5.1's omcid ORDERS the rows is model.uc's inference.
- */
 
 const fit = gsvg.fit, svgEl = gsvg.el;
 
@@ -106,7 +73,7 @@ function originWord(o) {
 	switch (o) {
 	case 'template': return _('MIB template');
 	case 'olt': return _('The operator (OLT)');
-	case 'ours': return _('Our tools');
+	case 'ours': return _('This firmware\'s tools');
 	case 'onu': return _('omcid itself');
 	}
 	return _('Unknown origin');
@@ -137,7 +104,6 @@ function meIndex(doc) {
 	(s.mes || []).forEach(function(me) { byKey[meKey(me['class'], me.inst)] = me; });
 	(s.links || []).forEach(function(l) {
 		const f = meKey(l[0], l[1]), t = meKey(l[3], l[4]);
-		/* l[5]: 1 = the target exists · 2 = not in the MIB, omcid STORED it (answered done, kept as set; W1101) · 0 = missing */
 		const x = { from: f, attr: l[2], to: t, toCls: l[3], toInst: l[4], exists: l[5] === 1, stored: l[5] === 2 };
 		(from[f] = from[f] || []).push(x);
 		(to[t] = to[t] || []).push(x);
@@ -150,9 +116,6 @@ function classMeta(idx, c) { return idx.classes[c] || idx.classes[String(c)] || 
 function attrMeta(idx, c, n, a) {
 	if (a && a.hdr) return { n: +n, name: a.hdr.name, size: a.hdr.size, props: a.hdr.props, fmt: a.hdr.fmt };
 	const m = classMeta(idx, c).attrs[n - 1];
-	// W860: where omcid cut a name at its 25-character field ("Expected plug-in unit typ") the document carries the full
-	// one as g988 (omci-utils-ng src/mib/attr_names.json): that is the name shown; omcid's stays searchable
-	if (m && m.g988) return { n: m.n, name: m.g988, omcid: m.name, size: m.size, props: m.props, fmt: m.fmt, printed: m.printed };
 	return m || { n: +n, name: _('attribute %d').format(n), size: null, props: '', fmt: '' };
 }
 function linkOf(idx, me, n) {
@@ -223,7 +186,7 @@ function tagWords(t, kind) {
 
 function ruleWords(r) {
 	if (!r) return null;
-	const f = r.f, t = r.t, eth = { 1: 'IPoE', 2: 'PPPoE', 3: 'ARP', 4: 'IPv6', 5: 'EAPOL' }[f.ethertype];   /* 5: G.988 3/2020 (#703) */
+	const f = r.f, t = r.t, eth = { 1: 'IPoE', 2: 'PPPoE', 3: 'ARP', 4: 'IPv6', 5: 'EAPOL' }[f.ethertype];   /* 5: G.988 3/2020 */
 	let m;
 	const one = function(x) {
 		if (x.prio === 14) return null;
@@ -303,7 +266,7 @@ function aclWords(h) {
 // one attribute decoded for the detail panel and the search
 function attrView(idx, me, n) {
 	const a = (me.attrs || {})[n] || null, m = attrMeta(idx, me['class'], n, a), c = +me['class'];
-	const o = { n: +n, name: m.name, omcid: m.omcid || null, size: m.size, props: m.props || '', fmt: m.fmt || '', present: !!a, printed: !!a,
+	const o = { n: +n, name: m.name, size: m.size, props: m.props || '', fmt: m.fmt || '', present: !!a, printed: !!a,
 		cls: a ? a['class'] : null, secret: !!(a && a.secret), masked: !!(a && a.masked), raw: a ? (a.raw != null ? a.raw : null) : null,
 		rows: a && a.rows ? a.rows : null, text: null, kind: 'bytes', link: null, rowsText: null, error: a ? a.error || null : null };
 	if (!a) return o;
@@ -755,7 +718,6 @@ function haystack(idx, me) {
 		c + '.' + me.inst, c + '.' + hex4(me.inst), originWord(me.origin), me.origin || '' ];
 	meAttrs(idx, me).forEach(function(a) {
 		parts.push(a.name || '');
-		if (a.omcid) parts.push(a.omcid);
 		if (a.raw != null) parts.push(a.raw);
 		if (a.text != null) parts.push(a.text);
 		(a.rows || []).forEach(function(r) { parts.push(r); });
@@ -1284,7 +1246,7 @@ function detailView(idx, key, o) {
 		const g = o.group;
 		return E('div', { 'class': 'pm-detail', 'role': 'region', 'aria-label': _('Details') }, [
 			E('h3', {}, [ g.title ]), E('div', { 'class': 'g' }, [ g.sub || '' ]),
-			(g.refusedGroup || []).length ? gpon.notice('err', E('p', {}, [ _('The operator addressed these, and they are not in this MIB: every request was refused.') ]), { icon: 'cross' }) : '',
+			(g.refusedGroup || []).length ? gpon.notice('err', E('p', {}, [ _('The OLT addressed entities absent from this MIB. All those requests were refused.') ]), { icon: 'cross' }) : '',
 			E('ul', {}, g.members.map(function(k) { const f = k.split('/'), ex = !!idx.byKey[k];
 				return E('li', {}, [ E('button', { 'class': 'pm-link' + (ex ? '' : ' miss'), 'click': function() { if (o.onSelect) o.onSelect(k); } }, [ meName(idx, +f[0], +f[1]) ]),
 					ex ? ' · ' + meSummary(idx, idx.byKey[k]) : ' · ' + _('not in the MIB') ]); }))
@@ -1297,8 +1259,6 @@ function detailView(idx, key, o) {
 		const ptr = (idx.to[key] || []);
 		const kids = [ E('h3', {}, [ key ? meName(idx, c, i) : _('Nothing selected') ]) ];
 		if (key) {
-			/* W1101: an instance omcid STORED (mib.stored[]: the OLT's request answered done) is not a missing one. W1119 B7 (#716): never
-			   "not applied" — omcid can copy a kept VLAN operation onto the router port (omcid_place.c) */
 			const st = ((idx.doc && idx.doc.mib && idx.doc.mib.stored) || []).filter(function(s) { return s && meKey(s['class'], s.inst) === key; })[0];
 			kids.push(E('p', { 'class': 'g' }, [ st ? _('Kept as the OLT set it. It is not in the MIB the module uploads.')
 				: _('This managed entity is not in the MIB.') ]));
@@ -1306,14 +1266,14 @@ function detailView(idx, key, o) {
 				(r.count > 1 ? ' ' + N_(r.count, '(%d time)', '(%d times)').format(r.count) : '') ]), { icon: 'cross' })); });
 			(o.chips || []).forEach(function(ch) {
 				const r = ch.refusal;
-				if (r) kids.push(gpon.notice('err', E('p', {}, [ _('The OLT requested %s on it (%s): refused, %s (%d). G.988 ties that ME to the bridge port with the same id, and there is none.')
+				if (r) kids.push(gpon.notice('err', E('p', {}, [ _('The OLT request for %s (%s) was refused with %s (%d). G.988 requires a bridge port with the same ID as that ME. No such port exists.')
 					.format(meName(idx, r['class'], r.inst), r.type, r.result_name || '?', r.result) ]), { icon: 'cross' }));
 				else if (ch.key) kids.push(E('p', {}, [ _('It carries:') + ' ', E('button', { 'class': 'pm-link', 'click': function() { if (o.onSelect) o.onSelect(ch.key); } }, [ ch.title ]) ]));
 			});
 			if (ptr.length) {
-				kids.push(E('h4', {}, [ _('Pointed at by') ]));
+				kids.push(E('h4', {}, [ _('Referenced by') ]));
 				kids.push(E('ul', {}, ptr.map(function(l) { const f = l.from.split('/'); return E('li', {}, [ E('button', { 'class': 'pm-link', 'click': function() { if (o.onSelect) o.onSelect(l.from); } },
-					[ meName(idx, +f[0], +f[1]) ]), ' ', l.attr ? _('(attribute %d)').format(l.attr) : _('(its own id)') ]); })));
+					[ meName(idx, +f[0], +f[1]) ]), ' ', l.attr ? _('(attribute %d)').format(l.attr) : _('(its own ID)') ]); })));
 			}
 		} else kids.push(E('p', { 'class': 'g' }, [ _('Select a box in the drawing or a row of the list.') ]));
 		return E('div', { 'class': 'pm-detail', 'role': 'region', 'aria-label': _('Details') }, kids);
@@ -1348,7 +1308,7 @@ function detailView(idx, key, o) {
 	if (me.alarms && /[1-9a-f]/.test(me.alarms)) meta.push(E('span', { 'class': 'pm-chip pm-flag' }, [ _('alarm bits set') ]));
 	const kids = [
 		E('h3', {}, [ shortLabel(c) || m.g988 || m.name || _('ME %d').format(c), E('code', {}, [ '%s · %d'.format(hex4(me.inst), me.inst) ]) ]),
-		E('div', { 'class': 'g' }, [ _('ME %d · %s').format(c, m.g988 || m.name || '?') + ((m.name && m.g988 && m.name !== m.g988) ? ' · omcid: ' + m.name : '') ]),
+		E('div', { 'class': 'g' }, [ _('ME %d · %s').format(c, m.g988 || m.name || '?') ]),
 		E('div', { 'class': 'pm-meta' }, meta),
 		me.origin_why ? E('p', { 'class': 'pm-note' }, [ _('Origin: %s').format(me.origin_why) ]) : '',
 		me.error ? gpon.notice('err', E('p', {}, [ me.error ])) : '',
@@ -1359,7 +1319,7 @@ function detailView(idx, key, o) {
 	if (refs.length) {
 		kids.push(E('h4', {}, [ _('Referenced by') ]));
 		kids.push(E('ul', {}, refs.map(function(l) { const f = l.from.split('/');
-			return E('li', {}, [ lk(l.from, meName(idx, +f[0], +f[1])), ' ', l.attr ? _('attribute %d').format(l.attr) : _('(the same id)') ]); })));
+			return E('li', {}, [ lk(l.from, meName(idx, +f[0], +f[1])), ' ', l.attr ? _('attribute %d').format(l.attr) : _('(the same ID)') ]); })));
 	}
 	const t = me.template;
 	if (t && t.diff && Object.keys(t.diff).length && o.showTemplate) {
@@ -1368,14 +1328,12 @@ function detailView(idx, key, o) {
 			return E('li', {}, [ '%s: '.format(a.name), x.unconverted ? _('(not compared)') : E('code', {}, [ x.raw == null ? _('masked') : x.raw ]), ' → ',
 				E('code', {}, [ (me.attrs[n] || {}).raw || '' ]) ]); })));
 	}
-	kids.push(E('h4', {}, [ _('OMCI messages about it') ]));   /* the stick's own and our tools' too (r659 nosy pass) */
+	kids.push(E('h4', {}, [ _('OMCI messages for this entity') ]));
 	if (!me.history || !me.history.length)
 		kids.push(E('p', { 'class': 'pm-note' }, [ (idx.s.recording && idx.s.recording.available) ? _('The OMCI recording holds no message about it.') : _('No OMCI recording is available.') ]));
 	else {
 		kids.push(E('ul', { 'class': 'pm-hist' }, me.history.map(function(h) {
-			const who = { olt: _('operator'), ours: _('our tools'), onu: _('the module'), unpaired: _('answer') }[h.from] || h.from;
-			/* the attribute lines are a SECOND line: wrap them in their own block. A bare array here would not be
-			   flattened by this luci-base's dom.append (one code -> literal "[object HTMLElement]"), #Daniil 2026-10-05 */
+			const who = { olt: _('operator'), ours: _('this firmware\'s tools'), onu: _('the module'), unpaired: _('answer') }[h.from] || h.from;
 			const alines = (h.attrs || []).concat(h.reply || []).map(function(x) { return E('code', {}, [ 'attr %s %s'.format(x.n != null ? x.n : '?', x.text) + (x.secret ? '  🔒' : '') ]); });
 			return E('li', {}, [
 				E('div', { 'class': 'w' }, [ E('b', {}, [ h.type ]), E('span', {}, [ who ]), E('span', { 'class': 'pm-note', 'style': 'margin:0' }, [ '#%d · %s'.format(h.seq, h.t != null ? _('%d s after boot').format(h.t) : '?') ]),

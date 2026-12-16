@@ -1,26 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ag_fwlive.c — where the module's ssh (22) and web (80 / 443: the HTTP door) ports are reachable from, read off the LIVE firewall
- * (W1037, W1032 F13; the user's decision 2026-10-30: `omng agent status` reads "reachable from" off the live firewall). W1005's
- * model (src/common/omng_fwzone.h) answers from /etc/config — the configuration fw4 loads at its next reload — so a ruleset that
- * failed to load, a committed change not reloaded, an include of /etc/nftables.d or another table were invisible to it.
- *
- * WHAT IT READS: the kernel's ruleset as `nft -j list ruleset` prints it, and, for each interface of the configuration model, its
- * device (fw4 matches devices) — the model's list of interfaces and devices is kept, its port verdicts are replaced.
- * WHAT IT EVALUATES: a NEW TCP connection to each port arriving on the interface's device, through every base chain of the input
- * hook (type filter: fw4's `inet fw4 input`, and any other table's — a packet must pass them all), rules in order, jump / goto /
- * return followed (depth ≤ 16). A match is TRUE / FALSE / UNKNOWN for that packet: iifname / iif (== / != a name or a set),
- * meta l4proto, tcp / th dport (a number, a set, a range), ct state (the packet is `new`); FALSE — whatever the operator — for a
- * field of another transport (udp, icmp, icmpv6, igmp …), alone or inside a concatenation (fw4's `icmpv6 type . icmpv6 code`,
- * W1042 F4), and for `ip protocol` / `ip6 nexthdr` naming another one; everything else — a source address (ip6 saddr fe80::/10),
- * a family (meta nfproto), ct status, a mark, a set lookup, tcp flags — is UNKNOWN. Statements: limit / quota pass (the rates of a normal client), counter / log are ignored. The verdict rule of
- * W1005's model: a definite accept opens the port, a definite drop / reject closes it, an accept behind an UNKNOWN match makes it
- * "reachable from some sources", a drop behind one decides nothing; a chain's end returns, a base chain's end is its policy. A ct
- * state / iifname vmap is looked up; another vmap's verdicts count as UNKNOWN. The zone named is fw4's: the input_<zone> chain the
- * device's packet jumps to.
- * LIMITS: the netdev / bridge hooks, an ingress chain and the nat chains are not evaluated (a DNAT to the module's port is the
- * UNKNOWN `ct status dnat accept`); dropbear's / uhttpd's listen addresses are not read (a closed firewall port is the claim, not an
- * open socket); the interface -> device names are the configuration's. Tests: agent_test.py group reach (rulesets loaded into this
- * host's nftables in a private network namespace and listed by nft itself). */
 #define _GNU_SOURCE
 #include "ag.h"
 #include "proc/proc.h"
@@ -136,8 +114,6 @@ static int match_of(struct jv m, const struct fl_pkt *p)
 	char op[8] = "==", key[32] = "", proto[16] = "", field[16] = "";
 	jv_get_str(m, "op", op, sizeof op);
 	if (!jv_get(m, "left", &left) || !jv_get(m, "right", &right)) return M_UNKNOWN;
-	/*@ a concatenation (fw4's `icmpv6 type . icmpv6 code { … }`, W1042 F4): a TCP packet never matches one holding another
-	 * transport's field, whatever the operator; any other concatenation is UNKNOWN */
 	if (jv_get(left, "concat", &k)) {
 		if (jit_start(k, &it))
 			while (jit_next(&it, NULL, &el)) {

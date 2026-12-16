@@ -1,48 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require baseclass';
 'require rpc';
 
-/*
- * Peter-Pon live pages — ONE poller per page (TASKS #498 phase 2; DESIGN_LIVE_PAGES_498.md §12 the `live_get` contract, §13).
- *
- *   const P = live.page();                 the page's poller (created once; every widget on the page shares it)
- *   const off = P.subscribe(ids, cb, { slow: true });   cb(P, ev): ev.type = 'data' | 'error' | 'inventory' | 'reset'
- *   P.history(id, '5m' | '1h' | '24h' | ms) -> { t: [wall ms], v: [raw int | null], g: [true = a gap's null],
- *                                                     tier: 'fast'|'slow', period, start, end }
- *   P.latest(id) -> { v, t, seq, tier } | null          P.inventory() -> live_inv's section | null
- *   P.peaks() -> { id: { v, t_ms, win_ms } }            the sampler's since-boot peaks (the live section's `peak`, W629: gem.<i>.rx/tx_kbps;
- *                                                       v in the id's unit, t_ms the unit's uptime when that sample ended); {} before one
- *   P.pause() / P.resume() / P.paused()                 P.stats() -> counters (requests, errors, rings, …)
- *   live.create({ call, callInventory, now, setTimer, clearTimer, doc, auto }) -> a poller on any transport (the harness);
- *                                                       call(since, slow, slow_since) answers what luci.gpon live_get does
- *
- * Behaviour (each asserted by port_scoping/scripts/luci_live_check.py):
- *  · ONE `luci.gpon live_get {since, slow, slow_since}` per tick whatever the number of subscribers; ticks follow the daemon's period_ms
- *    while it answers from its FAST tier (a SLOW-tier answer — the page's first poll — keeps the 1 s period, so the heartbeat starts FAST);
- *    never two requests in flight; no request while no one is subscribed.
- *  · client rings FAST (300) and SLOW (1440), merged by seq: a sample with seq ≤ the newest held is an OVERLAP (dropped); a
- *    seq > newest + 1 is a GAP (the line breaks there); a response whose `seq` is BELOW the newest held, or whose `pid` (the
- *    rpcd method passes omci_ngd's) differs from the last one, means omci_ngd restarted: the FAST ring is cleared and
- *    re-fetched from scratch (since = -1; rpcd reads it as 0) at once; the SLOW ring is kept while its own
- *    seq continues (the daemon restores it, §12) and cleared only when that seq goes backwards too.
- *  · SLOW is asked for (slow: true) on the first tick and then once a minute, only while a subscriber wants it.
- *  · subscribers belong to the PAGE they were made on (page(): L.env.dispatchpath): footstrap's SPA router keeps this module and
- *    never tells a view it was left, so they are dropped once another page is shown — subscribe()'s off() carries .alive();
- *  · pauses while document.hidden (no request at all) and ticks at once when the tab is shown again;
- *    errors ({error} or a failed call) back off: period × 2, × 4 … up to 30 s; the first success returns to the period.
- *  · the inventory (inventory_get) is fetched when the response's inv_seq differs from the one held.
- *  · unit time (uptime ms) → wall time: offset = the smallest (now − newest t) seen since the last reset (the freshest sample).
- *  · the SLOW ask carries slow_since = the newest SLOW seq held (0 when none), so a minute costs one sample, not the ring.
- *  · live_get answers the documents as TEXT, { raw, seq, pid, inv_seq, tier, period_ms, docs: [document text, …] } — rpcd parses
- *    nothing (its json() costs ~250-550 target instructions per byte, IMPL_OMCI_NGD.md); here each doc is JSON.parse'd, its
- *    section taken (tool `live` = FAST samples, `live_slow` = SLOW samples; another daemon's pid is ignored), the samples past
- *    since / slow_since kept — the documents of one tool as ONE run in their order (omci_ngd's pages, W900; no overlap) —
- *    by rawToObject. An answer without `docs` is an error (W909: the object mode rpcd parsed itself is gone, and with it the
- *    raw flag of the request and of create()).
- * ⚠ LIMITATIONS: a daemon
- *   restart is seen by its pid (or, without one, only while its new seq is below the old one — else it looks like a gap; the
- *   times stay right, because charts plot by time); rpcd clamps since to ≥ 0, so a sample numbered 0 is never returned; wall time is the client's clock, so the time axis is as right as the browser's clock.
- */
 
 const FAST_CAP = 300, SLOW_CAP = 1440, SLOW_PERIOD = 60000, BACKOFF_MAX = 30000;
 const FAST_PERIOD_MAX = 10000;                 /* the longest period ever taken from an answer (a FAST one) */
@@ -98,8 +58,6 @@ function rawPick(s, lo, hi, out) {
 	}
 }
 
-/* a raw answer -> the object answer (§12 shape) the poller handles. Several documents of one tool are one run in order: the
- * daemon's pages (W900: omci_ngd answers 64 FAST / 192 SLOW samples per call, rpcd passes every page), or a ring then its tail */
 function rawToObject(r, since, slowSince) {
 	const fast = { seq0: null, t: [], m: {} };
 	let slow = null, top = since, peak = null, sb = null, stop = slowSince;
@@ -185,18 +143,18 @@ function create(o) {
 	const clearTimer = o.clearTimer || function(h) { window.clearTimeout(h); };
 	const doc = o.doc || (typeof document !== 'undefined' ? document : null);
 	const auto = o.auto !== false;
-	/* o.pageKey() -> the page now on screen (page(): L.env.dispatchpath). A subscriber belongs to the page it was made on and
-	 * is dropped once another page is shown: footstrap's SPA router (fs-router.js) keeps the document and this module across
-	 * navigations and never tells a view it was left, so every visit used to ADD its subscribers — measured on the second
-	 * tester's replay (luci_replay.py, 2026-10-01): 1 → 133 after ten navigations, every tick running every dead page's
-	 * redraw, and the dead pages' cadence holding the poll at 1 s on pages that ask for 3 s. Absent (the harness): no paging. */
 	const pageKey = typeof o.pageKey === 'function' ? o.pageKey : null;
 
 	const fast = new Ring(FAST_CAP), slow = new Ring(SLOW_CAP);
 	const subs = [];
 	let timer = null, inflight = null, errors = 0, userPaused = false, lastSlowAt = null;
 	let period = 1000, slowPeriod = SLOW_PERIOD, tier = null, offset = null, inv = null, invSeq = null, invBusy = false, pid = null, peaks = {};
-	const st = { requests: 0, errors: 0, resets: 0, slowRequests: 0, gaps: 0, lastDelay: null, lastError: null };
+	/* newestHeld: the FAST ring holds a newest-only answer's sample, not the daemon's ring; invSeen: an inv_seq a poll saw while
+	 * no subscriber could read the inventory */
+	let newestHeld = false, invSeen = null;
+	/* inflightSlow: the request in flight reads SLOW; slowSoon: a subscriber needs SLOW now, the next request goes at once */
+	let inflightSlow = false, slowSoon = false;
+	const st = { requests: 0, errors: 0, resets: 0, slowRequests: 0, gaps: 0, newestRequests: 0, refills: 0, lastDelay: null, lastError: null };
 
 	function hidden() {
 		return !!(doc && doc.hidden);
@@ -211,13 +169,56 @@ function create(o) {
 				subs.splice(i, 1);
 	}
 
-	function wantSlow() {
-		return subs.some(function(s) { return s.opts.slow; });
+	/* does a window of win ms read SLOW points? Longer than the FAST ring holds (ringFor), or a FAST ring that does not reach
+	 * back far enough: history() takes the part older than its first sample from SLOW, SLOW_PERIOD / 2 apart from it. An empty
+	 * FAST ring is decided at the next tick, when its first answer is in. */
+	function needSlow(win) {
+		const n = fast.size();
+		if (win > FAST_CAP * period)
+			return true;
+		return n > 0 && fast.t[n - 1] - fast.t[0] < win - SLOW_PERIOD / 2;
 	}
 
-	/* the poll interval: the daemon's FAST period, stretched to the LEAST patient subscriber's opts.every (ms; absent = no
-	 * stretch). The Overview card asks every 3000: stock's Overview refreshes every 5 s, and at ~20 ms of the unit's CPU per
-	 * request (r593 measurement, 2026-09-30) a 1 s poll there cost +2.4 %. Capped at 8 s so the 10 s heartbeat never lapses. */
+	function wants(s) {
+		if (s.opts.slow)
+			return true;
+		const w = typeof s.opts.window === 'function' ? s.opts.window() : s.opts.window;
+		return typeof w === 'number' && needSlow(w);
+	}
+
+	function wantSlow() {
+		return subs.some(wants);
+	}
+
+	function slowDue() {
+		return lastSlowAt === null || now() - lastSlowAt >= slowPeriod;
+	}
+
+	/* a subscriber needs SLOW now: ask at once (after the request in flight, if one is) -> true while a SLOW read is due or
+	 * on its way */
+	function askSlow() {
+		if (!wantSlow())
+			return false;
+		if (inflight && inflightSlow)
+			return true;
+		if (!slowDue())
+			return false;
+		if (inflight)
+			slowSoon = true;
+		else if (auto && !userPaused && !hidden())
+			tick();
+		return true;
+	}
+
+	/* a subscriber that reads more than the newest sample (history, inventory) */
+	function wantMore() {
+		return subs.some(function(s) { return !s.opts.newest; });
+	}
+
+	function newestOnly() {
+		return subs.length > 0 && !wantMore();
+	}
+
 	function pollEvery() {
 		let m = null;
 		for (let i = 0; i < subs.length; i++) {
@@ -280,12 +281,31 @@ function create(o) {
 		});
 	}
 
-	function handle(r, since, slowSince) {
+	/* the FAST block of a good answer into the ring. q.newest: a newest-only answer — its sample REPLACES the ring (when newer
+	 * than the one held), or nothing at all once a subscriber wants more (the caller asks again at once); q.refill: the ring
+	 * asked again from scratch, which replaces the newest-only sample */
+	function mergeFast(b, q) {
+		if (q.newest) {
+			if (wantMore() || newest(b) === null)
+				return { added: 0, gap: false };
+			fast.clear();
+			newestHeld = true;
+		}
+		else if (q.refill) {
+			fast.clear();
+			newestHeld = false;
+			st.refills++;
+		}
+		return fast.merge(b);
+	}
+
+	function handle(r, since, slowSince, q) {
 		if (!r || typeof r !== 'object' || r.error)
 			return fail(r && r.error ? r.error : 'no answer');
 		if (!Array.isArray(r.docs))
 			return fail('not a live answer');
 		r = rawToObject(r, since, slowSince);
+		prune();
 		errors = 0;
 		if (r.peak && Array.isArray(r.peak.id)) {
 			const pk = {};
@@ -294,9 +314,6 @@ function create(o) {
 			});
 			peaks = pk;
 		}
-		/* follow the daemon's period only while it samples FAST: at a page's first poll the sampler is still in its SLOW tier
-		 * (period_ms 60000), and adopting that would poll once a minute — too rarely for the heartbeat to keep FAST running,
-		 * so FAST would stop 10 s after every poll (found on the unit, r593, 2026-09-30). Otherwise keep the FAST period. */
 		if (r.tier === 'fast' && typeof r.period_ms === 'number' && r.period_ms >= 250 && r.period_ms <= FAST_PERIOD_MAX)
 			period = r.period_ms;
 		else if (period > FAST_PERIOD_MAX)
@@ -315,12 +332,11 @@ function create(o) {
 			again = true;           /* the answer was cut at the OLD since: ask again at once for everything the daemon has */
 			st.resets++;
 		}
-		const f = again ? { added: 0, gap: false } : fast.merge(r.fast);
+		if (q.newest && wantMore())
+			again = true;           /* asked for the newest sample only, and a subscriber now wants the ring: ask for it now */
+		const f = again ? { added: 0, gap: false } : mergeFast(r.fast, q);
 		let s = { added: 0, gap: false };
 		if (r.slow && typeof r.slow === 'object') {
-			/* the SLOW numbering went backwards (a new omci_ngd that kept no SLOW ring): cleared, and asked again at once from 0 —
-			 * the answer's documents were cut at the OLD slow_since, so its own samples are not here (rawToObject); its seq is
-			 * (W909: the document's seq, not the newest sample kept — none was kept, so the restart went unseen) */
 			const sn = typeof r.slow.seq === 'number' ? r.slow.seq : newest(r.slow);
 			let slowAgain = false;
 			if (slow.last !== null && sn !== null && sn < slow.last) {
@@ -341,12 +357,16 @@ function create(o) {
 			offset = (offset === null || obs < offset) ? obs : offset;
 		}
 		if (typeof r.inv_seq === 'number' && r.inv_seq !== invSeq) {
-			invSeq = r.inv_seq;
-			fetchInventory();
+			if (wantMore()) {
+				invSeq = r.inv_seq;
+				fetchInventory();
+			}
+			else
+				invSeen = r.inv_seq;    /* fetched when a subscriber that can read it comes (subscribe) */
 		}
 		if (reset)
 			notify({ type: 'reset' });
-		notify({ type: 'data', fast: f.added, slow: s.added, gap: f.gap || s.gap, reset: reset });
+		notify({ type: 'data', fast: f.added, slow: s.added, gap: f.gap || s.gap, reset: reset, slowRead: !!q.slow });
 		return again ? 0 : pollEvery();
 	}
 
@@ -357,17 +377,28 @@ function create(o) {
 		prune();
 		if (!subs.length)
 			return Promise.resolve();
-		const ws = wantSlow() && (lastSlowAt === null || now() - lastSlowAt >= slowPeriod);
-		const since = fast.last === null ? -1 : fast.last;
+		const ws = wantSlow() && slowDue();
+		/* q.newest: live_get without `since` (undefined: rpc.js leaves it out of the request), the answer's samples newer than the
+		 * one held kept (pick); q.refill: the ring held a newest-only sample and a subscriber now wants the ring; q.slow: SLOW read */
+		const q = { newest: newestOnly(), refill: false, slow: ws };
+		q.refill = !q.newest && newestHeld;
+		const since = q.newest ? undefined : (fast.last === null || q.refill) ? -1 : fast.last;
+		const pick = q.newest ? (fast.last === null ? -1 : fast.last) : since;
 		st.requests++;
 		if (ws)
 			st.slowRequests++;
+		if (q.newest)
+			st.newestRequests++;
 		const slowSince = ws && slow.last !== null ? slow.last : 0;
+		inflightSlow = ws;
+		slowSoon = false;
 		inflight = Promise.resolve().then(function() { return call(since, ws, slowSince); })
 			/* a throw inside handle() must not strand `inflight` (the poller would stop for the page's life): .catch(fail) */
-			.then(function(r) { return handle(r, since, slowSince); }, fail).catch(fail).then(function(delay) {
+			.then(function(r) { return handle(r, pick, slowSince, q); }, fail).catch(fail).then(function(delay) {
 			inflight = null;
-			schedule(delay);
+			inflightSlow = false;
+			/* a subscriber needed SLOW while this request was out: the next one goes now (a backoff stays a backoff) */
+			schedule(slowSoon && !errors ? 0 : delay);
 		});
 		return inflight;
 	}
@@ -450,10 +481,17 @@ function create(o) {
 			prune();
 			const s = { ids: [].concat(ids || []), cb: cb, opts: opts || {}, page: pageKey ? pageKey() : null };
 			subs.push(s);
-			if (s.opts.slow && !slow.size())
+			if (wants(s) && !slow.size())
 				lastSlowAt = null;                          /* the next tick asks for SLOW */
-			if (subs.length === 1 && !inflight && !userPaused && !hidden() && auto)
-				tick();
+			const more = !s.opts.newest;
+			if (more && invSeen !== null && invSeen !== invSeq) {
+				invSeq = invSeen;                           /* the inventory a newest-only poll saw changing: now */
+				fetchInventory();
+			}
+			invSeen = more ? null : invSeen;
+			const free = !inflight && !userPaused && !hidden() && auto;
+			if (free && (subs.length === 1 || (more && newestHeld)))
+				tick();                                     /* the first subscriber, or the ring asked for again at once */
 			else if (fast.size() || slow.size())
 				try { cb(api, { type: 'data', fast: 0, slow: 0, gap: false, reset: false }); } catch (e) {}
 			const off = function() {
@@ -467,6 +505,7 @@ function create(o) {
 			return off;
 		},
 		tick: tick,
+		demand: function() { prune(); return askSlow(); },
 		history: history,
 		latest: latest,
 		inventory: function() { return inv; },
@@ -480,7 +519,7 @@ function create(o) {
 		pending: function() { return timer !== null; },
 		stats: function() {
 			return Object.assign({ fast: fast.size(), slow: slow.size(), since: fast.last, slowLast: slow.last, backoff: errors,
-				period: period, subscribers: subs.length, offset: offset }, st);
+				period: period, subscribers: subs.length, offset: offset, newestHeld: newestHeld }, st);
 		},
 		destroy: function() {
 			stop();

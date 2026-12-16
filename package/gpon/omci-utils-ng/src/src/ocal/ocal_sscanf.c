@@ -1,19 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ocal_sscanf.c — lib_cli's cli_sscanf and cmd_check_help, re-implemented byte-for-byte (gate 6y specifiers).
- *
- * DATA (re-derived from external_repos/maxlinear_lib_cli/src/lib_cli_core.c cli_sscanf @l.1274 and cmd_check_help
- * @l.609 — REFERENCE ONLY, re-expressed, not linked). Semantics reproduced:
- *   · size prefix: %b = 8-bit, %h = 16-bit, %l = 32-bit (long on this ILP32 target), %ll = 64-bit, default 32-bit;
- *   · base: %d/%i/%u base 0 (C rules: 0x.. hex, 0.. octal), %x base 16;
- *   · %d/%i signed (strtol), %u/%x unsigned (strtoul), %f float (strtod), %Ns / %s string (width N, else to space),
- *     %N[cnt] array (cnt values into an array arg; cnt>256 -> 0);
- *   · leading spaces/tabs in the input are skipped before each conversion; ret counts CONVERSIONS (not elements);
- *   · the input cursor advances to strtol/strtod's endptr after each number.
- * The vendor links lib_cli 2.7.2; the from-source clone is 2.9.0 (64-bit ints + string width at 2.8.0). ocal's verbs
- * use only %bu/%hu/%u/%d/%x/%f/%Ns, all present in 2.7.2, so this re-impl matches the shipped behaviour.
- *
- * cmd_check_help: a help token ("-h","--help","/h","-?") at the START of p_cmd, standalone (end or a space after it).
- */
 #include "ocal.h"
 #include <stdlib.h>   /* strtol, strtoul, strtoll, strtoull, strtod */
 #include <string.h>

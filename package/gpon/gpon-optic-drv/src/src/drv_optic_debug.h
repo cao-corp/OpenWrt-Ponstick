@@ -68,19 +68,6 @@ int optic_debug_print_msg ( const char *format, ... );
 #  define DEBUG_ENABLE_WRN
 #  define DEBUG_ENABLE_MSG
 
-/*@ #OPTIC-STATIC(999zzzzzzzzzzb3): this used to expand to NOTHING, which made every one of the
-   71 STATIC-marked function definitions in this driver a GLOBAL symbol. It sits inside
-   #ifdef INCLUDE_DEBUG_SUPPORT (defined at line 36 of this file), so the
-   `#ifndef STATIC / #define STATIC static` fallback further down NEVER fired.
-   ⇒ Root cause of 8 of mod_optic's 22 GCC 15 -Wmissing-prototypes warnings, fixed once
-   here rather than eight times at the definitions.
-   ORACLE EVIDENCE: readelf -sW on 7.5.1 mod_optic.ko gives FUNC GLOBAL=0, LOCAL=549 --
-   ours was GLOBAL=607, LOCAL=180. Every function the oracle exposes is LOCAL, so `static`
-   is unambiguously the faithful direction for these 71.
-   ⚠ HONEST CAVEAT: 0 GLOBAL across 549 functions is more likely a LINK-TIME localization
-   in the vendor build (a version script or objcopy --localize-symbol) than 549 source-level
-   statics. So this fixes 71 of a ~607 gap and must NOT be read as closing that axis. The
-   binding divergence is recorded as its own finding. */
 #  define STATIC static
 #  define INLINE
 

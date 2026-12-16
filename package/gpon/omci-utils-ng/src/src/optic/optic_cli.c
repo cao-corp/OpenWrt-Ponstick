@@ -1,37 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ optic_cli.c — the vendor `optic` program (TASKS #589, W761 §12.6, port spec W792), OUR musl re-derivation of
- * unpacked/stock2/rootfs/opt/lantiq/bin/optic (MIPS16e uClibc ELF, md5 b5296a957…; the shipped payload copy differs
- * only in the GNU_STACK exec byte, so every W630/W792 address applies). This is the applet front end: the thin CLI
- * (every verb → FIO_OPTIC_CLI), the three special modes (-v / -d / -t), the `-h`/usage and option gate, and the
- * config_apply / config_save dispatch into the shared calibration engine (optic_cal.c). Proven against the shipped
- * ELF by omci-utils-ng/tools/vendor_exec_diff (axes: GPON ioctl stream, stdout, stderr, exit code, files written).
- *
- * WHAT IT IS (#589 complete, 2026-10-13; DEVIATIONS §G "`optic` CLI + calibration engine REPLACED by an omng applet"):
- *   · the thin CLI — every verb is ONE path (optctl_cli @vendor 0x402010): argv joined, each word + " " (a trailing space after
- *     the last), no word → "help", ONE FIO_OPTIC_CLI (0x2000c864, length incl. the trailing space), the reply printed with
- *     fputs and no added newline when x.error == 0 (so a failed ioctl() echoes the command: optic_iocmd leaves x.error 0),
- *     "ERROR: can't cli from device.\n" on stderr otherwise, rc 0 always. ONE deliberate divergence:
- *     #CLONE-DELTA(optic argv bound) (marker GPON_OPTIC_CLI_DROP, lib/gpon/gpon.h — the join is lib/gpon/cli_join.c since
- *     W917; the vendor's join has no bound — W792 §4.3, a ~5,130 B stack overrun), in-range byte-identical;
- *   · optic_iocmd @0x4020c8 (both stderr lines: "ERROR: ioctl.err = %i, ex.error = %i\n" and "ERROR: ex.error = %i\n"), the
- *     usage (@0x401f80), the leading-option gate (getopt "hvdtf:" only when argc >= 2 && argv[1][0] == '-', uClibc's
- *     messages, "Sorry, there is an unrecognized option\n"), main's dispatch (@0x401710);
- *   · -v (FIO_OPTIC_VERSION_GET 160 B + FIO_GOI_EXT_STATUS_GET 92 B, the 18 field lines); -t's refusal (FIO_MM_CFG_GET:
- *     the temperature source must be 2 = external); -d and -t's loops (select + nanosleep daemons, no caller in the image);
- *   · config_apply / config_save: the shared calibration engine (optic_cal.c, OMNG_GOI_ENGINE — the boot's step O runs it
- *     in process too).
- * PROOF: tools/vendor_exec_diff cases/optic.py against the shipped ELF (GPON ioctl stream, stdout, stderr, exit code, files):
- *   the CLI, -v, -t's refusal, -d's log-open failure, the options and usage, config_apply (the nine SET ioctls and the four
- *   per-Kelvin tables over a Tref / temperature matrix, through the dual-side OOB shim; the vendor's lines and its stop at the
- *   first failed SET stage — W859) and config_save byte for byte. NOT proven: the -d and -t LOOPS (the harness has no
- *   scripted event FIFO; W792 §5.2) — the code is a faithful reading of the binary (MIPS16e, port_scoping/scripts/mips16_dis.py),
- *   -d's EVENT_SET mask from the 128-byte loop @0x401a22.
- */
 #include "base/base.h"
 #include "str/str.h"
 #include "io/io.h"
 #include "mono/mono.h"
 #include "gpon/gpon.h"
+#include "../common/omng_build.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -42,7 +15,6 @@
 #include <sys/ioctl.h>
 #include "optic_cal.h"
 
-/*@ DATA (W792 §2, re-derived from the binary's main literal pool 0x401cf0..): the mode ioctls. */
 #define FIO_OPTIC_VERSION_GET      0x40a0c804u   /* _IOR, 160 B */
 #define FIO_GOI_EXT_STATUS_GET     0x405cc90fu   /* _IOR, 92 B  */
 #define FIO_OPTIC_EVENT_ENABLE_SET 0x8004dc01u   /* _IOW, 4 B   */
@@ -51,14 +23,11 @@
 #define FIO_MM_LASER_TEMPERATURE_SET 0x8002cb04u /* _IOW, 2 B   */
 
 static int g_help = -1, g_version = -1, g_daemon = -1, g_tempmon = -1;  /* vendor inits the four flags to -1 */
-static const char *g_logfile;                 /*@ -f FILE (vendor logbuf @0x419240, <255 guard) */
+static const char *g_logfile;
 static char g_logbuf[255];
 
 static char cmdbuf[GPON_OPTIC_IO_BUF_SIZE];     /* 5120; holds the joined command AND, in place, the reply */
 
-/* optic_iocmd (vendor 0x4020c8): the 12-byte exchange. Returns x.error. On a FAILED ioctl() syscall it prints the
- * two-arg message and returns the UNTOUCHED x.error (= 0) — which is why the CLI then prints the command text (the
- * command-echo quirk). When x.error != 0 (a driver error through a successful syscall) it prints the one-arg message. */
 static int optic_iocmd(int fd, u32 req, void *data, u32 len)
 {
 	struct gpon_exchange x = { 0, len, data };
@@ -78,25 +47,27 @@ static int optic_open(void)
 	return open(GPON_OPTIC_DEV, O_RDWR, 0644);      /* vendor optic_open: open("/dev/optic0", O_RDWR, 0644); no O_CLOEXEC, as the vendor */
 }
 
-/*@ -h / --help and the no-arg / no-verb usage screen (vendor fn @0x401f80). DATA: the exact bytes captured from the
- * shipped ELF under qemu (unpacked/stock2/rootfs). The banner + two %s=argv0 lines + the five option rows. */
+/* -h / --help, and the screen of a call without a command: which build this is, then the usage. The usage follows
+ * the help of the optic tool published with the Lantiq GPON optic driver package (gpon_optic_drv 4.5.0, tools/optic,
+ * BSD-2-Clause OR GPL-2.0); the -t and -f rows are this tool's own. */
 static void optic_usage(const char *a0)
 {
-	dprintf(1, "%s\n",
-		"GPON Optic Control, version 7.5.1.0 (c) Copyright 2015, Lantiq Beteiligungs-GmbH & Co. KG");
+	const char *rec = omng_build_record(), *sl = strrchr(a0, '/');
+	if (rec)
+		dprintf(1, "%s, part of %s\n", sl ? sl + 1 : a0, rec);
+	else
+		dprintf(1, "%s, part of omci-utils-ng (no build record: " OMNG_BUILD_RECORD " is missing)\n", sl ? sl + 1 : a0);
 	dprintf(1, "usage: %s [options] | <cli command>\n", a0);
 	dprintf(1, "example: %s vg\n", a0);
 	dprintf(1, " --help         (-h)\t- help screen\n");
 	dprintf(1, " --version      (-v)\t- version\n");
 	dprintf(1, " --daemon       (-d)\t- daemon\n");
-	dprintf(1, " --tempmon      (-t)\t- temperature monitor [source file]\n");
-	dprintf(1, " --log-file     (-f)\t- write log to specified file\n");
+	dprintf(1, " --tempmon      (-t)\t- feed the driver an external sensor's temperature, read from FILE\n");
+	dprintf(1, " --log-file     (-f)\t- with -d: write the events to FILE\n");
 }
 
 /* (a device struct the kernel filled in native big-endian MIPS order is read with lib/base's get_be16 / get_be32) */
 
-/* -v / --version (vendor 0x401804). VERSION_GET(160)→"%s\n"; then EXT_STATUS_GET(92)→one space-separated line (DATA:
- * the field map re-derived from the lbu/lhu/lw sequence 0x401854..0x4019b6). Returns 0 or -1 (→ exit 255). */
 static int optic_version(void)
 {
 	u8 e[92];
@@ -140,8 +111,7 @@ static int optic_version(void)
 }
 
 /* -d / --daemon ("opticd": enable the event FIFO, then a select loop printing the four event lines). FAITHFUL best
- * effort; no caller on our image. The reachable one-shots (device/log open fail, event-enable fail)
- * are exec-diff'able; the infinite select loop is not until the harness has a scripted FIFO + SIGTERM driver. */ /*@ W792 §2/§5.2 */
+ * effort; no caller on our image. */
 static int optic_daemon(void)
 {
 	int fd = optic_open();
@@ -188,7 +158,7 @@ static int optic_daemon(void)
 
 /* -t / --tempmon ("tempmon"): refuse unless the driver's measurement temperature source is "external" (MM_CFG wire
  * field == 2); else loop reading a hwmon file (K = (m°C + 273150)/1000) and FIO_MM_LASER_TEMPERATURE_SET it. The
- * refusal path is a clean one-shot and exec-diff'able; the happy-path loop is FAITHFUL best effort (no caller). */
+ * loop is FAITHFUL best effort (no caller). */
 static int optic_tempmon(const char *file)
 {
 	int fd = optic_open();
@@ -199,7 +169,6 @@ static int optic_tempmon(const char *file)
 	u8 mm[54];
 	memset(mm, 0, sizeof mm);
 	if (optic_iocmd(fd, FIO_MM_CFG_GET, mm, sizeof mm) != 0) { close(fd); return -1; }
-	/*@ vendor @0x401b28: lhu +46 << 16 | lhu +48 == 2 (the mm_cfg t_src, wire offset 0x2e per W630 = +46) */
 	u32 tsrc = ((u32)get_be16(mm + 46) << 16) | get_be16(mm + 48);
 	if (tsrc != 2) {
 		dprintf(2, "ERROR: external sensor not configured in driver\n");
@@ -217,7 +186,7 @@ static int optic_tempmon(const char *file)
 			if (buf[0] == '-') { neg = 1; i = 1; }
 			while (buf[i] >= '0' && buf[i] <= '9') m = m * 10 + (buf[i++] - '0');
 			if (neg) m = -m;
-			s16 k = (s16)((m + 273150) / 1000);          /*@ m°C → K (W792 §2, const 273150.0) */
+			s16 k = (s16)((m + 273150) / 1000);
 			if (k != last) {
 				last = k;
 				optic_iocmd(fd, FIO_MM_LASER_TEMPERATURE_SET, &k, 2);
@@ -289,14 +258,8 @@ static int parse_options(int argc, char **argv)
 	return i;
 }
 
-/*@ optctl_cli (vendor 0x402010): the thin CLI. Join `wc` words each + " " into cmdbuf, wc==0 → "help", one
- * FIO_OPTIC_CLI, print the raw reply (fputs, no added newline) on x.error==0 else "ERROR: can't cli from device.\n".
- * Returns 0 ALWAYS (the shell callers parse the reply, never the exit code). §G: the join is BOUNDED (W792 §4.3). */
 static int optctl_cli(int fd, int wc, char **words)
 {
-	/*@ the join (lib/gpon cli_join.c) with the §G bound GPON_OPTIC_CLI_DROP: the vendor's strcat has NO length check (W792
-	 * §4.3); bounded at the kernel's own reply buffer the join can never overrun, and every reached verb (all short) is
-	 * byte-identical */
 	u32 w = gpon_cli_args(cmdbuf, sizeof cmdbuf, GPON_OPTIC_CLI_DROP, wc, words);
 	int r = optic_iocmd(fd, GPON_FIO_OPTIC_CLI, cmdbuf, w);   /* length = strlen(buf), trailing space included */
 	if (r == 0) {
@@ -308,10 +271,6 @@ static int optctl_cli(int fd, int wc, char **words)
 	return 0;                                          /* vendor optctl_cli returns 0 unconditionally */
 }
 
-/*@ config_apply's printers (W859): the vendor engine writes its lines with vfprintf to stderr / stdout, unbuffered here so
- * the two streams keep the engine's order when both go to one pipe (optic.sh's procd pipe — `config_onu boot` runs the engine in
- * process since TASKS #657 B with the same split: only stderr reached procd — the
- * script captures stdout into $result and echoes it only for an `errorcode=` first word) */
 static void cal_err(const char *fmt, ...)
 {
 	va_list ap;
@@ -332,7 +291,7 @@ int main(int argc, char **argv, char **envp)
 	(void)envp;
 	int s0 = parse_options(argc, argv);
 	if (s0 < 0)
-		return 2;                                  /* a usage error (the message above names the option); the vendor: 255 */ /*@ W855 */
+		return 2;                                  /* a usage error (the message above names the option); the vendor: 255 */
 	if (g_help == 1) { optic_usage(argv[0]); return 0; }
 	if (g_version == 1) return optic_version();
 	if (g_daemon == 1) return optic_daemon();
@@ -343,9 +302,7 @@ int main(int argc, char **argv, char **envp)
 
 	int fd = optic_open();
 	if (fd < 0) {
-		/*@ vendor 0x401c78-0x401c94: printf (STDOUT) "oops fd %d (errno=%d)\n" with open's -1 and *__errno_location(), then the
-		 * ERROR line on stderr (W833, DATA mips16_dis.py + the JUMP_SLOTs; until then ours printed both on stderr, -errno as fd) */
-		/* one plain line on stderr (the vendor's "oops fd -1 (errno=2)" on stdout was a debug print) */ /*@ W855 */
+		/* one plain line on stderr (the vendor's "oops fd -1 (errno=2)" on stdout was a debug print) */
 		dprintf(2, "optic: cannot open /dev/optic0: %s (is the GPON driver loaded?)\n", strerror(errno));
 		return -1;
 	}
@@ -356,7 +313,7 @@ int main(int argc, char **argv, char **envp)
 	}
 	int r;
 	if (str_eq(argv[s0], "config_apply")) {
-		struct optic_cal_lines l = { cal_err, cal_out, false, { 0, 0, 0 }, true, NULL, 0, NULL };   /* this unit's board */ /*@ W1178 */
+		struct optic_cal_lines l = { cal_err, cal_out, false, { 0, 0, 0 }, true, NULL, 0, NULL };   /* this unit's board */
 		r = optic_cal_apply_ex(fd, &l);
 	}
 	else if (str_eq(argv[s0], "config_save"))
@@ -364,11 +321,6 @@ int main(int argc, char **argv, char **envp)
 	else
 		r = optctl_cli(fd, argc - s0, &argv[s0]);
 	close(fd);
-	/*@ the vendor's main returns the VERB's result (optic @0x401ce4: `move s0,v0` in optic_close's delay slot, after the
-	 * config_apply 0x404bb8 / config_save 0x4049b0 / CLI 0x402010 calls): config_apply's -2 (goi_defaults unreadable, exit
-	 * 254), -3..-10 (the first failed SET stage, exit 253..246; W859), -14/-15/-17/-18 (exit 242/241/239/238, W796 §2.6/
-	 * §2.10), config_save's -1 for a Min > Max span (exit 255, measured, #631). The CLI arm's result is 0 in every measured
-	 * case and is kept at 0 here. optic.sh ignored the exit code (`config_onu boot` records it as the step's result). */
 	if (str_eq(argv[s0], "config_apply") || str_eq(argv[s0], "config_save")) return r;
 	return 0;
 }

@@ -304,27 +304,6 @@ int optic_ioctl ( void *dev, unsigned int cmd, ulong_t arg)
 	    (nr == _IOC_NR(dcdc_apd_function_table[nr].id))) {
 		cp ( p_dev, dcdc_apd_function_table, p_exchange, nr, buf );
 	} else
-	/* 🔴🔴 TEN OURS-ONLY IOCTLS UNREACHED: magics 210 and 211 do not exist in 7.5.1.
-	   Measured against the oracle's own strings, family by family, with the APD family as the
-	   positive control in the same probe:
-	     FIO_DCDC_APD_{CFG_SET,CFG_GET,ENABLE,DISABLE,STATUS_GET}   oracle=1 each
-	     FIO_DCDC_CORE_{CFG_SET,CFG_GET,ENABLE,DISABLE,STATUS_GET}  oracle=0 each
-	     FIO_DCDC_DDR_{CFG_SET,CFG_GET,ENABLE,DISABLE,STATUS_GET}   oracle=0 each
-	     OPTIC_DCDC_CORE_MAGIC / OPTIC_DCDC_DDR_MAGIC               oracle=0
-	     dcdc_core_function_table / dcdc_ddr_function_table         oracle=0
-	     dcdc_apd_function_table                                    oracle=1  <-- control
-	   So stock exposes the DCDC-APD rail (the optical receive bias) over ioctl and NOT the SoC
-	   CORE or DDR rails. We exposed all three.
-	   ⚠ WHY THIS IS THE SERIOUS HALF: 999zzzzc1 removed the CLI verbs, but an IOCTL is what
-	   omcid and any userland process actually issues. `FIO_DCDC_CORE_CFG_SET` and
-	   `FIO_DCDC_DDR_CFG_SET` write the core and DDR voltage regulators; ENABLE/DISABLE can turn
-	   a rail off. None of it exists in stock.
-	   ⚠⚠ AND THIS IS SAFE TO REMOVE ONLY BECAUSE EACH FAMILY HAS ITS OWN MAGIC. CLAUDE.md's
-	   contiguity rule — `optic_ioctl` asserts `_IOC_NR(id) == index`, so a HOLE makes every slot
-	   above it return -EINVAL — applies WITHIN a magic's table. APD is magic 209 numbering 0..4,
-	   CORE is 210 numbering 0..4, DDR is 211 numbering 0..4. Deleting two whole tables removes
-	   two whole magics and leaves APD's 0..4 untouched. Verified before editing; do NOT use this
-	   patch as precedent for dropping a single slot from a shared table. */
 	if ((type == OPTIC_LDO_MAGIC) && (nr < OPTIC_LDO_MAX) &&
 	    (nr == _IOC_NR(ldo_function_table[nr].id))) {
 		cp ( p_dev, ldo_function_table, p_exchange, nr, buf );

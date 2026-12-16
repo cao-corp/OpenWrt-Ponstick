@@ -1,31 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ otop_monitor.c — the FORMATTED `otop -b -g m` monitor calibr. group (TASKS #589, W761 §12.5), OUR musl
- * re-derivation of the vendor otop's monitor fetch (table_get @0x401de8) + formatter (entry_get @0x402064). NO live
- * caller reads it (only the `-b` dump-all path); it is ported for parity so the vendor ELF can be dropped (W761 §12
- * Done-when). It is the LAST remaining otop formatted group. Byte-identity with the shipped uClibc otop (ioctl stream +
- * stdout, the %f tia-gain fields within the §G 1-ULP tolerance) is proven by omci-utils-ng/tools/vendor_exec_diff
- * (control_otop_monitor, float-aware).
- *
- * DATA (MIPS16e via port_scoping/scripts/mips16_dis.py on unpacked/stock2/rootfs/opt/lantiq/bin/otop; monitor is rows[2]
- * of the 11-row table @0x40530c, entry_get @0x402064, table_get @0x401de8):
- *   table_get issues 31 optic ioctls into the ONE result struct (OBSERVED byte-for-byte in the vendor_exec_diff chroot):
- *     7 fixed _IOR, then six _IOWR LOOPS (i=0..2) each interleaved with one trailing _IOR. The stream, sizes and the
- *     _IOWR index packing (BE32(i) in the first 4 bytes of each input buffer, rest 0) are reproduced EXACTLY (axis 1).
- *   entry_get formats 19 lines (index -1..17) via a 19-way jump table @0x402080. The sprintf helper (libtop @0x400ee0)
- *     and strcpy (@0x400d00) are otop_status.c's snprintf-then-emit model (the '\n' is the caller's). The soft-float
- *     tia-gain line reads a 4-bit nibble = (u16@348 >> (sel*4)) & 0xF and looks it up in the 16-entry float table
- *     @0x406cc4 (float->double @0x400f20) for its %2.1f fields — the ONE §G class in this group (musl vs uClibc printf).
- *   The fixed-point helper (otop_fxp, otop_common.c) is optic @0x401320; the wrapper @0x401378 calls it with sign=NULL,
- *     the core @0x401320 (used by the crosstalk line) with a sign-out — exactly otop_fxp's 6th arg being NULL/non-NULL.
- *
- * ⭐ §G / D12 for the orchestrator: the tia-gain %2.1f fields are the one §G 1-ULP class (float_aware_stdout_eq); every
- *   other field is integer / %d.%0Nd fixed-point and compared EXACT. otop has NO D12 (PLOAM password) data — it is an
- *   optic-side credential absent from the optic status struct otop reads (confirmed again here: monitor is calibration
- *   data only). So otop needs NO mask. (gtop's Configuration group is the ONU-side one that may print the PLOAM pw.)
- * Faithful residuals (not divergences): the tia selector/nibble shift masks the count to 5 bits like the vendor's srav,
- *   and the MPD-reference-current string index is bounded to the 5-entry table (vendor reads an adjacent string ptr for
- *   an out-of-range index; valid data is 0..4) — a bounded residual like otop_config.c's enum selects.
- */
 #include "base/base.h"
 #include "gpon/gpon.h"
 #include <sys/ioctl.h>
@@ -36,8 +9,6 @@
 
 #define MO_BUF 1024u
 
-/*@ one monitor fetch: request id, destination offset, size; widx < 0 is an _IOR, widx >= 0 is an _IOWR whose input is
- * BE32(widx) in the first 4 bytes (the loop index). DATA: table_get @0x401de8, stream order. */
 struct mdesc { u32 req; u32 off; u32 size; int widx; };
 static const struct mdesc MON_IOCS[] = {
 	{ 0x4022cf03u, 237,  34, -1 },   /* power-level block (s16[6] @255..266, strings 352.. are in later loops)   */
@@ -73,13 +44,11 @@ static const struct mdesc MON_IOCS[] = {
 	{ 0x4004d041u, 548,   4, -1 },   /* gain correct P0/P1 ch3 (u16 @548/550)                                   */
 };
 
-/*@ the tia-gain soft-float table @0x406cc4 (16 x f32, 4-bit nibble index). DATA: exact bit patterns (1.1f=0x3f8ccccd...). */
 static const float TIA_FLOAT[16] = {
 	1.1f, 2.7f, 3.8f, 5.7f, 2.7f, 6.8f, 9.4f, 14.0f,
 	3.8f, 9.4f, 13.0f, 19.4f, 5.7f, 14.0f, 19.4f, 29.0f,
 };
 
-/*@ the MPD-reference-current string table @0x406cb0 (5 entries). DATA: captured from the ELF. */
 static const char *const MPDREF[5] = { "inval", "inval", "100uA", " 1mA ", "inval" };
 static const char *mpdref(unsigned v) { return (v < 5) ? MPDREF[v] : "inval"; }
 
@@ -134,10 +103,6 @@ int otop_fmt_monitor(const struct top_ctx *c, int outfd)
 		double g0 = (double)TIA_FLOAT[(word >> ((s0 * 4) & 31)) & 0xF];
 		double g1 = (double)TIA_FLOAT[(word >> ((s1 * 4) & 31)) & 0xF];
 		double g2 = (double)TIA_FLOAT[(word >> ((s2 * 4) & 31)) & 0xF];
-#ifdef OTOP_MONITOR_MUTANT_TIA
-		g0 *= 2.0;   /*@ MUTANT (W761 §11.5 M5-style): a tia-gain float wrong by 2x — the float-aware
-			      * comparison MUST catch it (proves the %2.1f tolerance is not a rubber-stamp). */
-#endif
 		if (s3 == 255) {
 			snprintf(line, sizeof line,
 				 " tia gain sel (0x%04X):   %1d (%2.1f)      %1d (%2.1f)      %1d (%2.1f)        inval ",

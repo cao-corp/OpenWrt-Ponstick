@@ -1,27 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ otop_status.c — the FORMATTED `otop -b -g s` status (1) group (TASKS #589, W761 §12.5), OUR musl re-derivation of
- * the vendor otop's status fetch (table_get @0x402984) + formatter (entry_get @0x402b80). This is the ONE reached
- * formatted group: rpcd `luci.gpon` status() parses 5 regexes from it for the LuCI Overview (Signal detect, RSSI 1490
- * power, tx power, die/laser temperature K). Byte-identity with the shipped uClibc otop (ioctl stream + stdout, the
- * `%f` fields within the §G tolerance) is proven by omci-utils-ng/tools/vendor_exec_diff (otop status controls).
- *
- * DATA (MIPS16e via port_scoping/scripts/mips16_dis.py on unpacked/stock2/rootfs/opt/lantiq/bin/otop; the status group
- * is rows[4] of the 11-row table @0x40530c, entry_get @0x402b80, table_get @0x402984; OBSERVED byte-for-byte under
- * qemu in the vendor_exec_diff chroot, W761 §11.1):
- *   table_get issues 21 optic _IOR/_IOWR ioctls (through optic_iocmd @0x4013c0 = exchange {s32 error; u32 len; buf})
- *     into ONE result struct, each `size` bytes at a fixed offset (the OFF_* below). The stream, sizes and the two
- *     _IOWR input packings are reproduced EXACTLY (axis 1 of the harness). The reply bytes are read back big-endian.
- *   entry_get formats 34 body lines (index -1..32). Integer / fixed-point / string lines are exact; the two power
- *     lines carry %f (RSSI 1490 power dBm, tx power mW+dBm) — those are the documented §G 1-ULP class (musl vs uClibc).
- *   The fixed-point helper (fxp below) is optic's @0x401320: int = |v|>>shift, frac = round((|v|&mask16)*scale)>>shift
- *     with a carry into int when frac==scale, and a sign-out = (v<0). The `zeh` (16-bit mask on the frac bits) is kept
- *     verbatim (it matters at shift 17). dBm = 10*log10((float)raw * 2^-17); tx = se*(bias+mod/2-ith) (all §G floats).
- *
- * INFERENCE: offset 0 (driver version char*) is never written by any fetch ioctl (it is "" under any reply the harness
- * drives, and on the bench the driver leaves it empty too) — read verbatim. The tx-power non-zero arithmetic is a best
- * re-derivation of the labelled formula; both its outputs are %f (§G tolerance), and the bench/zero case takes the
- * "--" branch which is byte-exact. See the RESUME ledger in otop.c for what is LEFT.
- */
 #include "base/base.h"
 #include "io/io.h"
 #include "gpon/gpon.h"
@@ -31,7 +8,6 @@
 #include <string.h>
 #include <math.h>
 
-/*@ ---- the fetch ioctl map (DATA: the 21 calls of table_get @0x402984, in stream order) ---------------------------- */
 /* each: request id, destination offset, size. _IOWR ids (dir bit) also write input bytes (packed below). */
 #define ST_BUF 1024u
 
@@ -63,8 +39,6 @@ static const struct iocdesc STATUS_IOCS[] = {
 /* a signed 16-bit big-endian field of the result buffer (lib/base's get_be16 / get_be32 read the unsigned ones) */
 static int s16v(const unsigned char *b, u32 o) { u32 v = get_be16(b + o); return (v & 0x8000) ? (int)(v - 0x10000) : (int)v; }
 
-/*@ optic's fixed-point formatter @0x401320: *ip = |v|>>shift; *fp = round((|v| & ((1<<shift)-1) & 0xffff)*scale)>>shift
- * with a carry (if the rounded frac == scale: (*ip)++, *fp -= scale); *sp (optional) = (v < 0). Pure integer. */
 static void fxp(int v, int shift, int scale, int *ip, int *fp, int *sp)
 {
 	unsigned mag = (v < 0) ? (unsigned)(-v) : (unsigned)v;
@@ -103,12 +77,12 @@ int otop_fmt_status(const struct top_ctx *c, int outfd)
 	for (unsigned i = 0; i < sizeof STATUS_IOCS / sizeof STATUS_IOCS[0]; i++) {
 		const struct iocdesc *d = &STATUS_IOCS[i];
 		u32 off = d->off;
-		if (d->req == 0xc008d009u) {               /*@ #11 precalc bias/mod input packing @0x402a3a */
+		if (d->req == 0xc008d009u) {
 			u32 v = (get_be32(b + 896) & 0xff0000ffu) | (get_be16(b + 832) << 8);
 			set_be32(b + 896, v);
 			b[899] = b[344];
 			set_be32(b + 900, ((get_be32(b + 344) & 0x00ffffffu) << 8) | b[903]);
-		} else if (d->req == 0xc007d00bu) {        /*@ #17 precalc dcdc apd input packing @0x402ad2 */
+		} else if (d->req == 0xc007d00bu) {
 			b[907] = b[832];
 			b[908] = b[833];
 		} else if (d->req == 0xc00cd028u) {        /* #14/#15 gain/MPD: a leading index byte */
@@ -130,7 +104,7 @@ int otop_fmt_status(const struct top_ctx *c, int outfd)
 		 (unsigned)get_be16(b + 712), (int)b[714]);
 	emit(outfd, line);
 
-	/* driver version (otop version): %s = struct+0 (a NUL-terminated string; "" under any harness/bench reply as
+	/* driver version (otop version): %s = struct+0 (a NUL-terminated string; "" when
 	 * no fetch ioctl writes offset 0), (%s)="7.5.1.0". Bounded copy to match the vendor's char* read safely. */
 	{
 		char drv[80];
@@ -179,9 +153,6 @@ int otop_fmt_status(const struct top_ctx *c, int outfd)
 			 MANAGE[b[738] & 3], PWRLEVEL[pl < 3 ? pl : 0], (int)pl);
 		emit(outfd, line);
 	}
-	/*@ manual mode, BERT mode, BOSA loop mode: "%s, %s, %s " = manual(on/off) + BERT(off or a 2-digit number) + loop
-	 * name. field1 = u32@808 ? "on":"off"; field2 = u32@812 ? two-decimal-digits(u32@824) : "off"; field3 = the
-	 * loop-mode name indexed by u32@828 (DATA: entry_get @0x402d9c). */
 	{
 		u32 bert = get_be32(b + 824);
 		char nn[3]; nn[0] = (char)('0' + (bert / 10) % 10); nn[1] = (char)('0' + bert % 10); nn[2] = 0;
@@ -286,7 +257,7 @@ int otop_fmt_status(const struct top_ctx *c, int outfd)
 			 "gain correction factor P0 / P1", i1, f1, i2, f2);
 		emit(outfd, line);
 	}
-	/* MPD target P0 / P1: %+4d = b[875] ... %+5d = (b[887]<<24|be32@888>>8). (DATA 0x40311a) */
+	/* MPD target P0 / P1: %+4d = b[875] ... %+5d = (b[887]<<24|be32@888>>8), as the vendor's CLI prints them */
 	{
 		int p0 = (int)(((u32)b[875] << 24) | (get_be32(b + 876) >> 8));
 		int p1 = (int)(((u32)b[887] << 24) | (get_be32(b + 888) >> 8));
@@ -344,28 +315,19 @@ int otop_fmt_status(const struct top_ctx *c, int outfd)
 		snprintf(line, sizeof line, "%-50s %d.%02dmV   ", "DDMI voltage", i1, f1);
 		emit(outfd, line);
 	}
-	/*@ RSSI 1490 power: fxp(u32@772*1000,17,100) uW; %4.2f dBm = 10*log10((float)u32@772 * 2^-17) (§G float) */
 	{
 		int i1, f1;
 		fxp((int)(get_be32(b + 772) * 1000u), 17, 100, &i1, &f1, 0);
 		float pf = (float)get_be32(b + 772) * 0x1p-17f;          /* 0x37000000 */
-#ifdef OTOP_STATUS_MUTANT_DBM
-		double dbm = 20.0 * log10((double)pf);              /*@ MUTANT: wrong scale (>> the §G tolerance) */
-#else
 		double dbm = 10.0 * log10((double)pf);
-#endif
 		snprintf(line, sizeof line, "%-50s %d.%02duW %4.2fdBm ", "RSSI 1490 power", i1, f1, dbm);
 		emit(outfd, line);
 	}
-	/*@ tx power (se*(bias+mod/2-ith)): u16@918 and u16@920 both 0 -> "--mW --dBm"; else the §G float formula */
 	{
 		u32 vbias = get_be16(b + 918), vse = get_be16(b + 920);
 		if (vbias == 0 && vse == 0) {
 			snprintf(line, sizeof line, "%-50s %2smW %2sdBm  ", "tx power (se*(bias+mod/2-ith))", "--", "--");
 		} else {
-			/*@ se*(bias+mod/2-ith): soft-float consts @0x4036ac.. = 2^-6 (se), 2^-8 (bias/mod/ith), 1/2 (mod).
-			 * mW = (double)pwr * 0.001, then truncated to float (the vendor's __truncdfsf2) before display and
-			 * before log10; dBm = 10*log10(mW) when (float)mW != 0 else 0 (vendor's __nesf2 guard). §G floats. */
 			float se = (float)get_be16(b + 928) * 0.015625f;     /* 0x3c800000 = 2^-6 */
 			float bias = (float)get_be16(b + 918) * 0x1p-8f;     /* 0x3b800000 = 2^-8 */
 			float mod2 = (float)get_be16(b + 920) * 0x1p-8f * 0.5f;

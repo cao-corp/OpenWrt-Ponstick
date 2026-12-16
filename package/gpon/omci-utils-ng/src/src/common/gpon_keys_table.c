@@ -1,9 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ gpon_keys_table.c — THE option table's one instance and its lookups (W1280, TASKS #777 R3): gpon_keys.h holds the rows, this
- * file defines them (GK_TABLE_DEFINE) and answers a row, a flag's truth and the default. It depends on nothing but the C library,
- * so a reader that only needs a flag (the monitor, the agent, unit_env) links it alone; the validator (gpon_keys.c) and the
- * table's text form (gpon_keys_tsv.c) build on it. Built with -DGK_NO_TEXTS (omcid) every text of the table is NULL and
- * gk_texts_compiled is not defined — see gpon_keys.h THE INSTANCE. PURE. */
 #define GK_TABLE_DEFINE
 #include "gpon_keys.h"
 #include <stdio.h>
@@ -13,7 +8,7 @@
 const char gk_texts_compiled[] = "texts";
 #endif
 
-/* a custom profile section's name — u_ + 1 to 22 of a-z 0-9 _ */ /*@ W1334 §5.6 */
+/* a custom profile section's name — u_ + 1 to 22 of a-z 0-9 _ */
 bool gk_profile_section(const char *name, size_t n)
 {
 	if (!name || n < 3 || n > 24 || name[0] != 'u' || name[1] != '_')
@@ -45,7 +40,7 @@ const struct gpon_key *gk_row(const char *key)
 {
 	char t[96];
 	const char *opt = gk_profile_option(key, NULL, 0);
-	/* gpon.u_NAME.OPTION is judged by its TYPE key's row, gpon.@profile.OPTION */ /*@ W1334 §5.6 */
+	/* gpon.u_NAME.OPTION is judged by its TYPE key's row, gpon.@profile.OPTION */
 	if (opt && (size_t)snprintf(t, sizeof t, "gpon.@profile.%s", opt) < sizeof t)
 		key = t;
 	for (unsigned i = 0; key && i < GPON_KEYS_N; i++)
@@ -129,6 +124,7 @@ const char *gk_judge_name(enum gk_judge judge)
 	case GKJ_ROUTER: return "router";
 	case GKJ_TV: return "tv";
 	case GKJ_REBOOT: return "reboot";
+	case GKJ_HOST: return "host";
 	}
 	return "?";
 }
@@ -140,7 +136,7 @@ const char *gk_kind_name(enum gk_kind kind)
 		[GKF_SERIAL] = "serial", [GKF_PLOAM] = "ploam", [GKF_OMCC] = "omcc", [GKF_UVLAN] = "uvlan", [GKF_TVLAN] = "tvlan",
 		[GKF_MGMT] = "mgmt", [GKF_IPV4] = "ipv4", [GKF_MAC] = "mac", [GKF_A0] = "a0", [GKF_BR] = "br",
 		[GKF_PERSONA] = "persona", [GKF_MCVLAN] = "mcvlan", [GKF_PROW] = "prow", [GKF_HEX] = "hex", [GKF_PCELL] = "pcell",
-		[GKF_PPOLICY] = "ppolicy", [GKF_UCELL] = "ucell" };
+		[GKF_PPOLICY] = "ppolicy", [GKF_UCELL] = "ucell", [GKF_A0BYTE] = "a0byte" };
 	return (unsigned)kind < sizeof N / sizeof N[0] && N[kind] ? N[kind] : "?";
 }
 

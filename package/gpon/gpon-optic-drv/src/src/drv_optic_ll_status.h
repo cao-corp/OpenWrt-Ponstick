@@ -54,9 +54,6 @@ EXTERN_C_BEGIN
 
 enum optic_errorcode optic_ll_status_fuses_get ( struct optic_fuses *fuses );
 enum optic_errorcode optic_ll_status_chip_get ( enum optic_chip *chip );
-/*@ 7.5.1 optic_ll_fuse_format_get @0x14810, 44 B.  Returns the 3-bit fusing
-   FORMAT selector (STATUS.analog bits [31:29]), or 0 for an unfused part.
-   ⚠ The return is DATA, not a status — do not test it for error. */
 uint32_t optic_ll_fuse_format_get ( void );
 
 

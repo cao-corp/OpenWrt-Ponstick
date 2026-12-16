@@ -1,40 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ fm.h — `omng flash_map`: the GPON › Flash page's flash map and its jobs (W950; record port_scoping/a4_specs/W950_flash_backend.md;
- * document STATUS_SCHEMA.md §38). The page draws the flash as U-Boot · its settings (env) · image0 · image1 and offers per partition:
- *
- *   show      read-only: the map (/proc/mtd + U-Boot's slot variables), which slot runs, the layout the env declares (two slots
- *             with ONE movable boundary, or the single-slot layout, or "not supported"), what each job would refuse and why
- *   copy      copy the RUNNING firmware into the other slot with this unit's settings (the job below; never changes which slot boots)
- *   backup    every partition — the env FIRST, then U-Boot, image0, image1 — streamed as ONE uncompressed ustar archive on stdout
- *             with SHA256SUMS and manifest.json as its last members (cgi-io's cgi-exec runs it: nothing is staged in RAM)
- *   layout    move the image0 / image1 boundary (grow, shrink, the factory layout) or convert to / from the single-slot layout
- *   preinit   the second half of a shrink (/lib/preinit/79_flash_layout, before 80_mount_root)
- *   status    the last / the running job's document
- *
- * THE ENV LAYOUT (DATA: the spare's env, device_backup/spare/spare_mtd1_*.bin; W950 §2). A layout is accepted only in the form we
- * know, every variable of it (anything else = "not supported", never a guess):
- *   kernel0_offs = 0xC0000 · image0_addr = 0xB00C0000
- *   addmtdparts0 = "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),<A>k(linux),<C>k(image1)"
- *   addmtdparts1 = "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),<A>k(image0),<C>k(linux)"
- *   kernel1_offs = 0x<B> · image1_addr = 0x<B0000000 + B>   with B = 0xC0000 + A KiB and B + C KiB = 16 MiB, A and C multiples of 64
- *   — or the SINGLE-SLOT layout (user, 2026-10-28): addmtdparts0 = addmtdparts1 = "…,15616k(linux)", kernel1_offs = 0xC0000,
- *   image1_addr = 0xB00C0000 (both slot definitions name the one partition: whichever slot U-Boot picks boots the one image)
- *   and in both: max_kernel_size a number U-Boot reads as itself (co_uboot.h cu_uboot_hex: hex, an optional lowercase 0x); boot_image0/1, kernel0/1_from_sf[_std] in config_onu's templates (co_uboot.h);
- *   bootcmd "run flash_flash", flash_flash "run select_image boot_image", boot_image "run boot_image${c_img};", and a select_image
- *   that reads committed_image, image0_is_valid and image1_is_valid.
- *   A MODULE WITH ONE FIRMWARE PARTITION (fm_one_slot: e.g. a Zyxel PMG3000-D20B, 8 MiB, "linux" from 0x70000) has none of this:
- *   `show` and `backup` give the kernel's own partitions, and copy and layout refuse with OMNG_FR_ONE_SLOT alone.
- *
- * FIT (flash_headroom.py's rule, gate 2jt): a slot must hold the running image's span L (kernel + rootfs, up to rootfs_data) and
- * FM_OVERLAY_MIN_BLOCKS erase blocks of overlay. Boundaries move in 64 KiB erase blocks.
- *
- * WRITES: the other slot's /dev/mtdN (copy, grow, the single conversion), rootfs_data and the shrink's settings stash (preinit),
- * and U-Boot env variables in ONE transaction each through omng_env.c's writer (CRC-last, envsafe, the MTD guard) — never
- * committed_image except the single conversion's committed_image=0, never goi_config or any credential (omng_envguard.h), never
- * the U-Boot boot-once mailbox. Every job holds FM_LOCK and refuses while flash_test, unit_env's reset or another job runs.
- *
- * PURE tier (fm_core.c, host + MIPS tests): the layout parse / compose, the fit, the decisions, the JFFS2 settings image (byte for
- * byte what OpenWrt's `mtd -j` writes), the stash, the tar headers, the document. The program is flash_map.c. */
 #ifndef FM_H
 #define FM_H
 
@@ -44,7 +8,7 @@
 #include "omng_flash_refuse.h"
 
 #define FM_VERSION            "1"
-#define FM_FLASH_SIZE         0x01000000u          /*@ 16 MiB SPI-NOR (both MA5671A units: W726; a one-slot module: fm_flash_end) */
+#define FM_FLASH_SIZE         0x01000000u
 #define FM_BLOCK              0x00010000u          /* the erase block */
 #define FM_UBOOT_SIZE         0x00040000u          /* mtd "uboot" [0, 0x40000) */
 #define FM_ENV_OFF            0x00040000u          /* mtd "uboot_env" [0x40000, 0xC0000) */
@@ -53,7 +17,7 @@
 #define FM_FACTORY_B          0x00800000u          /* image1 at 8 MiB: 7424k + 8192k */
 #define FM_SINGLE_KIB         15616u               /* 16384 - 256 - 512 */
 #define FM_ADDR_BASE          0xB0000000u          /* imageN_addr = the flash's KSEG1 window + offset (DATA: image0_addr 0xB00C0000) */
-#define FM_OVERLAY_MIN_BLOCKS 5u                   /* flash_headroom.py MIN_OVERLAY_BLOCKS */ /*@ gate 2jt */
+#define FM_OVERLAY_MIN_BLOCKS 5u
 #define FM_STASH_BLOCKS       4u                   /* the shrink's settings stash: at most 4 erase blocks */
 #define FM_STASH_HDR          32u                  /* each stash block's own header */
 #define FM_STASH_CHUNK        (FM_BLOCK - FM_STASH_HDR)
@@ -134,13 +98,6 @@ s32 fm_running(const struct fm_facts *f);
  * running-valid rules) */
 u32 fm_refusals_common(const struct fm_facts *f);         /* the rules every writing job shares */
 u32 fm_refusals_layout(const struct fm_facts *f);         /* ... and a layout change's own: image0 running and set to start */
-/*@ THE SETTINGS ROOM (W1039, W1034 F2): the overlay blocks a settings archive of alen bytes (0 = none) needs where it is carried —
- * the copy's target slot, a shrink's new image0 — so that the start which restores it succeeds: the settings image's data blocks
- * (fm_jffs2_len without its end block; sysupgrade.tgz stays while 80_mount_root's `tar xzf` writes beside it), the extracted files
- * at FM_RESTORE_FACTOR times the archive, and JFFS2's write reserve over that overlay (fm_jffs2_resv_blocks); never fewer than
- * FM_OVERLAY_MIN_BLOCKS. FM_RESTORE_FACTOR: the files of a tree as JFFS2 (LZMA, per 4 KiB node) over the same tree as .tgz,
- * mkfs.jffs2 -X lzma on the image's own trees (2026-11-01): /etc/config + passwd/group/shadow 1.34, all of /etc 2.04,
- * /usr/share/rpcd 1.11 — 2 covers them. */
 #define FM_RESTORE_FACTOR 2u
 u32 fm_jffs2_resv_blocks(u32 blocks);
 u32 fm_overlay_need(u32 alen, u32 blocks);
@@ -163,7 +120,7 @@ void fm_boundary_range(u32 span, u32 *lo, u32 *hi);
 /* What OpenWrt's `mtd -j <file> write …` puts at the first JFFS2_EOF block of an image (package/system/mtd/src/jffs2.c
  * mtd_replace_jffs2 with target_ino 1): a cleanmarker, the dirent "sysupgrade.tgz" in /, its data in inode nodes of at most
  * 4096 bytes (JFFS2_COMPR_NONE), each block padded with 0xFF, then ONE block opening with the 0xdeadc0de end marker — big-endian
- * as the unit writes it. Byte for byte mtd's output (test-flash_map-jffs2 runs mtd's own jffs2.c beside it). */
+ * as the unit writes it. Byte for byte mtd's output. */
 struct fm_file { const u8 *data; u32 len; u32 mode, mtime, ctime, atime; };
 /* the image's length in bytes (a multiple of FM_BLOCK, the EOF block included) */
 u32 fm_jffs2_len(u32 file_len);

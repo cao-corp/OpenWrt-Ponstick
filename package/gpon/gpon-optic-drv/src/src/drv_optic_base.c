@@ -258,10 +258,6 @@ int optic_ioctl ( void *dev, unsigned int cmd, ulong_t arg)
 	    (nr == _IOC_NR(dcdc_apd_function_table[nr].id))) {
 		cp ( p_dev, dcdc_apd_function_table, p_exchange, nr, buf );
 	} else
-	/* 999zzzza1 — the SoC CORE and DDR magics (210/211) are removed here too; stock exposes
-	   neither. The full rationale, the oracle evidence and the contiguity check are in
-	   drv_optic_linux.c's copy of this chain. This is the second of the two dispatchers
-	   999zzzzc2 missed. */
 	if ((type == OPTIC_LDO_MAGIC) && (nr < OPTIC_LDO_MAX) &&
 	    (nr == _IOC_NR(ldo_function_table[nr].id))) {
 		cp ( p_dev, ldo_function_table, p_exchange, nr, buf );

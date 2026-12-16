@@ -1,11 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ trace_dec.c — the reader and decoder of the OMCI recording, omcid's log (trace_dec.h). PURE tier.
- *
- * Name sources (IMPL_P1_RECORDER.md §4): message types and result codes G.988 §11.2 (INFERENCE: from the standard as
- * recalled, cross-checked against omio.h's OMIO_RESULT_ACTIONS list); class names from the enum of Lantiq's omcid 4.5.0
- * (external_repos/MrLenin_8311-lantiq-firmware/.../include/omci_types.h, DATA), with B-PON/ATM/xDSL-only classes left out
- * and 318, 340 added from G.988 (INFERENCE); attribute layouts from the same omcid's ME structs where it declares them
- * (DATA), the rest G.988 (INFERENCE) — each table below says which. */
 #include "trace_dec.h"
 #include "str/str.h"
 #include <string.h>
@@ -15,8 +8,6 @@
 _Static_assert(OLOG_F_EXT == OMIO_TRF_EXT && OLOG_F_DROPPED == OMIO_TRF_DROPPED && OLOG_F_INTERNAL == OMIO_TRF_INTERNAL &&
 		 OLOG_F_TRUNC == OMIO_TRF_TRUNC, "one set of record flags");
 
-/*@ ---- the snapshot reader (W1352: omcid's log, format 3, only — the version-2 ring of the old hook library has no writer
- * since TASKS #632 N2.6 and no reader since) */
 u32 trc_work_bytes(const void *map, u64 size)
 {
 	const u32 *w = map;
@@ -67,7 +58,7 @@ int trc_load(const void *map, u64 size, void *work, u32 work_bytes, struct trc_s
 		inf->created_s = s->v.created_s;
 		inf->enabled = s->v.enabled;
 		inf->bytes = s->v.bytes;
-		inf->kind = __atomic_load_n(&h->kind, __ATOMIC_ACQUIRE);       /* a kept log's words (0: omci.log) */ /*@ TASKS #737 */
+		inf->kind = __atomic_load_n(&h->kind, __ATOMIC_ACQUIRE);       /* a kept log's words (0: omci.log) */
 		inf->state = __atomic_load_n(&h->state, __ATOMIC_ACQUIRE);
 		inf->opened_s = h->opened_s;
 		inf->not_kept = __atomic_load_n(&h->not_kept, __ATOMIC_RELAXED);
@@ -169,128 +160,8 @@ const char *trc_result_name(u32 result)
 	return result < 16u ? result_names[result] : NULL;
 }
 
-static const struct { u16 cls; const char *name; } class_names[] = {
-	{ 2, "ONU data" },
-	{ 5, "Cardholder" },
-	{ 6, "Circuit pack" },
-	{ 7, "Software image" },
-	{ 11, "Physical path termination point Ethernet UNI" },
-	{ 24, "Ethernet performance monitoring history data" },
-	{ 43, "Operator specific" },
-	{ 44, "Vendor specific" },
-	{ 45, "MAC bridge service profile" },
-	{ 46, "MAC bridge configuration data" },
-	{ 47, "MAC bridge port configuration data" },
-	{ 48, "MAC bridge port designation data" },
-	{ 49, "MAC bridge port filter table data" },
-	{ 50, "MAC bridge port bridge table data" },
-	{ 51, "MAC bridge PM history data" },
-	{ 52, "MAC bridge port PM history data" },
-	{ 53, "Physical path termination point POTS UNI" },
-	{ 78, "VLAN tagging operation configuration data" },
-	{ 79, "MAC bridge port filter preassign table" },
-	{ 82, "Physical path termination point video UNI" },
-	{ 83, "Physical path termination point LCT UNI" },
-	{ 84, "VLAN tagging filter data" },
-	{ 89, "Ethernet performance monitoring history data 2" },
-	{ 90, "Physical path termination point video ANI" },
-	{ 128, "Video return path service profile" },
-	{ 129, "Video return path statistics" },
-	{ 130, "802.1p mapper service profile" },
-	{ 131, "OLT-G" },
-	{ 133, "ONU power shedding" },
-	{ 134, "IP host config data" },
-	{ 135, "IP host monitoring data" },
-	{ 136, "TCP/UDP config data" },
-	{ 137, "Network address" },
-	{ 138, "VoIP config data" },
-	{ 140, "Call control PM history data" },
-	{ 141, "VoIP line status" },
-	{ 142, "VoIP media profile" },
-	{ 143, "RTP profile data" },
-	{ 144, "RTP monitoring data" },
-	{ 145, "Network dial plan table" },
-	{ 146, "VoIP application service profile" },
-	{ 148, "Authentication security method" },
-	{ 149, "SIP config portal" },
-	{ 150, "SIP agent config data" },
-	{ 151, "SIP agent monitoring data" },
-	{ 152, "SIP call initiation performance monitoring history data" },
-	{ 153, "SIP user data" },
-	{ 154, "MGC config portal" },
-	{ 155, "MGC config data" },
-	{ 156, "MGC monitoring data" },
-	{ 157, "Large string" },
-	{ 158, "ONU remote debug" },
-	{ 159, "Equipment protection profile" },
-	{ 160, "Equipment extension package" },
-	{ 161, "Port mapping package" },
-	{ 162, "PPTP MoCA UNI" },
-	{ 171, "Extended VLAN tagging operation configuration data" },
-	{ 256, "ONU-G" },
-	{ 257, "ONU2-G" },
-	{ 258, "ONU-G (deprecated in G.988)" },
-	{ 259, "ONU2-G (deprecated in G.988)" },
-	{ 261, "PON TC adapter-G" },
-	{ 262, "T-CONT" },
-	{ 263, "ANI-G" },
-	{ 264, "UNI-G" },
-	{ 266, "GEM interworking termination point" },
-	{ 267, "GEM port protocol monitoring history data" },
-	{ 268, "GEM port network CTP" },
-	{ 272, "GAL Ethernet profile" },
-	{ 273, "Threshold data 1" },
-	{ 274, "Threshold data 2" },
-	{ 276, "GAL Ethernet protocol monitoring history data" },
-	{ 277, "Priority queue" },
-	{ 278, "Traffic scheduler" },
-	{ 279, "Protection data" },
-	{ 281, "Multicast GEM interworking termination point" },
-	{ 286, "Ethernet flow termination point" },
-	{ 287, "OMCI" },
-	{ 288, "Managed Entity" },
-	{ 289, "Attribute" },
-	{ 290, "Dot1X port extension package" },
-	{ 291, "Dot1X configuration profile" },
-	{ 292, "Dot1X performance monitoring history data" },
-	{ 293, "Radius performance monitoring history data" },
-	{ 296, "Ethernet performance monitoring history data 3" },
-	{ 297, "Port mapping package" },
-	{ 298, "Dot1 rate limiter" },
-	{ 299, "Dot1ag maintenance domain" },
-	{ 300, "Dot1ag maintenance association" },
-	{ 301, "Dot1ag default MD level" },
-	{ 302, "Dot1ag MEP" },
-	{ 303, "Dot1ag MEP status" },
-	{ 304, "Dot1ag MEP CCM database" },
-	{ 305, "Dot1ag CFM stack" },
-	{ 306, "Dot1ag chassis-management info" },
-	{ 307, "Octet string" },
-	{ 308, "General purpose buffer" },
-	{ 309, "Multicast operations profile" },
-	{ 310, "Multicast subscriber config info" },
-	{ 311, "Multicast subscriber monitor" },
-	{ 312, "FEC performance monitoring history data" },
-	{ 318, "File transfer controller" },
-	{ 321, "Ethernet frame PM history data downstream" },
-	{ 322, "Ethernet frame PM history data upstream" },
-	{ 329, "Virtual Ethernet interface point" },
-	{ 332, "Enhanced security control" },
-	{ 334, "Ethernet frame extended PM" },
-	{ 336, "ONU dynamic power management control" },
-	{ 340, "BBF TR-069 management server" },
-	{ 341, "GEM port network CTP PM history data" },
-	{ 343, "Energy consumption PM history data" },
-	{ 347, "IPv6 host config data" },
-	{ 349, "PoE control" },
-	{ 425, "Ethernet frame extended PM 64-bit" },
-	{ 441, "ONU3-G" },   /* the class a Nokia OLT reads after every software-image audit */ /*@ W1135 (TASKS #726 A2); W936 */
-	{ 65282, "ZTE extended multicast operations profile (vendor-specific)" },
-	{ 65528, "ONU loop detection (vendor-specific)" },
-	{ 65529, "vendor-specific ME 65529" },
-	{ 65530, "CTC LOID authentication (vendor-specific)" },
-	{ 65531, "Extended multicast operations profile (vendor-specific)" },
-};
+/* the class names: generated from the daemon's names table (trace_names.h) */
+#include "trace_names.h"
 
 const char *trc_class_name(u32 cls)
 {
@@ -305,91 +176,88 @@ const char *trc_class_name(u32 cls)
 }
 
 /* ------------------------------------------------------------------------------------------------ attribute layouts
- * DATA = the size is in Lantiq omcid 4.5.0's struct omci_me_<name> (the include/me/ headers of the 8311 tree); G = G.988 only
- * (INFERENCE). A table stops at the last attribute this decoder knows: a mask bit past it ends the decode with a note. */
-static const struct trc_attr a2[] = { { 1, TRC_U, "MIB data sync" } };                                      /* DATA */
-static const struct trc_attr a7[] = {                                                                        /* 1-4 DATA, 5-6 G */
+ * The size and value type of each attribute this decoder prints; the names are the daemon's names table's (G.988's, by the rule
+ * of src/omcid/me_desc/omcid751_me.json). A table stops at the last attribute this decoder knows: a mask bit past it ends the
+ * decode with a note. */
+static const struct trc_attr a2[] = { { 1, TRC_U, "MIB data sync" } };
+static const struct trc_attr a7[] = {
 	{ 14, TRC_S, "Version" }, { 1, TRC_U, "Is committed" }, { 1, TRC_U, "Is active" }, { 1, TRC_U, "Is valid" },
 	{ 25, TRC_S, "Product code" }, { 16, TRC_H, "Image hash" } };
-static const struct trc_attr a11[] = {                                                                       /* DATA */
+static const struct trc_attr a11[] = {
 	{ 1, TRC_U, "Expected type" }, { 1, TRC_U, "Sensed type" }, { 1, TRC_U, "Auto detection configuration" },
 	{ 1, TRC_U, "Ethernet loopback configuration" }, { 1, TRC_U, "Administrative state" },
 	{ 1, TRC_U, "Operational state" }, { 1, TRC_U, "Configuration ind" }, { 2, TRC_U, "Max frame size" },
 	{ 1, TRC_U, "DTE or DCE ind" }, { 2, TRC_U, "Pause time" }, { 1, TRC_U, "Bridged or IP ind" }, { 1, TRC_U, "ARC" },
 	{ 1, TRC_U, "ARC interval" }, { 1, TRC_U, "PPPoE filter" }, { 1, TRC_U, "Power control" } };
-static const struct trc_attr a47[] = {                                                                       /* DATA */
+static const struct trc_attr a47[] = {
 	{ 2, TRC_P, "Bridge id pointer" }, { 1, TRC_U, "Port num" }, { 1, TRC_U, "TP type" }, { 2, TRC_P, "TP pointer" },
 	{ 2, TRC_U, "Port priority" }, { 2, TRC_U, "Port path cost" }, { 1, TRC_U, "Port spanning tree ind" },
-	{ 1, TRC_U, "Encapsulation method" }, { 1, TRC_U, "LAN FCS ind" }, { 6, TRC_H, "Port MAC address" },
+	{ 1, TRC_U, "Deprecated 1" }, { 1, TRC_U, "Deprecated 2" }, { 6, TRC_H, "Port MAC address" },
 	{ 2, TRC_P, "Outbound TD pointer" }, { 2, TRC_P, "Inbound TD pointer" }, { 1, TRC_U, "MAC learning depth" } };
-static const struct trc_attr a84[] = {                                                                       /* DATA */
+static const struct trc_attr a84[] = {
 	{ 24, TRC_VF, "VLAN filter list" }, { 1, TRC_U, "Forward operation" }, { 1, TRC_U, "Number of entries" } };
-static const struct trc_attr a130[] = {                                                                      /* G */
-	{ 2, TRC_P, "TP pointer" }, { 2, TRC_P, "Interwork TP pointer for P-bit 0" },
-	{ 2, TRC_P, "Interwork TP pointer for P-bit 1" }, { 2, TRC_P, "Interwork TP pointer for P-bit 2" },
-	{ 2, TRC_P, "Interwork TP pointer for P-bit 3" }, { 2, TRC_P, "Interwork TP pointer for P-bit 4" },
-	{ 2, TRC_P, "Interwork TP pointer for P-bit 5" }, { 2, TRC_P, "Interwork TP pointer for P-bit 6" },
-	{ 2, TRC_P, "Interwork TP pointer for P-bit 7" }, { 1, TRC_U, "Unmarked frame option" },
+static const struct trc_attr a130[] = {
+	{ 2, TRC_P, "TP pointer" }, { 2, TRC_P, "Interwork TP pointer for P-bit priority 0" },
+	{ 2, TRC_P, "Interwork TP pointer for P-bit priority 1" }, { 2, TRC_P, "Interwork TP pointer for P-bit priority 2" },
+	{ 2, TRC_P, "Interwork TP pointer for P-bit priority 3" }, { 2, TRC_P, "Interwork TP pointer for P-bit priority 4" },
+	{ 2, TRC_P, "Interwork TP pointer for P-bit priority 5" }, { 2, TRC_P, "Interwork TP pointer for P-bit priority 6" },
+	{ 2, TRC_P, "Interwork TP pointer for P-bit priority 7" }, { 1, TRC_U, "Unmarked frame option" },
 	{ 24, TRC_H, "DSCP to P-bit mapping" }, { 1, TRC_U, "Default P-bit assumption" }, { 1, TRC_U, "TP type" } };
-static const struct trc_attr a131[] = {                                                                      /* DATA */
-	{ 4, TRC_S, "OLT vendor id" }, { 20, TRC_S, "Equipment id" }, { 14, TRC_S, "OLT version" },
+static const struct trc_attr a131[] = {
+	{ 4, TRC_S, "OLT vendor id" }, { 20, TRC_S, "Equipment id" }, { 14, TRC_S, "Version" },
 	{ 14, TRC_H, "Time of day information" } };
-static const struct trc_attr a171[] = {                                                                      /* 1-5, 7-8 DATA; 6 G */
+static const struct trc_attr a171[] = {
 	{ 1, TRC_U, "Association type" }, { 2, TRC_U, "Received frame VLAN tagging operation table max size" },
 	{ 2, TRC_H, "Input TPID" }, { 2, TRC_H, "Output TPID" }, { 1, TRC_U, "Downstream mode" },
 	{ 16, TRC_XV, "Received frame VLAN tagging operation table" }, { 2, TRC_P, "Associated ME pointer" },
 	{ 24, TRC_H, "DSCP to P-bit mapping" } };
-static const struct trc_attr a256[] = {                                                                      /* 1-9 DATA, 10-13 G */
+static const struct trc_attr a256[] = {
 	{ 4, TRC_S, "Vendor id" }, { 14, TRC_S, "Version" }, { 8, TRC_H, "Serial number" },
 	{ 1, TRC_U, "Traffic management option" }, { 1, TRC_U, "Deprecated" }, { 1, TRC_U, "Battery backup" },
 	{ 1, TRC_U, "Administrative state" }, { 1, TRC_U, "Operational state" }, { 1, TRC_U, "ONU survival time" },
 	{ 24, TRC_S, "Logical ONU ID" }, { 12, TRC_S, "Logical password" }, { 1, TRC_U, "Credentials status" },
 	{ 2, TRC_H, "Extended TC-layer options" } };
-static const struct trc_attr a257[] = {                                                                      /* DATA */
+static const struct trc_attr a257[] = {
 	{ 20, TRC_S, "Equipment id" }, { 1, TRC_H, "OMCC version" }, { 2, TRC_U, "Vendor product code" },
 	{ 1, TRC_U, "Security capability" }, { 1, TRC_U, "Security mode" }, { 2, TRC_U, "Total priority queue number" },
 	{ 1, TRC_U, "Total traffic scheduler number" }, { 1, TRC_U, "Deprecated" }, { 2, TRC_U, "Total GEM port-ID number" },
 	{ 4, TRC_U, "SysUpTime" }, { 2, TRC_H, "Connectivity capability" }, { 1, TRC_U, "Current connectivity mode" },
 	{ 2, TRC_H, "QoS configuration flexibility" }, { 2, TRC_U, "Priority queue scale factor" } };
-static const struct trc_attr a262[] = {                                                                      /* DATA */
+static const struct trc_attr a262[] = {
 	{ 2, TRC_U, "Alloc-ID" }, { 1, TRC_U, "Deprecated" }, { 1, TRC_U, "Policy" } };
-static const struct trc_attr a268[] = {                                                                      /* 1-9 DATA, 10 G */
+static const struct trc_attr a268[] = {
 	{ 2, TRC_U, "Port-ID" }, { 2, TRC_P, "T-CONT pointer" }, { 1, TRC_U, "Direction" },
-	{ 2, TRC_P, "Traffic management pointer for upstream" }, { 2, TRC_P, "Traffic descriptor profile pointer" },
+	{ 2, TRC_P, "Traffic management pointer for upstream" }, { 2, TRC_P, "Traffic descriptor profile pointer for upstream" },
 	{ 1, TRC_U, "UNI counter" }, { 2, TRC_P, "Priority queue pointer for downstream" }, { 1, TRC_U, "Encryption state" },
 	{ 2, TRC_P, "Traffic descriptor profile pointer for downstream" }, { 1, TRC_U, "Encryption key ring" } };
-/*@ W1440 TD: the priority queue (277, G.988 9.2.10) and the traffic scheduler (278, 9.2.11) — what an OLT writes to the QoS
- * tree (weights, policy, pointers). Sizes: omcid751_me.json (stock2's records 277 / 278 — OUR omcid's layout of record), every
- * attribute; names: G.988. Related port = slot/port or the T-CONT ME (2 bytes) + the priority (2): hex; the two packet-drop
- * attributes are byte vectors (min/max thresholds, max_p green / yellow): hex */
-static const struct trc_attr a277[] = {                                                                      /* DATA */
+static const struct trc_attr a277[] = {
 	{ 1, TRC_U, "Queue configuration option" }, { 2, TRC_U, "Maximum queue size" }, { 2, TRC_U, "Allocated queue size" },
-	{ 2, TRC_U, "Discard-block counter reset interval" }, { 2, TRC_U, "Threshold value for discarded blocks" },
+	{ 2, TRC_U, "Discard-block counter reset interval" }, { 2, TRC_U, "Threshold value for discarded blocks due to buffer overflow" },
 	{ 4, TRC_H, "Related port" }, { 2, TRC_P, "Traffic scheduler pointer" }, { 1, TRC_U, "Weight" },
 	{ 2, TRC_U, "Back pressure operation" }, { 4, TRC_U, "Back pressure time" },
 	{ 2, TRC_U, "Back pressure occur queue threshold" }, { 2, TRC_U, "Back pressure clear queue threshold" },
 	{ 8, TRC_H, "Packet drop queue thresholds" }, { 2, TRC_H, "Packet drop max_p" }, { 1, TRC_U, "Queue drop w_q" },
 	{ 1, TRC_U, "Drop precedence colour marking" } };
-static const struct trc_attr a278[] = {                                                                      /* DATA */
+static const struct trc_attr a278[] = {
 	{ 2, TRC_P, "T-CONT pointer" }, { 2, TRC_P, "Traffic scheduler pointer" }, { 1, TRC_U, "Policy" },
 	{ 1, TRC_U, "Priority/weight" } };
-static const struct trc_attr a281[] = {   /* sizes: omcid751_me.json (stock2's record 0x466e70); gen_sbc checks 1-4, 7-8 */
-	{ 2, TRC_P, "GEM port network CTP ptr" }, { 1, TRC_U, "Interworking option" }, { 2, TRC_P, "Service profile ptr" },
-	{ 2, TRC_P, "Interworking TP ptr" }, { 1, TRC_U, "PPTP counter" }, { 1, TRC_U, "Operational state" },
-	{ 2, TRC_U, "GAL profile ptr" }, { 1, TRC_U, "GAL loopback config" }, { 12, TRC_H, "IPv4 multicast address table" },
+static const struct trc_attr a281[] = {
+	{ 2, TRC_P, "GEM port network CTP connectivity pointer" }, { 1, TRC_U, "Interworking option" }, { 2, TRC_P, "Service profile pointer" },
+	{ 2, TRC_P, "Not used 1" }, { 1, TRC_U, "PPTP counter" }, { 1, TRC_U, "Operational state" },
+	{ 2, TRC_U, "GAL profile pointer" }, { 1, TRC_U, "Not used 2" }, { 12, TRC_H, "IPv4 multicast address table" },
 	{ 24, TRC_H, "IPv6 multicast address table" } };
-static const struct trc_attr a309[] = {                                                                      /* DATA (tables: G) */
+static const struct trc_attr a309[] = {
 	{ 1, TRC_U, "IGMP version" }, { 1, TRC_U, "IGMP function" }, { 1, TRC_U, "Immediate leave" },
 	{ 2, TRC_H, "Upstream IGMP TCI" }, { 1, TRC_U, "Upstream IGMP tag control" }, { 4, TRC_U, "Upstream IGMP rate" },
 	{ 24, TRC_H, "Dynamic access control list table" }, { 24, TRC_H, "Static access control list table" },
 	{ 10, TRC_H, "Lost groups list table" }, { 1, TRC_U, "Robustness" }, { 4, TRC_H, "Querier IP address" },
 	{ 4, TRC_U, "Query interval" }, { 4, TRC_U, "Query max response time" }, { 4, TRC_U, "Last member query interval" },
 	{ 1, TRC_U, "Unauthorized join request behaviour" }, { 3, TRC_H, "Downstream IGMP and multicast TCI" } };
-static const struct trc_attr a310[] = {   /* sizes: omcid751_me.json (stock2), 7 from omcid819_later.json; gen_sbc checks 1-5 */
-	{ 1, TRC_U, "ME type" }, { 2, TRC_P, "Multicast oper prof ptr" }, { 2, TRC_U, "Max simultaneous groups" },
+static const struct trc_attr a310[] = {
+	{ 1, TRC_U, "ME type" }, { 2, TRC_P, "Multicast operations profile pointer" }, { 2, TRC_U, "Max simultaneous groups" },
 	{ 4, TRC_U, "Max multicast bandwidth" }, { 1, TRC_U, "Bandwidth enforcement" },
 	{ 20, TRC_H, "Multicast service package table" }, { 22, TRC_H, "Allowed preview groups table" } };
-static const struct trc_attr a329[] = {                                                                      /* DATA */
+static const struct trc_attr a329[] = {
 	{ 1, TRC_U, "Administrative state" }, { 1, TRC_U, "Operational state" }, { 25, TRC_S, "Interdomain name" },
 	{ 2, TRC_P, "TCP/UDP pointer" }, { 2, TRC_U, "IANA assigned port" } };
 
@@ -405,10 +273,6 @@ const struct trc_attr *trc_attr_table(u32 cls, u32 *n)
 	return NULL;
 }
 
-/* a Create request's body — the set-by-create attributes in attribute order, no mask (G.988 A.2.4 / A.3.4).
- * The layouts are OUR omcid's (trace_sbc.h, generated by gen_sbc.py from its descriptor tables: the attributes dp_sbc_parse
- * reads), with this decoder's own name and value type where trc_attr_table has the attribute (the generator checks the sizes
- * agree). A class omcid does not let the OLT create has no layout: its Create prints no attribute line, as before. */ /*@ W996 (W991 G13) */
 #include "trace_sbc.h"
 
 const struct trc_attr *trc_sbc_table(u32 cls, u32 *n, u32 *mask)
@@ -425,8 +289,6 @@ const struct trc_attr *trc_sbc_table(u32 cls, u32 *n, u32 *mask)
 }
 
 /* ------------------------------------------------------------------------------------------------ message layout */
-/*@ where a record's parts are (DESIGN §2.3): the class and instance the message is ABOUT (for a MIB upload next response,
- * the uploaded ME), the result byte, the attribute mask and the value bytes */
 struct trc_lay {
 	u32 tci, mt, action, dev, ext, cls, inst, hdr_cls;
 	bool ar, ak, has_result, has_mask, has_values, upload;
@@ -465,7 +327,7 @@ static void layout(const struct trc_rec *r, struct trc_lay *L)
 				L->action == 28u)) {
 		if (c0 + 2u <= cend) { L->has_mask = true; L->mask = get_be16(m + c0); }
 		if (L->action == OMIO_ACT_SET || L->action == 29u) { L->has_values = true; L->v0 = c0 + 2u; L->v1 = cend; }
-	} else if (L->ar && !L->ak && L->action == OMIO_ACT_CREATE) {   /* the set-by-create values, from the content's start */ /*@ W996 */
+	} else if (L->ar && !L->ak && L->action == OMIO_ACT_CREATE) {   /* the set-by-create values, from the content's start */
 		L->create = true;
 		L->has_values = true; L->v0 = c0; L->v1 = cend;
 	} else if (L->ak && !L->ar && L->action == OMIO_ACT_GET) {
@@ -562,7 +424,7 @@ static void xv_json(strbuf *sb, const u8 *p)
 	d = xv_default(&x);
 	if (d) omng_json_str(sb, d);
 	else sb_puts(sb, "null");
-	sb_puts(sb, ",\"raw\":\"");           /* the 16-byte row verbatim, so a harvest can re-emit it (diagnose.uc trace_attrs reads v.raw) */ /*@ W782 */
+	sb_puts(sb, ",\"raw\":\"");           /* the 16-byte row verbatim, so a harvest can re-emit it (diagnose.uc trace_attrs reads v.raw) */
 	put_hex(sb, p, 16);
 	sb_putc(sb, '"');
 	sb_putc(sb, '}');
@@ -578,7 +440,7 @@ static u32 walk(strbuf *sb, const struct trc_rec *r, const struct trc_lay *L, at
 	u32 na, off = L->v0, k = 0, mask = L->mask;
 	const struct trc_attr *tab;
 	if (!L->has_values) return 0;
-	if (L->create) tab = trc_sbc_table(L->cls, &na, &mask);   /* a Create walks its class's set-by-create mask */ /*@ W996 */
+	if (L->create) tab = trc_sbc_table(L->cls, &na, &mask);   /* a Create walks its class's set-by-create mask */
 	else if (!L->has_mask) return 0;
 	else tab = trc_attr_table(L->cls, &na);
 	if (!tab || !mask) return 0;
@@ -736,7 +598,7 @@ void trc_text(strbuf *sb, const struct trc_rec *r)
 	if (r->flags & OMIO_TRF_EXT) sb_puts(sb, " [extended]");
 	if (r->flags & OMIO_TRF_TRUNC) sb_printf(sb, " [%u bytes, first %u kept]", r->len, held(r));
 	if (r->flags & OMIO_TRF_INTERNAL) sb_puts(sb, " [not sent: the answer to a message the OLT did not send]");
-	if (r->flags & OLOG_F_NOANSWER) sb_puts(sb, " [no answer: omcid did not answer it]");   /* the refused log */ /*@ TASKS #737 */
+	if (r->flags & OLOG_F_NOANSWER) sb_puts(sb, " [no answer: omcid did not answer it]");   /* the refused log */
 	if (r->secret && r->masked) sb_puts(sb, " [masked]");
 	if (r->secret) sb_puts(sb, TRC_SECRET_TAG);   /* the LAST thing on the line (the marker contract, trace_dec.h) */
 	sb_putc(sb, '\n');
@@ -762,7 +624,7 @@ void trc_json(strbuf *sb, const struct trc_rec *r)
 	omng_json_bool(sb, !(r->flags & OMIO_TRF_DROPPED));
 	sb_puts(sb, ",\"injected_answer\":");
 	omng_json_bool(sb, r->flags & OMIO_TRF_INTERNAL);
-	if (r->flags & OLOG_F_NOANSWER) sb_puts(sb, ",\"no_answer\":true");   /* the refused log's unanswered request */ /*@ TASKS #737 */
+	if (r->flags & OLOG_F_NOANSWER) sb_puts(sb, ",\"no_answer\":true");   /* the refused log's unanswered request */
 	if (r->len >= 8u) {
 		sb_printf(sb, ",\"tci\":%u,\"type\":%u,\"type_name\":", L.tci, L.action);
 		s = trc_type_name(L.action);
@@ -810,7 +672,7 @@ void trc_json(strbuf *sb, const struct trc_rec *r)
 		for (u32 i = 0; i < n; i++) sb_puts(sb, r->smap[i] ? "ff" : "00");
 		sb_putc(sb, '"');
 	}
-	{                                                 /*@ TASKS #632 N2.6: omcid's log — the time in ms, who made it */
+	{
 		const char *o = olog_origin_name(r->origin);
 		sb_printf(sb, ",\"mono_ms\":%llu,\"origin\":", (unsigned long long)r->clock_s * 1000ull + r->ms);
 		if (o) omng_json_str(sb, o);
@@ -819,21 +681,6 @@ void trc_json(strbuf *sb, const struct trc_rec *r)
 	sb_putc(sb, '}');
 }
 
-/*@ ------------------------------------------------------------------------------------------------ --assist (W714 P1)
- * diagnose.uc trace_norm's selection and normalisation, here, so the assistant parses ~14 KB instead of ~150 KB of --json and
- * runs no per-record ucode (one tick: ~86 M guest instructions -> ~6 M, W714 §1.2). The RULE (trace_norm over this reader's
- * own --json records, which always carry dir, and type + class when len >= 8):
- *   used       len >= 8 (count)
- *   identity   upstream, a Get (9) or MIB upload next (14) answer, result absent or 0: the class read (the uploaded one for
- *              an upload next that carries one, else the header's) is ONU-G 256 (attributes 1, 2), ONU2-G 257 (1) or software
- *              image 7 (1); each such attribute the decoder printed with its raw bytes -> raw[index] = hex; kept when any
- *   records    every downstream record, and upstream: a refused answer (result not 0 / 6) or the answer to a Create of
- *              ME 47 / 171; attrs = { index: value } for a downstream Create of 47 / 171 and (#526 FX1, W771) a downstream
- *              Set of the T-CONT, ME 262 (its Alloc-ID write: IOP 0x02) — the decoder's values, null where none —, else {};
- *              then (W943) tci = the transaction id, and on a downstream Get mask = its attribute mask (null when the
- *              message is too short to hold one)
- * The differential test (src/assist/test/assist_test.py group `trace`) holds this to trace_norm on rings of every tester
- * recording, the golden session, a wrapped ring and the assistant's fixtures: the same document, field for field. */
 struct asel {
 	struct trc_lay L;
 	bool used, up, has_res, uni_create, tcont_set, set171;
@@ -851,8 +698,8 @@ static void assist_sel(const struct trc_rec *r, struct asel *x)
 	x->has_res = x->L.has_result;
 	x->res = x->L.result;
 	x->uni_create = x->ty == OMIO_ACT_CREATE && (x->cls == 47u || x->cls == 171u);
-	x->tcont_set = x->ty == OMIO_ACT_SET && x->cls == 262u;      /* the Alloc-ID the OLT writes (IOP 0x02) */ /*@ W771 */
-	x->set171 = x->ty == OMIO_ACT_SET && x->cls == 171u;         /* the ext-VLAN tagging rows the OLT SETs — harvested for the ALCL multi-ME consolidation */ /*@ W782 */
+	x->tcont_set = x->ty == OMIO_ACT_SET && x->cls == 262u;      /* the Alloc-ID the OLT writes (IOP 0x02) */
+	x->set171 = x->ty == OMIO_ACT_SET && x->cls == 171u;         /* the ext-VLAN tagging rows the OLT SETs — harvested for the ALCL multi-ME consolidation */
 }
 
 bool trc_assist_keep(const struct trc_rec *r)
@@ -886,7 +733,7 @@ bool trc_assist_rec(strbuf *sb, const struct trc_rec *r, bool comma)
 	sb_puts(sb, ",\"attrs\":{");
 	if (!x.up && (x.uni_create || x.tcont_set || x.set171)) walk(sb, r, &x.L, cb_assist_attr);
 	/* the transaction id (a request the OLT sends again with the same one = our answer was not taken), and a
-	 * downstream Get's attribute mask (which attributes the OLT read) — the assistant's MIB-reset-loop trigger */ /*@ W943 */
+	 * downstream Get's attribute mask (which attributes the OLT read) — the assistant's MIB-reset-loop trigger */
 	sb_printf(sb, "},\"tci\":%u", x.L.tci);
 	if (!x.up && x.ty == OMIO_ACT_GET) {
 		if (x.L.has_mask) sb_printf(sb, ",\"mask\":%u", x.L.mask);
@@ -958,8 +805,6 @@ void trc_raw(strbuf *sb, const struct trc_rec *r)
 	sb_putc(sb, '\n');
 }
 
-/*@ TASKS #737 (W1157), omci_trace --hex: the record's bytes under its text — "      [hex: <len bytes>]", masked bytes zero, the
- * marker contract's tag at the end when the record carries a credential (a raw line's rule) */
 void trc_hex(strbuf *sb, const struct trc_rec *r)
 {
 	u32 n = r->len < held(r) ? r->len : held(r);

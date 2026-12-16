@@ -1,29 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ flash_map.c — `omng flash_map`: the GPON › Flash page's flash map and its jobs (W950; the rules, the layout grammar and the
- * limits: fm.h; record port_scoping/a4_specs/W950_flash_backend.md; document STATUS_SCHEMA.md §38).
- *
- *   flash_map show [--json]                                            read-only: the map, the layout, every job's refusals
- *   flash_map copy plan|run --go [--no-settings] [--background] [--json]   the running firmware -> the other slot
- *   flash_map layout plan|run --go (--boundary KIB | --factory | --single) [--json]
- *   flash_map backup [--part all|uboot_env|uboot|image0|image1] [--raw]   the partitions as a tar stream on stdout
- *   flash_map backup --plan|--sums [--part …] --json
- *   flash_map preinit                                                  the shrink's second half (/lib/preinit/79_flash_layout)
- *   flash_map status [--json]                                          the last / the running job's document
- * Exit: show 0 · plan 0 allowed / 3 refused · run 0 done (layout: done, a restart is needed) / 1 failed / 2 error, interrupted /
- * 3 refused · backup 0 / 2 · preinit 0 always (it never stops a start) · status 0 finished / 4 running / 5 died / 1 none ·
- * usage 2.
- *
- * WRITES (FLASH_MAP_MTD_WRITE=1 only in the omng build): the other slot (copy; grow and the single conversion erase the region
- * the running image0 takes over), the settings stash and rootfs_data (preinit), the U-Boot env through omng_env.c (one
- * transaction per step, read back): image0/1_is_valid, committed_image (the single conversion's 0 only), addmtdparts0/1,
- * kernel1_offs, image1_addr, pp_layout. The process must run as /usr/sbin/omng (the MTD guard); every written mtd is checked
- * (fstat, MEMGETINFO NOR 64 KiB, its sysfs offset) and named by /proc/mtd as image0 / image1 / rootfs_data.
- *
- * FM_SANDBOX build (tests only): every path under the working directory; the flash is ./flash.img (16 MiB, NOR semantics) with
- * the env inside it (./etc/fw_env.config); ./sbin/sysupgrade makes the settings archive; the overlay is the tree itself; a
- * reboot writes ./rebooted; faults from ./fm_faults, one per line: erase_fail ADDR · prog_fail ADDR · read_fail ADDR ·
- * disturb ADDR (programming the next block flips a bit at ADDR, after its read-back passed) · stuck ADDR (a bit there never
- * programs, silently) · env_fail N · cut_after N (./fm_ops: the operations an uncut run made) (the process dies after its N-th erase / program / env transaction: a power cut). */
 #include "fm.h"
 #include "co_uboot.h"
 #include "omng_status.h"
@@ -430,8 +405,6 @@ static int mtd_fd(int ri, bool write)
 		char want[32];
 		snprintf(want, sizeof want, "/dev/mtdblock%u ", r->idx);
 		if (io_read_file("/proc/mounts", mounts_buf, sizeof mounts_buf) < 0 || strstr(mounts_buf, want)) return -EBUSY;
-		/*@ the write switch, "am I the installed program" (/proc/self/exe) and the partition's name: the guard's (W1218: the
-		 * same switch / readlink / omng_exe_is pair stood here by hand before it, W1215 D2) */
 		if (omng_mtd_guard_named(p, true, FLASH_MAP_MTD_WRITE, false, NULL, r->name) != OMNG_MTD_OK) return -EPERM;
 	}
 	int fd = open(p, (write ? O_RDWR : O_RDONLY) | O_CLOEXEC | O_LARGEFILE);
@@ -506,11 +479,17 @@ static int program_check(u32 abs, const u8 *b, u32 n)
 }
 
 /* ============================================================================================== the facts */
-static void gather(void)
+/* the facts start with the env's (gather_env); preinit reads the rest (gather_rest) only when the env holds a layout marker */
+static void gather_env(void)
 {
 	memset(&F, 0, sizeof F);
 	F.committed = F.valid[0] = F.valid[1] = F.running = -1;
 	F.rootfs_data_off = -1;
+	env_facts(&F);
+}
+
+static void gather_rest(void)
+{
 	fm_rows_set(&F, mtd_rows_load(FM_ROOT, F.m, FM_MTD_MAX, mtd_buf, sizeof mtd_buf));
 	if (io_read_file(FM_ROOT "/proc/cmdline", cmd_buf, sizeof cmd_buf) >= 0) {
 		size_t n;
@@ -525,7 +504,6 @@ static void gather(void)
 	 * 80_mount_root, where `preinit` runs); a RAM boot's root is rootfs / tmpfs, never /dev/root */
 	if (io_read_file(FM_ROOT "/proc/mounts", mounts_buf, sizeof mounts_buf) >= 0)
 		F.root_flash = strstr(mounts_buf, "/dev/root /rom ") != NULL || strstr(mounts_buf, "/dev/root / ") != NULL;
-	env_facts(&F);
 	F.running = fm_running(&F);
 	int rd = mtd_row_find(F.m, F.nm, "rootfs_data");
 	if (rd >= 0 && F.running >= 0 && F.lay.kind != FM_L_UNSUPPORTED) {
@@ -555,6 +533,12 @@ static void gather(void)
 	}
 }
 
+static void gather(void)
+{
+	gather_env();
+	gather_rest();
+}
+
 /* take this job's lock and flash_test's: refusing OMNG_FR_BUSY when either is held */
 static bool take_locks(void)
 {
@@ -579,7 +563,7 @@ struct bpart { const char *name, *file; u32 off, size; s32 mtd; };
 /* a layout this tool does not know (FM_L_UNSUPPORTED: a hand-edited boot command, another firmware's variables) — the
  * kernel's own slot partitions, by offset: "linux" (the booted one, whatever U-Boot named it) and image0 / image1, from
  * FM_SLOT0_OFF up; the one AT FM_SLOT0_OFF is image0, any other image1. The map lists them (from_kernel) and the backup reads
- * them: ONE rule, so the Flash page never drops a part the backup holds. p[n..max) receives them; returns the new count. */ /*@ W1238 */
+ * them: ONE rule, so the Flash page never drops a part the backup holds. p[n..max) receives them; returns the new count. */
 static u32 kernel_slots(struct bpart *p, u32 n, u32 max)
 {
 	for (u32 i = 0; i < F.nm && n < max; i++) {
@@ -846,8 +830,6 @@ static int make_archive(u32 *len, struct stat *st)
 	mkdir(dir, 0700);
 	snprintf(file, sizeof file, "%s/sysupgrade.tgz", dir);
 	unlink(file);
-	/*@ W1038 (R4 #7): a program is started with proc_spawn, the one way (lib/proc: no fork, stdio on /dev/null, the minimal
-	 * environment, a 120-s bound — TERM, grace, KILL — and the child always reaped); until W1038 a fork + execl + a WNOHANG loop */
 	const char *argv[] = { FM_ROOT "/sbin/sysupgrade", "-b", file, NULL };
 	struct proc_io io = { PROC_NULL, PROC_NULL, PROC_NULL };
 	int p = proc_spawn(argv, NULL, &io, NULL);
@@ -1079,8 +1061,6 @@ static int layout_engine(u8 op, bool single, u32 b, u32 alen)
 		names[0] = "image1_is_valid", values[0] = "0", names[1] = FM_MARKER, values[1] = mk;
 		progress("marker", 0, 1);
 		if (env_write(names, values, 2, false, -1, false)) {
-			/*@ no marker, no change: the file would stay in the overlay with nothing to remove it (W1034 F8). A marker that was
-			 * written but did not read back finds no file at the next start and is withdrawn there */
 			layout_file_remove();
 			return -1;
 		}
@@ -1133,8 +1113,6 @@ static int cmd_layout(bool run, bool single, u32 b, bool bg)
 	if (!J.refuse && op == FM_OP_SHRINK && make_archive(&alen, &st)) J.refuse |= OMNG_FR_ARCHIVE;
 	J.settings_len = alen;
 	if (!J.refuse && op == FM_OP_SHRINK) {
-		/*@ the new overlay must hold this archive and its restore (fm_overlay_need; W1034 F2: an archive past 193 KB filled a
-		 * 5-block overlay, past 257 KB its image ran into image1) */
 		J.settings_blocks = fm_jffs2_len(alen) / FM_BLOCK - 1;
 		J.refuse |= fm_layout_decide(&F, single, b, alen, &op);
 	}
@@ -1231,9 +1209,6 @@ static int archive_from_overlay(u32 len, u32 crc)
 	return 0;
 }
 
-/*@ a withdrawn shrink's settings file out of the old overlay (W1034 F8: it stayed there, up to 256 KiB of a small overlay). Before
- * 80_mount_root: the overlay's JFFS2 mounted writable for the unlink, as mount_root mounts it a moment later; a partition still
- * opening with the end mark (never mounted) holds no file and is left alone */
 static void overlay_file_remove(void)
 {
 #ifdef FM_SANDBOX
@@ -1265,9 +1240,6 @@ static void withdraw(const char *why)
 	if (env_one(FM_MARKER, "")) say(LOG_ERR, "the flash layout marker could not be removed (%s)", J.err);
 }
 
-/*@ a write in start 2 failed: no second try (W1034 F2 — each repeated start 2 erased the settings partition again, and the marker
- * refused every flash job with no way to remove it but a shell). The partition gets the end mark alone, so mount_root formats it
- * as after an upgrade without settings, and the marker goes */
 static void phase2_give_up(u32 re, const char *why)
 {
 	jffs2_image(false, 0, NULL, 0);
@@ -1294,15 +1266,12 @@ static void preinit_reboot(void)
 static int cmd_preinit(void)
 {
 	g_preinit = true;
-	/*@ no write-through of the unit snapshot here (W969 S6): before 80_mount_root /etc is the read-only image, so the refresh
-	 * omng_env.c runs after each env write below failed with -EROFS and put a false warning in the kernel log at both starts.
-	 * The snapshot is refreshed at the boot that follows (/etc/init.d/unit_env, `omng unit_env snapshot`) and by the next env
-	 * write after it — unit_env's reset --preinit does the same */
 	omng_unitsnap_path = NULL;
 	J.verb = "preinit", J.mode = "run";
 	J.target = -1;
-	gather();
+	gather_env();
 	if (!F.env_read || !F.marker) return 0;                 /* the every-start case: one read of the env, nothing to do */
+	gather_rest();
 	u32 b, phase, len, crc;
 	if (fm_marker_parse(F.marker_v, &b, &phase, &len, &crc)) {
 		say(LOG_ERR, "the flash layout marker '%s' is not one this tool wrote; it is removed, nothing else changed", F.marker_v);
@@ -1320,8 +1289,6 @@ static int cmd_preinit(void)
 			withdraw("the flash layout change cannot start (the partition table is not the expected one)");
 			return 0;
 		}
-		/* the rule the change was decided by (fm_overlay_need): a marker written without it (r671) is given up here, while the old
-		 * layout and its settings are still whole */
 		if (F.span && (F.span > b - FM_SLOT0_OFF || !fm_overlay_fits(len, b - FM_SLOT0_OFF - F.span))) {
 			withdraw("the settings are too big for the smaller settings partition of the new layout");
 			return 0;
@@ -1371,8 +1338,6 @@ static int cmd_preinit(void)
 	bool have = stash_find(b, len, crc) == 0;
 	if (!have) say(LOG_ERR, "the settings kept for the flash layout change are gone; this start begins with default settings");
 	else if (!fm_overlay_fits(len, b - re)) {
-		/*@ never past the partition's end (W1034 F2: the image of a 258 KB archive ran into image1's first block) and never a
-		 * partition the restore would fill */
 		say(LOG_ERR, "the settings kept for the flash layout change do not fit the new settings partition; this start begins "
 			     "with default settings");
 		have = false;
@@ -1406,7 +1371,6 @@ static u32 backup_parts(struct bpart *p)
 {
 	u32 n = 0;
 	if (fm_one_slot(&F)) {
-		/*@ the kernel's top-level partitions, the boot settings first (a backup's rule: W1039), each <name>.bin */
 		u32 idx[FM_MTD_MAX], nt = fm_top_rows(&F, idx, FM_MTD_MAX);
 		for (int pass = 0; pass < 2; pass++)
 			for (u32 i = 0; i < nt && n < FM_BACKUP_MAX; i++) {
@@ -1606,7 +1570,7 @@ static int cmd_show(void)
 		if (F.lay.kind == FM_L_TWO) n += snprintf(b + n, sizeof b - (size_t)n, ", image0 %u KiB, image1 %u KiB",
 							  fm_slot_size(&F.lay, 0) / 1024u, fm_slot_size(&F.lay, 1) / 1024u);
 		if (F.lay.why) n += snprintf(b + n, sizeof b - (size_t)n, " (%s is not in the known form)", F.lay.why);
-		if (!F.lay.kind) {                              /* the slots as the kernel's table has them */ /*@ W1238 */
+		if (!F.lay.kind) {                              /* the slots as the kernel's table has them */
 			struct bpart k[2];
 			u32 nk = kernel_slots(k, 0, 2);
 			for (u32 i = 0; i < nk; i++)

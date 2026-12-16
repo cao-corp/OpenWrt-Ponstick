@@ -1,28 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require baseclass';
 'require tools.pp_theme as ppt';
 'require tools.pp_metrics as ppm';
 
-/*
- * Peter-Pon live pages — small live widgets (TASKS #498 phase 2; DESIGN_LIVE_PAGES_498.md §13). Every widget binds to a
- * registry id and a poller (tools.pp_live), and subscribes itself (the poller still makes ONE request per tick).
- *
- *   tile({ live, id, title?, window?: '5m', onClick? })        -> { node, update(), destroy() }
- *       label · big value + unit (tabular numerals) · health (a coloured edge AND a word, never colour alone) · sparkline
- *   sparkline({ live, id, window?: '5m', height?: 30 })       -> { node, draw(), destroy() }         (canvas, DPR-aware)
- *   gauge({ live, id, min?, max?, maxFrom?: fn(inventory) -> raw, size?: 150, title? }) -> { node, update(), destroy() }
- *       a 240° radial gauge in SVG: the health bands as a thin outer ring, the value arc in its health colour
- *   stateStrip({ live, id?: 'pon.state', window?: '24h', height?: 30 }) -> { node, draw(), runs(), destroy() }
- *       the O-states over time as coloured bands (a null = a gap, drawn hatched), a legend with the time spent in each
- *   fibreBar({ compact? })                                  -> { node, ids, paint(v) }   (no poller: the caller hands it values)
- *   fibre({ live, compact? })                               -> { node, update(), destroy() }
- *       the fibre this module shares with other homes, one bar per direction: this module · TV for every home (downstream) ·
- *       the other homes · free; a tick at the last minute's peak; "not measured" hatched where the whole fibre is not counted
- * Colours come from tools.pp_theme.tokens() at draw time; health colours are its ok / warn / err.
- * ⚠ LIMITATIONS: sparklines and the strip follow the poller's history (FAST for 5 min, SLOW beyond), so a strip over 24 h shows
- *   minute resolution (the SLOW ring keeps the minute's LAST state); the gauge's maximum must come from the caller (min/max
- *   or maxFrom) when the registry has no max (memory: MemTotal from the inventory).
- */
 
 const WIN_MS = { '5m': 300000, '1h': 3600000, '24h': 86400000 };
 
@@ -37,8 +18,6 @@ function injectStyle() {
 		'.ppw-tile:focus-visible { outline:2px solid var(--primary-color-high, #1976d2); outline-offset:2px }',
 		'.ppw-ok { --ppw-c:var(--success-color-high, #2e7d32) } .ppw-warn { --ppw-c:var(--warn-color-high, #ef6c00) } ' +
 			'.ppw-err { --ppw-c:var(--error-color-high, #c62828) }',
-		/* r659 nosy pass (NOSY-3 F6): one line cut every Portuguese and Russian label ("Ocupação do processado…") even at 1920 px —
-		   two lines before the ellipsis, the full name still in the title */
 		'.ppw-tile-l { font-size:12.5px; line-height:1.3; color:var(--pp-muted-fg, #5f6368); overflow:hidden; display:-webkit-box; ' +
 			'-webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow-wrap:break-word }',
 		'.ppw-tile-v { display:flex; align-items:baseline; gap:.25em; font-variant-numeric:tabular-nums; line-height:1.15; min-width:0 }',
@@ -88,7 +67,7 @@ function injectStyle() {
 		'.ppw-fib-lg span { display:inline-flex; align-items:center; gap:.35em; white-space:nowrap }',
 		'.ppw-fib-lg i { width:10px; height:10px; border-radius:calc(var(--fs-radius-base, 12px) * 3 / 12); flex:none; background:var(--ppw-fib-sw, transparent) }',
 		'.ppw-fib-lg i.ppw-fib-h { background:repeating-linear-gradient(135deg, var(--ppw-fib-hatch, rgba(127,127,127,.3)) 0 3px, transparent 3px 7px) }',
-		'.ppw-fib-big .ppw-fib-b { height:18px; border-radius:calc(var(--fs-radius-base, 12px) * 9 / 12) } .ppw-fib-big .ppw-fib-r { grid-template-columns:1.1em minmax(0, 7.5em) minmax(0, 1fr) 4.4em; gap:.5em }',
+		'.ppw-fib-big .ppw-fib-b { height:18px; border-radius:calc(var(--fs-radius-base, 12px) * 9 / 12)} .ppw-fib-big .ppw-fib-r { grid-template-columns:1.1em minmax(0, 7.5em) minmax(0, 1fr) 4.4em; gap:.5em }',
 		'.ppw-fib-big .ppw-fib-v { font-size:1.25em }',
 		'@media (prefers-reduced-motion: reduce) { .ppw-gauge .ppw-arc, .ppw-fib-b > span, .ppw-fib-pk { transition:none } }'
 	]);
@@ -131,10 +110,6 @@ function sizeCanvas(c, W, H) {
 	return ctx;
 }
 
-/* W739 (2026-10-09): ONE animation frame for every widget. Under the hood draws ~59 widgets after each poll answer; with one
- * requestAnimationFrame per widget, the microtask checkpoint after EACH callback ran the theme's MutationObserver work
- * (footstrap's fs-fit re-measures on every DOM change) once per widget — 100-450 ms of main thread per poll on the bench, the
- * page's animations frozen meanwhile. Queued callbacks now run in one native frame callback, so that work happens once. */
 let frameQ = [], frameH = null;
 function onFrame(fn) {
 	frameQ.push(fn);
@@ -160,9 +135,14 @@ function rafDraw(fn, node) {
 	};
 }
 
-/* W739: a drawing's width without a forced layout. Reading clientWidth right after the previous widget wrote its texts made the
+/* a drawing's width without a forced layout. Reading clientWidth right after the previous widget wrote its texts made the
  * browser lay the page out again, once per widget per poll; a ResizeObserver keeps each width (read in its callback, where the
- * layout is clean) and the draw takes it from there. The first read of an element is a real one. No ResizeObserver: a read. */
+ * layout is clean) and the draw takes it from there. The first read of an element is a real one. No ResizeObserver: a read.
+ * A width of 0 is not kept: the element is not laid out at that moment (hidden, or a re-layout that gives it its width back a
+ * moment later), and the draw it brings runs in the next frame, when the element may have its width again — drawn from the 0,
+ * that was a 20-pixel picture in a full-width box until the observer's next report. The last width the element had stays; 0
+ * comes back only for an element not laid out yet, and a draw then leaves its canvas as it is (the observer calls it again
+ * once the element has a width). */
 const widths = new WeakMap();
 let widthRo = null;
 function widthOf(el) {
@@ -175,7 +155,9 @@ function widthOf(el) {
 					widthRo.unobserve(e.target);
 					widths.delete(e.target);
 				} else {
-					widths.set(e.target, e.target.clientWidth);
+					const w = e.target.clientWidth;
+					if (w > 0)
+						widths.set(e.target, w);
 				}
 			});
 		});
@@ -196,7 +178,10 @@ function sparkline(o) {
 	const win = WIN_MS[o.window || '5m'] || o.window;
 
 	function draw() {
-		const W = Math.max(20, widthOf(node));
+		const w = widthOf(node);
+		if (!w)
+			return;
+		const W = Math.max(20, w);
 		const ctx = sizeCanvas(cv, W, H);
 		const h = o.live.history(o.id, win);
 		const tok = ppt.tokens(node);
@@ -249,10 +234,10 @@ function sparkline(o) {
 		}
 	}
 
-	const later = rafDraw(draw, node);
+	const later = rafDraw(ppt.shown(node, draw), node);
 	const ro = window.ResizeObserver ? new ResizeObserver(later) : null;
 	if (ro) ro.observe(node);
-	const unsub = o.passive ? function() {} : o.live.subscribe([ o.id ], function(P, ev) { if (ev.type === 'data') later(); }, { slow: win > 300000 });
+	const unsub = o.passive ? function() {} : o.live.subscribe([ o.id ], function(P, ev) { if (ev.type === 'data') later(); }, { window: win });
 	const unwatch = ppt.watch(later);
 	later();
 	return { node: node, draw: draw, update: later, destroy: function() { if (ro) ro.disconnect(); unsub(); unwatch(); } };
@@ -280,24 +265,33 @@ function tile(o) {
 		node.addEventListener('keydown', function(ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); o.onClick(o.id); } });
 	}
 
-	function update() {
+	/* the value, its word and the sparkline: drawn while the tile is shown (ppt.shown) */
+	function texts() {
 		const l = o.live.latest(o.id);
 		const raw = l ? l.v : null;
 		const p = ppm.parts(o.id, raw);
 		num.textContent = p.num;
 		unit.textContent = p.unit;
 		const lvl = ppm.health(o.id, raw);
-		node.classList.remove('ppw-ok', 'ppw-warn', 'ppw-err');
-		if (lvl === 'ok' || lvl === 'warn' || lvl === 'err')
-			node.classList.add('ppw-' + lvl);
 		hdot.style.display = lvl ? '' : 'none';
 		hword.textContent = healthWord(o.id, lvl, raw);
 		node.setAttribute('aria-label', (o.title || m.label) + ': ' + ppm.format(o.id, raw) + (hword.textContent ? ', ' + hword.textContent : ''));
 		spark.draw();
 	}
+	const shownTexts = ppt.shown(node, texts);
+
+	/* the health edge follows every reading, also in a folded section: the folded card counts its readings out of range */
+	function update() {
+		const l = o.live.latest(o.id);
+		const lvl = ppm.health(o.id, l ? l.v : null);
+		node.classList.remove('ppw-ok', 'ppw-warn', 'ppw-err');
+		if (lvl === 'ok' || lvl === 'warn' || lvl === 'err')
+			node.classList.add('ppw-' + lvl);
+		shownTexts();
+	}
 
 	const later = rafDraw(update, node);
-	const unsub = o.live.subscribe([ o.id ], function(P, ev) { if (ev.type === 'data') later(); }, { slow: (WIN_MS[o.window] || 0) > 300000 });
+	const unsub = o.live.subscribe([ o.id ], function(P, ev) { if (ev.type === 'data') later(); }, { window: WIN_MS[o.window || '5m'] || o.window });
 	const unwatch = ppt.watch(later);
 	later();
 	return { node: node, update: update, destroy: function() { unsub(); unwatch(); spark.destroy(); } };
@@ -380,7 +374,7 @@ function gauge(o) {
 			(rg[1] !== null ? ' ' + _('of %s').format(ppm.format(o.id, rg[1])) : ''));
 	}
 
-	const later = rafDraw(update, node);
+	const later = rafDraw(ppt.shown(node, update), node);
 	const unsub = o.live.subscribe([ o.id ], function(P, ev) { if (ev.type === 'data' || ev.type === 'inventory') later(); });
 	const unwatch = ppt.watch(later);
 	later();
@@ -448,14 +442,10 @@ function stateStrip(o) {
 		return out;
 	}
 
-	function draw() {
-		const W = Math.max(20, widthOf(box));
+	/* the runs as bands on the canvas, W px wide */
+	function paint(W, tok, h0, h1) {
 		const ctx = sizeCanvas(cv, W, H);
-		const tok = ppt.tokens(node);
-		cur = runs();
-		const h0 = cur.length ? cur[0].from : null, h1 = cur.length ? cur[cur.length - 1].to : null;
 		const x = function(t) { return (t - h0) / ((h1 - h0) || 1) * W; };
-		const spent = {};
 		cur.forEach(function(r) {
 			const a = x(r.from), b = x(r.to);
 			if (r.v === null) {
@@ -473,7 +463,6 @@ function stateStrip(o) {
 			}
 			ctx.fillStyle = tok.state[r.v] || tok.faint;
 			ctx.fillRect(a, 0, Math.max(1, b - a), H);
-			spent[r.v] = (spent[r.v] || 0) + (r.to - r.from);
 			if (b - a > 34) {
 				ctx.fillStyle = tok.ink(tok.state[r.v] || tok.faint, tok.bg);
 				ctx.font = '600 11.5px ' + (getComputedStyle(node).fontFamily || 'sans-serif');
@@ -481,6 +470,21 @@ function stateStrip(o) {
 				ctx.textBaseline = 'middle';
 				ctx.fillText('O' + r.v, (a + b) / 2, H / 2 + 0.5);
 			}
+		});
+	}
+
+	/* the bands (while the box has a width: widthOf), then the texts */
+	function draw() {
+		const w = widthOf(box);
+		const tok = ppt.tokens(node);
+		cur = runs();
+		const h0 = cur.length ? cur[0].from : null, h1 = cur.length ? cur[cur.length - 1].to : null;
+		if (w)
+			paint(Math.max(20, w), tok, h0, h1);
+		const spent = {};
+		cur.forEach(function(r) {
+			if (r.v !== null)
+				spent[r.v] = (spent[r.v] || 0) + (r.to - r.from);
 		});
 		const l = o.live.latest(id);
 		now.textContent = _('Now: %s').format(ppm.stateLabel(l ? l.v : null));
@@ -508,10 +512,10 @@ function stateStrip(o) {
 	});
 	box.addEventListener('pointerleave', function() { tip.hidden = true; });
 
-	const later = rafDraw(draw, node);
+	const later = rafDraw(ppt.shown(node, draw), node);
 	const ro = window.ResizeObserver ? new ResizeObserver(later) : null;
 	if (ro) ro.observe(box);
-	const unsub = o.live.subscribe([ id ], function(P, ev) { if (ev.type === 'data') later(); }, { slow: win > 300000 });
+	const unsub = o.live.subscribe([ id ], function(P, ev) { if (ev.type === 'data') later(); }, { window: win });
 	const unwatch = ppt.watch(later);
 	later();
 	return { node: node, draw: draw, runs: runs, destroy: function() { if (ro) ro.disconnect(); unsub(); unwatch(); } };
@@ -600,9 +604,9 @@ function fibreBar(o) {
 		if (uPk !== null)
 			us.pk.style.left = pct(pm(uPk));
 		us.node.setAttribute('aria-label', _('Upstream') + ': ' + (u[0] ? word(u[1]) : (cls === 2 ? _('not measurable on this line') : _('not measured'))));
-		us.node.title = _('Upstream: how much of each frame the OLT hands out to all modules on this fibre. The dark part is this module\'s; the tick is the last minute\'s peak.');
+		us.node.title = _('Upstream allocation for all modules on this fibre, as a share of each frame. The dark segment shows this module\'s share. The marker shows the peak over the last minute.');
 		if (cls === 2)
-			notes.push(_('Upstream: this OLT hands out the whole upstream all the time, busy or idle, so its load cannot be read.'));
+			notes.push(_('The OLT always allocates the full upstream capacity, even when idle. These allocations cannot show how busy the fibre is.'));
 		/* downstream */
 		const dOwn = num('pon.own_ds_kbps') !== null ? num('pon.own_ds_kbps') / FIB_DS_KBPS * 1000 : null;
 		const dTv = num('pon.mc_ds_kbps') !== null ? num('pon.mc_ds_kbps') / FIB_DS_KBPS * 1000 : null;
@@ -637,7 +641,7 @@ function fibre(o) {
 		FIB_IDS.forEach(function(id) { const l = o.live.latest(id); v[id] = (l && typeof l.v === 'number') ? l.v : null; });
 		w.paint(v);
 	}
-	const later = rafDraw(update, w.node);
+	const later = rafDraw(ppt.shown(w.node, update), w.node);
 	const unsub = o.live.subscribe(FIB_IDS, function(P, ev) { if (ev.type === 'data') later(); });
 	const unwatch = ppt.watch(later);
 	later();

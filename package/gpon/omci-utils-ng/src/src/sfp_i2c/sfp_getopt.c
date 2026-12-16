@@ -1,13 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ sfp_getopt.c — GNU getopt_long as stock2's uClibc 0.9.33 implements it (the old glibc getopt.c: argv
- * PERMUTATION by default, unique-prefix long options, and the back-quoted messages). Messages MEASURED on the stock
- * ELF in the W472 sandbox (DATA, 2026-09-25):
- *   "%s: invalid option -- %c\n"                     "%s: option requires an argument -- %c\n"
- *   "%s: unrecognized option `--%s'\n"               "%s: option `%s' is ambiguous\n"         (argv element as given)
- *   "%s: option `--%s' doesn't allow an argument\n"  (full long name)
- *   "%s: option `%s' requires an argument\n"         (argv element as given)
- * POSIXLY_CORRECT in the environment selects REQUIRE_ORDER and "illegal option", as that code does. PURE except for
- * the error writer the caller passes. */
 #include "sfp_getopt.h"
 #include "base/base.h"
 

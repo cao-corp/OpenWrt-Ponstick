@@ -1,46 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// omci.agent — the agent API over HTTP (TASKS #669; omci-utils-ng src/agent/, design W947 §3.0): rpcd's ucode object, a thin
-// mirror of `omng agent`. ONE implementation: every method runs `/usr/sbin/omng agent <verb> --json …` and returns its JSON
-// answer (+ `rc`, its exit code); nothing is held in rpcd between calls.
-// NEVER A SHELL WORD FROM A CALLER: the words of a call go NUL-separated into a private temporary file (mkdtemp, 0700) and the
-// command line is fixed text plus that path: `timeout 28 /usr/sbin/omng agent --argv-file <tmp>/argv`. `stdin` (a string, the
-// `try` method's only: STDIN_VERBS) goes to <tmp>/stdin, the program's standard input — a profile export's text for `try profile:-`
-// (W1264, TASKS #768 item 4; agent.uc bounds and checks it as `try profile:FILE`). Every other method declares `args` alone, so
-// rpcd refuses a `stdin` there (ubus status 2) before this code runs.
-//
-//   ubus call omci.agent <verb> '{"args":["…", …]}'                   verb: help status state events trace live get history
-//                                                                    report issue inspect wait telemetry model_report (read ACL) · try confirm
-//                                                                    revert extend do run
-//                                                                    (write ACL). rpcd checks the declared argument TYPES before
-//                                                                    this code runs: args not a list / stdin not a string is ubus
-//                                                                    status 2 with no answer object (W1022 33; the reference's http
-//                                                                    topic says so) — what is checked here gets a plain message
-//   ubus call omci.agent page '{"address"?: "192.168.1.10", "last"?: 10}'
-//        what the LuCI page shows (it answers also while the API is off): {ok, enabled, http, prompt (the copy-paste text, the
-//        module's address filled in, and while the API is on the agent's own login: user omci-agent + its token), login
-//        ({user, ready, idle_off_s, off_in_s} from `omng agent status`: no token), guide_path (the reference), guide_method (the
-//        call that prints all of it), open (the open experiment or null), history (the last N <= 10 entries, from `omng agent
-//        status`), attempts_24h, timer, error}
-// THE AGENT'S OWN LOGIN (W1007, src/agent/ag_auth.c): while the API is on, rpcd holds a login `omci-agent` whose ACL group
-// omci-agent-token (acl.d omci-agent.json) grants these methods and nothing else (not `page`); its password is a random token
-// from /etc/omci_agent.token (0600, line 1) — `page` is the one answer that carries it, inside the prompt: the owner copies it
-// to the agent, never the root password.
-// Switched off (omci_agent.main.enabled != '1'): the program refuses every verb but help, status, telemetry and model_report (rc 5); `page`
-// answers.
-// THE MONITORING KEY (TASKS #739 item 7, src/agent/ag_monitor.c): a second object, omci.monitor, with ONE method — telemetry
-// (`omng agent telemetry --json`: read only, no words from the caller) — the only thing the monitoring login omci-monitor (ACL
-// group omci-monitor-token) may call; it answers whatever the agent switch says. `page` carries its key for the LuCI page.
-// RPCD IS NEVER BLOCKED (W1042 F3: a `run -- sleep 40` held rpcd — luci.gpon, every LuCI page — for 25 s, because this plugin
-// waited on the program inside rpcd's one thread): every method DEFERS its request (rpcd ucode's req.defer(), rpcd ucode.c
-// rpc_ucode_request_defer), starts the program as a process of rpcd's own event loop (ucode's uloop.process) and replies
-// (req.reply) when it exits; rpcd serves every other call meanwhile.
-// Bounds: rpcd ends a call after 30 s (its deferred request's guard timer) — the program is stopped at 28 s (`events` / `trace` /
-// `inspect` wait at most 25 s). A WRITE verb is never stopped half-done (W1032 F5): `omng agent` runs it as a child of its own
-// and, still running at 25 s, answers rc 8 code `running` while the child goes on to its end (agent.c door_ucode).
-// SIZE (TASKS #702 item 4): ubus carries a reply of at most 1 MiB of blobmsg, about 1.6 x its JSON text; a larger one was lost
-// between req.reply and uhttpd — the caller read `result [0]` with no object, no error. The paging verbs (events, trace, live)
-// stop below AG_REPLY_MAX (ag.h, 384 KiB) and say more; any answer over REPLY_MAX here is replaced by code too-large (rc 6) with
-// its size and what to ask instead — never an empty success.
 'use strict';
 
 import { mkdtemp, open, unlink, rmdir, readfile, chmod } from 'fs';
@@ -50,17 +8,18 @@ import * as uloop from 'uloop';
 const OMNG = '/usr/sbin/omng';
 // (OMNG_AGENT_ROOT: the tests' sandbox prefix of the token file, as `omng agent` reads every path; unset in rpcd)
 const TOKEN = (getenv('OMNG_AGENT_ROOT') ?? '') + '/etc/omci_agent.token';
+// the journal's status document (agent.uc render_doc): its open experiment with who opened it, its note and its changes
+const AGENT_DOC = (getenv('OMNG_AGENT_ROOT') ?? '') + '/var/run/omci-ng/agent.json';
 const LOGIN_USER = 'omci-agent';
 const TMP = '/tmp';
 const SECS = 28;
 const REPLY_MAX = 512 * 1024;
 const READ = [ 'help', 'status', 'state', 'events', 'trace', 'live', 'get', 'history', 'report', 'issue', 'inspect', 'wait', 'telemetry', 'model_report' ];
-// the monitoring object's methods: read verbs that answer while the API is off, taking no caller words (agent_ref_check.py V)
 const MONITOR = [ 'telemetry' ];
 const MON_TOKEN = (getenv('OMNG_AGENT_ROOT') ?? '') + '/etc/omci_monitor.token';
 const MON_USER = 'omci-monitor';
 const WRITE = [ 'try', 'confirm', 'revert', 'extend', 'do', 'run' ];
-// the methods that take a `stdin` text (W1264): try (profile:-) — nothing else reads standard input
+// the methods that take a `stdin` text: try (profile:-) — nothing else reads standard input
 const STDIN_VERBS = { try: true };
 
 function refusal(code, error) {
@@ -118,8 +77,6 @@ function run_async(verb, words, stdin, done) {
 		const rc = m ? +m[1] : -1;
 		let d = null;
 		try { d = json(trim(out)); } catch (e) { d = null; }
-		// (busybox timeout runs the program in its own process and SIGTERMs it: the shell reads 143, never coreutils' 124 —
-		// W1032 F5: the `timeout` answer could never fire)
 		const stopped = rc == 143 || rc == 124;
 		if (length(out) > REPLY_MAX)
 			d = { ok: false, code: 'too-large', rc: 6, bytes: length(out),
@@ -164,11 +121,6 @@ function method(verb) {
 	};
 }
 
-// the copy-paste prompt (the LuCI page's AI agent card; <= 6 lines): an AI reader's first message — dense and exact; the
-// reference itself is `omng agent help` (an index; topics on demand). Line 2 carries the agent's own login while the API is on
-// (and its token is readable); the root password is never asked for. It names the API only and states no rule (TASKS #678: a
-// rule the owner cannot read is jargon to them; the API's own refusals ask the owner, with a plain why, when it matters —
-// agent_ref_check.py clause P)
 const PROMPT_HEAD = 'You are helping me with my GPON SFP module (MA5671A, Peter-Pon firmware) at %s.\n';
 const PROMPT_LOGIN = 'Connect: JSON-RPC at http://%s/ubus, object "omci.agent", login user "%s" password "%s" (it reaches only this API and ends when I switch access off); or ssh root@%s if I give you ssh.\n';
 const PROMPT_NOLOGIN = 'Connect: ssh root@%s, or JSON-RPC at http://%s/ubus, object "omci.agent" (its own login is shown here once agent access is on).\n';
@@ -192,6 +144,21 @@ function mon_token_of(st) {
 	return match(t, /^[0-9a-f]{32}$/) ? t : null;
 }
 
+// the open experiment as the pages read it: status's summary (its time left and verdict, read now) and, when the journal's status
+// document describes the same experiment, who opened it, its note and its changes (a credential's value hidden there) — what
+// the pages tell their own trials by (the ONT Profile page's note, an imported profile's) and list
+function open_of(st) {
+	const o = st.open;
+	if (type(o) != 'object')
+		return null;
+	let d = null;
+	try { d = json(readfile(AGENT_DOC) ?? ''); } catch (e) { d = null; }
+	const v = (type(d) == 'object' && type(d.agent) == 'object') ? d.agent.open : null;
+	if (type(v) != 'object' || v.id != o.id)
+		return o;
+	return { ...o, by: v.by ?? null, note: v.note ?? null, started_s: v.started_s ?? null, changes: v.changes ?? null };
+}
+
 // the page's answer from `omng agent status --json`
 function page_of(st, addr, last) {
 	const hist = (type(st.history) == 'array') ? slice(st.history, -last) : [];
@@ -200,7 +167,7 @@ function page_of(st, addr, last) {
 		PROMPT_TAIL;
 	return { ok: st.ok === true, enabled: st.enabled === true, http: st.http === true, prompt: prompt, login: st.login ?? null,
 		guide_path: st.guide_path ?? '/usr/share/omci-ng/agent/GUIDE.md', guide_method: 'omci.agent help {"args":["--all"]}',
-		open: st.open ?? null, attempts_24h: st.attempts_24h ?? null, timer: st.timer ?? null,
+		open: open_of(st), attempts_24h: st.attempts_24h ?? null, timer: st.timer ?? null,
 		monitor: { enabled: st.monitor?.enabled === true, ready: st.monitor?.ready === true, user: MON_USER, token: mon_token_of(st),
 			url: sprintf('http://%s/ubus', addr), object: 'omci.monitor', method: 'telemetry' },
 		history: hist, error: (st.ok === true) ? null : (st.error ?? 'no status') };

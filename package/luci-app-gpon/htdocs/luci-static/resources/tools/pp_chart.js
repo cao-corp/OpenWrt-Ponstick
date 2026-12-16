@@ -1,31 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require baseclass';
 'require tools.pp_theme as ppt';
 'require tools.pp_metrics as ppm';
 'require tools.gpon as gpon';
 
-/*
- * Peter-Pon live pages — the canvas time-series chart (TASKS #498 phase 2; DESIGN_LIVE_PAGES_498.md §3.3, §13).
- *
- *   const c = chart.create({ live: P, series: [ { id, axis: 'left'|'right', colour?, label? } ], window: '5m', height: 260,
- *                            title?, events: 'pon.state' | false | [ { t, label, level } ], windows: [ '5m', '1h', '24h' ] });
- *   c.node   the whole card (legend chips, window selector, pause, CSV, the plot)
- *   c.draw() draw now (normally a requestAnimationFrame does, on new data / resize / theme change / pointer)
- *   c.hitTest(x) -> { t, values: { id: raw|null }, events: [...] } | null   (x in CSS px from the plot's left edge)
- *   c.xOf(t) · c.toggle(id) · c.setWindow(w) · c.pause(bool) · c.csv() -> text · c.layout() · c.destroy()
- *
- * Drawing: two stacked canvases (the data layer, redrawn only on new data / window / resize / theme; the crosshair layer,
- * redrawn on pointer moves), both at devicePixelRatio. Lines are monotone cubic (no overshoot past a sample) and a state
- * metric is drawn as steps; the first visible series gets a soft gradient area; a null (no sample / a gap in the rings) breaks
- * the line; the left and right axes are independent, each in the unit of its first series (ppm.axisUnit), with 1-2-2.5-5 tick
- * steps; the time axis ticks on local-clock multiples. Event markers: every change of `events` (default pon.state) inside the
- * window is a dashed line with a coloured tag on the time axis, named in the tooltip.
- * Colours: ppt.tokens() at every draw (so a theme or dark-mode switch redraws in its colours; ppt.watch).
- * ⚠ LIMITATIONS: 24 h / 1 h come from the SLOW ring (60 s means/last states), so a state change inside a minute is not a marker
- *   there; the tooltip time is the browser's clock (pp_live's wall mapping); the canvas digits are the page font's (tabular in
- *   the usual system fonts, not forced); a series whose unit differs from its axis's first series is drawn on that axis's scale
- *   anyway — put series of one unit per side.
- */
 
 const WIN_LABEL = { '5m': _('5 min'), '1h': _('1 hour'), '24h': _('24 hours') };
 const WIN_MS = { '5m': 300000, '1h': 3600000, '24h': 86400000 };
@@ -44,7 +23,7 @@ function injectStyle() {
 			'background:transparent; color:inherit; min-height:0; height:auto; box-shadow:none; text-transform:none; letter-spacing:normal }',
 		'.ppc-seg button + button { border-left:1px solid var(--border-color-medium, rgba(127,127,127,.35)) }',
 		'.ppc-seg button[aria-pressed="true"] { background:var(--primary-color-high, #1976d2); color:var(--on-primary-color, #fff); font-weight:600 }',
-		'.ppc-btn { display:inline-flex; align-items:center; gap:.35em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12) }',
+		'.ppc-btn { display:inline-flex; align-items:center; gap:.35em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12)}',
 		'.ppc-btn .gpa-icon { width:14px; height:14px }',
 		'.ppc-btn[aria-pressed="true"] { background:color-mix(in srgb, var(--warn-color-high, #ef6c00) 16%, transparent); ' +
 			'border-color:var(--warn-color-high, #ef6c00) }',
@@ -59,7 +38,7 @@ function injectStyle() {
 		'.ppc-chip-l { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }',
 		'.ppc-chip-v { font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap }',
 		'.ppc-side { display:inline-flex; opacity:.55; margin-left:-.15em } .ppc-side svg { display:block }',
-		'.ppc-plot { position:relative; width:100%; touch-action:pan-y; outline:none; border-radius:calc(var(--fs-radius-base, 12px) * 6 / 12) }',
+		'.ppc-plot { position:relative; width:100%; touch-action:pan-y; outline:none; border-radius:calc(var(--fs-radius-base, 12px) * 6 / 12)}',
 		'.ppc-plot canvas { position:absolute; left:0; top:0; display:block }',
 		'.ppc-tip { position:absolute; z-index:5; pointer-events:none; min-width:11em; max-width:min(22em, 90%); padding:.55em .7em; border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12); ' +
 			'font-size:12.5px; line-height:1.35; background:var(--background-color-high, #fff); color:var(--text-color-highest, #1f2328); ' +
@@ -76,7 +55,7 @@ function injectStyle() {
 			'border:1px solid var(--warn-color-high, #ef6c00) }',
 		'.ppc-sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0 }',
 		'@media (prefers-reduced-motion: reduce) { .ppc-chip { transition:none } }',
-		'@media (max-width: 480px) { .ppc { padding:.7em .6em .5em; border-radius:var(--fs-radius-base, 12px) } .ppc-tools { width:100% } }'
+		'@media (max-width: 480px) { .ppc { padding:.7em .6em .5em; border-radius:var(--fs-radius-base, 12px)} .ppc-tools { width:100% } }'
 	]);
 }
 
@@ -188,7 +167,9 @@ function create(o) {
 	});
 	const evId = o.events === undefined ? 'pon.state' : o.events;
 
-	let paused = false, frozen = null, hover = null, raf = null, dirtyBase = true, lay = null, tok = null, lastData = null, err = null;
+	/* refreeze: paused on a window chosen while its SLOW read was still on its way (a window switch, or a chart made paused) —
+	 * the view is frozen again, once, when that read lands */
+	let paused = false, frozen = null, refreeze = false, hover = null, raf = null, dirtyBase = true, lay = null, tok = null, err = null;
 
 	const base = E('canvas', { 'aria-hidden': 'true' });
 	const over = E('canvas', { 'aria-hidden': 'true' });
@@ -593,13 +574,18 @@ function create(o) {
 		tip.style.top = Math.max(2, Math.min(px.t + 4, lay.H - th - 2)) + 'px';
 	}
 
+	/* drawn while the chart is shown: in a folded section it waits until the section is shown again (ppt.shown) */
+	const paint = ppt.shown(node, function() {
+		if (dirtyBase || !lay)
+			drawBase();
+		drawOver();
+	});
+
 	function draw() {
 		raf = null;
 		if (!node.isConnected && !o.detached)
 			return;
-		if (dirtyBase || !lay)
-			drawBase();
-		drawOver();
+		paint();
 	}
 
 	function schedule(baseToo) {
@@ -626,11 +612,19 @@ function create(o) {
 			frozen[evId] = live.history(evId, WIN_MS[win] || win);
 	}
 
+	/* a SLOW read the shown window needs: asked at once -> true while it is due or on its way */
+	function demand() {
+		return !!(live && live.demand && live.demand());
+	}
+
 	function setWindow(w) {
 		win = w;
 		Object.keys(segBtns).forEach(function(k) { segBtns[k].setAttribute('aria-pressed', k === w ? 'true' : 'false'); });
-		if (paused)
+		const asked = demand();
+		if (paused) {
 			snapshot();
+			refreeze = asked;
+		}
 		schedule(true);
 	}
 
@@ -641,8 +635,10 @@ function create(o) {
 		pausedTag.hidden = !paused;
 		if (paused)
 			snapshot();
-		else
+		else {
 			frozen = null;
+			refreeze = false;
+		}
 		sr.textContent = paused ? _('Chart paused') : _('Chart follows live data');
 		schedule(true);
 	}
@@ -702,11 +698,19 @@ function create(o) {
 		if (ev.type === 'error') { err = ev.error; schedule(true); return; }
 		if (ev.type !== 'data') return;
 		err = null;
-		lastData = ev;
+		if (paused && refreeze && ev.slowRead) {
+			refreeze = false;
+			snapshot();
+			schedule(true);
+		}
 		if (!paused) schedule(true);
-	}, { slow: windows.some(function(w) { return (WIN_MS[w] || w) > 300000; }) }) : function() {};
+	}, { window: function() { return WIN_MS[win] || win; } }) : function() {};
 
 	schedule(true);
+	if (o.paused) {
+		pause(true);
+		refreeze = demand();
+	}
 
 	return {
 		node: node,

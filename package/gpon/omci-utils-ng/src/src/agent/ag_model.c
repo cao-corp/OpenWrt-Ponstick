@@ -1,33 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ag_model.c — `omng agent model_report` (W1446 part RU, TASKS #871): THE "THIS MODEL WORKS ON MY LINE" DOCUMENT — what the module
- * gathered BY ITSELF about the model in force on this line, the body of the report kind `model_works` (gh_issue, part RP) and the
- * model section of the PON Logger's report. It READS only the documents the daemons already write; it writes nothing, drives
- * nothing, and answers while the agent API is switched off (as `telemetry`): it is the owner's report from LuCI and the logger's,
- * never an AI's access.
- * EVERY FIELD, ITS SOURCE:
- *   model.device / model_key / family / mode   persona.json persona.name / .model_key / .family.name / .mode.name (omcid)
- *   build.revision                             /etc/peterpon_release PETERPON_REVISION
- *   fidelity                                   persona.json persona.fidelity — the library's statement of the model (part FL)
- *                                              with asked_unknown inside it (omcid_asked.c); null with no model / no statement
- *   asked_unknown                              the same member's asked_unknown (null when the statement is absent)
- *   olt.vendor                                 omcid.json omcid.olt.vendor_id (ME 131 OLT-G as the OLT wrote it)
- *   olt.version / olt.equipment_id             omcid.json omcid.olt.version / .equipment_id — PERSONAL (as in omcid.json and in
- *                                              a logger report made without personal data, W1126): only with --personal, which
- *                                              the public report never passes (the logger passes it only with the owner's consent)
- *   line.o5_s / hours_o5                       omci_ngd's events.json ngd_events.ploam_state: since_ms while current is 5
- *   reregistrations                            omcid.json omcid.reregistrations.count
- *   services                                   omcid's Service Map (service_map.json): role, purpose, delivered, traffic only
- *   requests                                   olt_asked.json olt_asked.asked[]: the OLT's requests summed by class and action
- *   original_is_model                          the owner's answer (--original yes|no|unknown; default unknown)
- * NOTHING PERSONAL by construction: no serial, password, LOID, MAC, address, VLAN of the router's side, Alloc-ID, Port-ID, ONU-ID or
- * instance number is read into it; the OLT's maker code is in (the report is about which OLT runs the model), its version and
- * equipment id only with --personal.
- * READY (the minimum before LuCI offers the report): the line in O5 for at least AG_MODEL_READY_S seconds without a break (the
- * hour is omci_ngd's ploam_state.since_ms) and, now, at least one internet service of the Service Map delivered (ag_line_read's
- * count, the one `wait --until delivered` reads). The document is printed in every case, `ready` saying which holds.
- * REPORT (W1462 AO, part B): `report` is "model_works" ONLY when ready holds, else "not_proven" — a line the OLT keeps switching
- * off (the r696 report of the line filed as 2026-12-06_r696_ds8_omcc160_b: PLOAM 3, every service "delivered yes") said
- * model_works while the services it listed lasted seconds at a time. */
 #include "ag.h"
 #include "../common/omng_paths.h"
 #include "../common/omng_release.h"

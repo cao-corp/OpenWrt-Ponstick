@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ngd_drv.c — omci_ngd's device handles (contract: ngd_drv.h). W486, task #452 step 2d. */
 #include "ngd_drv.h"
 #include "base/base.h"
 #include "io/io.h"
@@ -15,8 +14,6 @@
 
 #ifndef NGD_SANDBOX
 /* ======================================================================================== the real devices */
-/*@ optic event ioctls, 7.5.1 (drv_optic_event_interface.h; oracle optic_ioctl @0x1b798: type 0xdc, nr < 5,
- * nr 0 = FIFO read, 1 = enable (length must be 4, value 1 = OPTIC_ENABLE), 2 = read the flag back) */
 #define NGD_FIO_OPTIC_EVENT_FIFO MIPS_IOR(220, 0, 12)
 #define NGD_FIO_OPTIC_EVENT_SET  MIPS_IOW(220, 1, 4)
 #define NGD_FIO_OPTIC_EVENT_GET  MIPS_IOR(220, 2, 4)
@@ -105,20 +102,6 @@ void ngd_drv_close(int fd)
 }
 
 #else
-/*@ ======================================================================================== TEST BUILD ONLY: fake driver
- * "./dev/onu0" / "./dev/optic0" = SOCK_SEQPACKET sockets the test binds (sandbox/events_sbx.py), which models the
- * kernel's per-handle FIFO (capacity from the size ladder, the overflow flag, one "overflow line" per lost clone, mask
- * 0 = FIFO deleted). One record per message, every word big-endian:
- *   daemon -> fake   "ENAB" u32 mask | "MASK" | "PSTA" | "READ"      each answered by one "RPLY"
- *                    "CLIQ" u32 dev <command bytes>                  answered by "RPLY" s32 rc <reply text> (the live
- *                                                                    sampler, TASKS #498: on ./dev/<dev>.live)
- *                    "IOCT" u32 req u32 len                         answered by "RPLY" s32 rc s32 error <len bytes>
- *                    "SUSP"                                          mask 0, NO reply (the guardian, a second process
- *                                                                    sharing the socket, must not race for replies)
- *   fake -> daemon   "RPLY" s32 rc [...]    MASK: + mask; PSTA: + 3 words; READ: + s32 error + <element bytes>
- *                                           (error -1 = empty, 1 = the ONU overflow flag); rc < 0 = the ioctl failed
- *                    "WAKE"                 the FIFO became non-empty (poll readiness); skipped by the RPC reader
- * A request waits at most 2 s for its reply. The socket closing = the device going away (-EPIPE). */
 #define SBX_SOCK_SEQPACKET 5          /* MIPS and generic Linux agree on 5 */
 #define SBX_TAG(a, b, c, d) ((u32)(a) << 24 | (u32)(b) << 16 | (u32)(c) << 8 | (u32)(d))
 
