@@ -107,10 +107,13 @@ Each component retains its original license as stated in its source headers and 
 
 | Component | License |
 |---|---|
-| OpenWrt base, kernel patches, build system, PRX300 `bootcore`, `omci-utils-ng` daemon & tools, logger | GPL-2.0-only |
-| Vendor-derived FALC ON GPON & optic drivers (`gpon-onu-drv`, `gpon-optic-drv`, `gpon-sfp-i2c-drv`) | GPL-2.0-only OR BSD-2-Clause |
-| Embedded XZ (`xz-embedded`), ZSTD (`zstddeclib`), and `sha512crypt` in `omci-utils-ng` | 0BSD / BSD-3-Clause / MIT |
+| OpenWrt base, kernel patches, build system, PRX300 `bootcore`, `kmod-prx300-mpe`, `omci-utils-ng` daemon & tools, `gpon-pon-watch`, `tr069d` | GPL-2.0-only |
+| FALC ON GPON & optic core drivers (`gpon-onu-drv/src/src`, `gpon-optic-drv`) | GPL-2.0-only OR BSD-2-Clause (dual-licensed as published by Lantiq) |
+| FALC ON network & LED drivers (`gpon-onu-drv/src/netdev`, `led-trigger`) | GPL-2.0-only |
+| SFP I2C driver (`gpon-sfp-i2c-drv`, Peter-Pon) | GPL-2.0-only OR BSD-2-Clause (driver); GPL-2.0-only (`src/engine/`) |
+| Embedded libraries in `omci-utils-ng` (`xz-embedded`, `zstddeclib`, `sha512crypt`) | 0BSD / BSD-3-Clause OR GPL-2.0-only / MIT |
 | LuCI pages (`luci-app-gpon`), translations, and Footstrap theme | Apache-2.0 |
+| Vendor binary firmware blobs (`gpon-stack-firmware` on `lantiq` branch) | Proprietary (original vendor binaries; not covered by open-source licenses above) |
 
 ---
 

@@ -107,10 +107,13 @@ make -j"$(nproc)"
 
 | 组件 | 许可证 |
 |---|---|
-| OpenWrt 基础系统、内核补丁、构建脚本、PRX300 `bootcore`、`omci-utils-ng` 守护进程与工具、日志系统 | GPL-2.0-only |
-| 源自原厂的 FALC ON GPON 与光模块驱动（`gpon-onu-drv`、`gpon-optic-drv`、`gpon-sfp-i2c-drv`） | GPL-2.0-only OR BSD-2-Clause |
-| `omci-utils-ng` 中内嵌的 XZ（`xz-embedded`）、ZSTD（`zstddeclib`）与 `sha512crypt` | 0BSD / BSD-3-Clause / MIT |
+| OpenWrt 基础系统、内核补丁、构建系统、PRX300 `bootcore`、`kmod-prx300-mpe`、`omci-utils-ng` 守护进程与工具、`gpon-pon-watch`、`tr069d` | GPL-2.0-only |
+| FALC ON GPON 与光模块核心驱动（`gpon-onu-drv/src/src`、`gpon-optic-drv`） | GPL-2.0-only OR BSD-2-Clause（Lantiq 原厂双许可） |
+| FALC ON 网络与 LED 驱动（`gpon-onu-drv/src/netdev`、`led-trigger`） | GPL-2.0-only |
+| SFP I2C 驱动（`gpon-sfp-i2c-drv`，Peter-Pon 编写） | GPL-2.0-only OR BSD-2-Clause（驱动主体）；GPL-2.0-only（`src/engine/` 引擎） |
+| `omci-utils-ng` 内嵌第三方库（`xz-embedded`、`zstddeclib`、`sha512crypt`） | 0BSD / BSD-3-Clause OR GPL-2.0-only / MIT |
 | LuCI 页面（`luci-app-gpon`）、多语言翻译与 Footstrap 主题 | Apache-2.0 |
+| 原厂二进制固件文件（`lantiq` 分支 `gpon-stack-firmware`） | Proprietary（原厂专有二进制，不适用上述开源许可） |
 
 ---
 
