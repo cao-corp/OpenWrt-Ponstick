@@ -124,3 +124,20 @@ make -j"$(nproc)"
 - **[Anime4000](https://github.com/Anime4000)** — 早期对 Lantiq 与 Realtek GPON 光猫棒社区固件的开创性改进。
 - **[hack-gpon.org](https://hack-gpon.org/)** 与 **恩山无线论坛（right.com.cn）** — 提供硬件资料、引脚定义、OMCI 抓包与社区实测支持。
 - **社区贡献者与测试者** — 感谢 鲜牛奶、色铁、封印帝国、T-0、Carlitoxx 以及所有提供 ONT 配置文件、OMCI 抓包与真实 OLT 验证报告的网友。
+
+---
+
+## 支持项目
+
+本项目的源码与固件完全免费开源。如果它帮你折腾好了光猫棒、省下了不少时间，欢迎点个 Star，或者随缘请作者喝杯咖啡（赞赏完全自愿，将用于购置测试光模块及日常适配维护）：
+
+<details>
+<summary>☕ 微信赞赏（点击展开二维码）</summary>
+
+<br>
+
+<img src="docs/wechat-reward.jpg" alt="微信赞赏码" width="240" />
+
+感谢支持！
+
+</details>

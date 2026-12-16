@@ -124,3 +124,20 @@ Each component retains its original license as stated in its source headers and 
 - **[Anime4000](https://github.com/Anime4000)** — for pioneering community improvements to Lantiq and Realtek GPON SFP stick firmwares.
 - **[hack-gpon.org](https://hack-gpon.org/)** & **Right.com.cn (恩山无线论坛)** — for hardware documentation, pinouts, OMCI captures, and community testing.
 - **Community contributors & testers** — 鲜牛奶 (Fresh Milk), 色铁, 封印帝国, T-0, Carlitoxx, and all users who contributed ONT profiles, OMCI logs, and real-OLT verification reports.
+
+---
+
+## Support
+
+All firmware builds and source code in this repository are completely free and open-source. If this project helped you get your PON stick up and running, feel free to leave a Star or buy the maintainer a coffee (100% voluntary — contributions go toward test SFP/SFP+ modules and ongoing maintenance):
+
+<details>
+<summary>☕ WeChat Reward / 微信赞赏 (Click to expand)</summary>
+
+<br>
+
+<img src="docs/wechat-reward.jpg" alt="WeChat Reward QR Code" width="240" />
+
+Thank you for your support!
+
+</details>
